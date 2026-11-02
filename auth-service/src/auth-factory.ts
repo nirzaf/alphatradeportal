@@ -72,7 +72,7 @@ export function buildJwtPayload(raw: unknown, now = Date.now()) {
 }
 
 export function createAuthService(options: AuthFactoryOptions) {
-  return betterAuth({
+  const auth = betterAuth({
     database: options.authDatabase,
     secret: options.secret,
     baseURL: options.baseUrl,
@@ -123,6 +123,28 @@ export function createAuthService(options: AuthFactoryOptions) {
       },
     },
     hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path !== "/sign-in/email" && ctx.path !== "/sign-in/phone-number") return;
+        const body = asRecord(ctx.body);
+        const user =
+          ctx.path === "/sign-in/email" && typeof body?.email === "string"
+            ? (await ctx.context.internalAdapter.findUserByEmail(body.email.toLowerCase()))?.user
+            : typeof body?.phoneNumber === "string"
+              ? await ctx.context.adapter.findOne<{ id: string }>({
+                  model: "user",
+                  where: [{ field: "phoneNumber", value: body.phoneNumber }],
+                })
+              : null;
+        const account = user
+          ? await ctx.context.internalAdapter.findCredentialAccount(user.id)
+          : null;
+        // Request-local only: bind issuance to the credential generation seen
+        // before password verification, never to either machine's wall clock.
+        Object.assign(ctx.context, {
+          credentialResetProof:
+            user && account?.password ? { userId: user.id, password: account.password } : null,
+        });
+      }),
       after: createAuthMiddleware(async (ctx) => {
         if (ctx.path !== "/sign-out" || isAPIError(ctx.context.returned)) return;
         try {
@@ -151,6 +173,39 @@ export function createAuthService(options: AuthFactoryOptions) {
           message: "Session revocation could not be confirmed.",
         });
       }),
+    },
+    databaseHooks: {
+      session: {
+        create: {
+          after: async (session, ctx) => {
+            if (ctx?.path !== "/sign-in/email" && ctx?.path !== "/sign-in/phone-number") return;
+            let valid = false;
+            try {
+              const proof = asRecord(asRecord(ctx.context)?.credentialResetProof);
+              const current = await ctx.context.internalAdapter.findCredentialAccount(
+                session.userId,
+              );
+              valid =
+                proof?.userId === session.userId &&
+                typeof proof.password === "string" &&
+                proof.password === current?.password;
+            } finally {
+              // The row already exists; remove it before any cookie can escape
+              // when verification fails or the credential read itself fails.
+              if (!valid) await ctx.context.internalAdapter.deleteSession(session.token);
+            }
+            if (!valid) {
+              throw new APIError("UNAUTHORIZED", {
+                code:
+                  ctx.path === "/sign-in/email"
+                    ? "INVALID_EMAIL_OR_PASSWORD"
+                    : "INVALID_PHONE_NUMBER_OR_PASSWORD",
+                message: "Invalid credentials",
+              });
+            }
+          },
+        },
+      },
     },
     account: {
       modelName: "auth_accounts",
@@ -190,6 +245,11 @@ export function createAuthService(options: AuthFactoryOptions) {
         );
       },
       onPasswordReset: async ({ user }) => {
+        // Better Auth deletes sessions before updating the credential inside
+        // its transaction. Repeat after commit: this catches sessions inserted
+        // during that transaction while they could still read the old hash.
+        // The issuance hook catches the complementary case, after this delete.
+        await (await auth.$context).internalAdapter.deleteUserSessions(user.id);
         if (isSyntheticPhoneEmail(user.email)) return;
         await options.sendPasswordChangedMail(user.email, { name: user.name });
       },
@@ -320,6 +380,7 @@ export function createAuthService(options: AuthFactoryOptions) {
       }),
     ],
   });
+  return auth;
 }
 
 export type AuthService = ReturnType<typeof createAuthService>;

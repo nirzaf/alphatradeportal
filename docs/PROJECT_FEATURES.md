@@ -1251,6 +1251,13 @@ their registers.
 
 ### 22.1 Current-release behavior notes
 
+Local password-reset correction: credential-based session creation is bound to
+its request-local credential generation, checked again after insertion. Email
+and SMS resets sweep sessions again after the credential transaction commits,
+covering both in-flight sign-in orderings without relying on clock agreement.
+Four isolated PostgreSQL HTTP regression cases pass; live activation and the
+new exact-candidate release gate remain pending.
+
 **Recovery job history (candidate).** The controller selects the 50 most
 recently updated job records before the portal displays ten. This corrects
 random-ID ordering; production adoption remains unverified until deployment.
@@ -2044,6 +2051,12 @@ Catalog robustness owns `backend/app/modules/catalog/validation.py`,
 security decisions are in [Catalog robustness](./CATALOG_ROBUSTNESS.md).
 
 ### 24.2 Feature → files
+
+Password-reset/session ordering is owned by `auth-service/src/auth-factory.ts`;
+`auth-service/test/credential-reset-race.integration.test.ts` exercises real HTTP
+and PostgreSQL with private schemas. It runs with the existing
+`AUTH_G1_TEST_DATABASE_URL` coverage fixture or an explicitly disposable local
+`AUTH_RESET_RACE_DATABASE_URL`.
 
 The current audit-remediation paths are owned by `AuthContext.tsx` and
 `token-manager.ts` for session identity; `AuthReadBoundaryScreen.tsx` and the
