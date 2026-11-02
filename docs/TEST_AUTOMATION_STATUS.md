@@ -1264,6 +1264,9 @@ network; authenticated workflows and worker execution remain separate gates.
 The guarded 074 operator checkpoint tests exercise sequential revision commands
 and stop after migration, schema, product-ID, fence or checkpoint-write failures.
 Earlier checkpoint records remain intact. These tests do not activate production.
+Evidence-bundle tests verify verbatim baseline retention, checksum integrity,
+private permissions, refusal to overwrite or follow a directory symlink, and
+absence of a completion manifest when artifact serialization fails.
 Focused operator tests exercise the draft product-ID comparison and failure
 handling. The check remains inactive while the 074 profile is review-only.
 An earlier isolated 058-to-074 rehearsal passed the existing 069 checks and

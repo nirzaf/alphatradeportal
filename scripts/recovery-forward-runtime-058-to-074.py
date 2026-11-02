@@ -48,6 +48,42 @@ RUNNER_CODE_FILES = (
 )
 
 
+def write_evidence_bundle(directory, summary, baseline):
+    """Retain original measured inputs without converting them into authority.
+
+    A fresh private directory prevents overwriting a previous run or following
+    a substituted receipt path. Publish the manifest last; incomplete directories
+    have no completion manifest and are never usable as completed evidence.
+    """
+    directory.mkdir(mode=0o700, parents=False, exist_ok=False)
+    payloads = {"summary.json": summary, "baseline-069.json": baseline}
+    digests = {}
+    for name, value in payloads.items():
+        raw = (json.dumps(value, sort_keys=True, indent=2) + "\n").encode()
+        with (directory / name).open("xb") as stream:
+            os.fchmod(stream.fileno(), 0o600)
+            stream.write(raw)
+            stream.flush()
+            os.fsync(stream.fileno())
+        digests[name] = hashlib.sha256(raw).hexdigest()
+    manifest = {
+        "status": "completed_non_authorizing_rehearsal",
+        "activation_authorized": False,
+        "artifacts_sha256": digests,
+    }
+    with (directory / "manifest.json").open("x") as stream:
+        os.fchmod(stream.fileno(), 0o600)
+        json.dump(manifest, stream, sort_keys=True, indent=2)
+        stream.write("\n")
+        stream.flush()
+        os.fsync(stream.fileno())
+    descriptor = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
 def runner_code_hashes():
     return {
         name: hashlib.sha256((ROOT / "scripts" / name).read_bytes()).hexdigest()
@@ -1006,6 +1042,7 @@ def extend_074(
         "legacy_072_measurements": upgrade["legacy_072"],
         "consent_fallback_measurements": fallback["measurements"],
         "candidate_and_fallback_069_security_smokes": True,
+        "security_smoke_measurements": {"candidate": smokes[0], "fallback": smokes[1]},
         "consent_selective_discard_and_withdrawal": True,
         "final_database_fence": final_fence,
         "service_startup": startup,
@@ -1025,6 +1062,7 @@ def main():
         "candidate-sha",
     ):
         parser.add_argument("--" + item, required=True)
+    parser.add_argument("--evidence-directory", type=Path)
     parser.add_argument("--review-plan", type=Path)
     parser.add_argument("--original-marker", type=Path)
     parser.add_argument("--original-prepared", type=Path)
@@ -1034,6 +1072,10 @@ def main():
         help="Enable whole-service startup using this review plan's image build domain",
     )
     args = parser.parse_args()
+    if args.evidence_directory is not None and (
+        args.evidence_directory.exists() or args.evidence_directory.is_symlink()
+    ):
+        raise ValueError("evidence directory must not already exist")
     original_records = original_record_inputs(
         args.review_plan,
         {
@@ -1165,6 +1207,7 @@ def main():
         runner.HERE = runner_dir
         actual_validate = policy.validate_evidence
         measured = {}
+        baseline_evidence = {}
 
         def validate_then_extend(plan_arg, receipt, artifacts):
             def extend(project):
@@ -1180,9 +1223,19 @@ def main():
                     )
                 )
 
-            return validate_baseline_then_extend(
+            verified = validate_baseline_then_extend(
                 actual_validate, extend, plan_arg, receipt, artifacts
             )
+            baseline_evidence.update(
+                scope="synthetic_058_to_069_baseline_only",
+                plan=plan_arg,
+                receipt=receipt,
+                artifacts_utf8={
+                    name: raw.decode("utf-8") for name, raw in artifacts.items()
+                },
+                validation=verified,
+            )
+            return verified
 
         policy.validate_evidence = validate_then_extend
         original_argv = sys.argv
@@ -1234,27 +1287,25 @@ def main():
             )
         if runner_code_hashes() != initial_code_hashes:
             raise RuntimeError("rehearsal code changed during execution")
-        print(
-            json.dumps(
-                {
-                    "status": "passed_synthetic_only",
-                    "activation_authorized": False,
-                    "profile4_evidence": "unqualified",
-                    "runner_code_sha256": initial_code_hashes,
-                    "prospective_fallback_sha": FALLBACK_SHA,
-                    "fallback_qualified": False,
-                    "auth_migration_source_and_rebuild": "matches_prospective_fallback_source_only",
-                    "069_runner_and_validator": "passed_with_synthetic_recovery_metadata",
-                    "post_069": measured,
-                    "plan_bound_preservation_review": review,
-                    "original_records_review": origin_review,
-                    "final_writer_fence_after_074": "not_qualified",
-                    "real_recovery_point_marker_and_images": "not_verified",
-                    "restore": "not_performed",
-                },
-                sort_keys=True,
-            )
-        )
+        summary = {
+            "status": "passed_synthetic_only",
+            "activation_authorized": False,
+            "profile4_evidence": "unqualified",
+            "runner_code_sha256": initial_code_hashes,
+            "prospective_fallback_sha": FALLBACK_SHA,
+            "fallback_qualified": False,
+            "auth_migration_source_and_rebuild": "matches_prospective_fallback_source_only",
+            "069_runner_and_validator": "passed_with_synthetic_recovery_metadata",
+            "post_069": measured,
+            "plan_bound_preservation_review": review,
+            "original_records_review": origin_review,
+            "final_writer_fence_after_074": "not_qualified",
+            "real_recovery_point_marker_and_images": "not_verified",
+            "restore": "not_performed",
+        }
+        if args.evidence_directory is not None:
+            write_evidence_bundle(args.evidence_directory, summary, baseline_evidence)
+        print(json.dumps(summary, sort_keys=True))
 
 
 if __name__ == "__main__":

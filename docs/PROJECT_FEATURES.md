@@ -1836,6 +1836,9 @@ It is separate from authenticated workflow and production worker acceptance.
 The guarded operator's `migrate_074_revisions` path commits one reviewed revision
 at a time and records schema, product-ID and fence checkpoints under a single
 maintenance window. Profile 4 remains review-only pending activation qualification.
+The optional `--evidence-directory` retains the original synthetic 069 receipt,
+verbatim artifacts and raw 074 security observations in a new private directory.
+A checksum manifest is written last; this bundle does not authorize activation.
 
 The shared password visibility control preserves pointer selection without
 reclaiming focus after a user moves to the keyboard toggle.
