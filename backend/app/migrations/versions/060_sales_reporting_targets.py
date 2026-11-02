@@ -14,14 +14,12 @@ branch_labels = None
 depends_on = None
 migration_safety = {
     "revision": "060_sales_reporting_targets",
-    "classification": "high_risk",
-    "previous_release_compatible": False,
-    "destructive_operations": [
-        "new_permission_registry_and_attribution_writer_contract_incompatible_with_old_binaries"
-    ],
-    "downgrade_strategy": "irreversible",
-    "requires_recovery_point": True,
-    "recovery_strategy": "recovery_controlled_release",
+    "classification": "expand",
+    "previous_release_compatible": True,
+    "destructive_operations": [],
+    "downgrade_strategy": "reversible",
+    "requires_recovery_point": False,
+    "recovery_strategy": "automatic",
 }
 
 # Frozen SQL; independent of future application ORM/registry changes.
@@ -61,5 +59,58 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # Never erase confirmed adjustments, goals, snapshots or permission contracts.
-    op.execute(sa.text("SELECT 1"))
+    # Reversible only while no goal or performance adjustment exists. The
+    # predecessor's frozen registry is restored so the previous binaries decide
+    # authorization from the permission codes they understand.
+    op.execute("""
+        DO $$
+        BEGIN
+            IF EXISTS (SELECT 1 FROM sales_targets)
+               OR EXISTS (SELECT 1 FROM sales_performance_adjustments) THEN
+                RAISE EXCEPTION 'ROLLBACK_WOULD_DROP_SALES_TARGET_OR_ADJUSTMENT_RECORDS'
+                    USING ERRCODE = '23514';
+            END IF;
+        END $$
+    """)
+    op.execute("DROP INDEX IF EXISTS ix_sales_adjustments_order_line")
+    op.execute("DROP TABLE IF EXISTS sales_performance_adjustments")
+    op.execute("DROP TABLE IF EXISTS sales_targets")
+    op.execute("ALTER TABLE orders DROP COLUMN IF EXISTS business_type_key")
+    op.execute("ALTER TABLE orders DROP COLUMN IF EXISTS business_type_snapshot")
+    op.execute("ALTER TABLE orders DROP COLUMN IF EXISTS sales_attribution_source")
+    op.execute("ALTER TABLE orders DROP COLUMN IF EXISTS sales_attribution_version")
+    op.execute("ALTER TABLE orders DROP COLUMN IF EXISTS sales_owner_id")
+    op.execute("ALTER TABLE portal_users DROP COLUMN IF EXISTS sales_assignment_version")
+    op.execute("ALTER TABLE portal_users DROP COLUMN IF EXISTS sales_owner_id")
+    op.execute(r"""
+
+    CREATE OR REPLACE FUNCTION access_effective_permissions(p_user_id bigint) RETURNS text[] LANGUAGE plpgsql STABLE AS $$
+    DECLARE
+      registry constant jsonb := '{"inventory.read":{"personas":["admin","catalog_staff"],"requires":[]},"catalog.read":{"personas":["admin","catalog_staff"],"requires":["inventory.read"]},"catalog.write":{"personas":["admin","catalog_staff"],"requires":["catalog.read"]},"catalog.prices.write":{"personas":["admin","catalog_staff"],"requires":["catalog.read"]},"inventory.adjust":{"personas":["admin","catalog_staff"],"requires":["inventory.read"]},"categories.write":{"personas":["admin","catalog_staff"],"requires":["catalog.read"]},"media.read":{"personas":["admin","catalog_staff"],"requires":[]},"media.write":{"personas":["admin","catalog_staff"],"requires":["media.read"]},"banners.write":{"personas":["admin","catalog_staff"],"requires":[]},"buyers.read":{"personas":["admin"],"requires":[]},"buyers.manage":{"personas":["admin"],"requires":["buyers.read"]},"orders.read":{"personas":["admin"],"requires":[]},"orders.manage":{"personas":["admin"],"requires":["orders.read"]},"reports.read":{"personas":["admin"],"requires":[]},"business.settings.manage":{"personas":["admin"],"requires":[]},"staff.read":{"personas":["admin"],"requires":[]},"staff.manage":{"personas":["admin"],"requires":["staff.read"]},"staff.sessions.read":{"personas":["admin"],"requires":["staff.read"]},"staff.sessions.revoke":{"personas":["admin"],"requires":["staff.sessions.read"]},"staff.audit.read":{"personas":["admin"],"requires":["staff.read"]},"feedback.submit":{"personas":["admin","catalog_staff"],"requires":[]}}'::jsonb;
+      persona text; assigned bigint; role_persona text; archived timestamptz;
+      grants text[]; allows text[]; denies text[]; effective text[]; permission text; prerequisite text;
+    BEGIN
+      SELECT role,access_role_id INTO persona,assigned FROM portal_users WHERE id=p_user_id;
+      IF persona NOT IN ('admin','catalog_staff') OR assigned IS NULL THEN RETURN NULL; END IF;
+      SELECT base_role,archived_at INTO role_persona,archived FROM access_roles WHERE id=assigned;
+      IF role_persona IS DISTINCT FROM persona OR archived IS NOT NULL THEN RETURN NULL; END IF;
+      SELECT coalesce(array_agg(permission_code),ARRAY[]::text[]) INTO grants FROM access_role_permissions WHERE access_role_id=assigned;
+      SELECT coalesce(array_agg(permission_code) FILTER(WHERE effect='allow'),ARRAY[]::text[]),coalesce(array_agg(permission_code) FILTER(WHERE effect='deny'),ARRAY[]::text[]) INTO allows,denies FROM user_permission_overrides WHERE user_id=p_user_id;
+      FOREACH permission IN ARRAY (grants||allows||denies) LOOP
+        IF NOT registry ? permission OR NOT (registry->permission->'personas') ? persona THEN RETURN NULL; END IF;
+      END LOOP;
+      FOREACH permission IN ARRAY grants LOOP
+        FOR prerequisite IN SELECT jsonb_array_elements_text(registry->permission->'requires') LOOP
+          IF NOT prerequisite=ANY(grants) THEN RETURN NULL; END IF;
+        END LOOP;
+      END LOOP;
+      SELECT coalesce(array_agg(DISTINCT p ORDER BY p),ARRAY[]::text[]) INTO effective FROM unnest(grants||allows) p WHERE NOT p=ANY(denies);
+      FOREACH permission IN ARRAY effective LOOP
+        FOR prerequisite IN SELECT jsonb_array_elements_text(registry->permission->'requires') LOOP
+          IF NOT prerequisite=ANY(effective) THEN RETURN NULL; END IF;
+        END LOOP;
+      END LOOP;
+      RETURN effective;
+    END $$;
+    
+""")

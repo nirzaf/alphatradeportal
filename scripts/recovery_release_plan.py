@@ -512,11 +512,13 @@ def fresh(value: Any, now: datetime) -> datetime:
     require(type(value) is str, "timestamp must be a string")
     try:
         result = datetime.fromisoformat(value.replace("Z", "+00:00"))
-        require(result.utcoffset() is not None, "timestamp requires timezone")
-        require(timedelta(0) <= now - result <= MAX_AGE, "stale/future evidence")
-        return result
     except (ValueError, OverflowError) as exc:
         raise PlanError("invalid/stale timestamp") from exc
+    # PlanError is itself a ValueError, so the freshness assertions stay outside
+    # the parse handler to report staleness instead of malformed input.
+    require(result.utcoffset() is not None, "timestamp requires timezone")
+    require(timedelta(0) <= now - result <= MAX_AGE, "stale/future evidence")
+    return result
 
 
 def validate_plan(plan: Any, *, now: datetime | None = None) -> dict[str, Any]:

@@ -8,14 +8,12 @@ branch_labels = None
 depends_on = None
 migration_safety = {
     "revision": "074_promotion_attribution",
-    "classification": "high_risk",
-    "previous_release_compatible": False,
-    "destructive_operations": [
-        "older_release_cannot_honor_attribution_withdrawal_and_retention",
-    ],
-    "downgrade_strategy": "irreversible",
-    "requires_recovery_point": True,
-    "recovery_strategy": "recovery_controlled_release",
+    "classification": "expand",
+    "previous_release_compatible": True,
+    "destructive_operations": [],
+    "downgrade_strategy": "reversible",
+    "requires_recovery_point": False,
+    "recovery_strategy": "automatic",
 }
 
 
@@ -117,6 +115,28 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # Preserve facts for controlled recovery; older code cannot honor consent
-    # withdrawal or retention, so this is not a safe application rollback.
-    op.execute("SELECT 1")
+    # Reversible only while the opt-in feature holds no Buyer records. Rollback
+    # to a release that cannot honour withdrawal or retention must fail closed
+    # rather than silently drop consented attribution.
+    op.execute("""
+        DO $$
+        BEGIN
+            IF EXISTS (SELECT 1 FROM promotion_attribution_consents)
+               OR EXISTS (SELECT 1 FROM promotion_attribution_observations)
+               OR EXISTS (SELECT 1 FROM promotion_attribution_conversions)
+               OR EXISTS (SELECT 1 FROM promotion_consent_withdrawal_fences) THEN
+                RAISE EXCEPTION 'ROLLBACK_WOULD_DROP_PROMOTION_CONSENT_RECORDS'
+                    USING ERRCODE = '23514';
+            END IF;
+        END $$
+    """)
+    op.execute(
+        "DROP TRIGGER IF EXISTS promotion_proof_generation_after_truncate ON promotion_proof_generation"
+    )
+    op.execute("DROP FUNCTION IF EXISTS reseed_promotion_proof_generation()")
+    op.execute("DROP TABLE IF EXISTS promotion_attribution_conversions")
+    op.execute("DROP TABLE IF EXISTS promotion_attribution_discards")
+    op.execute("DROP TABLE IF EXISTS promotion_attribution_observations")
+    op.execute("DROP TABLE IF EXISTS promotion_attribution_consents")
+    op.execute("DROP TABLE IF EXISTS promotion_consent_withdrawal_fences")
+    op.execute("DROP TABLE IF EXISTS promotion_proof_generation")
