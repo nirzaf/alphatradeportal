@@ -480,3 +480,38 @@ def test_startup_reuses_only_successful_owned_auth_migration_secret(monkeypatch,
         assert "invalid-secret" not in str(error.value)
     else:
         assert runner.fixture_auth_secret(project, image_id) == secret
+
+
+def test_evidence_bundle_retains_verbatim_baseline_and_publishes_hashes_last(tmp_path):
+    import hashlib
+    import stat
+
+    directory = tmp_path / "evidence"
+    baseline = {"artifacts_utf8": {"migration": '{"measured": true}\n'}}
+    summary = {"activation_authorized": False, "security_smoke_measurements": {}}
+    runner.write_evidence_bundle(directory, summary, baseline)
+    manifest = json.loads((directory / "manifest.json").read_text())
+    assert manifest["activation_authorized"] is False
+    assert json.loads((directory / "baseline-069.json").read_text()) == baseline
+    assert stat.S_IMODE(directory.stat().st_mode) == 0o700
+    for name, digest in manifest["artifacts_sha256"].items():
+        assert hashlib.sha256((directory / name).read_bytes()).hexdigest() == digest
+        assert stat.S_IMODE((directory / name).stat().st_mode) == 0o600
+    original = (directory / "manifest.json").read_bytes()
+    with pytest.raises(FileExistsError):
+        runner.write_evidence_bundle(directory, {}, {})
+    assert (directory / "manifest.json").read_bytes() == original
+
+
+def test_evidence_bundle_refuses_symlink_and_does_not_publish_failed_run(tmp_path):
+    target = tmp_path / "target"
+    target.mkdir()
+    link = tmp_path / "link"
+    link.symlink_to(target, target_is_directory=True)
+    with pytest.raises(FileExistsError):
+        runner.write_evidence_bundle(link, {}, {})
+    assert list(target.iterdir()) == []
+    failed = tmp_path / "failed"
+    with pytest.raises(TypeError):
+        runner.write_evidence_bundle(failed, {}, {"invalid": object()})
+    assert not (failed / "manifest.json").exists()

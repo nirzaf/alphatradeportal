@@ -929,6 +929,13 @@ following evidence before any writer is stopped or schema is changed:
 A PR checkbox, same-host source archive, Neon warm copy, or unverified backup
 statement is not Recovery Point evidence.
 
+The 074 rehearsal accepts `--evidence-directory <new-directory>` to retain its
+original synthetic 069 plan/receipt/artifact bytes alongside the measured 074
+summary. It refuses existing paths, writes private files, and publishes a
+checksum manifest only after both artifacts have been flushed. A missing
+manifest denotes incomplete evidence. This archive remains non-authorizing;
+it is not an activation receipt or a verified production Recovery Point.
+
 ### Forward-only recovery-controlled operator tooling
 
 The operator-selected mode `forward_only_no_database_restore` preserves current
