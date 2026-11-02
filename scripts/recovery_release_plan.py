@@ -308,8 +308,11 @@ PLAN_PROFILES[4] = {
     + ("072_promotion_approvals", "074_promotion_attribution"),
     "rollback_policy": "compatible_074_fallback_preserve_data_keep_fenced",
     "review_action": "RECOVERY_CONTROLLED_RELEASE_058_TO_074",
+    # This is a future live-activation gate, not a synthetic runner receipt.
+    "required_live_activation_gates": ("same_fence_product_id_count_digest_unchanged",),
     "compatible_source_diff_allowlist": (
         "backend/tests/test_recovery_074_draft_policy.py",
+        "backend/tests/test_recovery_074_origin_records.py",
         "backend/tests/test_recovery_074_release_boundaries.py",
         "backend/tests/test_recovery_controlled_release.py",
         "backend/tests/test_recovery_preservation_073.py",
@@ -714,6 +717,156 @@ def validate_plan(plan: Any, *, now: datetime | None = None) -> dict[str, Any]:
         "inventory_semantics": "planned_inventory_not_observed",
         "recovery_mode": "forward_only_no_database_restore",
         "restore_status": "untested_not_required_for_forward_only",
+    }
+
+
+def inspect_074_resume_origin(
+    plan: Any,
+    *,
+    marker: bytes,
+    prepared: bytes,
+    runtime_state: bytes,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Check supplied original records only; this never authorizes a resume.
+
+    The trusted operator must later read these bytes from protected paths under
+    its locks and independently verify Git ancestry, current runtime and fences.
+    """
+    require(
+        type(plan) is dict
+        and type(plan.get("version")) is int
+        and plan["version"] == 4,
+        "original 069 inspection requires the review-only 074 plan",
+    )
+    reviewed_plan = cast(dict[str, Any], plan)
+    result = validate_plan(reviewed_plan, now=now)
+    original = cast(dict[str, Any], reviewed_plan["resume_from"])
+
+    def read_record(raw: bytes, expected: str, label: str) -> dict[str, Any]:
+        require(
+            type(raw) is bytes and 0 < len(raw) <= MAX_BYTES, f"invalid {label} bytes"
+        )
+        require(hashlib.sha256(raw).hexdigest() == expected, f"{label} digest mismatch")
+        try:
+            value = json.loads(raw, object_pairs_hook=_unique_object)
+        except (ValueError, UnicodeError, RecursionError) as exc:
+            raise PlanError(f"malformed {label}") from exc
+        require(type(value) is dict, f"invalid {label}")
+        digest(value)  # Reject non-finite or oversized JSON values.
+        return cast(dict[str, Any], value)
+
+    old_marker = read_record(marker, original["marker_sha256"], "original marker")
+    old_prepared = read_record(
+        prepared, original["prepared_sha256"], "original prepared record"
+    )
+    snapshot = read_record(
+        runtime_state, original["runtime_state_sha256"], "original runtime state"
+    )
+    old_profile = plan_profile(3)
+    require(
+        old_marker.get("status") == "activation_in_progress"
+        and old_marker.get("target_schema") == old_profile["target_schema"]
+        and old_marker.get("pre_change_sha") == reviewed_plan["pre_change_sha"]
+        and old_marker.get("plan_sha256") == original["plan_sha256"]
+        and old_marker.get("candidate_sha") == original["candidate_sha"]
+        and type(old_marker.get("started_at")) is str
+        and bool(old_marker["started_at"]),
+        "original marker identity mismatch",
+    )
+    require(
+        type(old_prepared.get("plan_version")) is int
+        and old_prepared["plan_version"] == 3
+        and old_prepared.get("plan_sha256") == original["plan_sha256"]
+        and old_prepared.get("target_schema") == old_profile["target_schema"],
+        "original prepared plan identity mismatch",
+    )
+    sources = fields(
+        old_prepared.get("sources"),
+        {"candidate", "pre_change", "post_schema_fallback"},
+        "original prepared sources",
+    )
+    expected_shas = {
+        "candidate": original["candidate_sha"],
+        "pre_change": reviewed_plan["pre_change_sha"],
+        "post_schema_fallback": old_profile["post_schema_fallback_sha"],
+    }
+    for role, value in sources.items():
+        source = fields(
+            value, {"sha", "archive_sha256", "images"}, f"original {role} source"
+        )
+        require(
+            source["sha"] == expected_shas[role], f"original {role} source mismatch"
+        )
+        token(source["archive_sha256"], r"[0-9a-f]{64}", f"original {role} archive")
+        images = fields(
+            source["images"],
+            set(old_profile["image_sets"][role]),
+            f"original {role} images",
+        )
+        for image in images.values():
+            token(image, r"sha256:[0-9a-f]{64}", f"original {role} image")
+
+    db = snapshot.get("db")
+    token(db, r"[0-9a-f]{64}", "original database container")
+    listener = cast(dict[str, Any], snapshot.get("listener"))
+    require(
+        type(listener) is dict
+        and {"effective", "source", "sourcefile", "auto_override", "published_ports"}
+        <= set(listener)
+        and all(
+            type(listener[key]) is str for key in ("effective", "source", "sourcefile")
+        )
+        and listener["source"] != "command line"
+        and (
+            type(listener["auto_override"]) is str
+            if listener["sourcefile"].endswith("/postgresql.auto.conf")
+            else listener["auto_override"] is None
+        )
+        and type(listener["published_ports"]) is dict,
+        "original listener snapshot is incomplete",
+    )
+    containers = cast(list[Any], snapshot.get("containers"))
+    require(
+        type(containers) is list and 1 <= len(containers) <= 128,
+        "invalid original containers",
+    )
+    identities = set()
+    databases = []
+    for value in containers:
+        require(type(value) is dict, "invalid original container")
+        container = cast(dict[str, Any], value)
+        token(container.get("id"), r"[0-9a-f]{64}", "original container ID")
+        token(
+            container.get("service"),
+            r"[a-z][a-z0-9-]{0,63}",
+            "original container service",
+        )
+        require(
+            container["id"] not in identities
+            and type(container.get("running")) is bool
+            and type(container.get("restart_policy")) is dict,
+            "original container snapshot is incomplete or duplicated",
+        )
+        identities.add(container["id"])
+        if container["service"] == "db":
+            databases.append(container)
+    require(
+        len(databases) == 1
+        and databases[0]["id"] == db
+        and databases[0]["running"] is True,
+        "original database snapshot mismatch",
+    )
+    return {
+        "status": "review_only_supplied_original_records_match",
+        "plan_sha256": result["plan_sha256"],
+        "activation_authorized": False,
+        "record_provenance_verified": False,
+        "source_ancestry_verified": False,
+        "live_runtime_verified": False,
+        "writer_fence_verified": False,
+        "fallback_qualified": False,
+        "real_product_preservation_verified": False,
     }
 
 
@@ -1143,7 +1296,14 @@ def prepare_validation(plan: Any, *, now: datetime | None = None) -> dict[str, A
             profile_status="review_only_no_074_runner_or_continuation",
             original_marker_verified=False,
             fallback_qualified=False,
-            restore_gate="unqualified_restore_purge_and_session_reconciliation_required",
+            required_live_activation_gates=list(
+                profile["required_live_activation_gates"]
+            ),
+            live_activation_gates_verified=False,
+            future_restore_policy=(
+                "clear_promotion_consent_attribution_rotate_proofs_and_reconcile_sessions_before_reopening"
+            ),
+            future_restore_procedure="unqualified",
         )
     return result
 

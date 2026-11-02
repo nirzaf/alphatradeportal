@@ -1248,6 +1248,9 @@ Local recovery-tool tests also cover preservation of protected host-unit backups
 during replacement-plan resume and verify that the draft 074 profile rejects
 operator build, rehearsal receipt validation and activation. These tests do not
 qualify a 074 release or establish a production writer fence.
+Additional tests check the draft profile's handling of supplied original
+activation records. A matching synthetic record is not evidence of a live
+fence or preservation of production products.
 
 An additional isolated promotion-privacy rehearsal, 2026-11-02, rotated the
 non-identifying proof generation and purged synthetic attribution rows in one
