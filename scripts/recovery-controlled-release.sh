@@ -1438,6 +1438,26 @@ def runtime_override(stage, role, prepared):
     path.write_text(json.dumps({'services': services}))
     return path
 
+def wait_public_release(candidate, domain):
+    """Allow bounded startup time without accepting a partial or wrong release."""
+    for attempt in range(30):
+        try:
+            statuses = [run('curl', '--max-time', '5', '--silent', '--output', '/dev/null',
+                            '--write-out', '%{http_code}', '-H', 'Host: ' + host,
+                            '-H', 'X-Forwarded-Proto: https', INGRESS + '/')
+                        for host in (domain, 'admin.' + domain, 'superadmin.' + domain)]
+            ready = json.loads(run('curl', '--fail', '--max-time', '5', '--silent',
+                                   '-H', 'Host: api.' + domain,
+                                   '-H', 'X-Forwarded-Proto: https',
+                                   INGRESS + '/api/v1/health/ready'))
+            if statuses == ['200'] * 3 and isinstance(ready, dict) and ready.get('release') == candidate:
+                return
+        except (ValueError, OSError, subprocess.SubprocessError):
+            pass
+        if attempt < 29:
+            time.sleep(2)
+    raise ValueError('public portal/readiness checks failed; maintenance retained')
+
 def start_compatible(stage, role, prepared, db, plan, result):
     source = stage / role / prepared['sources'][role]['sha']
     override = runtime_override(stage, role, prepared)
@@ -1597,16 +1617,7 @@ def activate_steps(plan, stage, prepared, db, result):
     run('docker', 'stop', MAINTENANCE)
     try:
         compose(source, override, 'up', '-d', '--no-build', '--no-deps', 'nginx')
-        for host in (domain, 'admin.' + domain, 'superadmin.' + domain):
-            require(run('curl', '--max-time', '10', '--silent', '--output', '/dev/null',
-                        '--write-out', '%{http_code}', '-H', 'Host: ' + host,
-                        '-H', 'X-Forwarded-Proto: https',
-                        'http://127.0.0.1:8081/') == '200', 'portal health failed')
-        ready = json.loads(run('curl', '--fail', '--max-time', '10', '--silent',
-                               '-H', 'Host: api.' + domain,
-                               '-H', 'X-Forwarded-Proto: https',
-                               INGRESS + '/api/v1/health/ready'))
-        require(ready.get('release') == candidate, 'public readiness identity mismatch')
+        wait_public_release(candidate, domain)
     except (ValueError, OSError, subprocess.SubprocessError):
         for row in inventory():
             if row['Config']['Labels']['com.docker.compose.service'] == 'nginx':

@@ -1251,6 +1251,11 @@ their registers.
 
 ### 22.1 Current-release behavior notes
 
+Local deployment follow-up: production notification workers remove the development
+source bind; Loki health commands receive read-only static host tools, and controlled
+activation waits a bounded time for all public health gates. See the deployment
+runbook for host prerequisites; these source corrections await a new deployment.
+
 Locally implemented PWA prompt correction (not deployed): signed-in and edited-work states explain
 why Update now is unavailable and disable that action. Later remains available;
 activation guards and cross-window locking remain mandatory.
@@ -2055,6 +2060,11 @@ Catalog robustness owns `backend/app/modules/catalog/validation.py`,
 security decisions are in [Catalog robustness](./CATALOG_ROBUSTNESS.md).
 
 ### 24.2 Feature → files
+
+Production runtime recovery contracts: `docker-compose.prod.yml`,
+`scripts/check-compose-topology.py`, `scripts/recovery-controlled-release.sh`,
+`backend/tests/test_compose_otp_mailbox.py` and
+`backend/tests/test_recovery_controlled_release.py`.
 
 PWA update eligibility and explanatory messages: `packages/shared/src/pwa/PwaBoundary.tsx`,
 `packages/shared/src/i18n/translations/`, `packages/shared/test/PwaBoundary.test.tsx`

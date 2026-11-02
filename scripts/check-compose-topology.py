@@ -23,11 +23,12 @@ DIGEST_PINNED_IMAGE = re.compile(r"[a-z0-9][a-z0-9._/:-]*@sha256:[0-9a-f]{64}")
 LOCAL_IMAGE_PREFIX = "alphatrade-"
 
 
-def compose_config(*files: str) -> dict:
+def compose_config(*files: str, profile: str | None = None) -> dict:
     result = subprocess.run(
         [
             "docker",
             "compose",
+            *(["--profile", profile] if profile else []),
             *sum((["-f", file] for file in files), []),
             "config",
             "--format",
@@ -65,6 +66,32 @@ def assert_test_super_admin_mailbox(config: dict) -> None:
     mailbox = auth.get("SUPER_ADMIN_OTP_EMAIL")
     if not mailbox or browser.get("TEST_SUPER_ADMIN_OTP_EMAIL") != mailbox:
         raise AssertionError("test auth and browser Super Admin OTP mailboxes differ")
+
+
+def assert_immutable_worker_source(config: dict) -> None:
+    for name in ("worker", "worker-media", "worker-maintenance"):
+        for mount in service(config, name).get("volumes", []):
+            if mount.get("type") == "bind" and mount.get("target") == "/code/app":
+                raise AssertionError(
+                    f"production {name} must use immutable image source"
+                )
+
+
+def assert_loki_health_tools(config: dict) -> None:
+    mounts = {
+        mount.get("target"): mount
+        for mount in service(config, "loki").get("volumes", [])
+    }
+    for target in ("/bin/sh", "/usr/bin/wget", "/usr/bin/grep"):
+        mount = mounts.get(target, {})
+        if (
+            mount.get("type") != "bind"
+            or mount.get("source") != "/usr/bin/busybox"
+            or mount.get("read_only") is not True
+        ):
+            raise AssertionError(
+                "production Loki health tools require read-only static BusyBox mounts"
+            )
 
 
 def assert_healthcheck_disabled(config: dict, name: str) -> None:
@@ -197,6 +224,12 @@ def main() -> int:
         (test, "test-rustfs"),
     )
 
+    assert_immutable_worker_source(production)
+    assert_loki_health_tools(
+        compose_config(
+            "docker-compose.yml", "docker-compose.prod.yml", profile="observability"
+        )
+    )
     assert_no_host_ports(production, "app")
     assert_no_host_ports(production, "db")
     assert_no_host_ports(production, "rustfs")

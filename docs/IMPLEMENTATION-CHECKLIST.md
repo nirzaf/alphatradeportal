@@ -131,6 +131,14 @@ work protection, Later, safe upgrade/rollback and cross-window deferral. The pha
 gate passed. This correction has not been deployed; it is separate from the
 completed release above.
 
+**G9-05 follow-up prepared locally:** production workers use immutable image
+source without the development bind; Loki retains its HTTP readiness probe with
+read-only host static-BusyBox tool mounts; gateway startup checks retry within a
+fixed bound and still require all three portals plus exact release identity.
+Operator/topology tests cover connection startup failures, wrong releases,
+failed portals, malformed responses, mutable worker source and writable tool
+mounts. This subsequent source correction is not a new production deployment.
+
 ## Overall Business Objectives & Requirements Framework
 
 The 51 requirements in the AlphaTradeCentre Implementation Checklist define the intended capabilities of the platform, showing what each feature does (purpose) and the business result it should achieve (objective). These describe intended capabilities across the full functional scope, not necessarily features already deployed to production.
