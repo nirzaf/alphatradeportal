@@ -1251,6 +1251,10 @@ their registers.
 
 ### 22.1 Current-release behavior notes
 
+**Recovery job history (candidate).** The controller selects the 50 most
+recently updated job records before the portal displays ten. This corrects
+random-ID ordering; production adoption remains unverified until deployment.
+
 **Installable portal shells (PWA).** Buyer, Admin and Super Admin have distinct
 origin-scoped manifests, branded icons and prompt-controlled service workers.
 Only generated JS/CSS, HTML, manifest and an explicit icon/logo list are precached;
@@ -2243,6 +2247,9 @@ and preservation of the last successful report on a failed manifest scan.
 required checksum validation. URL layout regressions live in
 `backend/tests/test_media_reference_urls.py`. The release and recovery
 procedure is documented in [Deployment](./DEPLOYMENT.md).
+The bounded recovery job history is selected by last update in
+`scripts/alphatrade_recovery_controller.py`; its ordering regression is covered
+by `backend/tests/test_recovery_control_plane.py`.
 `backend/tests/test_release_checkpoint.py` runs the remote health/post-health shell
 with a stdin-consuming Docker stub, proving that the checkpoint executes and
 that a checkpoint failure propagates to the deployment result.
