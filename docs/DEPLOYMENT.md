@@ -60,8 +60,9 @@ honor attribution withdrawal, observation deletion, or retention after the new
 feature is used. Its no-op downgrade preserves facts; it does not establish a
 safe older application rollback. A release requires a verified Recovery Point,
 effective writer fencing and a separately demonstrated compatible recovery
-path. No 074 controlled-release profile or production qualification has been
-established.
+path. A review-only 074 planning profile exists, but it cannot validate a
+rehearsal receipt, build operator inputs, resume an activation or authorize a
+deployment. No 074 production qualification has been established.
 
 Before any separately authorized rollout, complete the acceptance register in
 [Access control](./ACCESS_CONTROL.md), drain old auth/backend/profile writers,
@@ -936,6 +937,11 @@ marker before binding the new plan; it never clears a pending marker or starts
 application services during preflight. Do not terminate a lock-holding failed
 operator or edit its marker by hand. If any precondition differs, retain
 maintenance and stop for root review.
+
+For a replacement plan, resume also verifies and carries the protected saved
+host-unit definitions referenced by the original runtime snapshot. Missing,
+modified or conflicting backups stop the continuation before marker rebinding.
+This safeguard does not qualify the review-only schema-074 profile.
 
 Host-job fencing skips only uninstantiated systemd template definitions. Every
 concrete service, timer, path, or socket instance remains inspected. The Docker

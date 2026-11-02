@@ -2690,3 +2690,9 @@ minimum. The last successful mirror cycle remained 2026-10-24 20:00:57 UTC.
 No live slot, configuration, service, marker or product was changed. A bounded
 capacity exception, queue audit and replay require a separately reviewed plan;
 an old application is not a compatible schema-074 fallback.
+
+The local recovery tooling now preserves and verifies host-unit backups when a
+replacement plan resumes an earlier activation. A review-only 074 planning
+profile names a prospective fallback source but rejects build, rehearsal receipt
+validation and activation; its marker, runner and fallback remain unqualified.
+This work does not repair the stopped Neon mirror or authorize a release.

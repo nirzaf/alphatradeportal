@@ -117,6 +117,21 @@ def test_pre_074_source_is_rejected_after_the_actual_074_migration(tmp_path):
     )
 
 
-def test_no_074_recovery_profile_is_enabled_without_a_reviewed_fallback():
-    with pytest.raises(policy.PlanError, match="unsupported plan version"):
-        policy.plan_profile(4)
+def test_074_review_profile_cannot_activate_without_qualified_evidence(operator_module):
+    assert policy.plan_profile(4)["name"] == "schema-058-to-074-review-only"
+    with pytest.raises(ValueError, match="review-only"):
+        operator_module.activation_gate({"version": 4}, {})
+
+
+def test_074_review_profile_cannot_start_operator_build(operator_module, monkeypatch):
+    monkeypatch.setattr(
+        operator_module,
+        "read_protected",
+        lambda _path: {
+            "action": "BUILD_IMMUTABLE_RELEASE_INPUTS",
+            "profile_version": 4,
+            "approved_candidate_sha": "a" * 40,
+        },
+    )
+    with pytest.raises(ValueError, match="root-reviewed candidate build request"):
+        operator_module.bootstrap_build()

@@ -394,7 +394,14 @@ def test_retained_schema_rejects_a_later_candidate_head(fallback_tree, candidate
         preservation.validate_retained_073(candidate_073_tree, fallback_tree)
 
 
-@pytest.mark.parametrize("version", [0, 4, 73, "3", None])
+@pytest.mark.parametrize("version", [0, 73, "3", None])
 def test_no_new_or_older_evidence_can_enable_a_073_profile(version):
     with pytest.raises(policy.PlanError, match="unsupported plan version"):
         policy.plan_profile(version)
+
+
+def test_074_review_profile_does_not_create_a_073_profile():
+    assert policy.plan_profile(4)["target_schema"] == "074_promotion_attribution"
+    assert all(
+        profile["target_schema"] != preservation.TARGET for profile in policy.PLAN_PROFILES.values()
+    )

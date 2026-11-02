@@ -1244,6 +1244,11 @@ old application as a schema-074 fallback. Its 28 isolation and preservation guar
 tests passed. This is not an exact-image release rehearsal, a physical-media
 restore, a live Recovery Point, a writer fence, or a compatible fallback proof.
 
+Local recovery-tool tests also cover preservation of protected host-unit backups
+during replacement-plan resume and verify that the draft 074 profile rejects
+operator build, rehearsal receipt validation and activation. These tests do not
+qualify a 074 release or establish a production writer fence.
+
 An additional isolated promotion-privacy rehearsal, 2026-11-02, rotated the
 non-identifying proof generation and purged synthetic attribution rows in one
 transaction. It exercised old proofs, session validity, lock ordering, rollback
