@@ -157,8 +157,12 @@ for (const portal of portals) {
       await expect(page.getByLabel("PWA draft fixture")).toHaveValue("unfinished work");
       await page.locator('aside[aria-label="App options"] summary').click();
       await page.getByRole("button", { name: "Update available", exact: true }).click();
-      await page.getByRole("button", { name: "Update now", exact: true }).click();
-      await expect(page.getByText(/^Update deferred\./)).toBeVisible();
+      await expect(page.getByRole("button", { name: "Update now", exact: true })).toBeDisabled();
+      await expect(
+        page.getByText(
+          "Finish your current work, then close and reopen this window before updating.",
+        ),
+      ).toBeVisible();
       await expect(page.locator('[data-release="pwa-test-a"]')).toBeVisible();
       await expect(page.getByLabel("PWA draft fixture")).toHaveValue("unfinished work");
     });

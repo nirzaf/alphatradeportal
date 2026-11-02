@@ -103,7 +103,10 @@ describe("PWA safety boundary", () => {
     await screen.findByRole("button", { name: "Update now" });
     expect(postMessage).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Update now" }));
-    expect(screen.getByText(en.pwaUpdateDeferred)).toBeTruthy();
+    expect(screen.getByText(en.pwaUpdateSignOut)).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Update now" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
     expect(postMessage).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Later" }));
     expect(screen.queryByRole("button", { name: "Update now" })).toBeNull();
@@ -248,4 +251,35 @@ it("defers for prefilled signed-out forms even without a trusted input event", a
   fireEvent.click(screen.getByRole("button", { name: "Update now" }));
   expect(postMessage).not.toHaveBeenCalled();
   expect(screen.getByText(en.pwaUpdateDeferred)).toBeTruthy();
+});
+
+it("explains and disables activation during an in-flight mutation, then restores eligibility", async () => {
+  const postMessage = vi.fn();
+  state.register.mockResolvedValue({
+    waiting: { postMessage },
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    update: vi.fn().mockResolvedValue(undefined),
+  });
+  const client = mount(true, "");
+  const update = await screen.findByRole("button", { name: "Update now" });
+  let finish = () => {};
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const mutation = client.getMutationCache().build(client, { mutationFn: () => pending });
+  let completed: Promise<void>;
+  act(() => {
+    completed = mutation.execute(undefined);
+  });
+  await waitFor(() => expect((update as HTMLButtonElement).disabled).toBe(true));
+  expect(screen.getByText(en.pwaUpdateFinishWork)).toBeTruthy();
+  expect(update.getAttribute("aria-describedby")).toBe("pwa-update-reason");
+  fireEvent.click(update);
+  expect(postMessage).not.toHaveBeenCalled();
+  await act(async () => {
+    finish();
+    await completed;
+  });
+  await waitFor(() => expect((update as HTMLButtonElement).disabled).toBe(false));
 });
