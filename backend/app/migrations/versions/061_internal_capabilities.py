@@ -13,12 +13,14 @@ branch_labels = None
 depends_on = None
 migration_safety = {
     "revision": "061_internal_capabilities",
-    "classification": "expand",
-    "previous_release_compatible": True,
-    "destructive_operations": [],
-    "downgrade_strategy": "reversible",
-    "requires_recovery_point": False,
-    "recovery_strategy": "automatic",
+    "classification": "high_risk",
+    "previous_release_compatible": False,
+    "destructive_operations": [
+        "new_permission_codes_incompatible_with_older_authorization_registry"
+    ],
+    "downgrade_strategy": "irreversible",
+    "requires_recovery_point": True,
+    "recovery_strategy": "recovery_controlled_release",
 }
 
 # Complete frozen registry/evaluator. No role/default/override rows are changed.
@@ -33,36 +35,5 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # The registry body is the only object this revision changes. Restoring the
-    # predecessor registry leaves granted capability rows untouched and makes
-    # any code the older release cannot interpret fail closed.
-    op.execute(r"""
-CREATE OR REPLACE FUNCTION access_effective_permissions(p_user_id bigint) RETURNS text[] LANGUAGE plpgsql STABLE AS $$
-    DECLARE
-      registry constant jsonb := '{"inventory.read":{"personas":["admin","catalog_staff"],"requires":[]},"catalog.read":{"personas":["admin","catalog_staff"],"requires":["inventory.read"]},"catalog.write":{"personas":["admin","catalog_staff"],"requires":["catalog.read"]},"catalog.prices.write":{"personas":["admin","catalog_staff"],"requires":["catalog.read"]},"inventory.adjust":{"personas":["admin","catalog_staff"],"requires":["inventory.read"]},"categories.write":{"personas":["admin","catalog_staff"],"requires":["catalog.read"]},"media.read":{"personas":["admin","catalog_staff"],"requires":[]},"media.write":{"personas":["admin","catalog_staff"],"requires":["media.read"]},"banners.write":{"personas":["admin","catalog_staff"],"requires":[]},"buyers.read":{"personas":["admin"],"requires":[]},"buyers.manage":{"personas":["admin"],"requires":["buyers.read"]},"orders.read":{"personas":["admin"],"requires":[]},"orders.manage":{"personas":["admin"],"requires":["orders.read"]},"reports.read":{"personas":["admin"],"requires":[]},"reports.export":{"personas":["admin"],"requires":["reports.read"]},"sales.targets.manage":{"personas":["admin"],"requires":["reports.read"]},"sales.attribution.manage":{"personas":["admin"],"requires":["reports.read","orders.read","buyers.read"]},"sales.adjustments.manage":{"personas":["admin"],"requires":["reports.read","orders.read"]},"business.settings.manage":{"personas":["admin"],"requires":[]},"staff.read":{"personas":["admin"],"requires":[]},"staff.manage":{"personas":["admin"],"requires":["staff.read"]},"staff.sessions.read":{"personas":["admin"],"requires":["staff.read"]},"staff.sessions.revoke":{"personas":["admin"],"requires":["staff.sessions.read"]},"staff.audit.read":{"personas":["admin"],"requires":["staff.read"]},"feedback.submit":{"personas":["admin","catalog_staff"],"requires":[]}}'::jsonb;
-      persona text; assigned bigint; role_persona text; archived timestamptz;
-      grants text[]; allows text[]; denies text[]; effective text[]; permission text; prerequisite text;
-    BEGIN
-      SELECT role,access_role_id INTO persona,assigned FROM portal_users WHERE id=p_user_id;
-      IF persona NOT IN ('admin','catalog_staff') OR assigned IS NULL THEN RETURN NULL; END IF;
-      SELECT base_role,archived_at INTO role_persona,archived FROM access_roles WHERE id=assigned;
-      IF role_persona IS DISTINCT FROM persona OR archived IS NOT NULL THEN RETURN NULL; END IF;
-      SELECT coalesce(array_agg(permission_code),ARRAY[]::text[]) INTO grants FROM access_role_permissions WHERE access_role_id=assigned;
-      SELECT coalesce(array_agg(permission_code) FILTER(WHERE effect='allow'),ARRAY[]::text[]),coalesce(array_agg(permission_code) FILTER(WHERE effect='deny'),ARRAY[]::text[]) INTO allows,denies FROM user_permission_overrides WHERE user_id=p_user_id;
-      FOREACH permission IN ARRAY (grants||allows||denies) LOOP
-        IF NOT registry ? permission OR NOT (registry->permission->'personas') ? persona THEN RETURN NULL; END IF;
-      END LOOP;
-      FOREACH permission IN ARRAY grants LOOP
-        FOR prerequisite IN SELECT jsonb_array_elements_text(registry->permission->'requires') LOOP
-          IF NOT prerequisite=ANY(grants) THEN RETURN NULL; END IF;
-        END LOOP;
-      END LOOP;
-      SELECT coalesce(array_agg(DISTINCT p ORDER BY p),ARRAY[]::text[]) INTO effective FROM unnest(grants||allows) p WHERE NOT p=ANY(denies);
-      FOREACH permission IN ARRAY effective LOOP
-        FOR prerequisite IN SELECT jsonb_array_elements_text(registry->permission->'requires') LOOP
-          IF NOT prerequisite=ANY(effective) THEN RETURN NULL; END IF;
-        END LOOP;
-      END LOOP;
-      RETURN effective;
-    END $$;
-""")
+    # Preserve the extended evaluator and any new grants; never widen old authority.
+    op.execute(sa.text("SELECT 1"))
