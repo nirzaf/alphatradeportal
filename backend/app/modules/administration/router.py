@@ -1154,7 +1154,7 @@ async def patch_settings(
             existing.updated_by = super_admin.id
         else:
             db.add(SystemSetting(key=key, value_json=value, updated_by=super_admin.id))
-        audit_values[key] = value
+        audit_values[key] = "updated" if key == "order_webhook_receiver_url" else value
     await audit_service.record_event(
         db,
         event_type="super_admin_settings_changed",

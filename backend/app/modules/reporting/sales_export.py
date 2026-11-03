@@ -6,11 +6,11 @@ apostrophe prefix; no universal spreadsheet round-trip safety is claimed.
 
 import csv
 import io
-import unicodedata
 
 from fastapi import HTTPException
 
 from app.modules.reporting.sales_schemas import SalesOrderReport, SalesReport
+from app.platform.http.csv_safety import safe_text
 
 MAX_EXPORT_ROWS = 10000
 MAX_EXPORT_BYTES = 8 * 1024 * 1024
@@ -58,16 +58,6 @@ METADATA_COLUMNS = [
     "currency",
     "quantity_unit",
 ]
-
-
-def safe_text(value: str) -> str:
-    normalized = unicodedata.normalize("NFKC", value)
-    candidate = normalized.lstrip()
-    while candidate and (
-        unicodedata.category(candidate[0]).startswith("C") or candidate[0].isspace()
-    ):
-        candidate = candidate[1:].lstrip()
-    return "'" + value if candidate.startswith(("=", "+", "-", "@")) else value
 
 
 def serialize_csv(

@@ -1,4 +1,4 @@
-import { request, requestFormData } from "@alphatrade/shared/api";
+import { request, requestFile, requestFormData } from "@alphatrade/shared/api";
 import type {
   LocalizedProductValues,
   ProductImageAsset,
@@ -63,6 +63,10 @@ export type AdminProductListResponse = Omit<
   components["schemas"]["AdminProductListResponse"],
   "items"
 > & { items: AdminProductDetail[] };
+
+export function downloadCatalog(signal?: AbortSignal) {
+  return requestFile("/admin/products/export", { signal, cache: "no-store" });
+}
 
 // A blank SKU means "generate one", so it is left out of the payload entirely
 // instead of being sent as "". An explicit SKU is sent trimmed. Key order is

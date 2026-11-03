@@ -107,6 +107,20 @@ class MappingResult(FakeResult):
     [
         ("buyer_maintenance_mode", True, ["true"]),
         ("enable_inventory", False, [0]),
+        (
+            "order_webhook_receiver_url",
+            "https://receiver.example/orders",
+            [
+                None,
+                "http://receiver.example",
+                "https://user:secret@receiver.example",
+                "https://receiver.example/?token=secret",
+                "https://receiver.example/#x",
+                "https://receiver.example:99999",
+                "https://receiver.example/\n",
+                "https://receiver.example/" + "x" * 2049,
+            ],
+        ),
         ("outbox_flush_enabled", True, [None]),
         ("outbox_flush_interval_seconds", 30, ["30", 4, 301]),
         ("outbox_flush_batch_size", 25, ["25", 0, 101]),

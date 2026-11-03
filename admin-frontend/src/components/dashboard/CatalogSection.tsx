@@ -6,12 +6,17 @@ import {
   categoryPathLabel,
   sellingUnitLabel,
   useLanguage,
+  useEffectiveAccess,
 } from "@alphatrade/shared";
+import { getAccessTokenClaims } from "@alphatrade/shared/auth";
+import { useEffect, useRef, useState } from "react";
+import { downloadCatalog } from "@/api/catalog";
 import type { AdminProductDetail } from "@/api/catalog";
 import { Link, useLocation } from "react-router-dom";
 import {
   Archive,
   ArchiveRestore,
+  Download,
   Image,
   Package,
   Pencil,
@@ -86,6 +91,59 @@ export default function CatalogSection({
   onStatus,
 }: Props) {
   const { t, language, formatCurrency, formatNumber } = useLanguage();
+  const access = useEffectiveAccess();
+  const supportSession = Boolean(getAccessTokenClaims().support_session_id);
+  const canDownload = access.state === "ready" && access.can("catalog.read") && !supportSession;
+  const downloadContext = `${access.principalKey}:${canDownload}`;
+  const currentContext = useRef(downloadContext);
+  currentContext.current = downloadContext;
+  const controller = useRef<AbortController | null>(null);
+  const [downloadState, setDownloadState] = useState<{
+    context: string;
+    status: "idle" | "pending" | "error";
+  }>({ context: downloadContext, status: "idle" });
+  const downloading =
+    downloadState.context === downloadContext && downloadState.status === "pending";
+  const downloadError =
+    downloadState.context === downloadContext && downloadState.status === "error";
+  useEffect(
+    () => () => {
+      controller.current?.abort();
+      controller.current = null;
+    },
+    [downloadContext],
+  );
+
+  async function exportCatalog() {
+    if (!canDownload || controller.current) return;
+    const request = new AbortController();
+    const context = downloadContext;
+    controller.current = request;
+    setDownloadState({ context, status: "pending" });
+    try {
+      const file = await downloadCatalog(request.signal);
+      if (request.signal.aborted || currentContext.current !== context) return;
+      const url = URL.createObjectURL(file.blob);
+      try {
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "catalog.csv";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+      } finally {
+        setTimeout(() => URL.revokeObjectURL(url), 0);
+      }
+    } catch {
+      if (!request.signal.aborted && currentContext.current === context)
+        setDownloadState({ context, status: "error" });
+      return;
+    } finally {
+      if (controller.current === request) controller.current = null;
+    }
+    if (!request.signal.aborted && currentContext.current === context)
+      setDownloadState({ context, status: "idle" });
+  }
   const location = useLocation();
   const hasFilters = Boolean(search.trim() || category || inStock || activity !== "active");
   const pageStart = totalCount === 0 ? 0 : (page - 1) * 10 + 1;
@@ -142,6 +200,18 @@ export default function CatalogSection({
           <p className="text-sm text-slate-600 mt-1">{t("catalogManagementDesc")}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
+          {canDownload && (
+            <button
+              type="button"
+              onClick={exportCatalog}
+              disabled={downloading}
+              title={t("catalogDownloadAllHint")}
+              className="min-h-11 rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-brand"
+            >
+              <Download size={15} aria-hidden="true" className="inline mr-1" />
+              {t(downloading ? "catalogDownloading" : "catalogDownload")}
+            </button>
+          )}
           {onBulkEdit && (
             <button
               type="button"
@@ -183,6 +253,12 @@ export default function CatalogSection({
           </PermissionGate>
         </div>
       </div>
+
+      {downloadError && (
+        <p role="alert" className="text-sm text-red-700">
+          {t("catalogDownloadError")}
+        </p>
+      )}
 
       {onToggleSelection && (
         <div className="flex flex-wrap items-center gap-3 text-sm">

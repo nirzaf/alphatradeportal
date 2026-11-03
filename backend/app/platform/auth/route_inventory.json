@@ -374,6 +374,12 @@
     "permissions": ["catalog.read"],
     "endpoint": "app.modules.catalog.products_router.list_admin_products"
   },
+  "GET /api/v1/admin/products/export": {
+    "kind": "staff",
+    "permissions": ["catalog.read"],
+    "support_forbidden": true,
+    "endpoint": "app.modules.catalog.products_router.export_admin_products"
+  },
   "GET /api/v1/admin/products/sku-availability": {
     "kind": "staff",
     "permissions": ["catalog.read"],

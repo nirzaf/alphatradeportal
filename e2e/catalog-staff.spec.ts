@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 import {
   ADMIN_URL,
   MAILPIT_URL,
@@ -103,6 +104,14 @@ test("@regression Admin manages restricted Catalog Staff and disable blocks an e
     await expect(
       staffPage.getByRole("heading", { name: "Catalog management", exact: true }),
     ).toBeVisible();
+    const [catalogDownload] = await Promise.all([
+      staffPage.waitForEvent("download"),
+      staffPage.getByRole("button", { name: "Download catalog (CSV)" }).click(),
+    ]);
+    expect(catalogDownload.suggestedFilename()).toBe("catalog.csv");
+    const catalogPath = await catalogDownload.path();
+    expect(catalogPath).toBeTruthy();
+    expect(await readFile(catalogPath!, "utf8")).toContain("sku,name,description");
     const oldCredential = await staffContext.request.post(`${ADMIN_URL}/api/auth/sign-in/email`, {
       headers: { Origin: new URL(ADMIN_URL).origin },
       data: { email, password: E2E_PASSWORD },

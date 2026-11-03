@@ -158,6 +158,44 @@ privacy/restore and business acceptance portions remain open. Feature deployment
 does not authorize inventory opening or activation. Neon remains paused pending
 DDL alignment; the co-located `l4l` project is out of scope.
 
+**Isolated generic restore rehearsal (3 November 2026):** a disposable Compose
+project ran the repository backup/restore script with its evidence directory
+redirected to a temporary location. PostgreSQL restored at schema 074; the seeded
+identity, product, order, history and audit checks passed, as did the media and
+claims round trips. This is synthetic local evidence, not a production Recovery
+Point or qualification of promotion-data purge, restored-session reconciliation,
+or an independent operational review.
+
+**Promotion privacy rehearsal (3 November 2026):** The isolated rehearsal
+passed its simulated restore-reset test (1/1) and the PostgreSQL attribution
+suite (56/56) on a new internal-network, temporary database, with no skips.
+The test exercises proof invalidation and preservation of synthetic business
+data. It does not qualify an operator procedure, a restored production copy,
+session reconciliation, or an independent privacy or recovery review.
+
+**Local regression run (3 November 2026):** `pnpm run test` passed on the
+working tree: 2,607 non-integration backend, 319 shared, 320 Buyer, 421 Admin,
+102 Super Admin and 123 auth tests. Seven PostgreSQL-dependent auth tests were
+skipped by that command. This is not a replacement for the full release gate
+or production acceptance.
+
+**PostgreSQL auth verification (3 November 2026):** A separate disposable
+PostgreSQL-backed auth coverage run passed 153/153 tests with no skips, including
+the database-dependent cases. The run redirected its reports to a temporary
+directory to preserve existing local coverage artifacts.
+
+**Blocking browser verification (3 November 2026):** On an isolated local
+candidate containing the catalog export and disabled webhook receiver setting,
+the blocking workflow passed 16 PWA checks and 220 browser journeys without
+retries. One opt-in authenticated PWA journey was skipped by that workflow and
+then passed separately (1/1) against a built Buyer app and isolated loopback
+proxies to the test auth and API services. This does not establish physical-device
+or production acceptance.
+
+**PostgreSQL integration run (3 November 2026):** The disposable pre-catalog-
+export snapshot passed 1,576 backend integration tests and 59 auth integration
+tests. It does not verify subsequent catalog-export changes.
+
 WhatsApp automation is deferred by the owner. Meta discovery confirmed Alpha
 Trading Co (`1146780134464360`) and AlphaTradeCentre Marketing app
 `1163315516349201`; Page and Instagram use cases were added and read back. The
@@ -446,6 +484,8 @@ partially verified/external scenarios. This is not production deployment evidenc
   - **Objective:** Enable reliable system integration.
   - **Status: Partial; local preparation only** — Migration 073 and a transactional outbox prepare the approved minimal order-status payload. An injected test transport exercises bounded retries, stable event IDs and terminal cleanup; enabling capture outside `ENVIRONMENT=test` fails closed. No live transport, scheduler, approved receiver protocol or production delivery exists, so the integration remains open.
   - **Owner decision (2026-11-02):** Leave order-webhook delivery disabled for now. The Meta Marketing API app is not an order-status receiver; select and approve a separate receiver and signing protocol before enabling this integration.
+  - **Local configuration (not deployed):** Super Admin system settings can save an HTTPS receiver address for future setup. Saving the address does not enable capture or delivery; production transport, signing agreement and activation remain outstanding. Do not enter credentials or query parameters in the address.
+  - **Local browser verification (2026-11-03):** The isolated Chromium, Firefox and WebKit Super Admin control-plane journeys each saved a synthetic receiver URL, verified the persisted settings response and refreshed form, and restored the original value (3/3, no retries, separate disposable stacks). This does not demonstrate external delivery or physical-device acceptance.
   - **Evidence:** `backend/app/modules/notifications/order_webhook.py`; `backend/app/modules/orders/lifecycle.py`; `backend/app/migrations/versions/073_order_webhook_outbox.py`; `backend/tests/test_order_webhook.py`; `backend/tests/integration/test_order_webhook.py`; external gate EXT-05.
   - **Verification (local, 2026-11-02):** The webhook/architecture unit cohort passed 43/43 and the isolated PostgreSQL webhook suite passed 14/14, covering transaction boundaries, stable identities, retries and the disabled-production guard. Terminal cleanup runs only when explicitly invoked; production receiver security, delivery and operations remain unverified.
 - [x] **Order traceability** — Maintain a visible history of status changes, responsible users, and relevant operational notes. <!-- G5-06 -->

@@ -7,7 +7,7 @@ import httpx
 import pytest
 from app.modules.administration import router as administration_router
 from app.modules.administration.router import _require_confirmation
-from app.modules.administration.schemas import ReasonRequest, StatusRequest
+from app.modules.administration.schemas import ReasonRequest, SettingPatch, StatusRequest
 from app.modules.buyers.lifecycle import BuyerTransitionResult
 from app.modules.catalog.models import (
     Product,
@@ -116,6 +116,26 @@ def test_confirmation_is_trimmed_case_insensitive_and_rejects_mismatch():
         _require_confirmation("wrong", "APPLY SETTINGS")
     assert mismatch.value.status_code == 422
     assert mismatch.value.detail == "CONFIRMATION_MISMATCH"
+
+
+@pytest.mark.asyncio
+async def test_webhook_receiver_setting_is_saved_without_leaking_url_to_audit(monkeypatch):
+    url = "https://receiver.example/orders"
+    db = FakeSession([FakeResult(None)])
+    audit = AsyncMock()
+    monkeypatch.setattr(administration_router.audit_service, "record_event", audit)
+    monkeypatch.setattr(administration_router, "get_values", AsyncMock(return_value={}))
+    body = SettingPatch(
+        values={"order_webhook_receiver_url": url},
+        reason="Prepare future receiver",
+        confirmation="APPLY SETTINGS",
+    )
+    request = Request({"type": "http", "method": "PATCH", "path": "/", "headers": []})
+    await administration_router.patch_settings(body, request, db, make_user(role="super_admin"))
+    assert db.added[0].key == "order_webhook_receiver_url"
+    assert db.added[0].value_json == url
+    assert audit.await_args.kwargs["new"] == {"order_webhook_receiver_url": "updated"}
+    assert administration_router.settings.order_webhook_enabled is False
 
 
 @pytest.mark.asyncio
