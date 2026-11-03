@@ -119,26 +119,35 @@ done
 "$systemctl_bin" start alphatrade-postgres-archive.service
 "$systemctl_bin" start alphatrade-media-reconcile.service
 
-# Reconcile all source objects, including those older than the recent-copy
-# window, before recording the complete off-host media state.
-(
-  # shellcheck disable=SC1090
-  source "$backup_env_file"
-  : "${RCLONE_CONFIG:?RCLONE_CONFIG must be set}"
-  : "${RCLONE_DEST:?RCLONE_DEST must be set}"
-  env -i \
-    PATH="$PATH" \
-    BACKUP_STATUS_DIR="$status_dir" \
-    RCLONE_CONFIG="$RCLONE_CONFIG" \
-    RCLONE_DEST="$RCLONE_DEST" \
-    python3 "$app_dir/scripts/generate-rustfs-manifest.py"
-)
-
 # The installed systemd unit can differ between host releases. Run both
 # required verifiers explicitly so the checkpoint refreshes both freshness
 # reports before the health gate.
-BACKUP_ENV_FILE="$backup_env_file" BACKUP_STATUS_DIR="$status_dir" \
-  "$app_dir/scripts/verify-rustfs-backup.sh" size
+verify_media_checkpoint() {
+  # The destination manifest must describe the final reconciliation attempt.
+  (
+    # shellcheck disable=SC1090
+    source "$backup_env_file" || exit
+    : "${RCLONE_CONFIG:?RCLONE_CONFIG must be set}"
+    : "${RCLONE_DEST:?RCLONE_DEST must be set}"
+    env -i \
+      PATH="$PATH" \
+      BACKUP_STATUS_DIR="$status_dir" \
+      RCLONE_CONFIG="$RCLONE_CONFIG" \
+      RCLONE_DEST="$RCLONE_DEST" \
+      python3 "$app_dir/scripts/generate-rustfs-manifest.py"
+  ) || return
+  BACKUP_ENV_FILE="$backup_env_file" BACKUP_STATUS_DIR="$status_dir" \
+    "$app_dir/scripts/verify-rustfs-backup.sh" size
+}
+
+# New media can arrive while the initial full reconciliation is running. Retry
+# once with a fresh full reconciliation; a second mismatch or any remaining
+# verification failure still fails the checkpoint and cannot record a point.
+if ! verify_media_checkpoint; then
+  echo "Media verification failed; running one full reconciliation retry." >&2
+  "$systemctl_bin" start alphatrade-media-reconcile.service
+  verify_media_checkpoint
+fi
 BACKUP_STATUS_DIR="$status_dir" ALPHATRADE_APP_DIR="$app_dir" \
   "$app_dir/scripts/verify-production-media-references.sh"
 BACKUP_STATUS_DIR="$status_dir" python3 "$app_dir/scripts/check-backup-health.py"

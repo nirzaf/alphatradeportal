@@ -7,6 +7,7 @@ import httpx
 import pytest
 from app.modules.administration import router as administration_router
 from app.modules.administration.router import _require_confirmation
+from app.modules.administration.runtime_settings import SystemSetting
 from app.modules.administration.schemas import ReasonRequest, SettingPatch, StatusRequest
 from app.modules.buyers.lifecycle import BuyerTransitionResult
 from app.modules.catalog.models import (
@@ -116,6 +117,71 @@ def test_confirmation_is_trimmed_case_insensitive_and_rejects_mismatch():
         _require_confirmation("wrong", "APPLY SETTINGS")
     assert mismatch.value.status_code == 422
     assert mismatch.value.detail == "CONFIRMATION_MISMATCH"
+
+
+@pytest.mark.asyncio
+async def test_settings_reject_inventory_activation_before_any_writes(monkeypatch):
+    db = FakeSession([])
+    db.execute = AsyncMock(
+        return_value=FakeResult(value=SystemSetting(key="enable_inventory", value_json=False))
+    )
+    audit = AsyncMock()
+    monkeypatch.setattr(administration_router.audit_service, "record_event", audit)
+    body = SettingPatch(
+        values={"buyer_maintenance_mode": True, "enable_inventory": True},
+        reason="Enable inventory",
+        confirmation="APPLY SETTINGS",
+    )
+    request = Request({"type": "http", "method": "PATCH", "path": "/", "headers": []})
+    with pytest.raises(HTTPException) as error:
+        await administration_router.patch_settings(body, request, db, make_user(role="super_admin"))
+    assert error.value.status_code == 409
+    assert error.value.detail == "INVENTORY_ACTIVATION_REQUIRED"
+    assert db.added == []
+    audit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_settings_reject_inventory_activation_when_setting_is_absent(monkeypatch):
+    db = FakeSession([])
+    db.execute = AsyncMock(return_value=FakeResult(value=None))
+    audit = AsyncMock()
+    monkeypatch.setattr(administration_router.audit_service, "record_event", audit)
+    monkeypatch.setitem(administration_router.SETTING_DEFAULTS, "enable_inventory", False)
+    body = SettingPatch(
+        values={"enable_inventory": True},
+        reason="Enable inventory",
+        confirmation="APPLY SETTINGS",
+    )
+    request = Request({"type": "http", "method": "PATCH", "path": "/", "headers": []})
+    with pytest.raises(HTTPException, match="INVENTORY_ACTIVATION_REQUIRED"):
+        await administration_router.patch_settings(body, request, db, make_user(role="super_admin"))
+    assert db.added == []
+    audit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_settings_accept_unchanged_enabled_inventory_and_unrelated_update(monkeypatch):
+    current = SystemSetting(key="enable_inventory", value_json=True)
+    db = FakeSession([])
+    db.execute = AsyncMock(
+        side_effect=[FakeResult(value=current), FakeResult(value=current), FakeResult(value=None)]
+    )
+    audit = AsyncMock()
+    monkeypatch.setattr(administration_router.audit_service, "record_event", audit)
+    monkeypatch.setattr(administration_router, "get_values", AsyncMock(return_value={}))
+    body = SettingPatch(
+        values={"enable_inventory": True, "buyer_maintenance_mode": True},
+        reason="Update settings",
+        confirmation="APPLY SETTINGS",
+    )
+    request = Request({"type": "http", "method": "PATCH", "path": "/", "headers": []})
+    await administration_router.patch_settings(body, request, db, make_user(role="super_admin"))
+    assert db.added[0].key == "buyer_maintenance_mode"
+    assert audit.await_args.kwargs["new"] == {
+        "enable_inventory": True,
+        "buyer_maintenance_mode": True,
+    }
 
 
 @pytest.mark.asyncio

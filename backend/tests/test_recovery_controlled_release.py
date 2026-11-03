@@ -1199,8 +1199,9 @@ def containers(operator):
 
 
 @pytest.mark.parametrize("published", [False, True])
+@pytest.mark.parametrize("operation_kind", ["schema_migration", "inventory_opening"])
 def test_fence_stops_all_scoped_writers_before_db_restart(
-    operator, monkeypatch, tmp_path, published
+    operator, monkeypatch, tmp_path, published, operation_kind
 ):
     operator.ROOT = tmp_path
     rows = containers(operator)
@@ -1217,6 +1218,9 @@ def test_fence_stops_all_scoped_writers_before_db_restart(
     monkeypatch.setattr(operator, "verify_503", lambda: events.append("503-check"))
     monkeypatch.setattr(operator, "drain_owned_clients", lambda db, rows: events.append("drain"))
     monkeypatch.setattr(operator, "protected", lambda path, **kwargs: path)
+    monkeypatch.setattr(
+        operator, "inventory_capture_database_network", lambda _db: {"name": "test-net"}
+    )
     listener = ["*"]
 
     def sql(db, statement):
@@ -1261,8 +1265,17 @@ def test_fence_stops_all_scoped_writers_before_db_restart(
     result = {"plan_sha256": "c" * 64}
     operator.PENDING_MARKER = tmp_path / "activation-pending.json"
     monkeypatch.setattr(operator, "sync_directory", lambda path: None)
-    assert operator.fence(plan, tmp_path, result) == "db"
+    assert operator.fence(plan, tmp_path, result, operation_kind=operation_kind) == "db"
+    marker = json.loads(operator.PENDING_MARKER.read_text())
+    assert marker.get("operation_kind", "schema_migration") == operation_kind
     restart = events.index(("docker", "restart", "db"))
+    database_restart_fence = ("docker", "update", "--restart=no", "db")
+    assert (database_restart_fence in events) is (operation_kind == "inventory_opening")
+    if operation_kind == "inventory_opening":
+        assert events.index(database_restart_fence) < events.index("host-jobs") < restart
+        assert json.loads((tmp_path / "runtime-state.json").read_text())["db_network"] == {
+            "name": "test-net"
+        }
     for row in rows[1:]:
         assert events.index(("docker", "stop", "--time", "30", row["Id"])) < restart
     assert (
@@ -1630,6 +1643,44 @@ def test_only_exact_finished_historical_transients_are_ignored(operator, monkeyp
         with pytest.raises(ValueError, match="unreviewed or active"):
             operator.fence_host_jobs(None)
     assert not any(command[1] in {"stop", "mask", "start"} for command in commands)
+
+
+@pytest.mark.parametrize(
+    "case",
+    ["finished", "quiet", "recheck", "active", "queued", "triggered", "persistent", "badname"],
+)
+def test_only_finished_transient_release_checkpoints_are_ignored(operator, monkeypatch, case):
+    suffix = {"quiet": "-quiet", "recheck": "-recheck", "badname": "-unknown"}.get(case, "")
+    name = "alphatrade-release-checkpoint-9bc1ea59" + suffix + ".service"
+    values = {
+        "Transient": "no" if case == "persistent" else "yes",
+        "ActiveState": "active" if case == "active" else "failed",
+        "Job": "7" if case == "queued" else "0",
+        "TriggeredBy": "unexpected.timer" if case == "triggered" else "",
+        "Triggers": "",
+    }
+    commands = []
+    monkeypatch.setattr(operator.Path, "exists", lambda _path: False)
+
+    def command(*args):
+        commands.append(args)
+        if args[1] == "list-unit-files":
+            return ""
+        if args[1] == "list-units":
+            return name + " loaded failed failed checkpoint"
+        if args[1] == "show":
+            return values[
+                next(arg.split("=", 1)[1] for arg in args if arg.startswith("--property="))
+            ]
+        pytest.fail("checkpoint must never be mutated")
+
+    monkeypatch.setattr(operator, "run", command)
+    if case in {"finished", "quiet", "recheck"}:
+        assert operator.observe_host_jobs() == []
+    else:
+        with pytest.raises(ValueError, match="unreviewed or active"):
+            operator.observe_host_jobs()
+    assert not any(command[1] in {"stop", "mask", "start", "reset-failed"} for command in commands)
 
 
 @pytest.mark.parametrize("reference", ["/opt/ckc/scripts/refresh.py", "DATABASE_URL"])

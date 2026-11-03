@@ -1117,6 +1117,25 @@ async def patch_settings(
     super_admin: RecentSuperAdmin,
 ) -> dict[str, Any]:
     _require_confirmation(body.confirmation, "APPLY SETTINGS")
+    # Starting inventory is a coordinated, forward-only cutover. Ordinary
+    # settings writes cannot prove the writer fence or opening reconciliation.
+    # Permit a no-op true value so a full settings form remains usable after
+    # the controlled operator has enabled inventory.
+    if body.values.get("enable_inventory") is True:
+        inventory_setting = (
+            await db.execute(
+                select(SystemSetting)
+                .where(SystemSetting.key == "enable_inventory")
+                .with_for_update()
+            )
+        ).scalar_one_or_none()
+        enabled = (
+            inventory_setting.value_json
+            if inventory_setting is not None
+            else SETTING_DEFAULTS["enable_inventory"]
+        )
+        if enabled is not True:
+            raise HTTPException(status_code=409, detail="INVENTORY_ACTIVATION_REQUIRED")
     audit_values: dict[str, Any] = {}
     for key, value in body.values.items():
         if key == "image_enhancement_api_key":

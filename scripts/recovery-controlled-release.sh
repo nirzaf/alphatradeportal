@@ -20,6 +20,7 @@ import argparse
 import fcntl
 import hashlib
 import importlib.util
+import ipaddress
 import json
 import os
 import re
@@ -78,6 +79,8 @@ DOCKER_BOOT_GUARD_CONFIG = Path('/etc/ckc-neon-mirror/publisher.json')
 DOCKER_BOOT_GUARD_SHA256 = 'b3fc046588555758e4a5db55ce91347b3cb5cd6005228ef7ecb17235351b82df'
 DOCKER_BOOT_GUARD_EXECSTART = [
     '/usr/bin/dockerd', '-H', 'fd://', '--containerd=/run/containerd/containerd.sock']
+INVENTORY_SUPERVISOR_TEMPLATE = Path('/etc/systemd/system/ckc-inventory-activation@.service')
+INVENTORY_SUPERVISOR_SHA256 = '904610ba841981fea7beb38990eee27914cf069388766f5e994a6aa38ae38c6f'
 STEPS = '''Operator phases: build, prepare, validate, activate, resume.
 build reads input/build-request.json (action BUILD_IMMUTABLE_RELEASE_INPUTS,
 profile_version and approved_candidate_sha); emits build-SHA/build.json before any plan or rehearsal.
@@ -168,11 +171,11 @@ def load_json(path, validator):
     require(path.stat().st_size <= validator.MAX_BYTES, 'oversized JSON input')
     return json.loads(path.read_bytes(), object_pairs_hook=validator._unique_object)
 
-def read_protected(path):
+def read_protected(path, *, max_bytes=262144):
     protected(path)
     if path.is_relative_to(ROOT / 'input'):
         require(stat.S_IMODE(path.stat().st_mode) == 0o600, 'operator input must be mode 0600')
-    require(path.stat().st_size <= 262144, 'oversized operator input')
+    require(path.stat().st_size <= max_bytes, 'oversized operator input')
     def unique(pairs):
         result = {}
         for key, value in pairs:
@@ -184,6 +187,99 @@ def read_protected(path):
 def canonical(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(',', ':'),
                                      allow_nan=False).encode()).hexdigest()
+
+def inventory_preflight():
+    """Observe a new opening only; does not acquire a fence or modify host state."""
+    manifest = read_protected(ROOT / 'input/inventory-activation.json')
+    required = {'version', 'opening_plan_sha256', 'deployed_sha', 'schema_revision',
+                'database', 'system_identifier', 'recovery_point_id', 'fallback_sha'}
+    require(type(manifest) is dict and set(manifest) == required and
+            type(manifest['version']) is int and manifest['version'] == 1,
+            'invalid inventory activation manifest')
+    for key in ('deployed_sha', 'fallback_sha'):
+        require(type(manifest[key]) is str and re.fullmatch('[0-9a-f]{40}', manifest[key]),
+                'invalid inventory release identity')
+    require(type(manifest['opening_plan_sha256']) is str and
+            re.fullmatch('[0-9a-f]{64}', manifest['opening_plan_sha256']),
+            'invalid opening plan hash')
+    require(type(manifest['schema_revision']) is str and
+            re.fullmatch('[0-9]{3}_[a-z0-9_]+', manifest['schema_revision']),
+            'invalid inventory schema identity')
+    require(type(manifest['database']) is str and
+            re.fullmatch('[A-Za-z0-9_]{1,63}', manifest['database']) and
+            type(manifest['system_identifier']) is str and
+            re.fullmatch('[1-9][0-9]{0,19}', manifest['system_identifier']),
+            'invalid inventory database identity')
+    require(type(manifest['recovery_point_id']) is str and
+            re.fullmatch('RP-[0-9]{8}-[0-9]{6}', manifest['recovery_point_id']),
+            'invalid inventory recovery point')
+    opening_path = ROOT / 'input/inventory-opening.json'
+    opening = read_protected(opening_path, max_bytes=16 * 1024 * 1024)
+    require(type(opening) is dict, 'invalid opening plan')
+    plan_fields = {'format_version', 'database', 'schema_revision', 'system_identifier', 'products'}
+    require(set(opening) <= plan_fields | {'plan_hash', 'summary', 'generated_at', 'mode'} and
+            plan_fields <= set(opening), 'invalid opening plan fields')
+    core = {key: opening[key] for key in plan_fields}
+    require(type(core['format_version']) is int and core['format_version'] == 2 and
+            type(core['products']) is list and len(core['products']) <= 100000 and
+            opening.get('plan_hash') == manifest['opening_plan_sha256'] and
+            canonical(core) == manifest['opening_plan_sha256'], 'opening plan hash mismatch')
+    require(all(core[key] == manifest[key] for key in ('database', 'schema_revision', 'system_identifier')),
+            'opening plan database identity mismatch')
+    ids = []
+    for product in core['products']:
+        require(type(product) is dict and type(product.get('product_id')) is int and
+                product['product_id'] > 0 and product.get('exceptions') == [] and
+                type(product.get('initialized')) is bool, 'invalid opening product')
+        ids.append(product['product_id'])
+    require(ids == sorted(set(ids)), 'invalid opening product scope')
+    rp_path = Path('/var/lib/ckc-backup/recovery-points') / (manifest['recovery_point_id'] + '.json')
+    rp = read_protected(rp_path)
+    require(type(rp) is dict and rp.get('recoveryPointId') == manifest['recovery_point_id'] and
+            rp.get('status') == 'verified' and rp.get('applicationReleaseSha') == manifest['deployed_sha'],
+            'unverified inventory recovery point')
+    db_backup, media, verification = rp.get('database'), rp.get('media'), rp.get('verification')
+    require(type(db_backup) is dict and db_backup.get('archiveAvailable') is True and
+            db_backup.get('migrationHead') == manifest['schema_revision'] and
+            type(db_backup.get('checksum')) is str and re.fullmatch('[0-9a-f]{64}', db_backup['checksum']) and
+            type(media) is dict and media.get('appendPreserving') is True and
+            type(media.get('manifestChecksum')) is str and re.fullmatch('[0-9a-f]{64}', media['manifestChecksum']) and
+            type(verification) is dict and verification.get('mediaReferencesStatus') == 'success',
+            'incomplete inventory recovery point')
+    # A recent metadata record cannot make its database, media, or verification
+    # reports fresh. Apply the same component checks as the release operator.
+    fresh_recovery_point(rp)
+    protected(APP / '.deployed-commit')
+    require((APP / '.deployed-commit').read_text().strip() == manifest['deployed_sha'],
+            'inventory deployed release mismatch')
+    require(not PENDING_MARKER.exists() and not PENDING_MARKER.is_symlink(),
+            'an earlier controlled activation still needs operator review')
+    # The reviewed source rollback target must exist independently of backups.
+    source_repository = protected(ROOT / 'source.git', directory=True)
+    run('git', '--git-dir=' + str(source_repository), 'cat-file', '-e', manifest['fallback_sha'] + '^{commit}')
+    rows = inventory()
+    apps = [row for row in rows if row['Config']['Labels']['com.docker.compose.service'] == 'app'
+            and row.get('State', {}).get('Running')]
+    require(len(apps) == 1, 'running inventory application not uniquely identified')
+    app = apps[0]['Id']
+    require(run('docker', 'exec', app, 'python', '-c',
+                'import os; print(os.environ.get("RELEASE_SHA", ""))') == manifest['deployed_sha'],
+            'running application release mismatch')
+    live = json.loads(run('docker', 'exec', app, 'python', 'scripts/initialize_inventory_ledger.py'))
+    require(type(live) is dict and live.get('mode') == 'read_only' and
+            live.get('plan_hash') == manifest['opening_plan_sha256'] and
+            all(live.get(key) == core[key] for key in plan_fields),
+            'live opening plan differs from approved plan')
+    db = next(row for row in rows if row['Config']['Labels']['com.docker.compose.service'] == 'db')
+    require(sql(db['Id'], "SELECT count(*) FROM system_settings WHERE key='enable_inventory' "
+                "AND value::jsonb='false'::jsonb") == '1',
+            'inventory requires one explicit disabled setting')
+    return {'status': 'preflight_incomplete', 'operation_sha256': canonical(manifest),
+            'opening_plan_sha256': manifest['opening_plan_sha256'],
+            'release_sha': manifest['deployed_sha'], 'schema_revision': manifest['schema_revision'],
+            'recovery_point_id': manifest['recovery_point_id'], 'products': len(ids),
+            'writer_fence': 'not_checked', 'activation_authorized': False,
+            'limitation': 'Read-only observation; restore proof, compatible fallback, lock ownership and live fencing remain required.'}
 
 def runtime_state():
     return read_protected(STATE_FILE) if STATE_FILE and STATE_FILE.exists() else {}
@@ -268,6 +364,43 @@ def docker_boot_guard_is_safe(properties):
         return False
     return True
 
+def inventory_supervisor_is_safe(name, properties):
+    phases = {'ckc-inventory-activation@start.service': 'start',
+              'ckc-inventory-activation@resume.service': 'resume'}
+    phase = phases.get(name)
+    if phase is None or properties.get('FragmentPath') != str(INVENTORY_SUPERVISOR_TEMPLATE) or \
+            properties.get('DropInPaths', '').strip():
+        return False
+    start = [str(OPERATOR), 'inventory-' + phase]
+    stop = [str(OPERATOR), 'inventory-emergency-refence']
+    if (systemd_exec_paths(properties.get('ExecStart', '')) != [start[0]] or
+            systemd_exec_argvs(properties.get('ExecStart', '')) != [start] or
+            systemd_exec_paths(properties.get('ExecStopPost', '')) != [stop[0]] or
+            systemd_exec_argvs(properties.get('ExecStopPost', '')) != [stop]):
+        return False
+    ignored = {'FragmentPath', 'DropInPaths', 'ExecStart', 'ExecStopPost'}
+    if any(value for key, value in properties.items() if key not in ignored):
+        return False
+    try:
+        protected(INVENTORY_SUPERVISOR_TEMPLATE)
+        if hashlib.sha256(INVENTORY_SUPERVISOR_TEMPLATE.read_bytes()).hexdigest() != INVENTORY_SUPERVISOR_SHA256:
+            return False
+        for field, expected in (('Type', 'oneshot'), ('User', 'root'), ('KillMode', 'control-group'),
+                                ('TimeoutStartUSec', 'infinity'), ('TimeoutStopUSec', 'infinity')):
+            if run('systemctl', 'show', name, '--property=' + field, '--value') != expected:
+                return False
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return False
+    return True
+
+def require_inventory_supervisor(phase):
+    require(phase in {'start', 'resume'}, 'invalid inventory supervisor phase')
+    unit = 'ckc-inventory-activation@' + phase + '.service'
+    require(inventory_supervisor_is_safe(unit, systemd_property_values(unit)) and
+            run('systemctl', 'show', unit, '--property=MainPID', '--value') == str(os.getpid()) and
+            run('systemctl', 'show', unit, '--property=ActiveState', '--value') in {'activating', 'active'},
+            'inventory activation requires the reviewed systemd supervisor')
+
 def save_runtime_state(state):
     require(STATE_FILE is not None, 'runtime state path not initialized')
     temporary = STATE_FILE.with_suffix('.pending')
@@ -295,6 +428,803 @@ def write_private_file_once(path, content):
         path.unlink(missing_ok=True)
         raise
 
+INVENTORY_CHECKPOINT_PHASES = ('fenced', 'opened', 'reconciled', 'enabled', 'restoring', 'verified', 'restored')
+
+def inventory_stage_plan(manifest, stage, *, prepare=False):
+    """Bind the approved plan to this operation; never replace it on resume."""
+    protected(stage, directory=True)
+    require(stat.S_IMODE(stage.stat().st_mode) == 0o700, 'inventory stage must be mode 0700')
+    require(type(manifest) is dict, 'invalid inventory operation manifest')
+    manifest_path = stage / 'inventory-manifest.json'
+    plan_path = stage / 'inventory-opening.json'
+    if prepare:
+        opening = read_protected(ROOT / 'input/inventory-opening.json', max_bytes=16 * 1024 * 1024)
+    else:
+        opening = read_protected(plan_path, max_bytes=16 * 1024 * 1024)
+    fields = {'format_version', 'database', 'schema_revision', 'system_identifier', 'products'}
+    require(type(opening) is dict and fields <= set(opening) and
+            type(opening['products']) is list and
+            opening.get('plan_hash') == manifest.get('opening_plan_sha256') and
+            canonical({key: opening[key] for key in fields}) == manifest.get('opening_plan_sha256') and
+            all(opening[key] == manifest.get(key) for key in ('database', 'schema_revision', 'system_identifier')),
+            'inventory staged plan identity mismatch')
+    if prepare:
+        for path, value in ((manifest_path, manifest), (plan_path, opening)):
+            if not path.exists() and not path.is_symlink():
+                write_private_file_once(path, (json.dumps(value, sort_keys=True, separators=(',', ':'),
+                                                          allow_nan=False) + '\n').encode())
+            require(read_protected(path, max_bytes=16 * 1024 * 1024) == value and
+                    stat.S_IMODE(path.stat().st_mode) == 0o600,
+                    'inventory staged input conflicts with approved operation')
+    else:
+        require(read_protected(manifest_path) == manifest and
+                stat.S_IMODE(manifest_path.stat().st_mode) == 0o600 and
+                stat.S_IMODE(plan_path.stat().st_mode) == 0o600,
+                'inventory staged operation identity mismatch')
+    return opening
+
+def inventory_resume_observation(manifest, stage, *, allow_offline=False):
+    """Check the original operation and cohort without claiming a live fence."""
+    inventory_stage_plan(manifest, stage)
+    marker = read_protected(PENDING_MARKER)
+    require(type(marker) is dict and marker.get('status') == 'activation_in_progress' and
+            marker.get('operation_kind') == 'inventory_opening' and
+            marker.get('plan_sha256') == canonical(manifest) and
+            marker.get('candidate_sha') == manifest.get('deployed_sha') and
+            marker.get('pre_change_sha') == manifest.get('deployed_sha') and
+            marker.get('target_schema') == manifest.get('schema_revision'),
+            'inventory resume marker mismatch')
+    deployed = protected(APP / '.deployed-commit')
+    require(deployed.read_text().strip() == manifest.get('deployed_sha'),
+            'inventory resume release changed')
+    state_path = stage / 'runtime-state.json'
+    state = read_protected(state_path)
+    require(stat.S_IMODE(state_path.stat().st_mode) == 0o600 and type(state) is dict and
+            type(state.get('containers')) is list and state['containers'] and
+            type(state.get('listener')) is dict, 'inventory resume snapshot unavailable')
+    saved = {}
+    for row in state['containers']:
+        require(type(row) is dict and type(row.get('id')) is str and
+                re.fullmatch('[0-9a-f]{64}', row['id']) and row['id'] not in saved and
+                type(row.get('service')) is str and type(row.get('image')) is str and
+                re.fullmatch('sha256:[0-9a-f]{64}', row['image']) and
+                type(row.get('running')) is bool and type(row.get('restart_policy')) is dict,
+                'inventory resume snapshot invalid')
+        saved[row['id']] = row
+    current = inventory()
+    require(type(current) is list and len(current) == len(saved), 'inventory resume cohort changed')
+    seen = set()
+    for row in current:
+        identifier = row.get('Id')
+        require(identifier in saved and identifier not in seen and
+                row.get('Image') == saved[identifier]['image'] and
+                row.get('Config', {}).get('Labels', {}).get('com.docker.compose.service') == saved[identifier]['service'],
+                'inventory resume container identity changed')
+        seen.add(identifier)
+    db = state.get('db')
+    require(db in saved and saved[db]['service'] == 'db' and
+            sum(row['service'] == 'db' for row in saved.values()) == 1,
+            'inventory resume database container unavailable')
+    database_row = next(row for row in current if row['Id'] == db)
+    running = database_row.get('State', {}).get('Running')
+    require(type(running) is bool, 'inventory resume database state unavailable')
+    networks = database_row.get('NetworkSettings', {}).get('Networks')
+    if allow_offline:
+        require(type(networks) is dict, 'inventory resume database networks unavailable')
+    if allow_offline and (not running or networks == {}):
+        require(read_protected(PENDING_MARKER) == marker, 'inventory resume marker changed during observation')
+        return {'status': 'offline_database_recovery_required', 'database_container': db,
+                'operation_sha256': canonical(manifest), 'writer_fence': 'not_checked'}
+    require(running, 'inventory resume database container unavailable')
+    if allow_offline:
+        saved_network = state.get('db_network')
+        require(type(saved_network) is dict and type(saved_network.get('name')) is str and
+                set(networks) == {saved_network['name']}, 'inventory resume database network changed')
+        endpoint = networks[saved_network['name']]
+        require(type(endpoint) is dict and endpoint.get('NetworkID') == saved_network.get('id') and
+                endpoint.get('IPAddress') == saved_network.get('address') and
+                type(endpoint.get('Aliases')) is list and
+                type(saved_network.get('aliases')) is list and
+                set(endpoint['Aliases']) == set(saved_network['aliases']),
+                'inventory resume database endpoint changed')
+    require(sql(db, 'SELECT current_database()') == manifest.get('database') and
+            sql(db, 'SELECT version_num FROM alembic_version') == manifest.get('schema_revision') and
+            sql(db, 'SELECT system_identifier::text FROM pg_catalog.pg_control_system()') == manifest.get('system_identifier'),
+            'inventory resume database identity changed')
+    require(read_protected(PENDING_MARKER) == marker, 'inventory resume marker changed during observation')
+    return {'status': 'refencing_required', 'database_container': db,
+            'operation_sha256': canonical(manifest), 'writer_fence': 'not_checked'}
+
+def inventory_resume_preflight():
+    """Locate the original protected operation without modifying its marker or services."""
+    marker = read_protected(PENDING_MARKER)
+    require(type(marker) is dict and marker.get('operation_kind') == 'inventory_opening' and
+            type(marker.get('plan_sha256')) is str and
+            re.fullmatch('[0-9a-f]{64}', marker['plan_sha256']),
+            'inventory resume marker unavailable')
+    stage = ROOT / ('inventory-' + marker['plan_sha256'])
+    protected(stage, directory=True)
+    manifest = read_protected(stage / 'inventory-manifest.json')
+    require(type(manifest) is dict and canonical(manifest) == marker['plan_sha256'],
+            'inventory resume manifest mismatch')
+    return inventory_resume_observation(manifest, stage)
+
+def inventory_emergency_refence():
+    """Re-establish the existing fence after an interrupted inventory operation.
+
+    The caller must hold the operator and deployment locks. A missing marker is
+    a no-op; changed identities require review before touching any container.
+    """
+    global NGINX, STATE_FILE
+    if not PENDING_MARKER.exists() and not PENDING_MARKER.is_symlink():
+        return {'status': 'no_pending_inventory_operation'}
+    marker = read_protected(PENDING_MARKER)
+    operation = marker.get('plan_sha256') if type(marker) is dict else None
+    require(type(marker) is dict and marker.get('status') == 'activation_in_progress' and
+            marker.get('operation_kind') == 'inventory_opening' and
+            type(operation) is str and re.fullmatch('[0-9a-f]{64}', operation),
+            'emergency fence requires an inventory marker')
+    stage = ROOT / ('inventory-' + operation)
+    protected(stage, directory=True)
+    manifest = read_protected(stage / 'inventory-manifest.json')
+    require(type(manifest) is dict and canonical(manifest) == operation and
+            marker.get('candidate_sha') == manifest.get('deployed_sha') and
+            marker.get('pre_change_sha') == manifest.get('deployed_sha') and
+            marker.get('target_schema') == manifest.get('schema_revision'),
+            'emergency inventory marker identity mismatch')
+    inventory_stage_plan(manifest, stage)
+    require(protected(APP / '.deployed-commit').read_text().strip() == manifest.get('deployed_sha'),
+            'emergency inventory release changed')
+    source = inventory_validate_source(manifest, stage)
+    NGINX = maintenance_image(source)
+    STATE_FILE = stage / 'runtime-state.json'
+    state = read_protected(STATE_FILE)
+    require(stat.S_IMODE(STATE_FILE.stat().st_mode) == 0o600 and type(state) is dict and
+            type(state.get('containers')) is list and state['containers'],
+            'emergency inventory snapshot unavailable')
+    saved = {}
+    for entry in state['containers']:
+        require(type(entry) is dict and type(entry.get('id')) is str and
+                re.fullmatch('[0-9a-f]{64}', entry['id']) and entry['id'] not in saved and
+                type(entry.get('image')) is str and re.fullmatch('sha256:[0-9a-f]{64}', entry['image']) and
+                type(entry.get('service')) is str, 'emergency inventory snapshot invalid')
+        saved[entry['id']] = entry
+    db = state.get('db')
+    require(db in saved and saved[db]['service'] == 'db' and
+            sum(entry['service'] == 'db' for entry in saved.values()) == 1,
+            'emergency inventory database identity invalid')
+    rows = inventory()
+    extras = [row for row in rows if row.get('Id') not in saved]
+    require(len(extras) <= 1 and len(rows) == len(saved) + len(extras),
+            'emergency inventory cohort changed')
+    apps = [entry for entry in saved.values() if entry['service'] == 'app' and entry.get('running') is True]
+    if extras:
+        require(len(apps) == 1, 'emergency opening image unavailable')
+        extra = extras[0]
+        config = extra.get('Config', {})
+        labels = config.get('Labels', {})
+        phase = labels.get('alphatrade.inventory.phase')
+        expected_command = ['/code/scripts/initialize_inventory_ledger.py', '--' + str(phase),
+                            '--plan-file', '/run/approved-inventory-opening.json',
+                            '--expected-plan-hash', manifest['opening_plan_sha256']]
+        if phase == 'apply':
+            expected_command.append('--writer-drain-confirmed')
+        require(phase in {'apply', 'reconcile'} and
+                labels.get('com.docker.compose.project') == PROJECT and
+                labels.get('com.docker.compose.service') == 'migrate' and
+                labels.get('alphatrade.inventory.operation') == operation and
+                extra.get('Image') == apps[0]['image'] and
+                extra.get('HostConfig', {}).get('NetworkMode') == 'container:' + db and
+                config.get('Entrypoint') == ['/usr/local/bin/python'] and
+                config.get('Cmd') == expected_command,
+                'unrecognized emergency inventory opening container')
+    seen = set()
+    for row in rows:
+        identifier = row.get('Id')
+        if identifier not in saved:
+            continue  # Validated, operation-owned opening container is stopped by refence().
+        require(identifier in saved and identifier not in seen and
+                row.get('Image') == saved[identifier]['image'] and
+                row.get('Config', {}).get('Labels', {}).get('com.docker.compose.service') == saved[identifier]['service'],
+                'emergency inventory container identity changed')
+        seen.add(identifier)
+    require(read_protected(PENDING_MARKER) == marker, 'emergency inventory marker changed')
+    if not refence():
+        # Keep both locks while an operator investigates an incomplete fence.
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        hold_maintenance()
+        raise ValueError('emergency inventory fence incomplete; operator review required')
+    require(read_protected(PENDING_MARKER) == marker, 'emergency inventory marker changed')
+    return {'status': 'refence_completed', 'operation_sha256': operation,
+            'limitation': 'The pending marker remains; continuation must revalidate the live fence.'}
+
+def inventory_checkpoint(stage, operation_sha256, phase, evidence):
+    """Persist immutable, operation-bound progress; never infer a live fence from it."""
+    protected(stage, directory=True)
+    require(stat.S_IMODE(stage.stat().st_mode) == 0o700, 'inventory stage must be mode 0700')
+    require(type(operation_sha256) is str and re.fullmatch('[0-9a-f]{64}', operation_sha256),
+            'invalid inventory operation identity')
+    require(phase in INVENTORY_CHECKPOINT_PHASES and type(evidence) is dict,
+            'invalid inventory checkpoint')
+    require(len(json.dumps(evidence, sort_keys=True, allow_nan=False).encode()) <= 8192,
+            'inventory checkpoint evidence too large')
+    index = INVENTORY_CHECKPOINT_PHASES.index(phase)
+    for prior in INVENTORY_CHECKPOINT_PHASES[:index]:
+        path = stage / ('inventory-' + prior + '.json')
+        record = read_protected(path)
+        require(stat.S_IMODE(path.stat().st_mode) == 0o600 and
+                type(record) is dict and set(record) == {'operation_sha256', 'phase', 'evidence'} and
+                record['operation_sha256'] == operation_sha256 and record['phase'] == prior and
+                type(record['evidence']) is dict, 'inventory checkpoint chain mismatch')
+    path = stage / ('inventory-' + phase + '.json')
+    record = {'operation_sha256': operation_sha256, 'phase': phase, 'evidence': evidence}
+    if path.exists() or path.is_symlink():
+        require(read_protected(path) == record and stat.S_IMODE(path.stat().st_mode) == 0o600,
+                'inventory checkpoint conflicts with prior evidence')
+    else:
+        require(not any((stage / ('inventory-' + later + '.json')).exists() or
+                        (stage / ('inventory-' + later + '.json')).is_symlink()
+                        for later in INVENTORY_CHECKPOINT_PHASES[index + 1:]),
+                'inventory checkpoint chain has a gap')
+        write_private_file_once(path, (json.dumps(record, sort_keys=True, separators=(',', ':')) + '\n').encode())
+    return record
+
+def assert_inventory_fence(manifest, stage, db):
+    """Re-observe the live inventory fence; checkpoint files are not authority."""
+    require(type(manifest) is dict and STATE_FILE == stage / 'runtime-state.json',
+            'inventory fence state is not bound to the operation stage')
+    protected(stage, directory=True)
+    require(stat.S_IMODE(stage.stat().st_mode) == 0o700, 'inventory stage must be mode 0700')
+    state = runtime_state()
+    require(type(state) is dict and state.get('db') == db and
+            type(db) is str and re.fullmatch('[0-9a-f]{64}', db),
+            'inventory fence database container mismatch')
+    assert_inventory_restart_policies(state)
+    marker = read_protected(PENDING_MARKER)
+    require(type(marker) is dict and marker.get('status') == 'activation_in_progress' and
+            marker.get('operation_kind') == 'inventory_opening' and
+            marker.get('plan_sha256') == canonical(manifest) and
+            marker.get('candidate_sha') == manifest.get('deployed_sha') and
+            marker.get('target_schema') == manifest.get('schema_revision'),
+            'inventory fence marker mismatch')
+    jobs = state.get('host_units')
+    allowed = {'alphatrade-' + job + suffix for job in HOST_JOBS for suffix in ('.service', '.timer')}
+    require(type(jobs) is dict and jobs and set(jobs) <= allowed,
+            'inventory host-job fence state missing')
+    require(set(observe_host_jobs()) == set(jobs), 'inventory host-job scope changed')
+    for name in sorted(jobs):
+        require(run('systemctl', 'show', name, '--property=LoadState', '--value') == 'masked' and
+                run('systemctl', 'show', name, '--property=ActiveState', '--value') in {'inactive', 'failed'},
+                'inventory host-job fence lost')
+    verify_503()
+    collect_fence()
+    verify_mirror_disabled()
+    require(sql(db, 'SHOW listen_addresses') == 'localhost' and
+            sql(db, 'SELECT current_database()') == manifest.get('database') and
+            sql(db, 'SELECT version_num FROM alembic_version') == manifest.get('schema_revision') and
+            sql(db, 'SELECT system_identifier::text FROM pg_catalog.pg_control_system()') == manifest.get('system_identifier'),
+            'inventory fenced database identity mismatch')
+    collect_fence()
+    verify_503()
+    require(read_protected(PENDING_MARKER) == marker, 'inventory fence marker changed')
+    return {'status': 'fenced', 'database_container': db, 'operation_sha256': canonical(manifest)}
+
+def assert_inventory_restart_policies(state):
+    """Require the entire original cohort, including DB, not to auto-restart."""
+    saved = state.get('containers') if type(state) is dict else None
+    require(type(saved) is list and saved and all(type(row) is dict and type(row.get('id')) is str
+                                                    for row in saved),
+            'inventory restart snapshot unavailable')
+    expected = {row['id'] for row in saved}
+    require(len(expected) == len(saved), 'inventory restart snapshot ambiguous')
+    observed = inventory()
+    require(len(observed) == len(expected) and {row.get('Id') for row in observed} == expected,
+            'inventory restart cohort changed')
+    for row in observed:
+        policy = row.get('HostConfig', {}).get('RestartPolicy')
+        require(type(policy) is dict and policy.get('Name') in {'', 'no'} and
+                type(policy.get('MaximumRetryCount')) is int and policy['MaximumRetryCount'] == 0,
+                'inventory restart fence lost')
+
+def inventory_run_opening(manifest, stage, db, phase):
+    """Run only the pinned opening/reconciliation CLI inside the fenced DB namespace."""
+    from urllib.parse import urlsplit, urlunsplit
+    require(phase in {'apply', 'reconcile'}, 'invalid inventory opening phase')
+    assert_inventory_fence(manifest, stage, db)
+    state = runtime_state()
+    apps = [row for row in state.get('containers', [])
+            if row.get('service') == 'app' and row.get('running') is True]
+    require(len(apps) == 1, 'original inventory application image unavailable')
+    app = apps[0]
+    require(type(app.get('id')) is str and re.fullmatch('[0-9a-f]{64}', app['id']) and
+            type(app.get('image')) is str and re.fullmatch('sha256:[0-9a-f]{64}', app['image']) and
+            run('docker', 'inspect', '--format', '{{.Image}}', app['id']) == app['image'],
+            'original inventory application image changed')
+    raw_environment = json.loads(run('docker', 'inspect', '--format', '{{json .Config.Env}}', app['id']))
+    require(type(raw_environment) is list and all(type(entry) is str and '=' in entry for entry in raw_environment),
+            'invalid inventory application environment')
+    environment = {}
+    for entry in raw_environment:
+        name, value = entry.split('=', 1)
+        require(re.fullmatch('[A-Za-z_][A-Za-z0-9_]*', name) and name not in environment and
+                '\n' not in value and '\r' not in value, 'invalid inventory environment entry')
+        environment[name] = value
+    require(not any(name.startswith('PYTHON') and name not in {'PYTHONPATH', 'PYTHON_VERSION', 'PYTHON_SHA256'}
+                    for name in environment) and
+            ('PYTHONPATH' not in environment or environment['PYTHONPATH'] == '/code') and
+            not ({'PYTHONHOME', 'PYTHONUSERBASE', 'LD_PRELOAD', 'LD_LIBRARY_PATH'} & set(environment)),
+            'unsafe inventory application environment')
+    parts = urlsplit(environment.get('DATABASE_URL', ''))
+    require(parts.scheme == 'postgresql+asyncpg' and parts.hostname == 'db' and
+            parts.path == '/' + manifest['database'] and '@' in parts.netloc,
+            'unexpected inventory database target')
+    credentials = parts.netloc.rsplit('@', 1)[0]
+    environment['DATABASE_URL'] = urlunsplit((parts.scheme, credentials + '@127.0.0.1:5432',
+                                               parts.path, parts.query, parts.fragment))
+    require(environment.get('RELEASE_SHA') == manifest['deployed_sha'], 'inventory image release mismatch')
+    if phase == 'apply':
+        require(sql(db, "SELECT COALESCE((SELECT value::text FROM system_settings WHERE key='enable_inventory'),'false')") == 'false',
+                'inventory must remain disabled during opening')
+    opening = inventory_stage_plan(manifest, stage)
+    fields = {'format_version', 'database', 'schema_revision', 'system_identifier', 'products'}
+    require(type(opening) is dict and fields <= set(opening) and
+            opening.get('plan_hash') == manifest['opening_plan_sha256'] and
+            canonical({key: opening[key] for key in fields}) == manifest['opening_plan_sha256'],
+            'inventory opening plan changed')
+    payload = json.dumps(opening, sort_keys=True, separators=(',', ':'), allow_nan=False).encode()
+    delivery = stage / ('.inventory-plan-' + str(os.getpid()) + '-' + str(time.time_ns()))
+    env_path = stage / ('.inventory-env-' + str(os.getpid()) + '-' + str(time.time_ns()))
+    try:
+        descriptor = os.open(delivery, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(descriptor, 'wb') as target:
+            target.write(payload)
+            target.flush()
+            os.fsync(target.fileno())
+            # The private stage is root-only; the read-only bind itself must be
+            # readable by the unprivileged app-image user.
+            os.fchmod(target.fileno(), 0o644)
+        descriptor = os.open(env_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(descriptor, 'w') as target:
+            for name, value in sorted(environment.items()):
+                target.write(name + '=' + value + '\n')
+            target.flush()
+            os.fsync(target.fileno())
+        args = ['docker', 'run', '--rm', '--read-only', '--tmpfs', '/tmp', '--cap-drop=ALL',
+                '--security-opt=no-new-privileges', '--network', 'container:' + db,
+                '--env-file', str(env_path), '--mount', 'type=bind,source=' + str(delivery) +
+                ',target=/run/approved-inventory-opening.json,readonly',
+                '--label', 'com.docker.compose.project=' + PROJECT,
+                '--label', 'com.docker.compose.service=migrate',
+                '--label', 'alphatrade.inventory.operation=' + canonical(manifest),
+                '--label', 'alphatrade.inventory.phase=' + phase,
+                '--entrypoint', '/usr/local/bin/python', app['image'],
+                '/code/scripts/initialize_inventory_ledger.py', '--' + phase,
+                '--plan-file', '/run/approved-inventory-opening.json',
+                '--expected-plan-hash', manifest['opening_plan_sha256']]
+        if phase == 'apply':
+            args.append('--writer-drain-confirmed')
+        result = json.loads(run(*args))
+    finally:
+        delivery.unlink(missing_ok=True)
+        env_path.unlink(missing_ok=True)
+        sync_directory(stage)
+    assert_inventory_fence(manifest, stage, db)
+    require(type(result) is dict and result.get('plan_hash') == manifest['opening_plan_sha256'],
+            'invalid inventory opening result')
+    if phase == 'apply':
+        require(result.get('status') == 'success' and result.get('mode') == 'applied' and
+                result.get('activation') == 'not_performed' and
+                all(type(result.get(key)) is int and result[key] >= 0 for key in
+                    ('recorded', 'replayed', 'already_initialized')) and
+                sum(result[key] for key in ('recorded', 'replayed', 'already_initialized')) == len(opening['products']),
+                'incomplete inventory opening result')
+    else:
+        require(result.get('status') == 'reconciled' and result.get('writer_fence') == 'not_checked' and
+                type(result.get('products')) is int and result['products'] == len(opening['products']),
+                'incomplete inventory reconciliation result')
+    return result
+
+def inventory_enable(manifest, stage, db):
+    """Enable once after a fresh fenced reconciliation; never infer safety from checkpoints."""
+    operation = canonical(manifest)
+    for phase in ('fenced', 'opened', 'reconciled'):
+        path = stage / ('inventory-' + phase + '.json')
+        record = read_protected(path)
+        require(stat.S_IMODE(path.stat().st_mode) == 0o600 and type(record) is dict and
+                set(record) == {'operation_sha256', 'phase', 'evidence'} and
+                record['operation_sha256'] == operation and record['phase'] == phase and
+                type(record['evidence']) is dict, 'inventory activation checkpoint mismatch')
+    assert_inventory_fence(manifest, stage, db)
+    reconciliation = inventory_run_opening(manifest, stage, db, 'reconcile')
+    require(reconciliation.get('status') == 'reconciled' and
+            reconciliation.get('plan_hash') == manifest['opening_plan_sha256'],
+            'inventory reconciliation required before enable')
+    assert_inventory_fence(manifest, stage, db)
+    # Operation and plan hashes are validated hexadecimal identities; no user
+    # text, credentials or recipient information is interpolated into SQL.
+    plan_hash = manifest['opening_plan_sha256']
+    require(re.fullmatch('[0-9a-f]{64}', operation) and type(plan_hash) is str and
+            re.fullmatch('[0-9a-f]{64}', plan_hash), 'invalid inventory activation identity')
+    request_id = 'inventory-activate-' + operation[:32]
+    statement = """WITH previous AS MATERIALIZED (
+      SELECT id, new_values FROM audit_events WHERE event_type='inventory_activation_enabled'
+      AND request_id='%s'
+    ), changed AS (
+      UPDATE system_settings SET value='true'::json, updated_by=NULL, updated_at=clock_timestamp()
+      WHERE key='enable_inventory' AND value::jsonb='false'::jsonb
+      AND NOT EXISTS (SELECT 1 FROM previous) RETURNING key
+    ), recorded AS (
+      INSERT INTO audit_events(event_type,actor_id,target_type,target_id,previous_values,new_values,reason,request_id,user_agent)
+      SELECT 'inventory_activation_enabled',NULL,'system_settings','enable_inventory',
+             '{"enable_inventory":false}'::json,
+             json_build_object('enable_inventory',true,'operation_sha256','%s','opening_plan_sha256','%s'),
+             'Recovery-controlled inventory activation after fenced reconciliation', '%s', 'AlphaTrade inventory activation operator'
+      FROM changed RETURNING id
+    )
+    SELECT json_build_object('changed',(SELECT count(*) FROM changed),
+                             'recorded',(SELECT count(*) FROM recorded),
+                             'previous',(SELECT count(*) FROM previous),
+                             'valid_previous',(SELECT count(*) FROM previous
+                                 WHERE new_values::jsonb->>'operation_sha256'='%s'
+                                 AND new_values::jsonb->>'opening_plan_sha256'='%s'))::text
+    """ % (request_id, operation, plan_hash, request_id, operation, plan_hash)
+    result = json.loads(sql(db, statement))
+    require(type(result) is dict and set(result) == {'changed', 'recorded', 'previous', 'valid_previous'} and
+            all(type(result[key]) is int for key in result), 'invalid inventory enable result')
+    require((result == {'changed': 1, 'recorded': 1, 'previous': 0, 'valid_previous': 0} or
+             result == {'changed': 0, 'recorded': 0, 'previous': 1, 'valid_previous': 1}) and
+            sql(db, "SELECT COALESCE((SELECT value::text FROM system_settings WHERE key='enable_inventory'),'false')") == 'true',
+            'inventory enable conflict; operator review required')
+    assert_inventory_fence(manifest, stage, db)
+    return {'status': 'enabled', 'operation_sha256': operation, 'plan_hash': plan_hash,
+            'replayed': result['changed'] == 0}
+
+def inventory_open_and_enable(manifest, stage, db):
+    """Continue under an independently established fence; never restore services."""
+    operation = canonical(manifest)
+    assert_inventory_fence(manifest, stage, db)
+    opening = inventory_stage_plan(manifest, stage)
+    require(type(opening) is dict and type(opening.get('products')) is list and
+            opening.get('plan_hash') == manifest['opening_plan_sha256'], 'inventory opening plan unavailable')
+    common = {'plan_sha256': manifest['opening_plan_sha256'], 'products': len(opening['products'])}
+    inventory_checkpoint(stage, operation, 'fenced', {'database_container': db})
+    enabled_checkpoint = stage / 'inventory-enabled.json'
+    flag = sql(db, "SELECT COALESCE((SELECT value::text FROM system_settings WHERE key='enable_inventory'),'false')")
+    require(flag in {'true', 'false'}, 'invalid inventory runtime setting')
+    if flag == 'false':
+        # A previously committed enable followed by a disable is a new
+        # operational decision, not permission to silently enable it again.
+        require(not enabled_checkpoint.exists() and not enabled_checkpoint.is_symlink(),
+                'inventory was disabled after enable; operator review required')
+        request_id = 'inventory-activate-' + operation[:32]
+        count = sql(db, "SELECT count(*) FROM audit_events WHERE event_type='inventory_activation_enabled' "
+                    "AND request_id='" + request_id + "'")
+        require(count == '0', 'prior inventory enable requires operator review')
+        inventory_run_opening(manifest, stage, db, 'apply')
+        assert_inventory_fence(manifest, stage, db)
+        inventory_checkpoint(stage, operation, 'opened', common)
+        inventory_run_opening(manifest, stage, db, 'reconcile')
+        assert_inventory_fence(manifest, stage, db)
+        inventory_checkpoint(stage, operation, 'reconciled', common)
+    else:
+        # A crash after enable can be resumed only from the original complete
+        # opening/reconciliation evidence and the matching durable audit.
+        for phase in ('opened', 'reconciled'):
+            path = stage / ('inventory-' + phase + '.json')
+            require(path.exists() and not path.is_symlink(), 'inventory resume checkpoint missing')
+            inventory_checkpoint(stage, operation, phase, common)
+    result = inventory_enable(manifest, stage, db)
+    assert_inventory_fence(manifest, stage, db)
+    inventory_checkpoint(stage, operation, 'enabled', common)
+    return result
+
+def inventory_require_qualification(manifest, stage):
+    # Do not turn a read-only preflight or mocked rehearsal into authority to
+    # change production. The actual restore/fallback and interruption evidence
+    # verifier must be implemented and exercised before exposing this operation.
+    raise ValueError('inventory activation qualification is not implemented')
+
+def inventory_fence_and_open(manifest, stage, operator_lock, deployment_lock, *, resume=False):
+    """Fence and open under both locks; deliberately leave restoration to the caller."""
+    global NGINX, STATE_FILE
+    for handle, path in ((operator_lock, ROOT / 'operator.lock'), (deployment_lock, LOCK)):
+        protected(path)
+        observed = os.fstat(handle.fileno())
+        expected = path.stat()
+        require(stat.S_ISREG(observed.st_mode) and (observed.st_dev, observed.st_ino) ==
+                (expected.st_dev, expected.st_ino), 'inventory lock identity mismatch')
+        # Reacquire on the same open file descriptions and retain the handles.
+        # This fails if another operator holds either lock.
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    inventory_stage_plan(manifest, stage)
+    operation = canonical(manifest)
+    require(stage == ROOT / ('inventory-' + operation), 'inventory operation stage mismatch')
+    inventory_require_qualification(manifest, stage)
+    sha = manifest.get('deployed_sha')
+    require(type(sha) is str and re.fullmatch('[0-9a-f]{40}', sha), 'invalid inventory release identity')
+    source = inventory_validate_source(manifest, stage)
+    NGINX = maintenance_image(source)
+    STATE_FILE = stage / 'runtime-state.json'
+    if resume:
+        try:
+            recovered = inventory_emergency_refence()
+            require(recovered.get('status') == 'refence_completed',
+                    'inventory resume could not establish maintenance')
+            observation = inventory_resume_observation(manifest, stage, allow_offline=True)
+            if observation.get('status') == 'offline_database_recovery_required':
+                inventory_recover_offline_database(manifest, stage, observation['database_container'])
+                observation = inventory_resume_observation(manifest, stage, allow_offline=True)
+            require(observation.get('status') == 'refencing_required', 'inventory resume observation invalid')
+        except BaseException:
+            signal.signal(signal.SIGINT, signal.SIG_IGN)
+            signal.signal(signal.SIGTERM, signal.SIG_IGN)
+            refence()
+            hold_maintenance()
+            raise
+    else:
+        observed = inventory_preflight()
+        require(observed.get('operation_sha256') == operation and observed.get('status') == 'preflight_incomplete',
+                'inventory preflight no longer matches staged operation')
+        require(not STATE_FILE.exists() and not STATE_FILE.is_symlink(),
+                'inventory operation already has runtime state')
+    preflight_listener()
+    plan = {'approved_candidate_sha': sha, 'pre_change_sha': sha,
+            'pre_schema': manifest['schema_revision'], 'target_schema': manifest['schema_revision']}
+    result = {'plan_sha256': operation}
+    try:
+        db = fence(plan, stage, result, resume=resume, operation_kind='inventory_opening')
+        assert_inventory_fence(manifest, stage, db)
+        return inventory_open_and_enable(manifest, stage, db)
+    except BaseException:
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        refence()
+        hold_maintenance()
+        raise
+
+def inventory_run_supervised(phase, operator_lock, deployment_lock):
+    """Run one staged inventory operation inside its reviewed systemd unit."""
+    require_inventory_supervisor(phase)
+    if phase == 'start':
+        manifest = read_protected(ROOT / 'input/inventory-activation.json')
+        operation = canonical(manifest)
+        stage = ROOT / ('inventory-' + operation)
+    else:
+        marker = read_protected(PENDING_MARKER)
+        operation = marker.get('plan_sha256') if type(marker) is dict else None
+        require(type(operation) is str and re.fullmatch('[0-9a-f]{64}', operation),
+                'supervised inventory resume marker invalid')
+        stage = ROOT / ('inventory-' + operation)
+        manifest = read_protected(stage / 'inventory-manifest.json')
+        require(type(manifest) is dict and canonical(manifest) == operation,
+                'supervised inventory resume manifest mismatch')
+    result = inventory_fence_and_open(manifest, stage, operator_lock, deployment_lock,
+                                      resume=phase == 'resume')
+    require(type(result) is dict and result.get('status') == 'enabled' and
+            result.get('operation_sha256') == operation, 'supervised inventory enable incomplete')
+    state = runtime_state()
+    db = state.get('db') if type(state) is dict else None
+    require(type(db) is str and re.fullmatch('[0-9a-f]{64}', db),
+            'supervised inventory database identity unavailable')
+    return inventory_restore(manifest, stage, db)
+
+def inventory_restore_plan(state, observed):
+    """Validate the exact original container set and derive a bounded start order."""
+    require(type(state) is dict and type(state.get('containers')) is list and
+            type(observed) is list, 'invalid inventory restoration state')
+    prior = state['containers']
+    require(prior and all(type(row) is dict for row in prior) and
+            all(type(row.get('id')) is str and re.fullmatch('[0-9a-f]{64}', row['id']) and
+                type(row.get('service')) is str and type(row.get('running')) is bool and
+                type(row.get('image')) is str and re.fullmatch('sha256:[0-9a-f]{64}', row['image']) and
+                type(row.get('restart_policy')) is dict for row in prior),
+            'invalid saved inventory container identity')
+    expected = {row['id']: row for row in prior}
+    require(len(expected) == len(prior) and type(state.get('db')) is str and state['db'] in expected,
+            'invalid saved inventory database identity')
+    require(len(observed) == len(expected), 'inventory container set changed during fence')
+    current = {}
+    for row in observed:
+        require(type(row) is dict and row.get('Id') in expected and row['Id'] not in current,
+                'inventory container identity changed during fence')
+        saved = expected[row['Id']]
+        require(row.get('Image') == saved['image'] and
+                row.get('Config', {}).get('Labels', {}).get('com.docker.compose.project') == PROJECT and
+                row.get('Config', {}).get('Labels', {}).get('com.docker.compose.service') == saved['service'] and
+                type(row.get('State', {}).get('Running')) is bool and
+                row['State']['Running'] is (row['Id'] == state['db']),
+                'inventory container changed or writer is running')
+        policy = saved['restart_policy']
+        require(set(policy) == {'Name', 'MaximumRetryCount'} and
+                policy['Name'] in {'', 'no', 'always', 'unless-stopped', 'on-failure'} and
+                type(policy['MaximumRetryCount']) is int and policy['MaximumRetryCount'] >= 0 and
+                (policy['Name'] == 'on-failure' or policy['MaximumRetryCount'] == 0),
+                'invalid saved inventory restart policy')
+        current[row['Id']] = row
+    require(expected[state['db']]['service'] == 'db' and expected[state['db']]['running'] is True,
+            'original inventory database was not running')
+    order = ('rustfs', 'loki', 'auth-service', 'app', 'worker', 'worker-media',
+             'worker-maintenance', 'vector', 'grafana', 'health-monitor', 'certbot', 'nginx')
+    required = {'rustfs', 'auth-service', 'app', 'worker', 'worker-media', 'worker-maintenance', 'nginx'}
+    running = [row for row in prior if row['running'] and row['service'] != 'db']
+    require(all(row['service'] in order for row in running), 'unreviewed running inventory service')
+    require(len({row['service'] for row in running}) == len(running) and
+            required <= {row['service'] for row in running}, 'original inventory service cohort incomplete or ambiguous')
+    return [next(row for row in running if row['service'] == service)
+            for service in order if any(row['service'] == service for row in running)]
+
+def inventory_wait_core(db, started_at, planned):
+    """Require the original core images, healthy services and fresh worker heartbeats."""
+    required = {'rustfs', 'auth-service', 'app', 'worker', 'worker-media', 'worker-maintenance'}
+    expected = {row['service']: row for row in planned if row['service'] in required}
+    require(set(expected) == required and type(started_at) is int and started_at > 0,
+            'inventory core service cohort invalid')
+    previous = None
+    for attempt in range(60):
+        rows = {row['Id']: row for row in inventory()}
+        current = [rows.get(expected[name]['id']) for name in sorted(required)]
+        stable = all(row is not None and row.get('State', {}).get('Running') is True and
+                     row.get('Image') == expected[name]['image'] and
+                     type(row.get('RestartCount')) is int and row['RestartCount'] >= 0
+                     for name, row in zip(sorted(required), current))
+        healthy = stable and all(rows[expected[name]['id']]['State'].get('Health', {}).get('Status') == 'healthy'
+                                 for name in ('rustfs', 'auth-service', 'app'))
+        restarts = tuple(row.get('RestartCount') for row in current if row is not None) if stable else None
+        heartbeats = sql(db, "SELECT count(DISTINCT worker_group) FROM worker_heartbeats "
+                         "WHERE worker_group IN ('notification','media','maintenance') "
+                         'AND heartbeat_at >= to_timestamp(' + str(started_at) + ')')
+        if healthy and heartbeats == '3' and restarts is not None and restarts == previous:
+            return
+        previous = restarts if healthy and heartbeats == '3' else None
+        if attempt < 59:
+            time.sleep(2)
+    raise ValueError('inventory core services or worker heartbeats not healthy')
+
+def inventory_restore_restart_policies(state):
+    """Restore policies only after health checks, with the database last."""
+    entries = state.get('containers') if type(state) is dict else None
+    require(type(entries) is list and entries and
+            sum(row.get('service') == 'db' for row in entries if type(row) is dict) == 1,
+            'inventory restart restoration snapshot invalid')
+    def priority(row):
+        return (2 if row['service'] == 'db' else 1 if row['service'] == 'rustfs' else 0, row['id'])
+    require(all(type(row) is dict and type(row.get('id')) is str and
+                re.fullmatch('[0-9a-f]{64}', row['id']) and type(row.get('service')) is str and
+                type(row.get('restart_policy')) is dict for row in entries),
+            'inventory restart restoration identity invalid')
+    require(len({row['id'] for row in entries}) == len(entries),
+            'inventory restart restoration identities are ambiguous')
+    # Validate the entire saved policy set before changing any container.
+    for prior in entries:
+        policy = prior['restart_policy']
+        require(set(policy) == {'Name', 'MaximumRetryCount'} and
+                policy['Name'] in {'', 'no', 'always', 'unless-stopped', 'on-failure'} and
+                type(policy['MaximumRetryCount']) is int and policy['MaximumRetryCount'] >= 0 and
+                (policy['Name'] == 'on-failure' or policy['MaximumRetryCount'] == 0),
+                'inventory restart restoration policy invalid')
+    for prior in sorted(entries, key=priority):
+        policy = prior['restart_policy']
+        name = policy['Name'] or 'no'
+        if name == 'on-failure' and policy['MaximumRetryCount']:
+            name += ':' + str(policy['MaximumRetryCount'])
+        run('docker', 'update', '--restart=' + name, prior['id'])
+
+def inventory_verify_restored_policies(state):
+    """Observe the exact original container cohort and restored runtime policy."""
+    entries = state.get('containers') if type(state) is dict else None
+    require(type(entries) is list and entries and
+            all(type(row) is dict and type(row.get('id')) is str and
+                type(row.get('service')) is str and type(row.get('image')) is str and
+                type(row.get('running')) is bool and type(row.get('restart_policy')) is dict
+                for row in entries), 'inventory restored policy snapshot invalid')
+    saved = {row['id']: row for row in entries}
+    require(len(saved) == len(entries), 'inventory restored policy identities are ambiguous')
+    observed = inventory()
+    require(len(observed) == len(saved) and {row.get('Id') for row in observed} == set(saved),
+            'inventory restored policy cohort changed')
+    for row in observed:
+        prior = saved[row['Id']]
+        policy = row.get('HostConfig', {}).get('RestartPolicy')
+        original = prior['restart_policy']
+        require(row.get('Image') == prior['image'] and
+                row.get('Config', {}).get('Labels', {}).get('com.docker.compose.project') == PROJECT and
+                row.get('Config', {}).get('Labels', {}).get('com.docker.compose.service') == prior['service'] and
+                row.get('State', {}).get('Running') is prior['running'] and
+                type(policy) is dict and set(policy) == {'Name', 'MaximumRetryCount'} and
+                set(original) == {'Name', 'MaximumRetryCount'} and
+                (policy.get('Name') or 'no') == (original.get('Name') or 'no') and
+                type(policy.get('MaximumRetryCount')) is int and
+                policy['MaximumRetryCount'] == original.get('MaximumRetryCount'),
+                'inventory restored container state or policy changed')
+
+def inventory_restore(manifest, stage, db):
+    """Restore only the recorded cohort after reconciled enable; failures re-fence."""
+    operation = canonical(manifest)
+    assert_inventory_fence(manifest, stage, db)
+    opening = inventory_stage_plan(manifest, stage)
+    require(type(opening) is dict and type(opening.get('products')) is list and
+            opening.get('plan_hash') == manifest['opening_plan_sha256'], 'inventory opening plan unavailable')
+    common = {'plan_sha256': manifest['opening_plan_sha256'], 'products': len(opening['products'])}
+    enabled = stage / 'inventory-enabled.json'
+    require(enabled.exists() and not enabled.is_symlink(), 'inventory enable checkpoint missing')
+    inventory_checkpoint(stage, operation, 'enabled', common)
+    require(sql(db, "SELECT COALESCE((SELECT value::text FROM system_settings WHERE key='enable_inventory'),'false')") == 'true',
+            'inventory must be enabled before restoration')
+    require(inventory_enable(manifest, stage, db).get('replayed') is True,
+            'inventory enable receipt unavailable for restoration')
+    assert_inventory_fence(manifest, stage, db)
+    state = runtime_state()
+    for name, prior in state.get('host_units', {}).items():
+        if name.startswith(('alphatrade-neon-mirror.', 'alphatrade-neon-publisher-refresh.')):
+            require(prior.get('active') not in {'active', 'activating', 'reloading'},
+                    'previously active Neon job needs separate restoration review')
+    planned = inventory_restore_plan(state, inventory())
+    app = next(row for row in planned if row['service'] == 'app')
+    environment = json.loads(run('docker', 'inspect', '--format', '{{json .Config.Env}}', app['id']))
+    domains = [value.split('=', 1)[1] for value in environment
+               if type(value) is str and value.startswith('BASE_DOMAIN=')]
+    require(len(domains) == 1 and re.fullmatch('[A-Za-z0-9.-]{1,253}', domains[0]) and
+            not domains[0].startswith('.') and not domains[0].endswith('.'),
+            'inventory public domain unavailable')
+    original_marker = read_protected(PENDING_MARKER)
+    inventory_checkpoint(stage, operation, 'restoring', common)
+    try:
+        restore_listener(db)
+        # Round up so a heartbeat from just before restoration cannot satisfy
+        # the new-worker check merely because it shared the same second.
+        started_at = int(time.time()) + 1
+        for row in planned:
+            if row['service'] != 'nginx':
+                run('docker', 'start', row['id'])
+        inventory_wait_core(db, started_at, planned)
+        require(sql(db, "SELECT count(*) FROM products WHERE NOT inventory_initialized") == '0' and
+                sql(db, "SELECT value::text FROM system_settings WHERE key='enable_inventory'") == 'true',
+                'inventory readiness changed during restoration')
+        run('docker', 'stop', MAINTENANCE)
+        nginx = next(row for row in planned if row['service'] == 'nginx')
+        run('docker', 'start', nginx['id'])
+        wait_public_release(manifest['deployed_sha'], domains[0])
+        api_host = 'api.' + domains[0]
+        jwks = json.loads(run('curl', '--fail', '--max-time', '5', '--silent', '-H', 'Host: ' + api_host,
+                              '-H', 'X-Forwarded-Proto: https', INGRESS + '/api/auth/jwks'))
+        require(type(jwks) is dict and type(jwks.get('keys')) is list and jwks['keys'],
+                'inventory auth verification failed')
+        status = run('curl', '--max-time', '5', '--silent', '--output', '/dev/null', '--write-out', '%{http_code}',
+                     '-H', 'Host: ' + api_host, '-H', 'X-Forwarded-Proto: https', INGRESS + '/api/v1/admin/orders')
+        require(status == '401', 'inventory unauthenticated access verification failed')
+        restore_host_jobs()
+        verify_inventory_restored_host_jobs()
+        inventory_wait_core(db, started_at, planned)
+        wait_public_release(manifest['deployed_sha'], domains[0])
+        # Keep DB/RustFS restart disabled until service checks and host-job
+        # restoration complete. This checkpoint is not completion or a boot guard.
+        inventory_checkpoint(stage, operation, 'verified', common)
+        inventory_restore_restart_policies(state)
+        inventory_verify_restored_policies(state)
+        verify_inventory_restored_host_jobs()
+        inventory_wait_core(db, started_at, planned)
+        wait_public_release(manifest['deployed_sha'], domains[0])
+        inventory_checkpoint(stage, operation, 'restored', common)
+        plan = {'approved_candidate_sha': manifest['deployed_sha'], 'target_schema': manifest['schema_revision']}
+        clear_pending_activation_marker(plan, {'plan_sha256': operation}, operation_kind='inventory_opening')
+        return {'status': 'restored', 'operation_sha256': operation, 'release_sha': manifest['deployed_sha'],
+                'scope': 'public readiness, auth boundary and worker heartbeats; authenticated workflows not exercised'}
+    except BaseException:
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        # If marker removal succeeded but its durable completion failed, put
+        # back the exact protected marker before re-fencing. Never replace a
+        # marker belonging to another operation.
+        try:
+            if not PENDING_MARKER.exists() and not PENDING_MARKER.is_symlink():
+                write_private_file_once(PENDING_MARKER,
+                    (json.dumps(original_marker, sort_keys=True) + '\n').encode())
+        except (OSError, ValueError):
+            print('Inventory marker recovery failed; shared lock must remain held.', file=sys.stderr)
+        refence()
+        raise
+
 def replace_pending_activation_marker(record):
     protected(ROOT, directory=True)
     protected(PENDING_MARKER)
@@ -312,11 +1242,13 @@ def replace_pending_activation_marker(record):
     finally:
         temporary.unlink(missing_ok=True)
 
-def create_pending_activation_marker(plan, result, resume=False):
+def create_pending_activation_marker(plan, result, resume=False, *, operation_kind='schema_migration'):
     protected(ROOT, directory=True)
+    require(operation_kind in {'schema_migration', 'inventory_opening'}, 'invalid activation kind')
     if resume:
         marker = read_protected(PENDING_MARKER)
         require(marker.get('status') == 'activation_in_progress' and
+                marker.get('operation_kind', 'schema_migration') == operation_kind and
                 marker.get('plan_sha256') == result['plan_sha256'] and
                 marker.get('candidate_sha') == plan['approved_candidate_sha'] and
                 marker.get('pre_change_sha') == plan['pre_change_sha'] and
@@ -333,6 +1265,8 @@ def create_pending_activation_marker(plan, result, resume=False):
         'target_schema': plan['target_schema'],
         'started_at': datetime.now(timezone.utc).isoformat().replace('+00:00', 'Z'),
     }
+    if operation_kind == 'inventory_opening':
+        record['operation_kind'] = operation_kind
     descriptor = os.open(PENDING_MARKER, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
     try:
         with os.fdopen(descriptor, 'w') as target:
@@ -443,6 +1377,8 @@ def prepare_activation_resume(plan, result, stage):
     """Resume only a fenced, still-pre-schema activation after exact validation."""
     global STATE_FILE
     marker = read_protected(PENDING_MARKER)
+    require(marker.get('operation_kind', 'schema_migration') == 'schema_migration',
+            'inventory activation must use its own resume procedure')
     target_matches = marker.get('target_schema') == plan['target_schema']
     if plan.get('version') == 4:
         require(marker.get('target_schema') in {'069_staff_low_stock_alerts', plan['target_schema']},
@@ -576,10 +1512,12 @@ def prepare_activation_resume(plan, result, stage):
     STATE_FILE = state_path
     return state_path
 
-def clear_pending_activation_marker(plan, result):
+def clear_pending_activation_marker(plan, result, *, operation_kind='schema_migration'):
     protected(PENDING_MARKER)
     marker = read_protected(PENDING_MARKER)
-    require(marker.get('plan_sha256') == result['plan_sha256'] and
+    require(operation_kind in {'schema_migration', 'inventory_opening'} and
+            marker.get('operation_kind', 'schema_migration') == operation_kind and
+            marker.get('plan_sha256') == result['plan_sha256'] and
             marker.get('candidate_sha') == plan['approved_candidate_sha'] and
             marker.get('target_schema') == plan['target_schema'] and
             marker.get('status') == 'activation_in_progress',
@@ -1084,7 +2022,7 @@ def unmask_host_unit(name):
     state['unit_masks'][name]['phase'] = 'restored'
     save_runtime_state(state)
 
-def fence_host_jobs(source):
+def observe_host_jobs():
     # Reject unknown AlphaTrade units instead of broad stopping host services.
     units = set(run('systemctl', 'list-unit-files', '--no-legend', '--no-pager').splitlines())
     names = {line.split()[0] for line in units if line.strip()}
@@ -1092,8 +2030,11 @@ def fence_host_jobs(source):
     names.update(line.split()[0] for line in loaded.splitlines() if line.strip())
     concrete_names = {name for name in names if not uninstantiated_systemd_template(name)}
     allowed = {'alphatrade-' + name + suffix for name in HOST_JOBS for suffix in ('.service', '.timer')}
-    for name in {name for name in concrete_names if name.startswith('alphatrade-')} - allowed:
-        require(name in HISTORICAL_UNITS and
+    transient_candidates = {name for name in concrete_names if name.startswith('alphatrade-')} - allowed
+    for name in transient_candidates:
+        recognized = (name in HISTORICAL_UNITS or
+                      re.fullmatch(r'alphatrade-release-checkpoint-[0-9a-f]{8}(?:-quiet|-recheck)?\.service', name))
+        require(recognized and
                 run('systemctl', 'show', name, '--property=Transient', '--value') == 'yes' and
                 run('systemctl', 'show', name, '--property=ActiveState', '--value') in {'inactive', 'failed'} and
                 run('systemctl', 'show', name, '--property=Job', '--value') in {'', '0'} and
@@ -1103,13 +2044,16 @@ def fence_host_jobs(source):
     # A writer need not use our service-name prefix. Inspect command, environment,
     # and filesystem-access properties, not unit-file path names alone. Do not
     # stop unrelated host services; stop the release if a unit needs review.
-    for name in sorted(concrete_names - allowed - HISTORICAL_UNITS):
+    for name in sorted(concrete_names - allowed - transient_candidates):
         if not name.endswith(('.service', '.timer', '.path', '.socket')):
             continue
         properties = systemd_property_values(name)
         if name == 'docker.service':
             require(docker_boot_guard_is_safe(properties),
                     'unreviewed Docker host unit or publisher boot guard')
+        elif name in {'ckc-inventory-activation@start.service', 'ckc-inventory-activation@resume.service'}:
+            require(inventory_supervisor_is_safe(name, properties),
+                    'unreviewed inventory supervisor')
         else:
             require(not any(host_unit_references_application(value)
                             for value in properties.values()),
@@ -1126,6 +2070,10 @@ def fence_host_jobs(source):
                                     for token in ('/opt/ckc', 'alphatrade', 'neon-mirror')),
                             'unfenced AlphaTrade cron mutator')
     selected = sorted(names & allowed, key=lambda name: (not name.endswith('.timer'), name))
+    return selected
+
+def fence_host_jobs(source):
+    selected = observe_host_jobs()
     state = runtime_state()
     if 'host_units' not in state:
         state['host_units'] = {name: {
@@ -1166,6 +2114,32 @@ def restore_host_jobs():
             require(prior['unit_file_state'] not in {'masked', 'masked-runtime'},
                     'previously masked active unit requires manual review')
             run('systemctl', 'start', name)
+
+def verify_inventory_restored_host_jobs():
+    """Check observed host-unit state before recording restoration evidence."""
+    units = runtime_state().get('host_units')
+    allowed = {'alphatrade-' + job + suffix for job in HOST_JOBS for suffix in ('.service', '.timer')}
+    require(type(units) is dict and units and set(units) <= allowed,
+            'inventory host-job restoration snapshot missing or outside scope')
+    for name, prior in units.items():
+        require(type(prior) is dict and prior.get('active') in
+                {'active', 'activating', 'reloading', 'inactive', 'failed'} and
+                type(prior.get('unit_file_state')) is str and type(prior.get('type')) is str,
+                'inventory host-job restoration snapshot invalid')
+        loaded = run('systemctl', 'show', name, '--property=LoadState', '--value')
+        active = run('systemctl', 'show', name, '--property=ActiveState', '--value')
+        if name.startswith(('alphatrade-neon-mirror.', 'alphatrade-neon-publisher-refresh.')) or \
+                prior['unit_file_state'] in {'masked', 'masked-runtime'}:
+            require(loaded == 'masked' and active in {'inactive', 'failed'},
+                    'inventory host-job mask was not preserved')
+            continue
+        require(loaded == 'loaded' and
+                run('systemctl', 'show', name, '--property=UnitFileState', '--value') == prior['unit_file_state'],
+                'inventory host-job definition was not restored')
+        if prior['type'] != 'oneshot':
+            expected = ({'active', 'activating', 'reloading'} if prior['active'] in
+                        {'active', 'activating', 'reloading'} else {'inactive', 'failed'})
+            require(active in expected, 'inventory host-job active state was not restored')
 
 def restart_database(db):
     run('docker', 'restart', db)
@@ -1229,8 +2203,222 @@ def verify_503():
                 raise
             time.sleep(1)
 
-def fence(plan, stage, result, resume=False):
+def inventory_capture_database_network(db):
+    """Record only the reviewed single-bridge topology before any fencing."""
+    networks = db.get('NetworkSettings', {}).get('Networks')
+    name = PROJECT + '_default'
+    require(type(networks) is dict and set(networks) == {name} and
+            db.get('HostConfig', {}).get('NetworkMode') == name,
+            'inventory database network topology needs review')
+    endpoint = networks[name]
+    require(type(endpoint) is dict and type(endpoint.get('NetworkID')) is str and
+            re.fullmatch('[0-9a-f]{64}', endpoint['NetworkID']) and
+            endpoint.get('IPAMConfig') in (None, {}) and endpoint.get('Links') in (None, []) and
+            endpoint.get('DriverOpts') in (None, {}) and endpoint.get('GwPriority', 0) == 0 and
+            endpoint.get('GlobalIPv6Address', '') == '' and endpoint.get('GlobalIPv6PrefixLen', 0) == 0,
+            'inventory database network endpoint needs review')
+    aliases = endpoint.get('Aliases')
+    require(type(aliases) is list and 0 < len(aliases) <= 16 and
+            all(type(alias) is str and re.fullmatch('[A-Za-z0-9][A-Za-z0-9_.-]{0,252}', alias)
+                for alias in aliases) and len(set(aliases)) == len(aliases),
+            'inventory database aliases need review')
+    try:
+        address = ipaddress.IPv4Address(endpoint.get('IPAddress', ''))
+    except (ipaddress.AddressValueError, TypeError) as exc:
+        raise ValueError('inventory database IPv4 address invalid') from exc
+    details = json.loads(run('docker', 'network', 'inspect', '--format', '{{json .}}', name))
+    labels = details.get('Labels') if type(details) is dict else None
+    ipam = details.get('IPAM') if type(details) is dict else None
+    configs = ipam.get('Config') if type(ipam) is dict else None
+    require(type(details) is dict and details.get('Id') == endpoint['NetworkID'] and
+            details.get('Driver') == 'bridge' and details.get('Scope') == 'local' and
+            details.get('EnableIPv6') is False and type(details.get('Internal')) is bool and
+            details.get('Options') in (None, {}) and type(labels) is dict and
+            labels.get('com.docker.compose.project') == PROJECT and
+            labels.get('com.docker.compose.network') == 'default' and
+            type(ipam) is dict and ipam.get('Driver') == 'default' and ipam.get('Options') in (None, {}) and
+            type(configs) is list and len(configs) == 1 and type(configs[0]) is dict and
+            set(configs[0]) == {'Subnet', 'Gateway'},
+            'inventory database network identity needs review')
+    try:
+        subnet = ipaddress.IPv4Network(configs[0]['Subnet'])
+        gateway = ipaddress.IPv4Address(configs[0]['Gateway'])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError('inventory database network IPAM invalid') from exc
+    require(address in subnet and address not in {subnet.network_address, subnet.broadcast_address, gateway} and
+            gateway in subnet and endpoint.get('Gateway') == str(gateway),
+            'inventory database network address mismatch')
+    return {'name': name, 'id': endpoint['NetworkID'], 'address': str(address),
+            'aliases': aliases, 'subnet': str(subnet), 'gateway': str(gateway),
+            'internal': details['Internal']}
+
+def inventory_validate_saved_database_network(saved):
+    """Revalidate protected network metadata against the still-existing bridge."""
+    require(type(saved) is dict and set(saved) == {'name', 'id', 'address', 'aliases', 'subnet', 'gateway', 'internal'},
+            'inventory saved database network unavailable')
+    require(type(saved['name']) is str, 'inventory saved database network name invalid')
+    endpoint = {'NetworkID': saved['id'], 'IPAddress': saved['address'], 'Gateway': saved['gateway'],
+                'Aliases': saved['aliases'], 'IPAMConfig': None, 'Links': None, 'DriverOpts': None,
+                'GwPriority': 0, 'GlobalIPv6Address': '', 'GlobalIPv6PrefixLen': 0}
+    synthetic = {'HostConfig': {'NetworkMode': saved['name']},
+                 'NetworkSettings': {'Networks': {saved['name']: endpoint}}}
+    require(inventory_capture_database_network(synthetic) == saved,
+            'inventory saved database network changed')
+    return saved
+
+def inventory_offline_fence_observation(manifest, stage, db):
+    """Check the stopped-writer boundary without starting or changing the DB."""
+    require(STATE_FILE == stage / 'runtime-state.json', 'offline recovery state is not bound to operation')
+    inventory_stage_plan(manifest, stage)
+    marker = read_protected(PENDING_MARKER)
+    require(type(marker) is dict and marker.get('status') == 'activation_in_progress' and
+            marker.get('operation_kind') == 'inventory_opening' and
+            marker.get('plan_sha256') == canonical(manifest) and
+            marker.get('candidate_sha') == manifest.get('deployed_sha') and
+            marker.get('pre_change_sha') == manifest.get('deployed_sha') and
+            marker.get('target_schema') == manifest.get('schema_revision'),
+            'offline recovery marker mismatch')
+    require(protected(APP / '.deployed-commit').read_text().strip() == manifest.get('deployed_sha'),
+            'offline recovery release changed')
+    state = runtime_state()
+    require(type(state) is dict and state.get('db') == db and type(db) is str and
+            re.fullmatch('[0-9a-f]{64}', db) and type(state.get('listener')) is dict and
+            'published_ports' in state['listener'], 'offline recovery database identity mismatch')
+    network = inventory_validate_saved_database_network(state.get('db_network'))
+    saved = {entry['id']: entry for entry in state.get('containers', [])
+             if type(entry) is dict and type(entry.get('id')) is str}
+    require(len(saved) == len(state.get('containers', [])) and db in saved and
+            saved[db].get('service') == 'db', 'offline recovery snapshot invalid')
+    rows = inventory()
+    require(len(rows) == len(saved) and {row.get('Id') for row in rows} == set(saved),
+            'offline recovery container cohort changed')
+    assert_inventory_restart_policies(state)
+    for row in rows:
+        original = saved[row['Id']]
+        require(row.get('Image') == original.get('image') and
+                row.get('Config', {}).get('Labels', {}).get('com.docker.compose.service') == original.get('service') and
+                (row['Id'] == db or row.get('State', {}).get('Running') is False),
+                'offline recovery found a changed or running writer')
+    database = next(row for row in rows if row['Id'] == db)
+    require(type(database.get('State', {}).get('Running')) is bool and
+            database.get('HostConfig', {}).get('PortBindings', {}) == state['listener']['published_ports'] and
+            database.get('HostConfig', {}).get('NetworkMode') == network['name'],
+            'offline recovery database configuration changed')
+    networks = database.get('NetworkSettings', {}).get('Networks')
+    require(type(networks) is dict and set(networks) in (set(), {network['name']}),
+            'offline recovery database network membership changed')
+    if networks:
+        require(networks[network['name']].get('NetworkID') == network['id'],
+                'offline recovery database network ID changed')
+    require(database['State']['Running'] is False or not networks,
+            'offline recovery requires a stopped or already detached database')
+    peers = json.loads(run('docker', 'network', 'inspect', '--format', '{{json .Containers}}', network['name']))
+    require(type(peers) in (dict, type(None)) and not (set(peers or {}) - set(saved)),
+            'offline recovery found a foreign network peer')
+    stores = {mount['Source'] for mount in database.get('Mounts', [])
+              if mount.get('RW') and mount.get('Source')}
+    require(stores and all(type(store) is str and Path(store).is_absolute() for store in stores),
+            'offline recovery database storage identity unavailable')
+    identifiers = run('docker', 'ps', '-q').split()
+    for other in (json.loads(run('docker', 'inspect', *identifiers)) if identifiers else []):
+        if other.get('Id') in saved:
+            continue
+        namespace = other.get('HostConfig', {}).get('NetworkMode', '')
+        require(not (type(namespace) is str and namespace.startswith('container:') and
+                    db.startswith(namespace.removeprefix('container:'))),
+                'offline recovery found a foreign database namespace peer')
+        for mount in other.get('Mounts', []):
+            if not mount.get('Source'):
+                continue
+            path = Path(mount['Source'])
+            require(not any(path == Path(store) or path in Path(store).parents or
+                            Path(store) in path.parents for store in stores),
+                    'offline recovery found a foreign database storage mutator')
+    jobs = state.get('host_units')
+    allowed = {'alphatrade-' + job + suffix for job in HOST_JOBS for suffix in ('.service', '.timer')}
+    require(type(jobs) is dict and jobs and set(jobs) <= allowed and set(observe_host_jobs()) == set(jobs),
+            'offline recovery host-job scope changed')
+    for name in sorted(jobs):
+        require(run('systemctl', 'show', name, '--property=LoadState', '--value') == 'masked' and
+                run('systemctl', 'show', name, '--property=ActiveState', '--value') in {'inactive', 'failed'},
+                'offline recovery host-job fence lost')
+    verify_503()
+    verify_mirror_disabled()
+    require(read_protected(PENDING_MARKER) == marker, 'offline recovery marker changed')
+    return database, network
+
+def inventory_recover_offline_database(manifest, stage, db):
+    """Restart the original stopped DB detached, restore loopback, then reconnect."""
+    # Forced disconnection of a stopped container is an Engine-specific behavior;
+    # do not extrapolate the isolated rehearsal to an unreviewed version.
+    require(run('docker', 'version', '--format', '{{.Server.Version}} {{.Server.APIVersion}}') == '29.7.1 1.55',
+            'offline database recovery Docker version is not qualified')
+    database, network = inventory_offline_fence_observation(manifest, stage, db)
+    saved_image = database['Image']
+    try:
+        networks = database['NetworkSettings']['Networks']
+        if not database['State']['Running'] and networks:
+            run('docker', 'network', 'disconnect', '--force', network['name'], db)
+        rows = inventory()
+        current = next(row for row in rows if row['Id'] == db)
+        require(current.get('Image') == saved_image and
+                current.get('NetworkSettings', {}).get('Networks') == {},
+                'offline database did not detach completely')
+        if not current.get('State', {}).get('Running'):
+            run('docker', 'start', db)
+        current = next(row for row in inventory() if row['Id'] == db)
+        require(current.get('Image') == saved_image and current.get('State', {}).get('Running') is True and
+                current.get('NetworkSettings', {}).get('Networks') == {} and
+                current.get('NetworkSettings', {}).get('Ports') == {},
+                'offline database started with an unexpected network or published port')
+        for attempt in range(30):
+            try:
+                identity = sql(db, 'SELECT current_database()')
+                break
+            except subprocess.SubprocessError:
+                if attempt == 29:
+                    raise
+                time.sleep(1)
+        require(identity == manifest.get('database') and
+                sql(db, 'SELECT version_num FROM alembic_version') == manifest.get('schema_revision') and
+                sql(db, 'SELECT system_identifier::text FROM pg_catalog.pg_control_system()') == manifest.get('system_identifier'),
+                'offline database identity changed')
+        sql(db, "ALTER SYSTEM SET listen_addresses TO 'localhost'")
+        require(restart_database(db) == 'localhost', 'offline database listener was not restricted')
+        current = next(row for row in inventory() if row['Id'] == db)
+        require(current.get('State', {}).get('Running') is True and
+                current.get('NetworkSettings', {}).get('Networks') == {} and
+                current.get('NetworkSettings', {}).get('Ports') == {},
+                'offline database regained a network during restart')
+        inventory_offline_fence_observation(manifest, stage, db)
+        args = ['docker', 'network', 'connect']
+        for alias in network['aliases']:
+            args.extend(('--alias', alias))
+        args.extend(('--ip', network['address'], network['name'], db))
+        run(*args)
+        attached = next(row for row in inventory() if row['Id'] == db)
+        endpoints = attached.get('NetworkSettings', {}).get('Networks')
+        require(type(endpoints) is dict and set(endpoints) == {network['name']},
+                'offline database reconnected to an unexpected network')
+        endpoint = endpoints[network['name']]
+        require(endpoint.get('NetworkID') == network['id'] and endpoint.get('IPAddress') == network['address'] and
+                type(endpoint.get('Aliases')) is list and set(endpoint['Aliases']) == set(network['aliases']) and
+                sql(db, 'SHOW listen_addresses') == 'localhost',
+                'offline database network or listener changed during reconnect')
+        assert_inventory_fence(manifest, stage, db)
+        return {'status': 'fenced', 'database_container': db, 'writer_fence': 'rechecked'}
+    except BaseException:
+        # Once the offline boundary is accepted, uncertainty must leave the
+        # original database stopped even if its state changed unexpectedly.
+        try:
+            run('docker', 'stop', '--time', '30', db)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            print('Offline database stop failed; lock and maintenance must be retained.', file=sys.stderr)
+        raise
+
+def fence(plan, stage, result, resume=False, *, operation_kind='schema_migration'):
     global STATE_FILE
+    require(operation_kind in {'schema_migration', 'inventory_opening'}, 'invalid activation kind')
     STATE_FILE = stage / 'runtime-state.json'
     rows = inventory()
     db = next(row for row in rows if row['Config']['Labels']['com.docker.compose.service'] == 'db')
@@ -1260,14 +2448,21 @@ def fence(plan, stage, result, resume=False):
     state = runtime_state()
     if not state:
         listener['published_ports'] = db['HostConfig'].get('PortBindings', {})
-        state = {'db': db['Id'], 'listener': listener, 'containers': [{'id': row['Id'],
-                            'service': row['Config']['Labels']['com.docker.compose.service'],
-                            'running': row.get('State', {}).get('Running', False),
-                            'restart_policy': row['HostConfig'].get('RestartPolicy', {'Name': 'no'})}
-                           for row in rows]}
+        state = {'db': db['Id'], 'listener': listener, 'containers': [
+            {'id': row['Id'], 'service': row['Config']['Labels']['com.docker.compose.service'],
+             'running': row.get('State', {}).get('Running', False),
+             'restart_policy': row['HostConfig'].get('RestartPolicy', {'Name': 'no'}),
+             **({'image': row['Image']} if operation_kind == 'inventory_opening' else {})}
+            for row in rows]}
+        if operation_kind == 'inventory_opening':
+            state['db_network'] = inventory_capture_database_network(db)
         save_runtime_state(state)
     require(state['db'] == db['Id'], 'database identity changed since original fence')
-    create_pending_activation_marker(plan, result, resume=resume)
+    create_pending_activation_marker(plan, result, resume=resume, operation_kind=operation_kind)
+    if operation_kind == 'inventory_opening':
+        # A reboot during restoration must not restart an exposed database
+        # independently of the still-pending inventory operation.
+        run('docker', 'update', '--restart=no', db['Id'])
     jobs = fence_host_jobs(stage / 'candidate' / plan['approved_candidate_sha'])
     # Restart=no fences Docker restarts as well as the current processes.
     for row in rows:
@@ -1515,17 +2710,39 @@ def refence_listener():
     try:
         collect_fence()
         restrict_listener(db)
-    except BaseException:
+    except BaseException as failure:
         run('docker', 'stop', '--time', '30', db)
+        # During inventory recovery a definitively stopped, restart-disabled DB
+        # is itself a fail-closed boundary. It can later be started offline.
+        if isinstance(failure, (ValueError, OSError, subprocess.SubprocessError)) and \
+                not isinstance(failure, InterruptedError) and PENDING_MARKER.exists() and \
+                read_protected(PENDING_MARKER).get('operation_kind') == 'inventory_opening':
+            stopped = run('docker', 'inspect', '--format', '{{.State.Running}}', db) == 'false'
+            policy = json.loads(run('docker', 'inspect', '--format', '{{json .HostConfig.RestartPolicy}}', db))
+            if stopped and type(policy) is dict and policy.get('Name') in {'', 'no'} and \
+                    type(policy.get('MaximumRetryCount')) is int and policy['MaximumRetryCount'] == 0:
+                return
         raise
 
 def refence_host_jobs():
     if STATE_FILE and STATE_FILE.exists():
         fence_host_jobs(STATE_FILE.parent)
 
+def refence_inventory_database_policy():
+    if STATE_FILE is None or not (PENDING_MARKER.exists() or PENDING_MARKER.is_symlink()):
+        return
+    marker = read_protected(PENDING_MARKER)
+    if marker.get('operation_kind', 'schema_migration') != 'inventory_opening':
+        return
+    db = runtime_state().get('db')
+    require(type(db) is str and re.fullmatch('[0-9a-f]{64}', db),
+            'inventory database restart identity unavailable')
+    run('docker', 'update', '--restart=no', db)
+
 def refence():
     successful = True
-    for operation in (stop_writers, start_maintenance, verify_503, refence_host_jobs, refence_listener):
+    for operation in (refence_inventory_database_policy, stop_writers, start_maintenance,
+                      verify_503, refence_host_jobs, refence_listener):
         try:
             operation()
         except Exception:
@@ -1782,6 +2999,79 @@ def archive(sha, destination):
         stream.extractall(source, filter='data')
     return source, hashlib.sha256(target.read_bytes()).hexdigest()
 
+def inventory_validate_source(manifest, stage):
+    """Compare the staged archive and extracted source to the exact Git commit."""
+    sha = manifest['deployed_sha']
+    require(type(sha) is str and re.fullmatch('[0-9a-f]{40}', sha), 'invalid inventory release identity')
+    candidate = protected(stage / 'candidate', directory=True)
+    record_path = candidate / 'source.json'
+    record = read_protected(record_path)
+    require(stat.S_IMODE(record_path.stat().st_mode) == 0o600 and type(record) is dict and
+            set(record) == {'sha', 'archive_sha256'} and record['sha'] == sha and
+            type(record['archive_sha256']) is str and re.fullmatch('[0-9a-f]{64}', record['archive_sha256']),
+            'inventory source record invalid')
+    tar_path = protected(candidate / (sha + '.tar'))
+    with tar_path.open('rb') as stream:
+        checksum = hashlib.file_digest(stream, 'sha256').hexdigest()
+    require(checksum == record['archive_sha256'], 'inventory source archive changed')
+    repository = protected(ROOT / 'source.git', directory=True)
+    require(run('git', '--git-dir=' + str(repository), 'rev-parse', sha + '^{commit}') == sha,
+            'inventory source commit unavailable')
+    check = stage / ('.source-check-' + str(os.getpid()) + '-' + str(time.time_ns()) + '.tar')
+    try:
+        # O_EXCL prevents git from overwriting a pre-existing path.
+        descriptor = os.open(check, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        os.close(descriptor)
+        run('git', '--git-dir=' + str(repository), 'archive', '--format=tar', '--output=' + str(check), sha)
+        with check.open('rb') as stream:
+            require(hashlib.file_digest(stream, 'sha256').hexdigest() == checksum,
+                    'inventory source archive differs from Git commit')
+    finally:
+        check.unlink(missing_ok=True)
+    source = protected(candidate / sha, directory=True)
+    with tarfile.open(tar_path) as stream:
+        for member in stream.getmembers():
+            require(not member.issym() and not member.islnk() and
+                    (member.isfile() or member.isdir()) and not Path(member.name).is_absolute() and
+                    '..' not in Path(member.name).parts, 'unsafe inventory source archive member')
+            path = protected(source / member.name, directory=member.isdir())
+            if member.isfile():
+                require(path.read_bytes() == stream.extractfile(member).read(), 'inventory source changed')
+    return source
+
+def inventory_prepare():
+    """Create or verify protected immutable inputs without fencing or DB writes."""
+    manifest = read_protected(ROOT / 'input/inventory-activation.json')
+    observation = inventory_preflight()
+    operation = canonical(manifest)
+    require(observation.get('status') == 'preflight_incomplete' and
+            observation.get('operation_sha256') == operation, 'inventory preflight changed during preparation')
+    stage = ROOT / ('inventory-' + operation)
+    if not stage.exists() and not stage.is_symlink():
+        stage.mkdir(mode=0o700)
+        sync_directory(ROOT)
+    protected(stage, directory=True)
+    require(stat.S_IMODE(stage.stat().st_mode) == 0o700, 'inventory stage must be mode 0700')
+    inventory_stage_plan(manifest, stage, prepare=True)
+    candidate = stage / 'candidate'
+    if not candidate.exists() and not candidate.is_symlink():
+        temporary = stage / ('.candidate-' + str(os.getpid()) + '-' + str(time.time_ns()))
+        temporary.mkdir(mode=0o700)
+        try:
+            _source, checksum = archive(manifest['deployed_sha'], temporary)
+            record = {'sha': manifest['deployed_sha'], 'archive_sha256': checksum}
+            write_private_file_once(temporary / 'source.json',
+                                    (json.dumps(record, sort_keys=True, separators=(',', ':')) + '\n').encode())
+            require(not candidate.exists() and not candidate.is_symlink(), 'inventory source already prepared')
+            os.rename(temporary, candidate)
+            sync_directory(stage)
+        finally:
+            if temporary.exists():
+                shutil.rmtree(temporary)
+    inventory_validate_source(manifest, stage)
+    return {'status': 'prepared_only', 'operation_sha256': operation,
+            'activation_authorized': False, 'writer_fence': 'not_checked'}
+
 def prepare(plan, result, bootstrap=False):
     require(type(plan.get('version')) is int, 'release profile version required')
     require(result.get('plan_version', plan['version']) == plan['version'],
@@ -1911,14 +3201,22 @@ def bootstrap_build():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('phase', choices=('steps', 'build', 'validate', 'prepare',
-                                          'activate', 'resume'))
+    parser.add_argument('phase', choices=('steps', 'build', 'validate', 'prepare', 'inventory-prepare',
+                                          'activate', 'resume', 'inventory-preflight',
+                                          'inventory-resume-preflight', 'inventory-emergency-refence',
+                                          'inventory-start', 'inventory-resume'))
     args = parser.parse_args()
     if args.phase == 'steps':
         print(STEPS)
         return 0
     require(os.geteuid() == 0, 'explicit root operator required')
     protected(ROOT, directory=True)
+    if args.phase == 'inventory-preflight':
+        print(json.dumps(inventory_preflight(), sort_keys=True))
+        return 0
+    if args.phase == 'inventory-resume-preflight':
+        print(json.dumps(inventory_resume_preflight(), sort_keys=True))
+        return 0
     descriptor = os.open(ROOT / 'operator.lock', os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
     with os.fdopen(descriptor, 'w') as lock:
         protected(ROOT / 'operator.lock')
@@ -1928,6 +3226,16 @@ def main():
         with os.fdopen(shared_fd, 'w') as shared:
             protected(LOCK)
             fcntl.flock(shared, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            if args.phase == 'inventory-prepare':
+                print(json.dumps(inventory_prepare(), sort_keys=True))
+                return 0
+            if args.phase == 'inventory-emergency-refence':
+                print(json.dumps(inventory_emergency_refence(), sort_keys=True))
+                return 0
+            if args.phase in {'inventory-start', 'inventory-resume'}:
+                print(json.dumps(inventory_run_supervised(args.phase.removeprefix('inventory-'), lock, shared),
+                                 sort_keys=True))
+                return 0
             if args.phase == 'build':
                 bootstrap_build()
                 return 0

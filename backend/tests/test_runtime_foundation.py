@@ -35,6 +35,16 @@ from .conftest import FakeResult, FakeSession, make_user
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 
 
+def test_backend_runtime_image_packages_and_smoke_checks_inventory_operator():
+    dockerfile = (REPOSITORY_ROOT / "backend" / "Dockerfile").read_text(encoding="utf-8")
+    runtime = dockerfile.split(" AS runtime\n", 1)[1].split("\nFROM runtime AS test", 1)[0]
+    assert (
+        "COPY scripts/initialize_inventory_ledger.py ./scripts/initialize_inventory_ledger.py"
+        in runtime
+    )
+    assert "python scripts/initialize_inventory_ledger.py --help" in runtime
+
+
 def test_auth_image_disables_pnpm_hidden_pre_run_install():
     dockerfile = (REPOSITORY_ROOT / "auth-service" / "Dockerfile").read_text(encoding="utf-8")
 

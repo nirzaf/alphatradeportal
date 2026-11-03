@@ -230,6 +230,119 @@ async def test_cli_plan_is_read_only_and_apply_requires_reviewed_hash_and_drain(
     assert replay["recorded"] == 0 and replay["replayed"] == 2
 
 
+async def test_reconciliation_requires_complete_original_openings_and_is_read_only(tmp_path):
+    await baseline()
+    cli = script()
+    document = await cli.plan()
+    before = await stock_snapshot()
+    with pytest.raises(ValueError, match="INVENTORY_RECONCILIATION_MISMATCH"):
+        await cli.reconcile(document, expected_plan_hash=document["plan_hash"])
+    assert await stock_snapshot() == before
+
+    await cli.apply(document, expected_plan_hash=document["plan_hash"], writer_drained=True)
+    opened = await stock_snapshot()
+    result = await cli.reconcile(document, expected_plan_hash=document["plan_hash"])
+    assert result == {
+        "status": "reconciled",
+        "plan_hash": document["plan_hash"],
+        "products": 2,
+        "writer_fence": "not_checked",
+    }
+    assert await stock_snapshot() == opened
+    plan_path = tmp_path / "reviewed-plan.json"
+    plan_path.write_text(json.dumps(document))
+    process = await asyncio.to_thread(
+        subprocess.run,
+        [
+            sys.executable,
+            str(Path(cli.__file__)),
+            "--reconcile",
+            "--plan-file",
+            str(plan_path),
+            "--expected-plan-hash",
+            document["plan_hash"],
+        ],
+        cwd=Path(cli.__file__).parent.parent,
+        env=os.environ.copy(),
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
+    assert process.returncode == 0
+    assert json.loads(process.stdout) == result
+    assert await stock_snapshot() == opened
+
+    changed = dict(document)
+    changed["products"] = [dict(row) for row in document["products"]]
+    changed["products"][0]["stock"] += 1
+    rebound = cli.OpeningPlan.model_validate(
+        {
+            key: value
+            for key, value in changed.items()
+            if key not in {"plan_hash", "summary", "generated_at", "mode"}
+        }
+    )
+    changed["plan_hash"] = rebound.plan_hash
+    with pytest.raises(ValueError, match="INVENTORY_RECONCILIATION_MISMATCH"):
+        await cli.reconcile(changed, expected_plan_hash=changed["plan_hash"])
+    assert await stock_snapshot() == opened
+
+
+async def test_reconciliation_rejects_partial_opening_then_accepts_resume():
+    await baseline()
+    cli = script()
+    document = await cli.plan()
+    expected = cli.OpeningProduct.model_validate(document["products"][0])
+    async with async_session() as db, db.begin():
+        await initialize_product_inventory(db, expected)
+    partial = await stock_snapshot()
+    with pytest.raises(ValueError, match="INVENTORY_RECONCILIATION_MISMATCH"):
+        await cli.reconcile(document, expected_plan_hash=document["plan_hash"])
+    assert await stock_snapshot() == partial
+    result = await cli.apply(
+        document, expected_plan_hash=document["plan_hash"], writer_drained=True
+    )
+    assert result["recorded"] == 1
+    assert result["replayed"] == 1
+    assert (await cli.reconcile(document, expected_plan_hash=document["plan_hash"]))[
+        "status"
+    ] == "reconciled"
+
+
+async def test_resume_rejects_conflicting_completed_product_before_opening_earlier_products():
+    await baseline()
+    cli = script()
+    original = await cli.plan()
+    later = cli.OpeningProduct.model_validate(original["products"][1])
+    async with async_session() as db, db.begin():
+        await initialize_product_inventory(db, later)
+    before = await stock_snapshot()
+    conflicting = dict(original)
+    conflicting["products"] = [dict(row) for row in original["products"]]
+    conflicting["products"][1]["stock"] += 1
+    rebound = cli.OpeningPlan.model_validate(
+        {
+            key: value
+            for key, value in conflicting.items()
+            if key not in {"plan_hash", "summary", "generated_at", "mode"}
+        }
+    )
+    conflicting["plan_hash"] = rebound.plan_hash
+    with pytest.raises(ValueError, match="INVENTORY_BASELINE_MISMATCH"):
+        await cli.apply(
+            conflicting, expected_plan_hash=conflicting["plan_hash"], writer_drained=True
+        )
+    assert await stock_snapshot() == before
+    async with engine.connect() as db:
+        assert (
+            await db.scalar(
+                text("SELECT inventory_initialized FROM products WHERE id=:id"),
+                {"id": original["products"][0]["product_id"]},
+            )
+            is False
+        )
+
+
 async def test_cli_preflight_mismatch_does_not_partially_initialize_an_earlier_product():
     product, _, _, _ = await baseline()
     cli = script()
