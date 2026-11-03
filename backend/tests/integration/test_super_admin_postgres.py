@@ -20,6 +20,46 @@ ADMIN_AUTH = {"Authorization": "Bearer admin-token"}
 
 
 @pytest.mark.asyncio
+async def test_settings_inventory_activation_is_controlled_and_unrelated_settings_work(api_client):
+    async with engine.begin() as connection:
+        await connection.execute(
+            text("UPDATE system_settings SET value='false'::json WHERE key='enable_inventory'")
+        )
+        await connection.execute(
+            text(
+                "INSERT INTO system_settings(key,value) VALUES ('buyer_maintenance_mode','false'::json)"
+            )
+        )
+    payload = {
+        "values": {"enable_inventory": True, "buyer_maintenance_mode": True},
+        "reason": "Test safe activation",
+        "confirmation": "APPLY SETTINGS",
+    }
+    denied = await api_client.patch("/api/super-admin/settings", headers=ADMIN_AUTH, json=payload)
+    assert denied.status_code == 403
+    blocked = await api_client.patch("/api/super-admin/settings", headers=AUTH, json=payload)
+    assert blocked.status_code == 409
+    assert blocked.json()["detail"] == "INVENTORY_ACTIVATION_REQUIRED"
+    async with engine.connect() as connection:
+        assert (
+            await connection.scalar(
+                text("SELECT value::text FROM system_settings WHERE key='enable_inventory'")
+            )
+            == "false"
+        )
+        assert (
+            await connection.scalar(
+                text("SELECT value::text FROM system_settings WHERE key='buyer_maintenance_mode'")
+            )
+            == "false"
+        )
+    payload["values"] = {"buyer_maintenance_mode": True}
+    allowed = await api_client.patch("/api/super-admin/settings", headers=AUTH, json=payload)
+    assert allowed.status_code == 200
+    assert allowed.json()["values"]["buyer_maintenance_mode"] is True
+
+
+@pytest.mark.asyncio
 async def test_database_inspector_lists_allowlisted_records_and_audits_access(api_client):
     entities = await api_client.get("/api/super-admin/database/entities", headers=AUTH)
     assert entities.status_code == 200

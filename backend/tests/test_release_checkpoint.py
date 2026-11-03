@@ -120,6 +120,63 @@ def test_release_checkpoint_preserves_recovery_point_metadata_history():
     assert "(history preserved)" in source
 
 
+@pytest.mark.parametrize(
+    ("eventual_success", "reconcile_exit", "verification_count"),
+    [(True, 0, 2), (False, 0, 2), (True, 1, 1)],
+)
+def test_media_checkpoint_reconciles_once_and_never_accepts_a_second_failure(
+    tmp_path, eventual_success, reconcile_exit, verification_count
+):
+    source = (Path(__file__).parents[2] / "scripts/create-release-recovery-point.sh").read_text()
+    block = source[
+        source.index("verify_media_checkpoint() {") : source.index(
+            'BACKUP_STATUS_DIR="$status_dir" ALPHATRADE_APP_DIR="$app_dir"'
+        )
+    ]
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    verifier = scripts / "verify-rustfs-backup.sh"
+    verifier.write_text(
+        '#!/bin/sh\nn=$(cat "$TEST_COUNT" 2>/dev/null || echo 0)\n'
+        'n=$((n + 1)); echo "$n" > "$TEST_COUNT"\n'
+        '[ "$n" -eq 2 ] && [ "$TEST_SUCCESS" = yes ]\n'
+    )
+    verifier.chmod(0o755)
+    python = tmp_path / "python3"
+    env_file = tmp_path / "backup.env"
+    env_file.write_text("RCLONE_CONFIG=fixture\nRCLONE_DEST=fixture\n")
+    # env -i deliberately clears test variables; the fake manifest generator
+    # does not need them, so use an absolute test path in its script.
+    manifest = tmp_path / "manifests"
+    python.write_text(f'#!/bin/sh\necho manifest >> "{manifest}"\n')
+    python.chmod(0o755)
+    calls = tmp_path / "reconciliations"
+    count = tmp_path / "verifications"
+    systemctl = tmp_path / "systemctl"
+    systemctl.write_text(f'#!/bin/sh\necho "$*" >> "{calls}"\nexit {reconcile_exit}\n')
+    systemctl.chmod(0o755)
+    result = subprocess.run(
+        ["bash", "-c", "set -e\n" + block],
+        env={
+            **os.environ,
+            "PATH": str(tmp_path) + os.pathsep + os.environ["PATH"],
+            "backup_env_file": str(env_file),
+            "status_dir": str(tmp_path),
+            "app_dir": str(tmp_path),
+            "systemctl_bin": str(systemctl),
+            "TEST_COUNT": str(count),
+            "TEST_SUCCESS": "yes" if eventual_success else "no",
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == (0 if eventual_success and not reconcile_exit else 1)
+    assert count.read_text().strip() == str(verification_count)
+    assert calls.read_text().splitlines() == ["start alphatrade-media-reconcile.service"]
+    assert len(manifest.read_text().splitlines()) == verification_count
+
+
 @pytest.mark.parametrize("checkpoint_exit", [0, 1])
 def test_remote_health_probe_preserves_checkpoint_commands_on_stdin(tmp_path, checkpoint_exit):
     deployment = (Path(__file__).parents[2] / "infra/github-runners/deploy-commit").read_text(

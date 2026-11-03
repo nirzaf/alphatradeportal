@@ -459,6 +459,9 @@ already active — `alphatrade-postgres-archive.timer`,
 jobs to drain, and then runs a fresh PostgreSQL archive, a full media reconcile,
 a complete RustFS manifest, the off-host RustFS/SharePoint verifier, the
 database media-reference verifier, and the backup-health gate in that order.
+If off-host verification fails, the checkpoint performs one more full media
+reconciliation, regenerates the manifest, and reruns that verifier. A second
+failure still fails the checkpoint; no Recovery Point is recorded from it.
 The two verifiers are invoked explicitly rather than through the host-installed
 `alphatrade-backup-verify.service`, whose `ExecStart` may differ across deployed
 releases. The recorder independently requires successful, timezone-aware,
@@ -1428,7 +1431,92 @@ Only use that path after the complete writer wave and separately authorized rele
 controls are verified. This implementation has been exercised only in disposable
 local PostgreSQL. It never enables inventory or restarts any service.
 
+The local candidate additionally supports `--reconcile --plan-file <reviewed-plan.json>
+--expected-plan-hash <reviewed-hash>`. It reads a consistent database snapshot and
+compares the original plan, product scope, balances, reservation allocations and
+opening command identities. Its `writer_fence: not_checked` result deliberately
+does not prove a production fence or authorize enabling inventory. Reconciliation
+must run under a separately established and continuously verified fence; a
+successful read on its own cannot exclude concurrent or later writers.
+The backend runtime image includes the opening tool and checks its `--help`
+entrypoint during the image build; the test stage inherits the same tool.
+
+The local root-operator candidate also has an `inventory-preflight` observation.
+It reads `/var/lib/ckc-recovery/input/inventory-activation.json` and the protected
+`inventory-opening.json`; it compares the reviewed plan hash, database identity,
+deployed release and fresh Recovery Point against current observations without
+creating the pending marker or stopping services. It requires an explicit
+disabled `enable_inventory` row, since activation updates that row rather than
+creating it. Recovery Point freshness uses
+the existing release validator, including each component report's age and its
+ordering relative to the record. Its `preflight_incomplete`
+result is not activation authority: compatible fallback and restore evidence,
+exclusive locks, and an effective writer fence remain separate requirements.
+The local operator also distinguishes inventory-opening markers from historical
+schema-migration markers and includes ordered, immutable, operation-bound
+checkpoint storage. A checkpoint is retained evidence, not proof that a fence
+still exists; every continuation must re-establish the live fence. The inventory
+coordinator and its restoration/fault-injection qualification are not yet complete.
+Local operator helpers now re-observe the marker, host-job scope and masks,
+maintenance response, mirror, database listener and identity, and writer
+collector before and after the immutable-image opening command. The local enable
+helper re-runs reconciliation and atomically records a plan-bound audit event with
+the setting change; replay requires the same audit evidence. These helpers do not
+provide a production entrypoint or prove interruption-safe service restoration.
+The local stage-plan helper binds private copies of the manifest and opening plan
+to the operation; continuation reads those copies and rejects changed identities
+or hashes instead of re-reading a mutable input. This helper is not an activation
+entrypoint. A process kill or host restart during service restoration still needs
+an independently enforced and rehearsed fencing procedure.
+The local `inventory-prepare` command holds both operator and deployment locks,
+repeats the read-only preflight, and stages the approved plan and exact Git source.
+It checks the archived and extracted source against the deployed commit on retry,
+does not create an activation marker, and does not authorize activation.
+The candidate `inventory-emergency-refence` command holds those locks, checks the
+pending inventory operation and original container identities, then attempts the
+existing maintenance and writer fence while retaining the marker. It is a no-op
+without a marker and refuses changed identities. It recognizes at most one
+interrupted opening container only when its operation label, exact image,
+database namespace and command match the protected operation. A local candidate
+systemd unit invokes that refence command after the supervised activation exits;
+the operator accepts only the exact reviewed unit and its own systemd main PID.
+The unit is not installed or qualified for production. Boot-time recovery and an
+end-to-end host-level interruption rehearsal remain incomplete.
+The candidate `inventory-resume-preflight` reads the pending inventory marker and
+its operation-bound stage, compares the deployed release, database cluster and
+original container identities, and reports `refencing_required`. It performs no
+refencing or activation and cannot establish that the saved fence is still live.
+The local coordinator helper connects the existing deployment and operator locks,
+host fence and opening sequence, with failures retaining maintenance. Its
+qualification function currently fails closed: restore/fallback evidence and
+interruption-safe restoration have not been implemented and demonstrated. The
+candidate supervised commands are not qualified or installed for production and
+must not be used for activation.
+Host-job observation permits a release-checkpoint transient only when its name
+matches the bounded checkpoint pattern, it is transient and inactive or failed,
+and it has no queued job or systemd triggers. Active, linked, persistent or
+unrecognized units continue to block fencing; observation does not reset them.
+For inventory operations the fence now disables automatic restart on the saved
+database container as well as the other saved containers, verifies that the
+entire saved cohort remains restart-disabled, and restores the database's original
+policy last after service checks and observed host-job restoration checks. The
+intermediate `verified` checkpoint records that sequence but is not completion,
+marker clearance, or a boot guard. A local candidate can recover a stopped database by
+checking the saved scope, detaching it from its bridge, starting it without network
+or published ports, restricting PostgreSQL to loopback, and reconnecting the saved
+bridge. The operation accepts only the tested Docker Engine 29.7.1 / API 1.55;
+unsupported versions or changed topology fail closed. This is not yet qualified
+for production or a complete host reboot.
+After restoring policies, the candidate rechecks the exact container identities,
+running states and restart policies, plus host-job states, worker heartbeats and
+public readiness before recording `restored` and clearing the marker.
+Before fencing, the local candidate also records the database's single reviewed
+Compose bridge identity, address and aliases; unsupported network topologies fail
+before the marker and fence. Recording these values does not authorize detaching,
+restarting or reconnecting the production database.
+
 Plan reads use batches of 100 products. Apply preflights the whole reviewed plan,
+including previously committed openings and their receipts before any new writes,
 then rechecks each product under policy/UUID/order/location/product locks and commits
 one product before acquiring another product's earlier locks. Successful products
 remain durable if a later product fails; keep writers fenced, inspect a fresh plan

@@ -1,0 +1,13 @@
+[Unit]
+Description=Recovery-controlled AlphaTrade inventory activation (%i)
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/opt/ckc-recovery-tooling/scripts/recovery-controlled-release.sh inventory-%i
+ExecStopPost=/opt/ckc-recovery-tooling/scripts/recovery-controlled-release.sh inventory-emergency-refence
+TimeoutStartSec=infinity
+TimeoutStopSec=infinity
+KillMode=control-group

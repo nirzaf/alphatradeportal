@@ -1268,6 +1268,12 @@ their registers.
 
 ### 22.1 Current-release behavior notes
 
+Local inventory activation safeguard: the Super Admin settings endpoint rejects
+an attempt to switch inventory on through an ordinary settings update. A request
+that retains an already-enabled value can still update other settings. A dedicated
+recovery-controlled activation procedure is still required; this safeguard does not
+initialize stock or establish a writer fence.
+
 Local catalog download: Admin and Catalog Staff with catalog-read access can
 download all active and archived products as CSV. Support sessions cannot export.
 The download is not yet deployed.
