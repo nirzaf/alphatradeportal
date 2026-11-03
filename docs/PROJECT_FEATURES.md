@@ -1227,6 +1227,12 @@ local-candidate labels are not evidence that the current schema cutover is pendi
 
 Local candidate T044–T049 provides bounded catalog import review, explicitly replayable import and sparse bulk catalog commits, and separate inventory-proposal review/submission. Admin operators can select bounded product batches, review only selected fields and submit stock corrections for separate approval. This is implementation/test evidence, not a claim of production release.
 
+The local reviewed bulk editor also supports setting or clearing a low-stock
+threshold in selling units for selected products. It requires
+`inventory.alerts.manage`, retains the preview and per-product audit, and does
+not change stock or create a crossing by itself. This addition is not yet
+released.
+
 The local T050–T057 candidate adds assigned-task records, append-only action and operation evidence, permission-scoped delegation and transition APIs, and an Admin task section. Ordinary authorized staff can read and transition only their own assigned tasks; managers can create, edit and reassign to eligible staff and reopen completed tasks. The interface exposes server-permitted transitions and compact history, preserves uncertain requests and stale edit drafts, and requires an explicit reload after a conflict. Existing users receive no automatic assignments or grants. Typed context links use current owning-domain permissions for both manager and assignee, redact restricted details, and do not grant business-operation access. Authorized navigation retains the selected task for return. Production acceptance remains pending.
 
 The local T058–T059 Buyer candidate offers a public delivery/pickup snapshot for up to 24 hours, based on the original successful public-content fetch. The response contributes only the two public availability flags and source timestamp; bounded DTO-shape validation does not retain its editable text. The snapshot always uses the fixed English/Tamil/Sinhala wording in `buyers-frontend/src/pwa/publicOfflineGuide.ts`, so a live headline mismatch or blank translations cannot put unreviewed copy in offline storage. The user approved those existing static strings on 31 October 2026. Existing snapshots are validated and normalized on access. Expired snapshots are removed while the app runs or on its next launch; a closed browser can delay physical deletion. The snapshot excludes non-whitelisted fields and never caches authenticated API data. The offline connection boundary offers the unexpired guide separately from hidden business controls, with its UTC fetch time and a stale warning. Admin and Super Admin do not receive the guide; production acceptance remains pending.
@@ -1856,6 +1862,11 @@ provider outages do not break ordering.
 ---
 
 ## 24. Codebase Navigation Guide
+
+Reviewed low-stock threshold batches use
+`backend/app/modules/catalog/bulk_edit_schemas.py`, `import_service.py`, and
+`products_router.py`, with the Admin control in
+`admin-frontend/src/components/dashboard/catalog/CatalogBulkEditDialog.tsx`.
 
 Promotion sign-out boundary: `e2e/campaign-confirmation.spec.ts` uses the actual
 auth endpoint and subsequent backend consent calls; supporting session-lock and

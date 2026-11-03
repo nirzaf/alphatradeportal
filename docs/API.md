@@ -2033,6 +2033,12 @@ T039 quantity quote and order pricing (locally staged):
 
 `POST /api/v1/admin/catalog-bulk-edits/preview` creates an actor-owned review plan in one of two mutually exclusive modes. `catalog` accepts one to 500 explicit product IDs, their expected update timestamps, a reason and only the chosen supported catalog fields; an unchanged selection returns `EMPTY_BULK_EDIT`. `inventory_proposals` accepts one to 100 product/location deltas with expected balance versions and a reason. It uses the inventory owner's proposal validation and labels the reviewed outcome `pending_approval`; preview itself does not create a proposal or update stock. Unit composition, images and direct stock changes are not catalog bulk fields. A separately authorized operator must approve any resulting inventory proposal through the existing inventory workflow.
 
+The catalog mode also accepts nullable, non-negative `low_stock_threshold` in
+selling units. Changing it requires `inventory.alerts.manage` at preview, plan
+read and commit; clearing it disables the threshold. The retained plan and
+per-product audit record show the old and new values. Omitted thresholds remain
+unchanged and editing a threshold alone does not generate a stock crossing.
+
 ### Internal task delegation, overdue work, comments, and reminders
 
 `GET /api/v1/admin/tasks` and `GET /api/v1/admin/tasks/{task_id}` require `tasks.read`, a current staff session and the existing OTP or elevation checks. Staff without `tasks.manage` see only their current assignments; another task returns `RESOURCE_NOT_FOUND`. The bounded list supports status and priority filters, and managers can also filter by assignee. Responses are private and no-store.

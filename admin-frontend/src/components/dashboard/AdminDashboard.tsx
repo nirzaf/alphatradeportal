@@ -2526,7 +2526,8 @@ function AdminDashboardContent({
                 access.can("catalog.read") &&
                 (access.can("catalog.write") ||
                   access.can("catalog.prices.write") ||
-                  access.can("inventory.adjust"))
+                  access.can("inventory.adjust") ||
+                  access.can("inventory.alerts.manage"))
                   ? {
                       selectedProductIds: new Set(
                         visibleSelection.map((product) => product.product_id),

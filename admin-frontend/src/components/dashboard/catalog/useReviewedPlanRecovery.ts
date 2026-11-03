@@ -79,7 +79,8 @@ export function useReviewedPlanRecovery({
     access.can("catalog.read") &&
     (access.can("catalog.write") ||
       access.can("catalog.prices.write") ||
-      access.can("inventory.adjust"));
+      access.can("inventory.adjust") ||
+      (namespace === "catalog-bulk-edit" && access.can("inventory.alerts.manage")));
 
   const persist = useCallback(
     (next: SavedPlan) => {

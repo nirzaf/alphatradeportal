@@ -128,6 +128,63 @@ mail so current recipient eligibility remains enforced.
 
 ### Remaining work and actual prerequisites
 
+**Production checkpoint update (3 November 2026):** application commit
+`9bc1ea5932d8634f12a278f4eb2d602c73fad20b` is live and both readiness routes
+reported healthy database and authentication checks. Its
+[Release Gate](https://github.com/nirzaf/alphatradeportal/actions/runs/41602343662)
+passed, but [Production CD](https://github.com/nirzaf/alphatradeportal/actions/runs/41609273120)
+failed after activation because a verified Recovery Point was not recorded.
+Subsequent checkpoint attempts also failed when media created during copying was
+absent from the off-host verification. Backup timers were restored. The
+previously recorded recovery evidence above is historical and does not establish
+a verified Recovery Point for this application release. A restored-copy drill
+and independent qualification remain open.
+
+The later metadata record `RP-20261103-095432` names the current release and
+claims `verified`, but its backup and media-reference verification reports are
+from 06:28 UTC, before the 09:13 UTC release; its media copy completed at
+09:42 UTC, before its 09:54 UTC database archive. It does not satisfy the
+release checkpoint's freshness requirement or prove a consistent database and
+media recovery point. Do not use that label as release or restore evidence.
+An isolated recorder reproduction confirmed that ordinary calls without
+`RECOVERY_POINT_NOT_BEFORE` can label the same stale-report pattern `verified`,
+while an explicitly supplied release freshness boundary rejects it. The general
+recorder path and cross-artifact consistency need correction and qualification;
+the isolated reproduction does not modify production records.
+
+The owner nominated `admin@alphatradecentre.com` as the low-stock recipient and
+proposed reviewer; nomination is not evidence of a configured recipient or an
+independent completed review. A read-only opening validation checked 2,090
+products without stock/reservation exceptions, but production contained only
+the system's virtual `UNALLOCATED` location, no initialized ledger balances,
+and no low-stock thresholds. The owner requested a default `AlphaHOStore`
+location and a threshold of five selling units per product. These choices have
+not been applied; controlled activation and verified recovery remain required.
+The existing opening command assigns balances to the protected virtual bin;
+moving free balances to an `AlphaHOStore` physical bin requires the existing
+versioned inventory-transfer workflow. The deployed catalog bulk editor does
+not support low-stock thresholds; the local candidate adds reviewed batches of
+up to 500 with `inventory.alerts.manage` checked at preview, read and commit.
+Product PATCH also supports thresholds under that permission. Do not infer
+physical placement or bypass version, authorization, audit, or writer-fencing
+controls.
+The nominated Admin account was observed active with `inventory.read`, making it
+eligible for selection; no recipient was configured by that read-only check.
+The production opening-plan tool was subsequently run in read-only mode: it
+read the database cluster identity and produced a plan hash for 2,090 products
+with zero exceptions and zero already initialized. The plan was not saved or
+applied and must be regenerated and reviewed after the recovery and writer-fence
+prerequisites are met; this observation does not authorize activation.
+The Super Admin receiver URL setting is available; order webhook delivery remains
+disabled and no production receiver has been selected.
+
+The scheduled [Navigation Stability run](https://github.com/nirzaf/alphatradeportal/actions/runs/41612890540)
+failed in WebKit because its Admin notification test reopened the menu while the
+order dialog was still taking focus. A local test correction waits for and
+closes that dialog before checking the unread state; the complete Chromium,
+Firefox and WebKit navigation suite passed 51/51 without retries. This local
+result does not change the hosted run's failure.
+
 | Requirement            | Completed portion                                                                                                                    | Remaining acceptance or prerequisite                                                                                                                                                    |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | G3-07 low-stock alerts | Schema, in-app crossing/deduplication and selected eligible Admin email delivery deployed; local transaction/permission tests passed | Approved production locations/opening balances, explicit recipients and controlled inventory activation; live alert acceptance. Inventory remains disabled; no recipients are invented. |
@@ -149,6 +206,14 @@ build its fixture because local Docker's build-cache filesystem became read-only
 no browser assertion ran in that attempt, so it is not a feature failure or a pass. This closes the simulated-session-deletion-only
 browser gap. It does not qualify a restored database, independently review privacy
 or exercise real production accounts. Source: `e2e/campaign-confirmation.spec.ts`.
+
+**Cross-browser follow-up (3 November 2026):** the same real-service promotion
+journey passed Firefox and WebKit separately on disposable PostgreSQL/auth/API
+fixtures, without retries. A first WebKit run reused the Firefox database and
+returned 409 at the final scheduling step after completing the sign-out checks;
+the scheduling service rejects overlapping active promotion windows. The clean
+database WebKit run passed. These results do not establish physical-device,
+assistive-technology, restored-session or production acceptance.
 
 The eight parent checkboxes remain open for these specific gaps. Earlier dated
 statements below about unactivated migrations, unqualified source or pending

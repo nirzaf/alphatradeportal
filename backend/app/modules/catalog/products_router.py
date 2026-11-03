@@ -2103,6 +2103,14 @@ class BulkProductsRequest(BaseModel):
     products: list[BulkProductUpsert] = Field(min_length=1, max_length=5000)
 
 
+class ReviewedBulkProductUpsert(BulkProductUpsert):
+    low_stock_threshold: StrictInt | None = Field(default=None, ge=0, le=PG_INTEGER_MAX)
+
+
+class ReviewedBulkProductsRequest(BulkProductsRequest):
+    products: list[ReviewedBulkProductUpsert] = Field(min_length=1, max_length=5000)
+
+
 @admin_product_bulk_router.post("/bulk-upsert", response_model=AdminBulkResponse)
 async def bulk_upsert(
     body: BulkProductsRequest,
@@ -2326,6 +2334,8 @@ async def execute_bulk_upsert(
         )
         if product is not None and "stock" not in provided:
             values.pop("stock", None)
+        if "low_stock_threshold" not in provided:
+            values.pop("low_stock_threshold", None)
         if product is not None and "price_unit" not in row.model_fields_set:
             values.pop("price_unit", None)
         inferred_legacy_count = (

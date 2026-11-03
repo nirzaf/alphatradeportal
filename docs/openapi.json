@@ -17879,6 +17879,19 @@
             ],
             "title": "Max Quantity"
           },
+          "low_stock_threshold": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 2147483647.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Low Stock Threshold"
+          },
           "show_stock_to_buyers": {
             "type": "boolean",
             "title": "Show Stock To Buyers"

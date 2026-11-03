@@ -4769,6 +4769,8 @@ export interface components {
             order_increment?: number;
             /** Max Quantity */
             max_quantity?: number | null;
+            /** Low Stock Threshold */
+            low_stock_threshold?: number | null;
             /** Show Stock To Buyers */
             show_stock_to_buyers?: boolean;
             /** Active */

@@ -207,6 +207,26 @@ it("sends only checked fields and explicit selected versions", async () => {
   );
 });
 
+it("limits threshold editing to alert managers and previews the selected value", async () => {
+  mocks.permissions = ["catalog.read", "inventory.read", "inventory.alerts.manage"];
+  setup();
+  fireEvent.change(screen.getByLabelText("Reason (10–500 characters)"), {
+    target: { value: "Reviewed low stock threshold" },
+  });
+  fireEvent.click(screen.getByRole("checkbox", { name: "Low stock threshold" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Low stock threshold" }), {
+    target: { value: "5" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+  await screen.findByText(/Plan hash:/);
+  expect(mocks.preview.mock.calls[0][0].changes).toEqual({ low_stock_threshold: 5 });
+});
+
+it("hides threshold editing without alert-management permission", () => {
+  setup();
+  expect(screen.queryByRole("checkbox", { name: "Low stock threshold" })).toBeNull();
+});
+
 it("offers null clearing only for nullable fields", async () => {
   setup();
   fireEvent.change(screen.getByLabelText("Reason (10–500 characters)"), {

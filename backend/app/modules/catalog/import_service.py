@@ -461,7 +461,7 @@ async def read_change_plan(
     db: AsyncSession, actor: AuthenticatedUser, plan_id: int, *, page: int, limit: int
 ):
     """Recheck the caller's permissions before returning any retained row values."""
-    from app.modules.catalog.access import PRICE_FIELDS, STOCK_FIELDS
+    from app.modules.catalog.access import LOW_STOCK_ALERT_FIELDS, PRICE_FIELDS, STOCK_FIELDS
     from app.modules.catalog.import_models import CatalogChangePlanRow
     from app.modules.catalog.import_plan_store import read_actor_plan
     from app.modules.catalog.import_schemas import (
@@ -501,7 +501,15 @@ async def read_change_plan(
                     required.add("catalog.prices.write")
                 if fields & STOCK_FIELDS:
                     required.add("inventory.adjust")
-                if fields - PRICE_FIELDS - STOCK_FIELDS - {"sku", "expected_updated_at"}:
+                if fields & LOW_STOCK_ALERT_FIELDS:
+                    required.add("inventory.alerts.manage")
+                if (
+                    fields
+                    - PRICE_FIELDS
+                    - STOCK_FIELDS
+                    - LOW_STOCK_ALERT_FIELDS
+                    - {"sku", "expected_updated_at"}
+                ):
                     required.add("catalog.write")
         await require_permissions(actor, db, *sorted(required))
     selected = rows[(page - 1) * limit : page * limit]
@@ -593,7 +601,7 @@ async def commit_change_plan(
     from app.modules.catalog.import_plan_store import canonical_plan_hash, read_actor_plan
     from app.modules.catalog.import_schemas import PlanCommitOut
     from app.modules.catalog.products_router import (
-        BulkProductsRequest,
+        ReviewedBulkProductsRequest,
         execute_bulk_upsert,
         validate_locked_reviewed_rows,
     )
@@ -876,7 +884,7 @@ async def commit_change_plan(
                 selected_fields.append(set(intended))
     if inputs:
         try:
-            bulk = BulkProductsRequest.model_validate({"products": inputs})
+            bulk = ReviewedBulkProductsRequest.model_validate({"products": inputs})
             await execute_bulk_upsert(
                 bulk,
                 request,
