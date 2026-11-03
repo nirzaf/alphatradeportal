@@ -1,5 +1,6 @@
 from datetime import datetime
 from typing import Any
+from urllib.parse import urlsplit
 
 from sqlalchemy import JSON, BigInteger, DateTime, String, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -190,6 +191,7 @@ def default_values() -> dict[str, Any]:
         "campaign_type": "promotional_offers",
         "promo_banner_active": False,
         "enable_inventory": settings.enable_inventory,
+        "order_webhook_receiver_url": "",
         "outbox_flush_enabled": settings.outbox_flush_enabled,
         "outbox_flush_interval_seconds": settings.outbox_flush_interval_seconds,
         "outbox_flush_batch_size": settings.outbox_flush_batch_size,
@@ -213,6 +215,31 @@ def default_values() -> dict[str, Any]:
 
 
 SETTING_DEFAULTS = default_values()
+
+
+def valid_order_webhook_receiver_url(value: object) -> bool:
+    if not isinstance(value, str) or len(value) > 2048:
+        return False
+    if not value:
+        return True
+    if not value.isascii() or any(ord(char) <= 32 or ord(char) == 127 for char in value):
+        return False
+    try:
+        url = urlsplit(value)
+        port = url.port
+    except ValueError:
+        return False
+    return bool(
+        url.scheme == "https"
+        and url.hostname
+        and url.username is None
+        and url.password is None
+        and not url.query
+        and not url.fragment
+        and "\\" not in value
+        and (port is None or 1 <= port <= 65535)
+    )
+
 
 SETTING_VALIDATORS = {
     "buyer_maintenance_mode": lambda value: isinstance(value, bool),
@@ -267,6 +294,7 @@ SETTING_VALIDATORS = {
     ),
     "promo_banner_active": lambda value: isinstance(value, bool),
     "enable_inventory": lambda value: isinstance(value, bool),
+    "order_webhook_receiver_url": valid_order_webhook_receiver_url,
     "outbox_flush_enabled": lambda value: isinstance(value, bool),
     "outbox_flush_interval_seconds": lambda value: isinstance(value, int) and 5 <= value <= 300,
     "outbox_flush_batch_size": lambda value: isinstance(value, int) and 1 <= value <= 100,

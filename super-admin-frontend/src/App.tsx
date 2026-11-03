@@ -167,6 +167,7 @@ const isSection = (value: string | null): value is Section => sections.includes(
 const editableSettingKeys = new Set([
   "buyer_maintenance_mode",
   "enable_inventory",
+  "order_webhook_receiver_url",
   "outbox_flush_enabled",
   "outbox_flush_interval_seconds",
   "outbox_flush_batch_size",
@@ -2099,6 +2100,31 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                     </label>
                   ),
                 )}
+                <div className="grid gap-2 border-b border-border-subtle px-[22px] py-[17px]">
+                  <label htmlFor="order-webhook-receiver" className="text-[13px] font-bold">
+                    Order webhook receiver URL
+                  </label>
+                  <p id="order-webhook-help" className="m-0 text-xs leading-relaxed text-ink-muted">
+                    Delivery is disabled. Save an HTTPS receiver address for future setup; this does
+                    not send events or enable delivery. Do not include credentials or query
+                    parameters.
+                  </p>
+                  <input
+                    id="order-webhook-receiver"
+                    type="url"
+                    maxLength={2048}
+                    aria-describedby="order-webhook-help"
+                    value={String(settings.order_webhook_receiver_url ?? "")}
+                    onChange={(event) => {
+                      setSettingsDirty(true);
+                      setSettings((current) => ({
+                        ...current,
+                        order_webhook_receiver_url: event.target.value,
+                      }));
+                    }}
+                    className="min-h-11 rounded-lg border border-border bg-white px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+                  />
+                </div>
                 <div className="grid gap-2 border-b border-border-subtle px-[22px] py-[17px]">
                   <label
                     htmlFor="default-image-enhancement-model"

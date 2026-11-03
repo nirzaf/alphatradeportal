@@ -18,6 +18,7 @@ from decimal import Decimal
 from typing import Annotated, Any, ClassVar, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi.responses import StreamingResponse
 from pydantic import (
     BaseModel,
     BeforeValidator,
@@ -51,6 +52,7 @@ from app.modules.catalog.customer_pricing import (
     lock_pricing_context,
     product_pricing_state,
 )
+from app.modules.catalog.export import catalog_csv, catalog_products
 from app.modules.catalog.image_enhancement import (
     ImageEnhancementError,
     enhancement_status,
@@ -106,7 +108,9 @@ from app.modules.catalog.validation import (
 )
 from app.platform.auth.access import require_active_user, require_catalog_manager
 from app.platform.auth.identity import AuthenticatedUser
+from app.platform.auth.jwt_verifier import CurrentIdentity
 from app.platform.auth.policy import require_permissions
+from app.platform.database.database import get_db
 from app.platform.database.pagination import page_params
 from app.platform.database.search import LIKE_ESCAPE, SEARCH_MAX_LENGTH, contains_pattern
 from app.platform.inventory_hooks import initialize_inventory_product, prepare_inventory_products
@@ -1219,6 +1223,28 @@ async def list_admin_products(
         "totalCount": total,
         "nextPage": page + 1 if page * limit < total else None,
     }
+
+
+@admin_products_router.get(
+    "/export",
+    response_class=StreamingResponse,
+    responses={200: {"content": {"text/csv": {"schema": {"type": "string", "format": "binary"}}}}},
+)
+async def export_admin_products(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
+    identity: CurrentIdentity,
+) -> StreamingResponse:
+    if identity.get("support_session_id"):
+        raise HTTPException(status_code=403, detail="SUPPORT_EXPORT_FORBIDDEN")
+    return StreamingResponse(
+        catalog_csv(await catalog_products(db)),
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": 'attachment; filename="catalog.csv"',
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @admin_products_router.get("/sku-availability")

@@ -2509,6 +2509,11 @@ export const en = {
   pricingBack: "Back to draft",
   pricingResume: "Resume pricing review",
   catalogImport: "Import catalog",
+  catalogDownload: "Download catalog (CSV)",
+  catalogDownloadAllHint:
+    "Downloads all products, including archived products, regardless of filters.",
+  catalogDownloading: "Downloading catalog…",
+  catalogDownloadError: "Could not download the catalog. Please try again.",
   importIntro:
     "Choose a file and map its column headers. Nothing changes until you review and confirm.",
   importFile: "CSV or Excel file",

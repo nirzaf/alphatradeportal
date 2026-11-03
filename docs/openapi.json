@@ -5380,6 +5380,34 @@
         "description": "**Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**"
       }
     },
+    "/api/v1/admin/products/export": {
+      "get": {
+        "tags": [
+          "admin-products"
+        ],
+        "summary": "Export Admin Products",
+        "operationId": "export_admin_products_api_v1_admin_products_export_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "**Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**"
+      }
+    },
     "/api/v1/admin/products/sku-availability": {
       "get": {
         "tags": [

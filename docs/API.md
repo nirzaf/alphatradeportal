@@ -603,6 +603,12 @@ legacy company metadata is supplied to the generator.
 
 ### Admin
 
+`GET /api/v1/admin/products/export` streams all catalog products, including
+archived products, as UTF-8 CSV. It requires `catalog.read` and a normal Admin
+or Catalog Staff session; support sessions cannot export. Text cells are
+protected against spreadsheet formula interpretation on initial import.
+Filters and pagination do not limit the download.
+
 | Method       | Path                                                            | Purpose                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | ------------ | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | GET          | `/api/v1/admin/buyers`                                          | List buyers with status                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
@@ -911,6 +917,12 @@ seven-day email-OTP elevation. Mutations additionally require a fresh 15-minute
 step-up timestamp, plus their reason and server-validated typed confirmation.
 This step-up does not issue another OTP; a new email OTP is required only after
 the seven-day session elevation expires.
+
+The locally implemented `order_webhook_receiver_url` setting accepts an empty
+value or an HTTPS URL without credentials, query, or fragment. It stores an
+address for future setup only: webhook capture and delivery remain disabled in
+production. Do not put secrets in the URL path. Production transport and receiver
+approval are separate outstanding work.
 
 | Method   | Path                                                                     | Purpose                                                                                                                                                                                                                                      |
 | -------- | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

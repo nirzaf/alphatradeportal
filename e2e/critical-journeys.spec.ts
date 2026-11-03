@@ -809,12 +809,15 @@ test("@regression super admin completes the hardened control-plane and password-
 
   await navigation.getByRole("link", { name: "System settings" }).click();
   const maintenanceMode = page.getByLabel("Buyer maintenance mode");
+  const webhookReceiver = page.getByLabel("Order webhook receiver URL");
+  await expect(page.getByText(/Delivery is disabled/)).toBeVisible();
+  const originalWebhookReceiver = await webhookReceiver.inputValue();
   const refreshSettings = page.getByRole("button", { name: "Refresh data", exact: true });
   await expect(refreshSettings).toBeEnabled();
   const originalMaintenanceMode = await maintenanceMode.isChecked();
   expect(originalMaintenanceMode, "The disposable stack must allow Buyer checkouts").toBe(false);
 
-  async function confirmSettingsSave(expectedMaintenanceMode: boolean) {
+  async function confirmSettingsSave(expectedMaintenanceMode: boolean, expectedReceiver: string) {
     const settingsResponse = (method: string) =>
       page.waitForResponse(
         (response) =>
@@ -828,30 +831,35 @@ test("@regression super admin completes the hardened control-plane and password-
     await actionDialog.getByRole("button", { name: "Confirm" }).click();
     for (const response of await Promise.all([patched, reloaded])) {
       expect(response.ok(), await response.text()).toBe(true);
-      expect((await response.json()).values.buyer_maintenance_mode).toBe(expectedMaintenanceMode);
+      const payload = await response.json();
+      expect(payload.values.buyer_maintenance_mode).toBe(expectedMaintenanceMode);
+      expect(payload.values.order_webhook_receiver_url).toBe(expectedReceiver);
     }
     await expect(actionDialog).not.toBeVisible();
     await expect(refreshSettings).toBeEnabled();
     await expect(maintenanceMode).toBeChecked({ checked: expectedMaintenanceMode });
+    await expect(webhookReceiver).toHaveValue(expectedReceiver);
   }
   await maintenanceMode.setChecked(!originalMaintenanceMode);
+  await webhookReceiver.fill("https://receiver.example/orders");
   await page.getByRole("button", { name: "Save settings" }).click();
   actionDialog = page.getByRole("dialog");
   await actionDialog
     .getByLabel("Reason for this privileged action")
     .fill("Exercise the audited runtime settings workflow");
   await actionDialog.getByLabel(/Type APPLY SETTINGS to confirm/).fill("APPLY SETTINGS");
-  await confirmSettingsSave(!originalMaintenanceMode);
+  await confirmSettingsSave(!originalMaintenanceMode, "https://receiver.example/orders");
 
   // Leave the shared disposable stack ready for later real Buyer checkouts.
   await maintenanceMode.setChecked(originalMaintenanceMode);
+  await webhookReceiver.fill(originalWebhookReceiver);
   await page.getByRole("button", { name: "Save settings" }).click();
   actionDialog = page.getByRole("dialog");
   await actionDialog
     .getByLabel("Reason for this privileged action")
     .fill("Restore runtime settings after the control-plane regression");
   await actionDialog.getByLabel(/Type APPLY SETTINGS to confirm/).fill("APPLY SETTINGS");
-  await confirmSettingsSave(originalMaintenanceMode);
+  await confirmSettingsSave(originalMaintenanceMode, originalWebhookReceiver);
   await expect(maintenanceMode).not.toBeChecked();
 
   await navigation.getByRole("link", { name: "Orders" }).click();

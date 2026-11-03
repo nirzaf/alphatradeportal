@@ -1262,6 +1262,14 @@ their registers.
 
 ### 22.1 Current-release behavior notes
 
+Local catalog download: Admin and Catalog Staff with catalog-read access can
+download all active and archived products as CSV. Support sessions cannot export.
+The download is not yet deployed.
+
+Local Super Admin settings allow saving a prospective HTTPS order-webhook receiver
+address. Delivery remains disabled and no production transport is configured;
+saving an address does not activate the integration.
+
 Local low-stock email extension: explicitly selected active Admins with current
 inventory-read permission and verified matching account email receive transactional
 localized mail through the existing outbox. Eligibility is checked again at send
@@ -2087,6 +2095,16 @@ Catalog robustness owns `backend/app/modules/catalog/validation.py`,
 security decisions are in [Catalog robustness](./CATALOG_ROBUSTNESS.md).
 
 ### 24.2 Feature → files
+
+Catalog CSV export: `backend/app/modules/catalog/export.py` and its route in
+`products_router.py`, with the download control in
+`admin-frontend/src/components/dashboard/CatalogSection.tsx` and its API client
+in `admin-frontend/src/api/catalog.ts`.
+
+Order-webhook receiver preparation: Super Admin settings in
+`super-admin-frontend/src/App.tsx`, validation in
+`backend/app/modules/administration/runtime_settings.py`, and the disabled
+delivery boundary in `backend/app/modules/notifications/order_webhook.py`.
 
 Low-stock email eligibility: `backend/app/modules/notifications/low_stock_email.py`,
 `low_stock_alerts.py`, `outbox.py` and central `auth-service/src/templates.ts`;

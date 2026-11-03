@@ -974,6 +974,10 @@ describe("super-admin portal", () => {
     );
     fireEvent.click(await screen.findByRole("link", { name: "System settings" }));
     await screen.findByRole("heading", { name: "System settings", level: 1 });
+    expect(screen.getByText(/Delivery is disabled/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Order webhook receiver URL"), {
+      target: { value: "https://receiver.example/orders" },
+    });
     fireEvent.change(screen.getByLabelText("Default image enhancement model"), {
       target: { value: "mai-image-2-5-flash" },
     });
@@ -991,6 +995,8 @@ describe("super-admin portal", () => {
     expect(values).not.toHaveProperty("image_enhancement_allowed_models");
     expect(values).not.toHaveProperty("image_enhancement_providers");
     expect(values.image_enhancement_model).toBe("mai-image-2-5-flash");
+    expect(values.order_webhook_receiver_url).toBe("https://receiver.example/orders");
+    expect(values).not.toHaveProperty("order_webhook_enabled");
     expect(confirmation).toEqual({
       reason: "Approved runtime configuration update",
       confirmation: "APPLY SETTINGS",

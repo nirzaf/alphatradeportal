@@ -2490,6 +2490,10 @@ export const si = {
   pricingBack: "කෙටුම්පතට ආපසු",
   pricingResume: "මිල සමාලෝචනය යළි අරඹන්න",
   catalogImport: "නාමාවලිය ආනයනය කරන්න",
+  catalogDownload: "නාමාවලිය බාගන්න (CSV)",
+  catalogDownloadAllHint: "පෙරහන් නොසලකා සංරක්ෂිත නිෂ්පාදන ඇතුළු සියලුම නිෂ්පාදන බාගත කරයි.",
+  catalogDownloading: "නාමාවලිය බාගත කරමින්…",
+  catalogDownloadError: "නාමාවලිය බාගත කළ නොහැකි විය. නැවත උත්සාහ කරන්න.",
   importIntro:
     "ගොනුව තෝරා තීරු ශීර්ෂ සිතියම්ගත කරන්න. පරීක්ෂා කර තහවුරු කරන තෙක් කිසිවක් වෙනස් නොවේ.",
   importFile: "CSV හෝ Excel ගොනුව",
