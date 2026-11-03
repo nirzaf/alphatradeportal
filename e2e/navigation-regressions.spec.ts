@@ -381,6 +381,10 @@ test("@navigation @regression [NAV-ADMIN-003] typed Admin notifications open the
   await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("orders");
   const params = new URL(page.url()).searchParams;
   expect(params.get("orderNumber")).toBe("E2E-OVERRIDE-001");
+  const orderDialog = page.getByRole("dialog", { name: /#E2E-OVERRIDE-001/ });
+  await expect(orderDialog).toBeVisible();
+  await orderDialog.getByRole("button", { name: "Close", exact: true }).first().click();
+  await expect(orderDialog).toHaveCount(0);
   await page.getByRole("button", { name: /notifications/i }).click();
   await expect(page.getByText("Notifications (0)")).toBeVisible();
   await page.getByRole("tab", { name: /unread/i }).click();

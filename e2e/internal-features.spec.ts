@@ -626,3 +626,42 @@ test("@regression low-stock recipients require an explicit permission and persis
     await Promise.all([managerContext.close(), unprivilegedContext.close()]);
   }
 });
+
+test("@regression reviewed bulk edit updates a low-stock threshold", async ({ page }) => {
+  test.setTimeout(120_000);
+  expect(["localhost", "127.0.0.1"]).toContain(new URL(ADMIN_URL).hostname);
+  const users = provision({ lowStockAlerts: true });
+  await browserAdminSignIn(page, users.first);
+  const marker = randomUUID().slice(0, 8);
+  const sku = `THRESHOLD-${marker}`;
+  const name = `Threshold test ${marker}`;
+  const created = await api<{ product: { id: number } }>(page, "/admin/products", "POST", {
+    sku,
+    name,
+    category: "GENERAL HOUSEHOLDS",
+    price: "100.00",
+    stock: 0,
+    active: true,
+  });
+  await page.goto(`${ADMIN_URL}/?section=catalog`);
+  await page.getByLabel(/^Search catalog/).fill(sku);
+  const table = page.getByRole("table", { name: "Catalog management" });
+  await table.getByRole("checkbox", { name: `Select ${name}` }).check();
+  await page.getByRole("button", { name: "Review selected products" }).click();
+  const dialog = page.getByRole("dialog", { name: "Review bulk changes" });
+  await dialog.getByLabel("Reason (10–500 characters)").fill("Set reviewed low stock threshold");
+  await dialog.getByRole("checkbox", { name: "Low stock threshold" }).check();
+  await dialog.getByRole("textbox", { name: "Low stock threshold" }).fill("5");
+  await dialog.getByRole("button", { name: "Review changes" }).click();
+  await expect(dialog.getByText(/Plan hash:/)).toBeVisible();
+  await expect(dialog.getByText(/Low stock threshold:.*Before.*→ After 5/)).toBeVisible();
+  await dialog.getByLabel("I reviewed this plan and want to apply it.").check();
+  await dialog.getByRole("button", { name: "Confirm and apply reviewed changes" }).click();
+  await expect(dialog.getByText("The reviewed catalog changes were applied.")).toBeVisible();
+  const product = await api<{ lowStockThreshold: number; stock: number }>(
+    page,
+    `/admin/products/${created.product.id}`,
+  );
+  expect(product.lowStockThreshold).toBe(5);
+  expect(product.stock).toBe(0);
+});

@@ -87,6 +87,7 @@ class BulkCatalogChanges(BaseModel):
         default=None, ge=1, le=2147483647, json_schema_extra=omittable_non_null_schema
     )
     max_quantity: StrictInt | None = Field(default=None, ge=1, le=2147483647)
+    low_stock_threshold: StrictInt | None = Field(default=None, ge=0, le=2147483647)
     show_stock_to_buyers: StrictBool | None = Field(
         default=None, json_schema_extra=omittable_non_null_schema
     )
@@ -144,6 +145,7 @@ class BulkCatalogChanges(BaseModel):
             "offer_ends_at",
             "badge",
             "max_quantity",
+            "low_stock_threshold",
         }
         if not self.model_fields_set or any(
             getattr(self, field) is None for field in self.model_fields_set - nullable

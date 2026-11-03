@@ -19,7 +19,8 @@ type FieldInfo = {
   key: Field;
   label: TranslationKey;
   kind: "text" | "money" | "number" | "boolean" | "datetime" | "ids";
-  permission: "catalog.write" | "catalog.prices.write" | "inventory.adjust";
+  permission:
+    "catalog.write" | "catalog.prices.write" | "inventory.adjust" | "inventory.alerts.manage";
   nullable?: boolean;
 };
 const fields: FieldInfo[] = [
@@ -65,6 +66,13 @@ const fields: FieldInfo[] = [
   { key: "featured_rank", label: "featuredRank", kind: "number", permission: "catalog.write" },
   { key: "minimum_order", label: "minimumOrder", kind: "number", permission: "catalog.write" },
   { key: "order_increment", label: "orderIncrement", kind: "number", permission: "catalog.write" },
+  {
+    key: "low_stock_threshold",
+    label: "lowStockThreshold",
+    kind: "number",
+    permission: "inventory.alerts.manage",
+    nullable: true,
+  },
   {
     key: "max_quantity",
     label: "maxQuantity",
@@ -114,7 +122,7 @@ function buildChanges(drafts: Partial<Record<Field, Draft>>): BulkChanges | null
       if (
         !Number.isSafeInteger(number) ||
         number > 2147483647 ||
-        number < (field.key === "featured_rank" ? 0 : 1)
+        number < (field.key === "featured_rank" || field.key === "low_stock_threshold" ? 0 : 1)
       )
         return null;
       output[field.key] = number;

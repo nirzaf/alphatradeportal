@@ -64,6 +64,35 @@ async def create_rejected(reference):
         return order_id
 
 
+async def test_saved_super_admin_receiver_does_not_enable_delivery(api_client, monkeypatch):
+    monkeypatch.setattr(settings, "order_webhook_enabled", False)
+    receiver_url = "https://receiver.example/orders"
+    body = {
+        "values": {"order_webhook_receiver_url": receiver_url},
+        "reason": "Prepare a future receiver",
+        "confirmation": "APPLY SETTINGS",
+    }
+    endpoint = "/api/v1/super-admin/settings"
+    denied = await api_client.patch(
+        endpoint, headers={"Authorization": "Bearer admin-token"}, json=body
+    )
+    assert denied.status_code == 403
+    saved = await api_client.patch(
+        endpoint, headers={"Authorization": "Bearer super-token"}, json=body
+    )
+    assert saved.status_code == 200, saved.text
+    loaded = await api_client.get(endpoint, headers={"Authorization": "Bearer super-token"})
+    assert loaded.status_code == 200
+    assert loaded.json()["values"]["order_webhook_receiver_url"] == receiver_url
+
+    await create_rejected("AT-DISABLED-RECEIVER")
+    receiver = LocalReceiver()
+    assert await order_webhook.process_order_webhook_once(receiver) is None
+    assert not receiver.attempts
+    async with async_session() as db:
+        assert await db.scalar(text("SELECT count(*) FROM order_webhook_outbox")) == 0
+
+
 async def test_non_test_activation_cannot_commit_transition_or_dispatch(configured, monkeypatch):
     async with async_session() as db, db.begin():
         order_id = await seed_order(db, "AT-PRODUCTION-GUARD")

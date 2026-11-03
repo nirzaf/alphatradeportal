@@ -159,6 +159,104 @@ async def test_price_permission_is_checked_before_review_and_on_read(api_client)
     assert denied.status_code == 403 and "80.00" not in denied.text
 
 
+async def test_threshold_bulk_review_requires_live_permission_and_commits_audited_change(
+    api_client,
+):
+    selected = await selection()
+    changes = {"low_stock_threshold": 5}
+    await assign_role(["inventory.read", "catalog.read", "catalog.write"])
+    denied = await api_client.post(URL, headers=AUTH, json=catalog_body(selected, changes))
+    assert denied.status_code == 403
+
+    await assign_role(["inventory.read", "catalog.read", "inventory.alerts.manage"])
+    before = await product_facts()
+    response = await api_client.post(URL, headers=AUTH, json=catalog_body(selected, changes))
+    assert response.status_code == 200, response.text
+    plan = response.json()
+    assert plan["rows"][0]["diff_json"] == {"low_stock_threshold": {"before": None, "after": 5}}
+    assert await product_facts() == before
+    commit_url = f"/api/v1/admin/catalog-change-plans/{plan['id']}/commit"
+    command = {"operation_id": str(uuid4()), "plan_hash": plan["plan_hash"]}
+
+    await assign_role(["inventory.read", "catalog.read", "catalog.write"])
+    assert (
+        await api_client.get(f"/api/v1/admin/catalog-change-plans/{plan['id']}", headers=AUTH)
+    ).status_code == 403
+    assert (await api_client.post(commit_url, headers=AUTH, json=command)).status_code == 403
+    assert await product_facts() == before
+
+    await assign_role(["inventory.read", "catalog.read", "inventory.alerts.manage"])
+    committed = await api_client.post(commit_url, headers=AUTH, json=command)
+    assert committed.status_code == 200, committed.text
+    replay = await api_client.post(commit_url, headers=AUTH, json=command)
+    assert replay.status_code == 200 and replay.json()["replayed"] is True
+    async with engine.connect() as db:
+        row = (
+            await db.execute(
+                text(
+                    "SELECT low_stock_threshold, stock, reserved_stock FROM products WHERE sku='INT-TEA'"
+                )
+            )
+        ).one()
+        assert row.low_stock_threshold == 5
+        assert row.stock == before[0]["stock"] and row.reserved_stock == before[0]["reserved_stock"]
+        assert await db.scalar(text("SELECT count(*) FROM low_stock_episodes")) == 0
+        assert (
+            await db.scalar(
+                text(
+                    "SELECT count(*) FROM audit_events WHERE event_type='catalog_reviewed_plan_applied'"
+                )
+            )
+            == 1
+        )
+
+
+@pytest.mark.parametrize("value", [0, None])
+async def test_threshold_bulk_preview_accepts_zero_and_clear(api_client, value):
+    await assign_role(["inventory.read", "catalog.read", "inventory.alerts.manage"])
+    if value is None:
+        async with engine.begin() as db:
+            await db.execute(text("UPDATE products SET low_stock_threshold=5 WHERE sku='INT-TEA'"))
+    result = await api_client.post(
+        URL, headers=AUTH, json=catalog_body(await selection(), {"low_stock_threshold": value})
+    )
+    assert result.status_code == 200, result.text
+    plan = result.json()
+    assert plan["rows"][0]["diff_json"]["low_stock_threshold"]["after"] == value
+    committed = await api_client.post(
+        f"/api/v1/admin/catalog-change-plans/{plan['id']}/commit",
+        headers=AUTH,
+        json={"operation_id": str(uuid4()), "plan_hash": plan["plan_hash"]},
+    )
+    assert committed.status_code == 200, committed.text
+    async with engine.connect() as db:
+        assert (
+            await db.scalar(text("SELECT low_stock_threshold FROM products WHERE sku='INT-TEA'"))
+        ) == value
+
+
+async def test_unrelated_reviewed_edit_preserves_existing_threshold(api_client):
+    await assign_role(["inventory.read", "catalog.read", "catalog.write"])
+    async with engine.begin() as db:
+        await db.execute(text("UPDATE products SET low_stock_threshold=5 WHERE sku='INT-TEA'"))
+    response = await api_client.post(
+        URL, headers=AUTH, json=catalog_body(await selection(), {"name": "Updated name"})
+    )
+    assert response.status_code == 200, response.text
+    plan = response.json()
+    result = await api_client.post(
+        f"/api/v1/admin/catalog-change-plans/{plan['id']}/commit",
+        headers=AUTH,
+        json={"operation_id": str(uuid4()), "plan_hash": plan["plan_hash"]},
+    )
+    assert result.status_code == 200, result.text
+    async with engine.connect() as db:
+        assert (
+            await db.scalar(text("SELECT low_stock_threshold FROM products WHERE sku='INT-TEA'"))
+            == 5
+        )
+
+
 async def test_support_session_cannot_create_a_bulk_plan(api_client, monkeypatch):
     token = install_real_verifier(monkeypatch)
     await assign_role(["inventory.read", "catalog.read", "catalog.write"])
