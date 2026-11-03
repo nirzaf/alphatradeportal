@@ -1,11 +1,76 @@
 from __future__ import annotations
 
+import fcntl
 import os
 import re
+import shlex
 import subprocess
 from pathlib import Path
 
 import pytest
+
+
+def test_deployment_waits_for_media_backup_and_releases_lock(tmp_path):
+    deployment = (Path(__file__).parents[2] / "infra/github-runners/deploy-commit").read_text()
+    functions = re.search(
+        r"^lock_media_backup_for_activation\(\) \{\n.*?^\}\n\n"
+        r"unlock_media_backup_after_activation\(\) \{\n.*?^\}",
+        deployment,
+        re.MULTILINE | re.DOTALL,
+    )
+    assert functions is not None
+    lock_path = tmp_path / "media.lock"
+    env_file = tmp_path / "backup.env"
+    env_file.write_text(f"BACKUP_LOCK_FILE={shlex.quote(str(lock_path))}\n")
+    env = {**os.environ, "BACKUP_ENV_FILE": str(env_file)}
+    script = (
+        "set -e\n"
+        + functions.group(0)
+        + "\nlock_media_backup_for_activation 0.05\nunlock_media_backup_after_activation\n"
+    )
+    with lock_path.open("w") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        busy = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True)
+        assert busy.returncode != 0
+        assert "Timed out waiting" in busy.stderr
+        fcntl.flock(held, fcntl.LOCK_UN)
+    available = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True)
+    assert available.returncode == 0, available.stderr
+    with lock_path.open("w") as acquired:
+        fcntl.flock(acquired, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+def test_media_backup_does_not_resolve_rustfs_while_deployment_holds_lock(tmp_path):
+    lock_path = tmp_path / "media.lock"
+    env_file = tmp_path / "backup.env"
+    env_file.write_text(
+        f"BACKUP_LOCK_FILE={shlex.quote(str(lock_path))}\n"
+        f"BACKUP_STATUS_DIR={shlex.quote(str(tmp_path))}\n"
+        f"BACKUP_LOG_DIR={shlex.quote(str(tmp_path))}\n"
+        "RCLONE_CONFIG=unused\nRCLONE_SOURCE=source\nRCLONE_DEST=destination\n"
+        "RCLONE_FEEDBACK_SOURCE=source\nRCLONE_FEEDBACK_DEST=destination\n"
+        "RCLONE_CLAIMS_SOURCE=source\nRCLONE_CLAIMS_DEST=destination\n"
+        "RUSTFS_CONTAINER=rustfs\n"
+    )
+    marker = tmp_path / "docker-called"
+    docker = tmp_path / "docker"
+    docker.write_text(f"#!/bin/sh\ntouch {shlex.quote(str(marker))}\n")
+    docker.chmod(0o755)
+    script = Path(__file__).parents[2] / "scripts/backup-rustfs-to-sharepoint.sh"
+    with lock_path.open("w") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        result = subprocess.run(
+            ["bash", str(script)],
+            env={
+                **os.environ,
+                "BACKUP_ENV_FILE": str(env_file),
+                "PATH": f"{tmp_path}:{os.environ['PATH']}",
+            },
+            capture_output=True,
+            text=True,
+        )
+    assert result.returncode == 75
+    assert not marker.exists()
 
 
 @pytest.mark.parametrize(
@@ -209,6 +274,7 @@ def test_remote_health_probe_preserves_checkpoint_commands_on_stdin(tmp_path, ch
     harness = (
         'set -eu\napp_dir="$TEST_APP_DIR"\nrelease_sha="0123456789abcdef0123456789abcdef01234567"\n'
         "activation_epoch=1\nbase_domain=example.test\n"
+        "unlock_media_backup_after_activation() { :; }\n"
         # Docker exec attaches stdin even when its command does not read it.
         'compose() { cat > "$CONSUMED_STDIN"; printf "3\\n"; }\n'
         "service_is_stable() { return 0; }\n"

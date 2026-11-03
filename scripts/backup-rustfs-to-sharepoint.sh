@@ -30,19 +30,20 @@ unset RCLONE_MAX_AGE
 : "${RCLONE_CLAIMS_SOURCE:?RCLONE_CLAIMS_SOURCE must be set}"
 : "${RCLONE_CLAIMS_DEST:?RCLONE_CLAIMS_DEST must be set}"
 
-# Container addresses change on deployment; resolve the configured RustFS remote per run.
-if [[ -n "${RUSTFS_CONTAINER:-}" ]]; then
-  rustfs_ip="$(docker inspect --format '{{(index .NetworkSettings.Networks "ckc_default").IPAddress}}' "$RUSTFS_CONTAINER")"
-  test -n "$rustfs_ip" || { echo "RustFS container has no ckc_default address" >&2; exit 1; }
-  export RCLONE_CONFIG_RUSTFS_ENDPOINT="http://$rustfs_ip:9000"
-fi
-
 status_dir="${BACKUP_STATUS_DIR:-/var/lib/ckc-backup}"
 log_dir="${BACKUP_LOG_DIR:-/var/log/ckc-backup}"
 lock_file="${BACKUP_LOCK_FILE:-/run/lock/alphatrade-media-backup.lock}"
 mkdir -p "$status_dir" "$log_dir" "$(dirname "$lock_file")"
 exec 9>"$lock_file"
 flock -n 9 || { echo "another media backup is already running" >&2; exit 75; }
+
+# Resolve only after acquiring the deployment-shared lock: resolving earlier
+# could retain an address from a container replaced while waiting for the lock.
+if [[ -n "${RUSTFS_CONTAINER:-}" ]]; then
+  rustfs_ip="$(docker inspect --format '{{(index .NetworkSettings.Networks "ckc_default").IPAddress}}' "$RUSTFS_CONTAINER")"
+  test -n "$rustfs_ip" || { echo "RustFS container has no ckc_default address" >&2; exit 1; }
+  export RCLONE_CONFIG_RUSTFS_ENDPOINT="http://$rustfs_ip:9000"
+fi
 
 started_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 started_epoch="$(date +%s)"

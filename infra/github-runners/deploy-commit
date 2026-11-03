@@ -70,6 +70,30 @@ grafana_volume_name=""
 grafana_was_running=false
 grafana_stopped_by_deploy=false
 
+lock_media_backup_for_activation() {
+  local env_file="${BACKUP_ENV_FILE:-/etc/ckc-backup.env}" lock_file
+  test -f "$env_file" && test ! -L "$env_file" || {
+    echo "Media backup configuration is unavailable; deployment blocked." >&2
+    return 1
+  }
+  # Resolve the same configured lock as backup-rustfs-to-sharepoint.sh.
+  lock_file="$(bash -c 'source "$1" || exit 1; printf "%s" "${BACKUP_LOCK_FILE:-/run/lock/alphatrade-media-backup.lock}"' _ "$env_file")"
+  [[ "$lock_file" = /* && ! -L "$lock_file" ]] || {
+    echo "Invalid media backup lock path; deployment blocked." >&2
+    return 1
+  }
+  exec 8>"$lock_file"
+  flock -w "${1:-7200}" 8 || {
+    echo "Timed out waiting for the active media backup before deployment." >&2
+    return 1
+  }
+}
+
+unlock_media_backup_after_activation() {
+  flock -u 8
+  exec 8>&-
+}
+
 load_mirror_compose_configuration() {
   local config_dir="${1:-/etc/ckc-neon-mirror}"
   local config_file="$config_dir/compose.yml"
@@ -449,6 +473,10 @@ if [ "$current_grafana_image" != "$staged_grafana_image" ]; then
     backup "$grafana_volume_name" "$grafana_backup_file"
 fi
 
+# Do not recreate RustFS while an existing backup is using its resolved address.
+# Keep this lock through rollback on failure; release it before the checkpoint,
+# whose full reconciliation takes the same lock.
+lock_media_backup_for_activation
 deployment_mutated=true
 rsync -a --delete \
   --exclude='.env' --exclude='deploy-backups/' --exclude='backups/' \
@@ -462,6 +490,7 @@ compose --profile observability up -d --no-build --force-recreate
 grafana_stopped_by_deploy=false
 wait_for_release_health "$release_sha" "$activation_epoch"
 deployment_mutated=false
+unlock_media_backup_after_activation
 if ! "$app_dir/scripts/create-release-recovery-point.sh" "$release_sha"; then
   echo "Release health passed, but its verified Recovery Point was not recorded; the healthy release remains active." >&2
   exit 1

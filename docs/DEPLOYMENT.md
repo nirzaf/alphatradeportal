@@ -336,7 +336,12 @@ The deployment wrapper performs these operations:
 9. Creates `/opt/ckc/deploy-backups/pre-<release-sha>.tar.gz` from the previous
    source tree. This is a source rollback snapshot, not a database or RustFS
    backup.
-10. Activates the staged tree using `rsync -a --delete` while protecting `.env`,
+10. Acquires the configured media-backup lock before activating the staged tree,
+    and holds it through service recreation and any automatic rollback. This
+    lets an existing copy finish before RustFS is replaced and prevents a new
+    copy from using the old container address. It releases the lock before the
+    post-release reconciliation, which takes the same lock. Activates the staged
+    tree using `rsync -a --delete` while protecting `.env`,
     `deploy-backups/`, `backups/`, certificate/cache directories, `db-data/`, and
     `rustfs-data/`.
 11. Writes the release SHA to `/opt/ckc/.deployed-commit`.
