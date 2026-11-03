@@ -71,6 +71,9 @@ COPY backend/tests/ ./backend/tests/
 # while the runtime application itself lives at /code/app.
 COPY backend/app/migrations/ ./backend/app/migrations/
 COPY scripts/seed-test-inventory.py ./scripts/seed-test-inventory.py
+# The operator integration test loads this script without executing its host
+# entrypoint, and exercises its enable transaction against the disposable DB.
+COPY scripts/recovery-controlled-release.sh ./scripts/recovery-controlled-release.sh
 RUN chown -R appuser:appgroup /code
 
 USER appuser
