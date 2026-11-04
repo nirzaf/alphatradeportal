@@ -45,6 +45,7 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ["**/*.{js,css,html}"],
+        globIgnores: ["privacy-policy/**", "terms/**", "data-deletion/**"],
         cleanupOutdatedCaches: true,
         inlineWorkboxRuntime: true,
         clientsClaim: false,
@@ -55,6 +56,7 @@ export default defineConfig({
           /^\/invoices(?:\/|\?|$)/,
           /^\/health(?:\/|\?|$)/,
           /^\/\.well-known(?:\/|\?|$)/,
+          /^\/(?:privacy-policy|terms|data-deletion)(?:\/|$)/,
         ],
         runtimeCaching: [],
       },

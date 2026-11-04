@@ -294,12 +294,32 @@ export default function PublicLandingPage() {
             <BrandLogo variant="white" className="h-9 w-auto" />
             <span className="text-xs font-bold text-white/60">{t("wholesaleMarketplace")}</span>
           </div>
-          <Link
-            to={authDestination("login")}
-            className="inline-flex w-fit rounded-md text-sm font-bold text-white/70 transition hover:text-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-soft"
-          >
-            {t("signInToPortal")}
-          </Link>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <a
+              href="/privacy-policy/"
+              className="inline-flex min-h-11 items-center rounded-md text-sm font-bold text-white/70 transition hover:text-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-soft"
+            >
+              {t("privacyPolicy")}
+            </a>
+            <a
+              href="/terms/"
+              className="inline-flex min-h-11 items-center rounded-md text-sm font-bold text-white/70 transition hover:text-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-soft"
+            >
+              {t("termsOfService")}
+            </a>
+            <a
+              href="/data-deletion/"
+              className="inline-flex min-h-11 items-center rounded-md text-sm font-bold text-white/70 transition hover:text-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-soft"
+            >
+              {t("dataDeletion")}
+            </a>
+            <Link
+              to={authDestination("login")}
+              className="inline-flex min-h-11 w-fit items-center rounded-md text-sm font-bold text-white/70 transition hover:text-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-soft"
+            >
+              {t("signInToPortal")}
+            </Link>
+          </div>
         </div>
       </footer>
     </div>

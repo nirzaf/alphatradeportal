@@ -726,6 +726,9 @@ export const en = {
   landingSecurityTitle: "Built for responsible trade",
   landingSecurityDesc:
     "Buyer access follows account verification and approval controls, so the workspace stays focused on genuine trade purchasing.",
+  privacyPolicy: "Privacy policy",
+  termsOfService: "Terms of service",
+  dataDeletion: "Data deletion",
   backToPortalOverview: "Back to portal overview",
   stockBusiness: "Stock your business.",
   growConfidence: "Grow with confidence.",
