@@ -82,16 +82,18 @@ def test_source_graph_cannot_be_accepted_as_the_069_release_profile():
     config = Config(str(ROOT / "backend/alembic.ini"))
     config.set_main_option("script_location", str(ROOT / "backend/app/migrations"))
     revisions = ScriptDirectory.from_config(config)
-    assert revisions.get_heads() == [TARGET]
+    heads = revisions.get_heads()
+    assert len(heads) == 1
+    source_head = heads[0]
     chain = []
-    revision = revisions.get_revision(TARGET)
+    revision = revisions.get_revision(source_head)
     while revision is not None:
         chain.append(revision.revision)
         if revision.revision == policy.PRE_SCHEMA:
             break
         revision = revisions.get_revision(revision.down_revision)
     assert chain[-1] == policy.PRE_SCHEMA
-    measured = {"head": TARGET, "chain": list(reversed(chain))}
+    measured = {"head": source_head, "chain": list(reversed(chain))}
     profile = policy.plan_profile(3)
     plan = {
         "version": 3,

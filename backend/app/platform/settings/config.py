@@ -243,7 +243,7 @@ class Settings(BaseSettings):
             if (
                 (redirect.scheme != "https" and not local_http)
                 or not redirect.hostname
-                or redirect.path != "/api/v1/admin/facebook/callback"
+                or redirect.path.rstrip("/") != "/api/v1/admin/facebook/callback"
                 or redirect.username
                 or redirect.password
                 or redirect.query
