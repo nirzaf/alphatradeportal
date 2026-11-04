@@ -25,6 +25,9 @@ tsconfig.tsbuildinfo
 # Build output
 buyers-frontend/dist
 buyers-frontend/.vite
+buyers-frontend/public/privacy-policy/
+buyers-frontend/public/terms/
+buyers-frontend/public/data-deletion/
 admin-frontend/dist
 admin-frontend/.vite
 auth-service/dist

@@ -1,0 +1,521 @@
+{
+  "lastUpdated": {
+    "en": "November 4, 2026",
+    "ta": "2026 நவம்பர் 4",
+    "si": "2026 නොවැම්බර් 4"
+  },
+  "labels": {
+    "en": {
+      "home": "AlphaTradeCentre home",
+      "privacy": "Privacy policy",
+      "terms": "Terms of service",
+      "deletion": "Data deletion",
+      "legalPages": "Legal pages",
+      "lastUpdated": "Last updated",
+      "languages": "Languages",
+      "contact": "Privacy contact",
+      "skip": "Skip to content"
+    },
+    "ta": {
+      "home": "AlphaTradeCentre முகப்பு",
+      "privacy": "தனியுரிமைக் கொள்கை",
+      "terms": "சேவை விதிமுறைகள்",
+      "deletion": "தரவு நீக்கம்",
+      "legalPages": "சட்டப் பக்கங்கள்",
+      "lastUpdated": "கடைசியாகப் புதுப்பிக்கப்பட்டது",
+      "languages": "மொழிகள்",
+      "contact": "தனியுரிமைத் தொடர்பு",
+      "skip": "உள்ளடக்கத்திற்குச் செல்லவும்"
+    },
+    "si": {
+      "home": "AlphaTradeCentre මුල් පිටුව",
+      "privacy": "පෞද්ගලිකත්ව ප්‍රතිපත්තිය",
+      "terms": "සේවා කොන්දේසි",
+      "deletion": "දත්ත මකා දැමීම",
+      "legalPages": "නීතිමය පිටු",
+      "lastUpdated": "අවසන් වරට යාවත්කාලීන කළේ",
+      "languages": "භාෂා",
+      "contact": "පෞද්ගලිකත්ව සම්බන්ධතා",
+      "skip": "අන්තර්ගතයට යන්න"
+    }
+  },
+  "pages": {
+    "privacy-policy": {
+      "en": {
+        "title": "Privacy Policy",
+        "description": "How AlphaTradeCentre handles account, business, order, support, security, analytics, and connected Facebook Page information.",
+        "sections": [
+          {
+            "heading": "Who this notice covers",
+            "paragraphs": [
+              "This notice explains how AlphaTradeCentre handles information when you visit the public site, use a Buyer or staff account, place or manage an order, contact support, or an authorized staff member connects a Facebook Page. AlphaTradeCentre is the service name; privacy requests can be sent to admin@alphatradecentre.com."
+            ]
+          },
+          {
+            "heading": "Information we handle",
+            "items": [
+              "Account and business details, such as contact and business names, email address, phone number, business address, account role, status, and language or notification preferences.",
+              "Catalog and transaction details, such as products viewed or searched, cart contents, order items and totals, delivery and billing details, requested dates, order notes, status, and fulfilment updates.",
+              "Support and feedback information that you submit, including messages and optional attachments or evidence.",
+              "Technical and security information needed to operate and protect the service, such as sign-in/session identifiers, device class, request time, IP address, browser user-agent, and security or audit events.",
+              "If you choose to use promotion attribution, the approved promotion link and related registration or order events are associated with your account for the stated attribution period.",
+              "If an authorized staff member connects a Facebook Page, we receive its Page ID, Page name, Page access token, connection and permission details, and publication identifiers and status. We do not ask for or store your Facebook password."
+            ]
+          },
+          {
+            "heading": "How we use information",
+            "items": [
+              "Create and administer accounts, verify access, provide the catalog, process order requests, coordinate fulfilment, and respond to support requests.",
+              "Send service messages and notifications, maintain security, prevent misuse, troubleshoot failures, and keep required business and audit records.",
+              "Understand catalog use and improve the service through bounded operational analytics and aggregate reporting.",
+              "Where you affirmatively enable promotion attribution, measure related registrations and orders and honor your choice to withdraw that consent.",
+              "When an authorized staff member confirms a post, connect to Meta to publish the selected, approved promotion content to the chosen Facebook Page."
+            ]
+          },
+          {
+            "heading": "How information is shared",
+            "paragraphs": [
+              "We share information only as needed to run the service, fulfill your request, protect the service, or comply with law. Access is limited by account role and operational need.",
+              "Service providers may process information for hosting, authentication, storage, email or SMS delivery, security, and monitoring. When a Page is connected or a post is published, the necessary Page and post information is sent to Meta Platforms under its terms and privacy disclosures. We do not sell personal information or share it for third-party cross-context behavioral advertising."
+            ]
+          },
+          {
+            "heading": "Retention",
+            "paragraphs": [
+              "We keep information for the time needed for the purposes above, to meet legal or accounting duties, resolve disputes, and protect the service. Retention varies by record type and operational configuration. Current system defaults include catalog analytics for 400 days (configurable), promotion-attribution records for 30 days, and feedback attachments for no more than 14 days.",
+              "A connected Facebook Page token is encrypted and retained while the connection is active. Disconnecting removes the token from AlphaTradeCentre; Page identifiers, publication receipts, and security or audit records may remain where needed for security, idempotency, or legal and business records."
+            ]
+          },
+          {
+            "heading": "Your choices and requests",
+            "paragraphs": [
+              "You can update available account and notification settings and withdraw promotion-attribution consent in the portal. You may ask us to access, correct, or delete information by emailing admin@alphatradecentre.com. We may ask for reasonable information to verify the request before acting. See the Data Deletion page for instructions.",
+              "Essential session storage and cookies are used to provide sign-in and requested portal functions. Disabling them may prevent those functions from working."
+            ]
+          },
+          {
+            "heading": "Security and international processing",
+            "paragraphs": [
+              "We use role-based access controls and technical safeguards, including encryption for stored Facebook Page tokens. No internet service can guarantee absolute security. Service providers may process or store information in locations where they or their infrastructure operate, subject to applicable safeguards."
+            ]
+          },
+          {
+            "heading": "Updates and contact",
+            "paragraphs": [
+              "We may update this notice when the service or its data handling changes. The date above identifies the current version. For privacy questions or requests, contact admin@alphatradecentre.com."
+            ]
+          }
+        ]
+      },
+      "ta": {
+        "title": "தனியுரிமைக் கொள்கை",
+        "description": "கணக்கு, வணிகம், ஆர்டர், ஆதரவு, பாதுகாப்பு, பகுப்பாய்வு மற்றும் இணைக்கப்பட்ட Facebook பக்கத் தகவல்களை AlphaTradeCentre எவ்வாறு கையாள்கிறது என்பதை அறியவும்.",
+        "sections": [
+          {
+            "heading": "இந்த அறிவிப்பு யாருக்குப் பொருந்தும்",
+            "paragraphs": [
+              "பொது தளத்தைப் பார்வையிடும்போது, வாங்குநர் அல்லது பணியாளர் கணக்கைப் பயன்படுத்தும்போது, ஆர்டரைச் செய்யும்போது அல்லது நிர்வகிக்கும்போது, ஆதரவைத் தொடர்புகொள்ளும்போது, அல்லது அங்கீகரிக்கப்பட்ட பணியாளர் Facebook பக்கத்தை இணைக்கும்போது தகவல்களை AlphaTradeCentre எவ்வாறு கையாள்கிறது என்பதை இந்த அறிவிப்பு விளக்குகிறது. AlphaTradeCentre என்பது சேவையின் பெயர். தனியுரிமை கோரிக்கைகளை admin@alphatradecentre.com என்ற முகவரிக்கு அனுப்பலாம்."
+            ]
+          },
+          {
+            "heading": "நாங்கள் கையாளும் தகவல்கள்",
+            "items": [
+              "தொடர்பு மற்றும் வணிகப் பெயர்கள், மின்னஞ்சல், தொலைபேசி எண், வணிக முகவரி, கணக்கு பங்கு மற்றும் நிலை, மொழி மற்றும் அறிவிப்பு விருப்பங்கள் போன்ற கணக்கு மற்றும் வணிக விவரங்கள்.",
+              "பார்த்த அல்லது தேடிய தயாரிப்புகள், வண்டி விவரங்கள், ஆர்டர் பொருட்கள் மற்றும் மொத்தங்கள், பில்லிங் மற்றும் விநியோக விவரங்கள், கோரிய தேதிகள், ஆர்டர் குறிப்புகள், நிலை மற்றும் நிறைவேற்றத் தகவல்கள் போன்ற பட்டியல் மற்றும் பரிவர்த்தனை விவரங்கள்.",
+              "நீங்கள் சமர்ப்பிக்கும் ஆதரவு மற்றும் பின்னூட்டத் தகவல்கள்; செய்திகளும் விருப்ப இணைப்புகள் அல்லது ஆதாரங்களும் இதில் அடங்கும்.",
+              "சேவையை இயக்கவும் பாதுகாக்கவும் தேவையான உள்நுழைவு அல்லது அமர்வு அடையாளங்கள், சாதன வகை, கோரிக்கை நேரம், IP முகவரி, உலாவி user-agent, பாதுகாப்பு மற்றும் தணிக்கை நிகழ்வுகள் போன்ற தொழில்நுட்பத் தகவல்கள்.",
+              "விளம்பர இணைப்பு கண்காணிப்பை நீங்கள் தேர்ந்தெடுத்தால், அங்கீகரிக்கப்பட்ட விளம்பர இணைப்பும் அதனுடன் தொடர்புடைய பதிவு அல்லது ஆர்டர் நிகழ்வுகளும் குறிப்பிடப்பட்ட காலத்திற்கு உங்கள் கணக்குடன் இணைக்கப்படும்.",
+              "அங்கீகரிக்கப்பட்ட பணியாளர் Facebook பக்கத்தை இணைத்தால், பக்க ID, பக்கப் பெயர், பக்க அணுகல் டோக்கன், இணைப்பு மற்றும் அனுமதி விவரங்கள், வெளியீட்டு அடையாளங்கள் மற்றும் நிலையைப் பெறுகிறோம். உங்கள் Facebook கடவுச்சொல்லை நாங்கள் கேட்கவோ சேமிக்கவோ மாட்டோம்."
+            ]
+          },
+          {
+            "heading": "தகவல்களை எவ்வாறு பயன்படுத்துகிறோம்",
+            "items": [
+              "கணக்குகளை உருவாக்கி நிர்வகிக்கவும், அணுகலைச் சரிபார்க்கவும், தயாரிப்பு பட்டியலை வழங்கவும், ஆர்டர் கோரிக்கைகளைச் செயல்படுத்தவும், விநியோகத்தை ஒருங்கிணைக்கவும், ஆதரவு கோரிக்கைகளுக்குப் பதிலளிக்கவும்.",
+              "சேவைச் செய்திகள் மற்றும் அறிவிப்புகளை அனுப்பவும், பாதுகாப்பைப் பராமரிக்கவும், தவறான பயன்பாட்டைத் தடுக்கவும், கோளாறுகளைத் தீர்க்கவும், தேவையான வணிக மற்றும் தணிக்கைப் பதிவுகளைப் பராமரிக்கவும்.",
+              "வரையறுக்கப்பட்ட செயல்பாட்டு பகுப்பாய்வு மற்றும் ஒருங்கிணைந்த அறிக்கைகள் மூலம் பட்டியல் பயன்பாட்டைப் புரிந்து சேவையை மேம்படுத்தவும்.",
+              "விளம்பர இணைப்பு கண்காணிப்பை நீங்கள் வெளிப்படையாகத் தேர்ந்தெடுத்தால், தொடர்புடைய பதிவுகள் மற்றும் ஆர்டர்களை அளந்து, ஒப்புதலைத் திரும்பப் பெறும் உங்கள் தேர்வை மதிக்கவும்.",
+              "அங்கீகரிக்கப்பட்ட பணியாளர் பதிவை உறுதிப்படுத்தும்போது, தேர்ந்தெடுக்கப்பட்டு அங்கீகரிக்கப்பட்ட விளம்பர உள்ளடக்கத்தைத் தேர்ந்த Facebook பக்கத்தில் வெளியிட Meta-வைத் தொடர்புகொள்ளவும்."
+            ]
+          },
+          {
+            "heading": "தகவல்களைப் பகிர்வது",
+            "paragraphs": [
+              "சேவையை இயக்க, உங்கள் கோரிக்கையை நிறைவேற்ற, சேவையைப் பாதுகாக்க அல்லது சட்டத்தைப் பின்பற்றத் தேவையான அளவிலேயே தகவல்களைப் பகிர்கிறோம். கணக்கு பங்கு மற்றும் செயல்பாட்டுத் தேவைக்கு ஏற்ப அணுகல் கட்டுப்படுத்தப்படுகிறது.",
+              "ஹோஸ்டிங், அங்கீகாரம், சேமிப்பு, மின்னஞ்சல் அல்லது SMS அனுப்புதல், பாதுகாப்பு மற்றும் கண்காணிப்புக்காக சேவை வழங்குநர்கள் தகவல்களைச் செயலாக்கலாம். ஒரு பக்கம் இணைக்கப்படும்போது அல்லது பதிவு வெளியிடப்படும்போது, தேவையான பக்கம் மற்றும் பதிவு விவரங்கள் Meta-வின் விதிமுறைகள் மற்றும் தனியுரிமை அறிவிப்புகளுக்கு உட்பட்டு Meta Platforms-க்கு அனுப்பப்படும். தனிப்பட்ட தகவல்களை நாங்கள் விற்பதில்லை; மூன்றாம் தரப்பு நடத்தை அடிப்படையிலான விளம்பரத்திற்காகப் பகிர்வதில்லை."
+            ]
+          },
+          {
+            "heading": "தகவல் வைத்திருக்கும் காலம்",
+            "paragraphs": [
+              "மேலுள்ள நோக்கங்கள், சட்ட அல்லது கணக்கியல் கடமைகள், சர்ச்சைத் தீர்வு மற்றும் சேவைப் பாதுகாப்புக்குத் தேவையான காலம் வரை தகவல்களை வைத்திருப்போம். பதிவின் வகை மற்றும் செயல்பாட்டு அமைப்பைப் பொறுத்து காலம் மாறும். தற்போதைய கணினி இயல்புநிலைகள்: பட்டியல் பகுப்பாய்வுக்கு 400 நாட்கள் (அமைப்பில் மாற்றக்கூடியது), விளம்பர இணைப்பு பதிவுகளுக்கு 30 நாட்கள், பின்னூட்ட இணைப்புகளுக்கு அதிகபட்சம் 14 நாட்கள்.",
+              "இணைக்கப்பட்ட Facebook பக்கத்தின் டோக்கன் குறியாக்கப்பட்டு, இணைப்பு செயலில் இருக்கும் வரை வைக்கப்படும். துண்டித்தால் AlphaTradeCentre-இலிருந்து டோக்கன் நீக்கப்படும். பாதுகாப்பு, ஒரேமுறை செயலாக்கம், சட்டம் அல்லது வணிகப் பதிவுகளுக்குத் தேவையான பக்க அடையாளங்கள், வெளியீட்டு ரசீதுகள் மற்றும் தணிக்கைப் பதிவுகள் தொடரலாம்."
+            ]
+          },
+          {
+            "heading": "உங்கள் தேர்வுகள் மற்றும் கோரிக்கைகள்",
+            "paragraphs": [
+              "கிடைக்கும் கணக்கு மற்றும் அறிவிப்பு அமைப்புகளைப் புதுப்பிக்கவும், விளம்பர இணைப்பு கண்காணிப்புக்கான ஒப்புதலை தளத்தில் திரும்பப் பெறவும் முடியும். தகவல்களை அணுக, திருத்த அல்லது நீக்க admin@alphatradecentre.com என்ற முகவரிக்கு எழுதுங்கள். நடவடிக்கை எடுப்பதற்கு முன் கோரிக்கையைச் சரிபார்க்கத் தேவையான தகவலைக் கேட்கலாம். வழிமுறைகளுக்கு தரவு நீக்கப் பக்கத்தைப் பார்க்கவும்.",
+              "உள்நுழைவு மற்றும் நீங்கள் கோரும் தளச் செயல்பாடுகளை வழங்க அத்தியாவசிய அமர்வு சேமிப்பும் குக்கீகளும் பயன்படுத்தப்படுகின்றன. அவற்றை முடக்கினால் அந்தச் செயல்பாடுகள் இயங்காமல் போகலாம்."
+            ]
+          },
+          {
+            "heading": "பாதுகாப்பும் சர்வதேச செயலாக்கமும்",
+            "paragraphs": [
+              "பங்கு அடிப்படையிலான அணுகல் கட்டுப்பாடுகளையும், சேமிக்கப்பட்ட Facebook பக்க டோக்கன்களுக்கான குறியாக்கம் உட்பட தொழில்நுட்பப் பாதுகாப்புகளையும் பயன்படுத்துகிறோம். எந்த இணையச் சேவையும் முழுமையான பாதுகாப்பை உறுதி செய்ய முடியாது. சேவை வழங்குநர்கள் தங்கள் செயல்பாடு அல்லது கட்டமைப்பு உள்ள இடங்களில், பொருந்தும் பாதுகாப்பு நடவடிக்கைகளுக்கு உட்பட்டு தகவல்களைச் செயலாக்கவோ சேமிக்கவோலாம்."
+            ]
+          },
+          {
+            "heading": "மாற்றங்களும் தொடர்பும்",
+            "paragraphs": [
+              "சேவை அல்லது தகவல் கையாளுதல் மாறும்போது இந்த அறிவிப்பைப் புதுப்பிக்கலாம். மேலுள்ள தேதி தற்போதைய பதிப்பைக் குறிக்கிறது. தனியுரிமைக் கேள்விகள் அல்லது கோரிக்கைகளுக்கு admin@alphatradecentre.com என்ற முகவரியைத் தொடர்புகொள்ளவும்."
+            ]
+          }
+        ]
+      },
+      "si": {
+        "title": "පෞද්ගලිකත්ව ප්‍රතිපත්තිය",
+        "description": "AlphaTradeCentre ගිණුම්, ව්‍යාපාර, ඇණවුම්, සහාය, ආරක්ෂාව, විශ්ලේෂණ සහ සම්බන්ධ කළ Facebook පිටු තොරතුරු හසුරුවන ආකාරය.",
+        "sections": [
+          {
+            "heading": "මෙම දැනුම්දීම අදාළ වන්නේ කාටද",
+            "paragraphs": [
+              "පොදු වෙබ් අඩවියට පිවිසීමේදී, Buyer හෝ කාර්ය මණ්ඩල ගිණුමක් භාවිත කිරීමේදී, ඇණවුමක් තැබීමේදී හෝ කළමනාකරණයේදී, සහාය ඉල්ලීමේදී, නැතහොත් බලයලත් කාර්ය මණ්ඩල සාමාජිකයෙකු Facebook පිටුවක් සම්බන්ධ කිරීමේදී AlphaTradeCentre තොරතුරු හසුරුවන ආකාරය මෙම දැනුම්දීම විස්තර කරයි. AlphaTradeCentre යනු සේවා නාමයයි. පෞද්ගලිකත්ව ඉල්ලීම් admin@alphatradecentre.com වෙත යොමු කළ හැක."
+            ]
+          },
+          {
+            "heading": "අප හසුරුවන තොරතුරු",
+            "items": [
+              "සම්බන්ධතා සහ ව්‍යාපාර නාම, ඊමේල් ලිපිනය, දුරකථන අංකය, ව්‍යාපාරික ලිපිනය, ගිණුම් භූමිකාව සහ තත්ත්වය, භාෂා හෝ දැනුම්දීම් මනාප වැනි ගිණුම් සහ ව්‍යාපාර තොරතුරු.",
+              "බැලූ හෝ සෙවූ නිෂ්පාදන, කරත්ත අන්තර්ගතය, ඇණවුම් අයිතම සහ එකතු, බිල්පත් සහ බෙදාහැරීම් විස්තර, ඉල්ලා සිටි දින, ඇණවුම් සටහන්, තත්ත්ව සහ ඉටුකිරීමේ යාවත්කාලීන වැනි නාමාවලි සහ ගනුදෙනු තොරතුරු.",
+              "ඔබ ඉදිරිපත් කරන සහාය සහ ප්‍රතිචාර තොරතුරු, පණිවිඩ සහ විකල්ප ඇමුණුම් හෝ සාක්ෂි ඇතුළුව.",
+              "සේවාව ක්‍රියාත්මක කිරීමට සහ ආරක්ෂා කිරීමට අවශ්‍ය පිවිසුම් හෝ සැසිය හඳුනාගැනීම්, උපාංග වර්ගය, ඉල්ලීම් වේලාව, IP ලිපිනය, බ්‍රවුසර user-agent සහ ආරක්ෂක හෝ විගණන සිදුවීම් වැනි තාක්ෂණික තොරතුරු.",
+              "ඔබ ප්‍රවර්ධන ආරෝපණය තෝරාගතහොත්, අනුමත ප්‍රවර්ධන සබැඳිය සහ අදාළ ලියාපදිංචි හෝ ඇණවුම් සිදුවීම් නියමිත කාලය සඳහා ඔබේ ගිණුමට සම්බන්ධ කෙරේ.",
+              "බලයලත් කාර්ය මණ්ඩල සාමාජිකයෙකු Facebook පිටුවක් සම්බන්ධ කළහොත්, එහි පිටු ID, නම, පිටු ප්‍රවේශ ටෝකනය, සම්බන්ධතා හා අවසර විස්තර, සහ පළකිරීම් හඳුනාගැනීම් හා තත්ත්වය අපට ලැබේ. ඔබගේ Facebook මුරපදය අප ඉල්ලන්නේවත් ගබඩා කරන්නේවත් නැත."
+            ]
+          },
+          {
+            "heading": "තොරතුරු භාවිත කරන ආකාරය",
+            "items": [
+              "ගිණුම් සෑදීමට සහ කළමනාකරණයට, ප්‍රවේශය තහවුරු කිරීමට, නාමාවලිය සැපයීමට, ඇණවුම් ඉල්ලීම් සැකසීමට, බෙදාහැරීම සම්බන්ධීකරණයට සහ සහාය ඉල්ලීම්වලට පිළිතුරු දීමට.",
+              "සේවා පණිවිඩ සහ දැනුම්දීම් යැවීමට, ආරක්ෂාව පවත්වා ගැනීමට, අනිසි භාවිතය වැළැක්වීමට, ගැටලු විසඳීමට සහ අවශ්‍ය ව්‍යාපාරික හා විගණන වාර්තා තබා ගැනීමට.",
+              "සීමිත මෙහෙයුම් විශ්ලේෂණ සහ සමස්ත වාර්තා මඟින් නාමාවලි භාවිතය තේරුම් ගෙන සේවාව වැඩිදියුණු කිරීමට.",
+              "ඔබ ප්‍රවර්ධන ආරෝපණය පැහැදිලිව සක්‍රිය කළ විට, අදාළ ලියාපදිංචි සහ ඇණවුම් මැනීමට සහ ඔබගේ කැමැත්ත ඉවත් කිරීමේ තීරණයට ගරු කිරීමට.",
+              "බලයලත් කාර්ය මණ්ඩල සාමාජිකයෙකු පළකිරීම තහවුරු කළ විට, තෝරාගත් අනුමත ප්‍රවර්ධන අන්තර්ගතය තෝරාගත් Facebook පිටුවේ පළ කිරීමට Meta වෙත සම්බන්ධ වීමට."
+            ]
+          },
+          {
+            "heading": "තොරතුරු හුවමාරු කිරීම",
+            "paragraphs": [
+              "සේවාව ක්‍රියාත්මක කිරීමට, ඔබගේ ඉල්ලීම ඉටු කිරීමට, සේවාව ආරක්ෂා කිරීමට හෝ නීතියට අනුකූල වීමට අවශ්‍ය විට පමණක් තොරතුරු හුවමාරු කරමු. ගිණුම් භූමිකාව සහ මෙහෙයුම් අවශ්‍යතාව අනුව ප්‍රවේශය සීමා කර ඇත.",
+              "සත්කාරක, සත්‍යාපන, ගබඩා, ඊමේල් හෝ SMS යැවීම්, ආරක්ෂක සහ නිරීක්ෂණ සේවා සපයන්නන් තොරතුරු සැකසිය හැක. පිටුවක් සම්බන්ධ කරන විට හෝ පළකිරීමක් කරන විට, අවශ්‍ය පිටු සහ පළකිරීම් විස්තර Meta හි කොන්දේසි හා පෞද්ගලිකත්ව දැනුම්දීම් යටතේ Meta Platforms වෙත යවනු ලැබේ. අපි පුද්ගලික තොරතුරු විකුණන්නේවත්, තෙවන පාර්ශ්වයේ හරස්-සේවා හැසිරීම් දැන්වීම් සඳහා බෙදාගන්නේවත් නැත."
+            ]
+          },
+          {
+            "heading": "දත්ත රඳවා තබන කාලය",
+            "paragraphs": [
+              "ඉහත අරමුණු, නීතිමය හෝ ගිණුම්කරණ වගකීම්, ආරවුල් විසඳීම සහ සේවා ආරක්ෂාව සඳහා අවශ්‍ය කාලය දක්වා තොරතුරු තබා ගනිමු. කාලය වාර්තා වර්ගය සහ මෙහෙයුම් සැකසුම් අනුව වෙනස් වේ. පද්ධතියේ වත්මන් පෙරනිමි කාලයන්: නාමාවලි විශ්ලේෂණ සඳහා දින 400 (වෙනස් කළ හැක), ප්‍රවර්ධන ආරෝපණ වාර්තා සඳහා දින 30, ප්‍රතිචාර ඇමුණුම් සඳහා උපරිම දින 14.",
+              "සම්බන්ධ කළ Facebook පිටු ටෝකනය සංකේතනය කර සම්බන්ධතාවය සක්‍රියව පවතින තුරු තබා ගනී. විසන්ධි කළ විට AlphaTradeCentre වෙතින් ටෝකනය ඉවත් කරයි. ආරක්ෂාව, නැවත නොදෙවරක් සැකසීම, නීතිමය හෝ ව්‍යාපාරික වාර්තා සඳහා පිටු හඳුනාගැනීම්, පළකිරීම් ලැබීම් සහ විගණන වාර්තා රඳවාගත හැක."
+            ]
+          },
+          {
+            "heading": "ඔබගේ තේරීම් සහ ඉල්ලීම්",
+            "paragraphs": [
+              "ලබා දී ඇති ගිණුම් හා දැනුම්දීම් සැකසුම් වෙනස් කිරීමටත්, ද්වාරය තුළ ප්‍රවර්ධන ආරෝපණ කැමැත්ත ඉවත් කිරීමටත් ඔබට හැක. තොරතුරු බලන්න, නිවැරදි කරන්න හෝ මකා දමන්න admin@alphatradecentre.com වෙත ලියන්න. ක්‍රියා කිරීමට පෙර ඉල්ලීම තහවුරු කිරීමට අවශ්‍ය තොරතුරු අප ඉල්ලා සිටිය හැක. උපදෙස් සඳහා දත්ත මකාදැමීමේ පිටුව බලන්න.",
+              "පිවිසුම සහ ඔබ ඉල්ලා සිටින ද්වාර ක්‍රියාකාරකම් සැපයීමට අවශ්‍ය සැසි ගබඩා කිරීම සහ කුකී භාවිතා වේ. ඒවා අක්‍රිය කළහොත් එම ක්‍රියාකාරකම් ක්‍රියා නොකරනු ඇත."
+            ]
+          },
+          {
+            "heading": "ආරක්ෂාව සහ ජාත්‍යන්තර සැකසීම",
+            "paragraphs": [
+              "භූමිකා මත පදනම් වූ ප්‍රවේශ පාලන සහ ගබඩා කළ Facebook පිටු ටෝකන සඳහා සංකේතනය ඇතුළු තාක්ෂණික ආරක්ෂණ භාවිතා කරමු. කිසිදු අන්තර්ජාල සේවාවකට සම්පූර්ණ ආරක්ෂාව සහතික කළ නොහැක. සේවා සපයන්නන් තමන් හෝ තම යටිතල පහසුකම් ක්‍රියාත්මක වන ස්ථානවල අදාළ ආරක්ෂණ යටතේ තොරතුරු සැකසීමට හෝ ගබඩා කිරීමට හැක."
+            ]
+          },
+          {
+            "heading": "යාවත්කාලීන සහ සම්බන්ධතා",
+            "paragraphs": [
+              "සේවාව හෝ දත්ත සැකසීම වෙනස් වන විට මෙම දැනුම්දීම යාවත්කාලීන කළ හැක. ඉහත දිනය වත්මන් අනුවාදය දක්වයි. පෞද්ගලිකත්ව ප්‍රශ්න හෝ ඉල්ලීම් සඳහා admin@alphatradecentre.com අමතන්න."
+            ]
+          }
+        ]
+      }
+    },
+    "terms": {
+      "en": {
+        "title": "Terms of Service",
+        "description": "Terms for using the AlphaTradeCentre Buyer and staff portals and connected Facebook Page publishing tools.",
+        "sections": [
+          {
+            "heading": "About the service",
+            "paragraphs": [
+              "AlphaTradeCentre provides online tools for approved trade buyers and authorized staff to browse a catalog, submit and manage order requests, receive service updates, and administer business content. These terms apply when you access or use the portal."
+            ]
+          },
+          {
+            "heading": "Accounts and authorized use",
+            "items": [
+              "Provide accurate account and business information and keep it reasonably current.",
+              "Use only accounts and permissions assigned to you. Keep authentication details private and promptly report suspected unauthorized access to admin@alphatradecentre.com.",
+              "You are responsible for activity carried out through your account, subject to applicable law and any separate written agreement with AlphaTradeCentre."
+            ]
+          },
+          {
+            "heading": "Catalog and orders",
+            "paragraphs": [
+              "Catalog, price, availability, and delivery information can change and may require confirmation. Submitting an order is a request; acceptance, payment terms, delivery arrangements, and other commercial conditions are confirmed through the applicable order or separate business agreement. These portal terms do not replace those order-specific conditions."
+            ]
+          },
+          {
+            "heading": "Business content and Facebook publishing",
+            "paragraphs": [
+              "Only users with the required staff permission may manage business content or connect a Facebook Page. You must be authorized to act for the Page and to provide its content. AlphaTradeCentre publishing is limited to an approved promotion revision and requires a separate confirmation before submission. You remain responsible for ensuring that submitted content is accurate and that you have the rights and permissions needed to use it."
+            ]
+          },
+          {
+            "heading": "Acceptable use",
+            "items": [
+              "Do not use the service to break the law, violate another person's rights, misrepresent a business, or submit content you are not authorized to use.",
+              "Do not attempt to bypass account permissions, access another user's account or information, interfere with the service, or introduce malicious code.",
+              "Do not misuse the service to send unsolicited or unlawful communications."
+            ]
+          },
+          {
+            "heading": "Third-party services and availability",
+            "paragraphs": [
+              "Some functions depend on independent services, including Meta. Their availability and terms are controlled by those providers. Your use of Facebook is also subject to Meta's terms and policies. AlphaTradeCentre is independent of Meta and does not control Meta's services.",
+              "We may update, suspend, or restrict portal functions for maintenance, security, legal reasons, or operational needs. We will use reasonable efforts to keep the service available, but continuous or error-free access is not guaranteed."
+            ]
+          },
+          {
+            "heading": "Information and contact",
+            "paragraphs": [
+              "Our Privacy Policy explains how information is handled. We may update these terms as the service changes; the date shown above identifies the current version. For questions, contact admin@alphatradecentre.com."
+            ]
+          }
+        ]
+      },
+      "ta": {
+        "title": "சேவை விதிமுறைகள்",
+        "description": "AlphaTradeCentre வாங்குநர் மற்றும் பணியாளர் தளங்களையும் இணைக்கப்பட்ட Facebook பக்க வெளியீட்டு கருவிகளையும் பயன்படுத்துவதற்கான விதிமுறைகள்.",
+        "sections": [
+          {
+            "heading": "சேவை பற்றி",
+            "paragraphs": [
+              "அங்கீகரிக்கப்பட்ட வர்த்தக வாங்குநர்களும் பணியாளர்களும் தயாரிப்பு பட்டியலைப் பார்க்க, ஆர்டர் கோரிக்கைகளைச் சமர்ப்பித்து நிர்வகிக்க, சேவை அறிவிப்புகளைப் பெற, வணிக உள்ளடக்கத்தை நிர்வகிக்க AlphaTradeCentre இணையக் கருவிகளை வழங்குகிறது. தளத்தை அணுகும்போதும் பயன்படுத்தும்போதும் இந்த விதிமுறைகள் பொருந்தும்."
+            ]
+          },
+          {
+            "heading": "கணக்குகளும் அங்கீகரிக்கப்பட்ட பயன்பாடும்",
+            "items": [
+              "சரியான கணக்கு மற்றும் வணிகத் தகவல்களை வழங்கி, அவற்றைத் தேவைக்கேற்ப புதுப்பிக்கவும்.",
+              "உங்களுக்கு வழங்கப்பட்ட கணக்குகளையும் அனுமதிகளையும் மட்டுமே பயன்படுத்தவும். உள்நுழைவு விவரங்களை ரகசியமாக வைத்திருந்து, அங்கீகரிக்கப்படாத அணுகல் இருப்பதாகச் சந்தேகித்தால் admin@alphatradecentre.com-க்கு உடனே தெரிவிக்கவும்.",
+              "பொருந்தும் சட்டத்திற்கும் AlphaTradeCentre-உடன் உள்ள தனி எழுத்துப்பூர்வ ஒப்பந்தங்களுக்கும் உட்பட்டு, உங்கள் கணக்கின் மூலம் நடைபெறும் செயல்களுக்கு நீங்கள் பொறுப்பாவீர்கள்."
+            ]
+          },
+          {
+            "heading": "பட்டியலும் ஆர்டர்களும்",
+            "paragraphs": [
+              "தயாரிப்பு பட்டியல், விலை, கிடைப்புத் தன்மை மற்றும் விநியோகத் தகவல்கள் மாறலாம்; அவற்றை உறுதிப்படுத்த வேண்டியிருக்கலாம். ஆர்டரைச் சமர்ப்பிப்பது ஒரு கோரிக்கை மட்டுமே. ஏற்றுக்கொள்ளுதல், கட்டண விதிமுறைகள், விநியோக ஏற்பாடுகள் மற்றும் பிற வணிக நிபந்தனைகள் தொடர்புடைய ஆர்டர் அல்லது தனி வணிக ஒப்பந்தத்தின் மூலம் உறுதிப்படுத்தப்படும். இந்த தள விதிமுறைகள் ஆர்டர் சார்ந்த நிபந்தனைகளை மாற்றாது."
+            ]
+          },
+          {
+            "heading": "வணிக உள்ளடக்கமும் Facebook வெளியீடும்",
+            "paragraphs": [
+              "தேவையான பணியாளர் அனுமதி உள்ளவர்களே வணிக உள்ளடக்கத்தை நிர்வகிக்கவும் Facebook பக்கத்தை இணைக்கவும் முடியும். அந்தப் பக்கத்தின் சார்பில் செயல்படவும் அதன் உள்ளடக்கத்தை வழங்கவும் உங்களுக்கு அதிகாரம் இருக்க வேண்டும். AlphaTradeCentre வழி வெளியீடு அங்கீகரிக்கப்பட்ட விளம்பரத் திருத்தத்திற்கு மட்டுமே அனுமதிக்கப்படும்; சமர்ப்பிப்பதற்கு முன் தனி உறுதிப்படுத்தல் தேவை. உள்ளடக்கத்தின் துல்லியத்திற்கும் அதைப் பயன்படுத்தத் தேவையான உரிமை மற்றும் அனுமதிகளுக்கும் நீங்கள் பொறுப்பாவீர்கள்."
+            ]
+          },
+          {
+            "heading": "ஏற்றுக்கொள்ளத்தக்க பயன்பாடு",
+            "items": [
+              "சட்டத்தை மீற, பிறரின் உரிமைகளை மீற, வணிகத்தை தவறாகக் காட்ட அல்லது பயன்படுத்த அனுமதி இல்லாத உள்ளடக்கத்தைச் சமர்ப்பிக்க சேவையைப் பயன்படுத்த வேண்டாம்.",
+              "கணக்கு அனுமதிகளைத் தவிர்க்க, பிறர் கணக்கு அல்லது தகவலை அணுக, சேவையில் குறுக்கிட அல்லது தீங்கிழைக்கும் குறியீட்டை அறிமுகப்படுத்த முயல வேண்டாம்.",
+              "கோரப்படாத அல்லது சட்டவிரோதமான தகவல்தொடர்புகளை அனுப்ப சேவையைத் தவறாகப் பயன்படுத்த வேண்டாம்."
+            ]
+          },
+          {
+            "heading": "மூன்றாம் தரப்பு சேவைகளும் கிடைப்புத் தன்மையும்",
+            "paragraphs": [
+              "Meta உட்பட சில அம்சங்கள் சுயாதீன சேவைகளைச் சார்ந்துள்ளன. அவற்றின் கிடைப்பும் விதிமுறைகளும் அந்த வழங்குநர்களால் கட்டுப்படுத்தப்படுகின்றன. Facebook பயன்பாட்டுக்கு Meta-வின் விதிமுறைகளும் கொள்கைகளும் பொருந்தும். AlphaTradeCentre Meta-விலிருந்து தனித்தது; Meta சேவைகளை அது கட்டுப்படுத்தாது.",
+              "பராமரிப்பு, பாதுகாப்பு, சட்ட அல்லது செயல்பாட்டுத் தேவைகளுக்காக தள அம்சங்களைப் புதுப்பிக்கவோ இடைநிறுத்தவோ கட்டுப்படுத்தவோ முடியும். சேவையை கிடைக்கச் செய்ய நியாயமான முயற்சி எடுப்போம்; தொடர்ச்சியான அல்லது பிழையற்ற அணுகலை உறுதி செய்ய முடியாது."
+            ]
+          },
+          {
+            "heading": "தகவலும் தொடர்பும்",
+            "paragraphs": [
+              "தகவல்கள் எவ்வாறு கையாளப்படுகின்றன என்பதை எங்கள் தனியுரிமைக் கொள்கை விளக்குகிறது. சேவை மாறும்போது விதிமுறைகளைப் புதுப்பிக்கலாம்; மேலுள்ள தேதி தற்போதைய பதிப்பைக் குறிக்கிறது. கேள்விகளுக்கு admin@alphatradecentre.com-ஐத் தொடர்புகொள்ளவும்."
+            ]
+          }
+        ]
+      },
+      "si": {
+        "title": "සේවා කොන්දේසි",
+        "description": "AlphaTradeCentre Buyer සහ කාර්ය මණ්ඩල ද්වාර සහ සම්බන්ධිත Facebook පිටු පළකිරීමේ මෙවලම් භාවිත කිරීමේ කොන්දේසි.",
+        "sections": [
+          {
+            "heading": "සේවාව ගැන",
+            "paragraphs": [
+              "අනුමත ව්‍යාපාරික ගැනුම්කරුවන්ට සහ බලයලත් කාර්ය මණ්ඩලයට නාමාවලිය බැලීමට, ඇණවුම් ඉල්ලීම් ඉදිරිපත් කර කළමනාකරණය කිරීමට, සේවා යාවත්කාලීන ලබා ගැනීමට සහ ව්‍යාපාරික අන්තර්ගතය පාලනය කිරීමට AlphaTradeCentre මාර්ගගත මෙවලම් සපයයි. ද්වාරයට පිවිසීමේදී හෝ එය භාවිත කිරීමේදී මෙම කොන්දේසි අදාළ වේ."
+            ]
+          },
+          {
+            "heading": "ගිණුම් සහ බලයලත් භාවිතය",
+            "items": [
+              "නිවැරදි ගිණුම් සහ ව්‍යාපාරික තොරතුරු ලබා දී ඒවා අවශ්‍ය පරිදි යාවත්කාලීන කරන්න.",
+              "ඔබට පවරා ඇති ගිණුම් සහ අවසර පමණක් භාවිත කරන්න. පිවිසුම් තොරතුරු රහසිගතව තබාගෙන, අනවසර ප්‍රවේශයක් සැක කළහොත් වහාම admin@alphatradecentre.com වෙත දන්වන්න.",
+              "අදාළ නීතියට සහ AlphaTradeCentre සමඟ ඇති වෙනම ලිඛිත ගිවිසුම්වලට යටත්ව, ඔබගේ ගිණුම හරහා සිදුවන ක්‍රියාකාරකම් සඳහා ඔබ වගකිව යුතුය."
+            ]
+          },
+          {
+            "heading": "නාමාවලිය සහ ඇණවුම්",
+            "paragraphs": [
+              "නාමාවලි, මිල, ලබාගත හැකිභාවය සහ බෙදාහැරීමේ තොරතුරු වෙනස් විය හැකි අතර තහවුරු කිරීම අවශ්‍ය විය හැක. ඇණවුමක් ඉදිරිපත් කිරීම ඉල්ලීමක් පමණි. පිළිගැනීම, ගෙවීම් කොන්දේසි, බෙදාහැරීමේ සැලසුම් සහ අනෙකුත් ව්‍යාපාරික කොන්දේසි අදාළ ඇණවුම හෝ වෙනම ව්‍යාපාරික ගිවිසුම මඟින් තහවුරු වේ. මෙම ද්වාර කොන්දේසි ඇණවුමට විශේෂිත කොන්දේසි වෙනස් නොකරයි."
+            ]
+          },
+          {
+            "heading": "ව්‍යාපාරික අන්තර්ගතය සහ Facebook පළකිරීම",
+            "paragraphs": [
+              "අවශ්‍ය කාර්ය මණ්ඩල අවසරය ඇති පරිශීලකයින්ට පමණක් ව්‍යාපාරික අන්තර්ගතය කළමනාකරණය කිරීමට හෝ Facebook පිටුවක් සම්බන්ධ කිරීමට හැක. එම පිටුව වෙනුවෙන් ක්‍රියා කිරීමට සහ එහි අන්තර්ගතය සැපයීමට ඔබට බලය තිබිය යුතුය. AlphaTradeCentre හරහා පළ කළ හැක්කේ අනුමත ප්‍රවර්ධන සංස්කරණයක් පමණක් වන අතර යැවීමට පෙර වෙනම තහවුරු කිරීමක් අවශ්‍යය. අන්තර්ගතයේ නිවැරදිභාවය සහ එය භාවිත කිරීමට අවශ්‍ය අයිතිවාසිකම් හා අවසර ලබා ගැනීම ඔබේ වගකීමකි."
+            ]
+          },
+          {
+            "heading": "පිළිගත හැකි භාවිතය",
+            "items": [
+              "නීතිය කඩ කිරීමට, වෙනත් අයෙකුගේ අයිතිවාසිකම් උල්ලංඝනය කිරීමට, ව්‍යාපාරයක් පිළිබඳ වැරදි තොරතුරු දැක්වීමට හෝ අවසර නැති අන්තර්ගතයක් යැවීමට සේවාව භාවිත නොකරන්න.",
+              "ගිණුම් අවසර මඟහැරීමට, වෙනත් පරිශීලකයෙකුගේ ගිණුමට හෝ තොරතුරුවලට පිවිසීමට, සේවාවට බාධා කිරීමට හෝ අනිෂ්ට කේත ඇතුළත් කිරීමට උත්සාහ නොකරන්න.",
+              "අනවශ්‍ය හෝ නීතිවිරෝධී සන්නිවේදන යැවීමට සේවාව අනිසි ලෙස භාවිත නොකරන්න."
+            ]
+          },
+          {
+            "heading": "තෙවන පාර්ශ්ව සේවා සහ ලබාගත හැකිභාවය",
+            "paragraphs": [
+              "Meta ඇතුළු ස්වාධීන සේවා කිහිපයක් සමහර විශේෂාංග සඳහා අවශ්‍ය වේ. ඒවායේ ලබාගත හැකිභාවය සහ කොන්දේසි එම සේවා සපයන්නන් විසින් පාලනය කරයි. Facebook භාවිතයට Meta හි කොන්දේසි සහ ප්‍රතිපත්ති ද අදාළ වේ. AlphaTradeCentre Meta වෙතින් ස්වාධීන වන අතර Meta සේවා පාලනය නොකරයි.",
+              "නඩත්තු, ආරක්ෂාව, නීතිමය හෝ මෙහෙයුම් අවශ්‍යතා සඳහා ද්වාර ක්‍රියාකාරකම් යාවත්කාලීන කිරීමට, අත්හිටුවීමට හෝ සීමා කිරීමට හැක. සේවාව ලබා ගත හැකිව තබා ගැනීමට සාධාරණ උත්සාහයක් දරන නමුත් අඛණ්ඩ හෝ දෝෂ රහිත ප්‍රවේශය සහතික කළ නොහැක."
+            ]
+          },
+          {
+            "heading": "තොරතුරු සහ සම්බන්ධතා",
+            "paragraphs": [
+              "තොරතුරු හසුරුවන ආකාරය අපගේ පෞද්ගලිකත්ව ප්‍රතිපත්තියේ විස්තර කර ඇත. සේවාව වෙනස් වන විට මෙම කොන්දේසි යාවත්කාලීන කළ හැකි අතර ඉහත දිනය වත්මන් අනුවාදය දක්වයි. ප්‍රශ්න සඳහා admin@alphatradecentre.com අමතන්න."
+            ]
+          }
+        ]
+      }
+    },
+    "data-deletion": {
+      "en": {
+        "title": "Data Deletion Instructions",
+        "description": "How to request access, disconnection, or deletion of AlphaTradeCentre account and Facebook Page publishing information.",
+        "sections": [
+          {
+            "heading": "Request deletion or disconnection",
+            "paragraphs": [
+              "Email admin@alphatradecentre.com with the subject “Data deletion request — AlphaTradeCentre”. You may also disconnect a connected Facebook Page from the Admin portal; this removes its Page access token from AlphaTradeCentre."
+            ]
+          },
+          {
+            "heading": "What to include",
+            "items": [
+              "Your name, the email or phone number associated with your portal account, and your business name.",
+              "For a Facebook Page request, the Page name and Page URL or Page ID, and whether you want the connection disconnected, related AlphaTradeCentre data deleted, or both.",
+              "A short description of the records or account you want us to review. Do not send passwords, one-time codes, Facebook access tokens, or other login secrets."
+            ]
+          },
+          {
+            "heading": "How we handle a request",
+            "paragraphs": [
+              "We may ask for information needed to verify that you control the account or Page. After verification, we will review and delete or de-identify information that we are able to remove. We will explain if particular information must be retained for legal, accounting, security, fraud-prevention, or dispute-resolution reasons. Account, order, connection, publication, and audit records may have different retention requirements."
+            ]
+          },
+          {
+            "heading": "Facebook content already published",
+            "paragraphs": [
+              "Disconnecting a Page removes the stored Page access token from AlphaTradeCentre and stops future publishing through that connection. It does not remove posts already published to Facebook. A person with Page permissions must remove those posts through Facebook. Meta separately controls information held on its services."
+            ]
+          },
+          {
+            "heading": "Contact",
+            "paragraphs": [
+              "For questions about a request, contact admin@alphatradecentre.com. See the Privacy Policy for more information about collection, use, sharing, and retention."
+            ]
+          }
+        ]
+      },
+      "ta": {
+        "title": "தரவு நீக்க வழிமுறைகள்",
+        "description": "AlphaTradeCentre கணக்கு மற்றும் Facebook பக்க வெளியீட்டுத் தகவல்களை அணுக, துண்டிக்க அல்லது நீக்க கோருவது எப்படி.",
+        "sections": [
+          {
+            "heading": "நீக்கம் அல்லது துண்டிப்பு கோரிக்கை",
+            "paragraphs": [
+              "“Data deletion request — AlphaTradeCentre” என்ற தலைப்புடன் admin@alphatradecentre.com-க்கு மின்னஞ்சல் அனுப்புங்கள். இணைக்கப்பட்ட Facebook பக்கத்தை Admin தளத்திலிருந்தும் துண்டிக்கலாம்; இதனால் அதன் பக்க அணுகல் டோக்கன் AlphaTradeCentre-இலிருந்து நீக்கப்படும்."
+            ]
+          },
+          {
+            "heading": "சேர்க்க வேண்டிய விவரங்கள்",
+            "items": [
+              "உங்கள் பெயர், தளக் கணக்குடன் தொடர்புடைய மின்னஞ்சல் அல்லது தொலைபேசி எண், மற்றும் வணிகப் பெயர்.",
+              "Facebook பக்கக் கோரிக்கைக்கு பக்கப் பெயர் மற்றும் URL அல்லது பக்க ID; இணைப்பைத் துண்டிக்கவா, AlphaTradeCentre தொடர்புடைய தரவை நீக்கவா, அல்லது இரண்டையுமா எனக் குறிப்பிடவும்.",
+              "மதிப்பாய்வு செய்ய வேண்டிய கணக்கு அல்லது பதிவுகள் பற்றிய சுருக்கமான விளக்கம். கடவுச்சொற்கள், ஒருமுறை பயன்பாட்டுக் குறியீடுகள், Facebook அணுகல் டோக்கன்கள் அல்லது உள்நுழைவு ரகசியங்களை அனுப்ப வேண்டாம்."
+            ]
+          },
+          {
+            "heading": "கோரிக்கையை எவ்வாறு கையாள்கிறோம்",
+            "paragraphs": [
+              "கணக்கு அல்லது பக்கத்தை நீங்கள் கட்டுப்படுத்துகிறீர்கள் என்பதைச் சரிபார்க்கத் தேவையான தகவலைக் கேட்கலாம். சரிபார்த்த பின் நீக்கக்கூடிய தகவல்களை மதிப்பாய்வு செய்து நீக்கவோ அடையாளமற்றதாக்கவோ செய்வோம். சட்டம், கணக்கியல், பாதுகாப்பு, மோசடி தடுப்பு அல்லது சர்ச்சைத் தீர்வுக்காக குறிப்பிட்ட தகவலைத் தொடர்ந்து வைத்திருக்க வேண்டுமானால் அதை விளக்குவோம். கணக்கு, ஆர்டர், இணைப்பு, வெளியீடு மற்றும் தணிக்கைப் பதிவுகளுக்கு வேறுபட்ட வைத்திருப்பு தேவைகள் இருக்கலாம்."
+            ]
+          },
+          {
+            "heading": "ஏற்கனவே Facebook-இல் வெளியிடப்பட்ட உள்ளடக்கம்",
+            "paragraphs": [
+              "பக்கத்தைத் துண்டிப்பது AlphaTradeCentre-இல் சேமிக்கப்பட்ட பக்க அணுகல் டோக்கனை நீக்கி, அந்த இணைப்பு வழியாக இனி வெளியிடுவதை நிறுத்தும். Facebook-இல் ஏற்கனவே வெளியிடப்பட்ட பதிவுகளை இது நீக்காது. பக்க அனுமதி உள்ளவர் Facebook வழியாக அந்தப் பதிவுகளை நீக்க வேண்டும். Meta தனது சேவைகளில் உள்ள தகவல்களைத் தனியாகக் கட்டுப்படுத்துகிறது."
+            ]
+          },
+          {
+            "heading": "தொடர்பு",
+            "paragraphs": [
+              "கோரிக்கை குறித்த கேள்விகளுக்கு admin@alphatradecentre.com-ஐத் தொடர்புகொள்ளுங்கள். சேகரிப்பு, பயன்பாடு, பகிர்வு மற்றும் வைத்திருப்பு விவரங்களுக்கு தனியுரிமைக் கொள்கையைப் பார்க்கவும்."
+            ]
+          }
+        ]
+      },
+      "si": {
+        "title": "දත්ත මකාදැමීමේ උපදෙස්",
+        "description": "AlphaTradeCentre ගිණුම් සහ Facebook පිටු පළකිරීමේ තොරතුරු වෙත ප්‍රවේශය, විසන්ධි කිරීම හෝ මකාදැමීම ඉල්ලා සිටින ආකාරය.",
+        "sections": [
+          {
+            "heading": "මකාදැමීම හෝ විසන්ධි කිරීම ඉල්ලන්න",
+            "paragraphs": [
+              "“Data deletion request — AlphaTradeCentre” යන විෂය සමඟ admin@alphatradecentre.com වෙත ඊමේල් කරන්න. සම්බන්ධ කළ Facebook පිටුව Admin ද්වාරයෙන් ද විසන්ධි කළ හැක; එවිට පිටු ප්‍රවේශ ටෝකනය AlphaTradeCentre වෙතින් ඉවත් කෙරේ."
+            ]
+          },
+          {
+            "heading": "ඇතුළත් කළ යුතු දේ",
+            "items": [
+              "ඔබගේ නම, ද්වාර ගිණුමට සම්බන්ධ ඊමේල් හෝ දුරකථන අංකය සහ ව්‍යාපාර නාමය.",
+              "Facebook පිටුවක් සඳහා පිටු නාමය සහ URL හෝ පිටු ID; සම්බන්ධතාවය විසන්ධි කිරීමටද, AlphaTradeCentre හි අදාළ දත්ත මකා දැමීමටද, නැතහොත් දෙකම කිරීමටද යන්න සඳහන් කරන්න.",
+              "සමාලෝචනය කළ යුතු ගිණුම හෝ වාර්තා පිළිබඳ කෙටි විස්තරයක්. මුරපද, එක්වරක් භාවිත කේත, Facebook ප්‍රවේශ ටෝකන හෝ වෙනත් පිවිසුම් රහස් එවන්න එපා."
+            ]
+          },
+          {
+            "heading": "ඉල්ලීම හසුරුවන ආකාරය",
+            "paragraphs": [
+              "ගිණුම හෝ පිටුව ඔබ පාලනය කරන බව තහවුරු කිරීමට අවශ්‍ය තොරතුරු අප ඉල්ලා සිටිය හැක. තහවුරු කිරීමෙන් පසු ඉවත් කළ හැකි තොරතුරු සමාලෝචනය කර මකා හෝ හඳුනාගත නොහැකි ලෙස වෙනස් කරමු. නීතිමය, ගිණුම්කරණ, ආරක්ෂක, වංචා වැළැක්වීමේ හෝ ආරවුල් විසඳීමේ හේතු නිසා ඇතැම් තොරතුරු තබාගත යුතු නම් එය පැහැදිලි කරමු. ගිණුම්, ඇණවුම්, සම්බන්ධතා, පළකිරීම් සහ විගණන වාර්තාවල රඳවාගැනීමේ අවශ්‍යතා වෙනස් විය හැක."
+            ]
+          },
+          {
+            "heading": "දැනටමත් Facebook හි පළ කර ඇති අන්තර්ගතය",
+            "paragraphs": [
+              "පිටුව විසන්ධි කිරීමෙන් AlphaTradeCentre හි ගබඩා කර ඇති පිටු ප්‍රවේශ ටෝකනය ඉවත් කර එම සම්බන්ධතාවයෙන් අනාගත පළකිරීම් නවත්වයි. Facebook වෙත දැනටමත් පළ කළ පළකිරීම් ඉවත් නොවේ. පිටු අවසර ඇති පුද්ගලයෙකු Facebook හරහා ඒවා මකා දැමිය යුතුය. Meta තම සේවාවල ඇති තොරතුරු වෙනම පාලනය කරයි."
+            ]
+          },
+          {
+            "heading": "සම්බන්ධතා",
+            "paragraphs": [
+              "ඉල්ලීමක් පිළිබඳ ප්‍රශ්න සඳහා admin@alphatradecentre.com අමතන්න. තොරතුරු එකතු කිරීම, භාවිතය, බෙදාගැනීම සහ රඳවාගැනීම පිළිබඳ වැඩිදුර විස්තර සඳහා පෞද්ගලිකත්ව ප්‍රතිපත්තිය බලන්න."
+            ]
+          }
+        ]
+      }
+    }
+  }
+}
