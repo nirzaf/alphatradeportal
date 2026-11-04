@@ -407,7 +407,7 @@ describe("Dashboard campaign navigation", () => {
       await screen.findByText("Orders destination");
       const target = direction === "back" ? "?keep=1" : window.location.search;
       if (direction === "back") {
-        fireEvent.click(screen.getByRole("button", { name: "Business content" }));
+        fireEvent.click(screen.getByRole("button", { name: "Marketing Hub" }));
       } else {
         window.history.back();
       }
@@ -462,7 +462,7 @@ describe("Dashboard campaign navigation", () => {
   it("does not prompt when selecting the current section or leaving a saved draft", async () => {
     await renderDashboard();
     editBusinessContent();
-    fireEvent.click(screen.getByRole("button", { name: "Business content" }));
+    fireEvent.click(screen.getByRole("button", { name: "Marketing Hub" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.change(screen.getByLabelText("Reason for this content change"), {
       target: { value: "Update seasonal promotion" },

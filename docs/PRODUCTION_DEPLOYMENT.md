@@ -7,7 +7,7 @@ preservation, and rollback.
 
 > **Status:** Current source-controlled production reference
 > **Last code audit:** 2026-10-31
-> **Backend migration head:** `074_promotion_attribution`
+> **Backend migration head:** `075_meta_facebook_publishing`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Release procedure:** [Production deployment runbook](./DEPLOYMENT.md)
 
@@ -189,7 +189,7 @@ cutoffs that older role-only code ignores. Automatic deployment must block newly
 staged 059; use the separately authorized procedure in
 [Deployment](./DEPLOYMENT.md#group-1-authorization-cutover-gate). No deployed
 enforcement-compatible source rollback has yet been demonstrated.
-The repository source head is `074_promotion_attribution`. Migration 073 prepares an order-event outbox with no live sender or scheduled delivery. Migrations 070–072 add task comments/reminders, Buyer order-update preferences, and reviewed promotion publication. Migration 072 is high-risk/irreversible and requires a verified Recovery Point and controlled release; no source head implies live activation. This source-controlled reference
+The repository source head is `075_meta_facebook_publishing`. Migration 073 prepares an order-event outbox with no live sender or scheduled delivery; migration 075 adds encrypted Meta Page credentials and publication receipts under Recovery Point control. Migrations 070–072 add task comments/reminders, Buyer order-update preferences, and reviewed promotion publication. Migration 072 is high-risk/irreversible and requires a verified Recovery Point and controlled release; no source head implies live activation. This source-controlled reference
 does not prove the live database head; the live version must match the currently deployed
 commit. Migrations 053–055 are high-risk because older application code cannot interpret the
 expanded price-unit semantics or composition; automatic Release Gate/CD must block them and the
@@ -231,7 +231,7 @@ docker compose --env-file .env -p ckc \
 The source command reports the migration head present in the deployed source tree; do not
 hard-code a repository-wide revision in this procedure. Compare the database revision with that
 deployed source head. A release candidate must be checked separately at its exact source SHA; the
-current repository source head is `074_promotion_attribution`, but this does not imply production
+current repository source head is `075_meta_facebook_publishing`, but this does not imply production
 activation. Do not infer live state from this document.
 
 Production CD starts the migration services through Compose dependency

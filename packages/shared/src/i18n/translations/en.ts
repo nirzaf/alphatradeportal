@@ -1932,9 +1932,10 @@ export const en = {
   geminiApiKeyHint:
     "Write-only secret. It is encrypted on the server and never displayed or logged.",
   mediaGallery: "Media gallery",
+  marketingHub: "Marketing Hub",
   businessContent: "Business content",
   businessContentDescription:
-    "Manage customer-facing delivery, payment, and quality information shown in the Buyer portal.",
+    "Create and review product promotions, schedule website banners, prepare approved social shares, send approved campaigns, and view aggregate outcomes.",
   businessContentTranslations: "Business content translations",
   businessContentTranslationsHint:
     "Edit each language separately. Empty fields fall back to English.",
@@ -1997,7 +1998,30 @@ export const en = {
     "This approved copy and catalog image contain no buyer-specific prices. The product link still requires Buyer sign-in to open the catalog.",
   promotionHandoffLanguage: "Caption language for handoff",
   promotionManualHandoffOnly:
-    "Copy or open the approved material for manual Facebook or Instagram use. This does not publish a post.",
+    "The controls below copy or share the approved material manually. Use Facebook Page publishing to publish directly.",
+  facebookPublishingTitle: "Facebook Page publishing",
+  facebookPublishingDescription:
+    "Only independently approved promotion revisions can be posted. Review the selected Page, language, image and link before confirming.",
+  facebookPageLabel: "Connected Facebook Page",
+  facebookChoosePage: "Choose a Facebook Page",
+  facebookConnectPage: "Connect Facebook Page",
+  facebookDisconnectPage: "Disconnect Page",
+  facebookDisconnectDescription:
+    "This removes the encrypted Page token from AlphaTrade. It does not revoke AlphaTrade's permissions in Facebook.",
+  facebookConfirmDisconnectTitle: "Disconnect this Facebook Page?",
+  facebookConfirmPublishTitle: "Publish this approved post?",
+  facebookPublishPage: "Publish approved post",
+  facebookOpenPublishedPost: "Open published post",
+  facebookPublicationPending: "Facebook is processing this publication. Do not submit again.",
+  facebookPublicationFailed:
+    "Facebook rejected this post. This approved revision cannot be retried; create and approve a new revision.",
+  facebookPublicationUncertain:
+    "The publication outcome is uncertain. Check the Page before taking further action.",
+  facebookPublishUncertain:
+    "The result is uncertain. Check the Page before taking further action; this revision cannot be sent again from AlphaTrade.",
+  facebookNotConfigured:
+    "Facebook publishing is not configured. Add the Meta App ID and secret, register the callback URL, and complete Meta's live-mode requirements.",
+  facebookActionFailed: "Could not complete the Facebook Page action. Refresh and try again.",
   promotionOpenAsset: "Open image",
   promotionCaptionCopied: "Approved caption copied.",
   promotionCopyCaption: "Copy caption",

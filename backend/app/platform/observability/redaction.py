@@ -22,6 +22,7 @@ _INLINE_SECRET = re.compile(
     r"(?i)(password|passwd|token|otp|secret|authorization|cookie|api[_-]?key|smtp[_-]?password)"
     r"([\"']?\s*[:=]\s*[\"']?|%3[dD])([^\s,;&}\]\"']+)",
 )
+_OAUTH_QUERY_SECRET = re.compile(r"(?i)([?&](?:code|state)=)[^&#\s]+")
 _BEARER = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]+")
 _URL_CREDENTIAL = re.compile(
     r"(?P<scheme>[a-z][a-z0-9+.-]*://)(?P<user>[^\s:/?#]+):(?P<password>[^\s@/?#]+)@",
@@ -58,6 +59,7 @@ def redact_text(value: str) -> str:
     cleaned = _INLINE_SECRET.sub(
         lambda match: f"{match.group(1)}{match.group(2)}[redacted]", cleaned
     )
+    cleaned = _OAUTH_QUERY_SECRET.sub(r"\1[redacted]", cleaned)
     cleaned = _INVOICE_PATH_TOKEN.sub(r"\1[redacted]", cleaned)
     cleaned = _EMAIL.sub("[redacted-email]", cleaned)
     cleaned = _PHONE.sub("[redacted-phone]", cleaned)

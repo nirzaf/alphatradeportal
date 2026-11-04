@@ -448,7 +448,7 @@ describe("admin UI release coverage", () => {
         <BusinessContentSection />
       </LanguageProvider>,
     );
-    expect(await screen.findByRole("heading", { name: "Business content" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Marketing Hub" })).toBeTruthy();
     expect(await screen.findByRole("heading", { name: "Promotions and review" })).toBeTruthy();
     expect(await screen.findByLabelText("Product")).toBeTruthy();
     expect(screen.queryByRole("textbox", { name: /Promotional Banner Image URL/i })).toBeNull();
