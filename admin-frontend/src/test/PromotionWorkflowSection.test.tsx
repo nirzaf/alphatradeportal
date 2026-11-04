@@ -27,6 +27,10 @@ vi.mock("@/components/dashboard/PromotionOutcomesPanel", () => ({
   default: () => null,
 }));
 
+vi.mock("@/components/dashboard/FacebookPagePublishing", () => ({
+  default: () => null,
+}));
+
 vi.mock("@/api/promotions", () => ({
   listPromotionProducts: mocks.products,
   listPromotions: mocks.promotions,

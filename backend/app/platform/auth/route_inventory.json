@@ -39,6 +39,53 @@
     "permissions": ["business.settings.manage"],
     "endpoint": "app.modules.administration.business_content_router.get_admin_promotion_products"
   },
+  "POST /api/v1/admin/facebook/oauth/start": {
+    "kind": "business_content",
+    "permissions": ["business.settings.manage"],
+    "support_forbidden": true,
+    "endpoint": "app.modules.administration.facebook_publishing_router.start_facebook_oauth"
+  },
+  "GET /api/v1/admin/facebook/callback": {
+    "kind": "public",
+    "permissions": [],
+    "endpoint": "app.modules.administration.facebook_publishing_router.facebook_oauth_callback"
+  },
+  "POST /api/v1/admin/facebook/oauth/candidates": {
+    "kind": "business_content",
+    "permissions": ["business.settings.manage"],
+    "support_forbidden": true,
+    "endpoint": "app.modules.administration.facebook_publishing_router.get_facebook_oauth_candidates"
+  },
+  "POST /api/v1/admin/facebook/oauth/complete": {
+    "kind": "business_content",
+    "permissions": ["business.settings.manage"],
+    "support_forbidden": true,
+    "endpoint": "app.modules.administration.facebook_publishing_router.complete_facebook_oauth"
+  },
+  "GET /api/v1/admin/facebook/pages": {
+    "kind": "business_content",
+    "permissions": ["business.settings.manage"],
+    "support_forbidden": true,
+    "endpoint": "app.modules.administration.facebook_publishing_router.list_facebook_pages"
+  },
+  "DELETE /api/v1/admin/facebook/pages/{page_id}": {
+    "kind": "business_content",
+    "permissions": ["business.settings.manage"],
+    "support_forbidden": true,
+    "endpoint": "app.modules.administration.facebook_publishing_router.disconnect_facebook_page"
+  },
+  "GET /api/v1/admin/facebook/publications/{revision_id}": {
+    "kind": "business_content",
+    "permissions": ["business.settings.manage"],
+    "support_forbidden": true,
+    "endpoint": "app.modules.administration.facebook_publishing_router.get_facebook_publication"
+  },
+  "POST /api/v1/admin/facebook/publish": {
+    "kind": "business_content",
+    "permissions": ["business.settings.manage"],
+    "support_forbidden": true,
+    "endpoint": "app.modules.administration.facebook_publishing_router.publish_facebook_page"
+  },
   "POST /api/v1/admin/promotions": {
     "kind": "business_content",
     "permissions": ["business.settings.manage"],

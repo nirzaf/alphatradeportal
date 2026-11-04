@@ -1,6 +1,8 @@
 from pathlib import Path
 
 import pytest
+from app.platform.settings.config import Settings
+from pydantic import ValidationError
 from scripts.validate_prod_env import is_placeholder, validate_production_env
 
 
@@ -10,6 +12,49 @@ def test_is_placeholder():
     assert is_placeholder("example.com") is True
     assert is_placeholder("your-domain.com") is True
     assert is_placeholder("valid-secret-1234567890") is False
+
+
+def test_facebook_settings_resolve_redirect_and_credentials():
+    settings = Settings.model_validate({"base_domain": "alphatradecentre.com"})
+    assert settings.meta_facebook_redirect_uri == (
+        "https://api.alphatradecentre.com/api/v1/admin/facebook/callback"
+    )
+    assert settings.meta_facebook_credentials is None
+
+    configured = Settings.model_validate(
+        {
+            "facebook_app_id": "app-id",
+            "facebook_app_secret": "app-secret",
+            "facebook_oauth_redirect_uri": (
+                "https://api.example.test/api/v1/admin/facebook/callback/"
+            ),
+            "runtime_settings_encryption_key": "encryption-key",
+        }
+    )
+    assert configured.meta_facebook_redirect_uri == (
+        "https://api.example.test/api/v1/admin/facebook/callback"
+    )
+    assert configured.meta_facebook_credentials == ("app-id", "app-secret")
+
+
+@pytest.mark.parametrize(
+    ("values", "message"),
+    [
+        ({"facebook_app_id": "app-id"}, "must be configured together"),
+        (
+            {"facebook_app_id": "app-id", "facebook_app_secret": "app-secret"},
+            "RUNTIME_SETTINGS_ENCRYPTION_KEY is required",
+        ),
+        ({"facebook_graph_api_version": "26.0"}, "must use the vNN.N format"),
+        (
+            {"facebook_oauth_redirect_uri": "http://example.test/api/v1/admin/facebook/callback"},
+            "must be an HTTPS Meta callback URL",
+        ),
+    ],
+)
+def test_facebook_settings_fail_closed_on_incomplete_configuration(values, message):
+    with pytest.raises(ValidationError, match=message):
+        Settings.model_validate(values)
 
 
 def test_validate_production_env_catches_invalid_sms(tmp_path: Path):
