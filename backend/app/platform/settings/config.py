@@ -1,4 +1,5 @@
 import re
+from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -43,6 +44,10 @@ class Settings(BaseSettings):
     order_webhook_enabled: bool = False
     order_webhook_receiver_id: str = ""
     order_webhook_signing_secret: SecretStr = SecretStr("")
+    facebook_app_id: str = ""
+    facebook_app_secret: SecretStr = SecretStr("")
+    facebook_oauth_redirect_uri: str = ""
+    facebook_graph_api_version: str = "v26.0"
     # Outbox delivery loop: enabled by default; set to false to disable the
     # background flusher (e.g. when an external worker drains email_outbox).
     outbox_flush_enabled: bool = True
@@ -173,6 +178,20 @@ class Settings(BaseSettings):
         return "http://localhost:5174"
 
     @property
+    def meta_facebook_redirect_uri(self) -> str:
+        if self.facebook_oauth_redirect_uri:
+            return self.facebook_oauth_redirect_uri.rstrip("/")
+        if self.base_domain in ("localhost", "127.0.0.1"):
+            return "http://localhost:8080/api/v1/admin/facebook/callback"
+        return f"https://api.{self.base_domain}/api/v1/admin/facebook/callback"
+
+    @property
+    def meta_facebook_credentials(self) -> tuple[str, str] | None:
+        app_id = self.facebook_app_id.strip()
+        secret = self.facebook_app_secret.get_secret_value()
+        return (app_id, secret) if app_id and secret.strip() else None
+
+    @property
     def super_admin_portal_url(self) -> str:
         if self.super_admin_base_url:
             return self.super_admin_base_url.rstrip("/")
@@ -205,6 +224,35 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def validate_production_secrets(self) -> "Settings":
         self.order_webhook_credentials()
+        facebook_app_id = self.facebook_app_id.strip()
+        facebook_app_secret = self.facebook_app_secret.get_secret_value()
+        if bool(facebook_app_id) != bool(facebook_app_secret):
+            raise ValueError("FACEBOOK_APP_ID and FACEBOOK_APP_SECRET must be configured together")
+        if facebook_app_id and not self.runtime_settings_encryption_key.strip():
+            raise ValueError(
+                "RUNTIME_SETTINGS_ENCRYPTION_KEY is required when Facebook Page tokens are enabled"
+            )
+        if not re.fullmatch(r"v[0-9]+\.[0-9]+", self.facebook_graph_api_version):
+            raise ValueError("FACEBOOK_GRAPH_API_VERSION must use the vNN.N format")
+        if self.facebook_oauth_redirect_uri:
+            redirect = urlsplit(self.facebook_oauth_redirect_uri)
+            local_http = redirect.scheme == "http" and redirect.hostname in {
+                "localhost",
+                "127.0.0.1",
+            }
+            if (
+                (redirect.scheme != "https" and not local_http)
+                or not redirect.hostname
+                or redirect.path != "/api/v1/admin/facebook/callback"
+                or redirect.username
+                or redirect.password
+                or redirect.query
+                or redirect.fragment
+            ):
+                raise ValueError(
+                    "FACEBOOK_OAUTH_REDIRECT_URI must be an HTTPS Meta callback URL "
+                    "or a localhost callback"
+                )
         if not self.feedback_notification_email.strip() or not re.fullmatch(
             r"[^@\s]+@[^@\s]+\.[^@\s]+", self.feedback_notification_email.strip()
         ):

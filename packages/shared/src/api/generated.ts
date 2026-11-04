@@ -488,6 +488,146 @@ export interface paths {
         patch: operations["patch_category_api_v1_admin_customer_categories__category_id__patch"];
         trace?: never;
     };
+    "/api/v1/admin/facebook/oauth/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Get Facebook Oauth Candidates
+         * @description **Requires admin role and MFA.**
+         */
+        post: operations["get_facebook_oauth_candidates_api_v1_admin_facebook_oauth_candidates_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/facebook/oauth/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Complete Facebook Oauth
+         * @description **Requires admin role and MFA.**
+         */
+        post: operations["complete_facebook_oauth_api_v1_admin_facebook_oauth_complete_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/facebook/oauth/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Facebook Oauth
+         * @description **Requires admin role and MFA.**
+         */
+        post: operations["start_facebook_oauth_api_v1_admin_facebook_oauth_start_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/facebook/pages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Facebook Pages
+         * @description **Requires admin role and MFA.**
+         */
+        get: operations["list_facebook_pages_api_v1_admin_facebook_pages_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/facebook/pages/{page_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Disconnect Facebook Page
+         * @description **Requires admin role and MFA.**
+         */
+        delete: operations["disconnect_facebook_page_api_v1_admin_facebook_pages__page_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/facebook/publications/{revision_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Facebook Publication
+         * @description **Requires admin role and MFA.**
+         */
+        get: operations["get_facebook_publication_api_v1_admin_facebook_publications__revision_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/facebook/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish Facebook Page
+         * @description **Requires admin role and MFA.**
+         */
+        post: operations["publish_facebook_page_api_v1_admin_facebook_publish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/feedback": {
         parameters: {
             query?: never;
@@ -5217,6 +5357,11 @@ export interface components {
             /** Promotionrevisionid */
             promotionRevisionId?: string | null;
         };
+        /** CandidatesOut */
+        CandidatesOut: {
+            /** Pages */
+            pages: components["schemas"]["PageChoice"][];
+        };
         /** CatalogAnalyticsAccepted */
         CatalogAnalyticsAccepted: {
             /** Accepted */
@@ -5655,6 +5800,13 @@ export interface components {
             smsSent: number;
             /** Totalsent */
             totalSent: number;
+        };
+        /** ConnectPageIn */
+        ConnectPageIn: {
+            /** Handoffcode */
+            handoffCode: string;
+            /** Pageid */
+            pageId: string;
         };
         /**
          * CountCancel
@@ -6157,6 +6309,18 @@ export interface components {
              */
             as_of: string;
         };
+        /** FacebookPageOut */
+        FacebookPageOut: {
+            /** Pageid */
+            pageId: string;
+            /** Pagename */
+            pageName: string;
+            /**
+             * Connectedat
+             * Format: date-time
+             */
+            connectedAt: string;
+        };
         /** FeedbackAttachmentOut */
         FeedbackAttachmentOut: {
             /** Id */
@@ -6363,6 +6527,11 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** HandoffIn */
+        HandoffIn: {
+            /** Handoffcode */
+            handoffCode: string;
         };
         /** HealthSummary */
         HealthSummary: {
@@ -7295,6 +7464,11 @@ export interface components {
             /** Unreadcount */
             unreadCount: number;
         };
+        /** OAuthStartOut */
+        OAuthStartOut: {
+            /** Authorizeurl */
+            authorizeUrl: string;
+        };
         /** ObservabilitySummary */
         ObservabilitySummary: {
             /** Status */
@@ -7685,6 +7859,20 @@ export interface components {
             effect: "allow" | "deny";
             /** Reason */
             reason: string;
+        };
+        /** PageChoice */
+        PageChoice: {
+            /** Pageid */
+            pageId: string;
+            /** Pagename */
+            pageName: string;
+        };
+        /** PagesOut */
+        PagesOut: {
+            /** Canconnect */
+            canConnect: boolean;
+            /** Pages */
+            pages: components["schemas"]["FacebookPageOut"][];
         };
         /** PermissionCatalogOut */
         PermissionCatalogOut: {
@@ -8889,6 +9077,48 @@ export interface components {
             version: number;
             /** Active */
             active: boolean;
+        };
+        /** PublicationOut */
+        PublicationOut: {
+            /**
+             * Operationid
+             * Format: uuid
+             */
+            operationId: string;
+            /** Pageid */
+            pageId: string;
+            /** Revisionid */
+            revisionId: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "publishing" | "published" | "failed" | "unknown";
+            /** Posturl */
+            postUrl?: string | null;
+            /** Errorcode */
+            errorCode?: string | null;
+        };
+        /** PublicationStatusOut */
+        PublicationStatusOut: {
+            publication: components["schemas"]["PublicationOut"] | null;
+        };
+        /** PublishIn */
+        PublishIn: {
+            /**
+             * Operationid
+             * Format: uuid
+             */
+            operationId: string;
+            /** Pageid */
+            pageId: string;
+            /** Revisionid */
+            revisionId: string;
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "en" | "ta" | "si";
         };
         /** QueueHealthDetail */
         QueueHealthDetail: {
@@ -12303,6 +12533,207 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CustomerCategoryUpdated"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_facebook_oauth_candidates_api_v1_admin_facebook_oauth_candidates_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HandoffIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidatesOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    complete_facebook_oauth_api_v1_admin_facebook_oauth_complete_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectPageIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacebookPageOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_facebook_oauth_api_v1_admin_facebook_oauth_start_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthStartOut"];
+                };
+            };
+        };
+    };
+    list_facebook_pages_api_v1_admin_facebook_pages_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagesOut"];
+                };
+            };
+        };
+    };
+    disconnect_facebook_page_api_v1_admin_facebook_pages__page_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_facebook_publication_api_v1_admin_facebook_publications__revision_id__get: {
+        parameters: {
+            query: {
+                pageId: string;
+            };
+            header?: never;
+            path: {
+                revision_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationStatusOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    publish_facebook_page_api_v1_admin_facebook_publish_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationOut"];
                 };
             };
             /** @description Validation Error */

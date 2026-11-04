@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Image as ImageIcon, Radio, Save, Trash2, Truck } from "lucide-react";
+import { Image as ImageIcon, Megaphone, Radio, Save, Trash2 } from "lucide-react";
 import {
   AsyncButton,
   Dialog,
@@ -425,15 +425,15 @@ export default function BusinessContentSection({ onSaved, onDirtyChange }: Props
   return (
     <section
       className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
-      aria-labelledby="business-content-title"
+      aria-labelledby="marketing-hub-title"
     >
       <div className="flex items-start gap-3 border-b border-slate-100 pb-5">
         <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand">
-          <Truck size={20} aria-hidden="true" />
+          <Megaphone size={20} aria-hidden="true" />
         </span>
         <div>
-          <h2 id="business-content-title" className="font-display text-xl font-black text-ink">
-            {t("businessContent")}
+          <h2 id="marketing-hub-title" className="font-display text-xl font-black text-ink">
+            {t("marketingHub")}
           </h2>
           <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-600">
             {t("businessContentDescription")}
@@ -885,7 +885,7 @@ export default function BusinessContentSection({ onSaved, onDirtyChange }: Props
       {/* Broadcast Confirmation Dialog */}
       {showBroadcastConfirm && (
         <Dialog
-          kicker={t("businessContent")}
+          kicker={t("marketingHub")}
           title={t("broadcastConfirmTitle")}
           closeLabel={t("close")}
           onClose={() => !broadcasting && setShowBroadcastConfirm(false)}

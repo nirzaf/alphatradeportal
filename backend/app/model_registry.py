@@ -10,6 +10,11 @@ from app.modules.administration.access_models import (
     UserPermissionOverride,
 )
 from app.modules.administration.campaign_models import CampaignJob, CampaignRecipient
+from app.modules.administration.facebook_publishing_models import (
+    FacebookOAuthState,
+    FacebookPageConnection,
+    FacebookPublication,
+)
 from app.modules.administration.promotion_models import (
     PromotionBannerSchedule,
     PromotionDecision,
@@ -133,6 +138,9 @@ __all__ = [
     "PromotionRevision",
     "PromotionScheduleEvent",
     "PromotionWorkflowState",
+    "FacebookOAuthState",
+    "FacebookPageConnection",
+    "FacebookPublication",
     "CatalogAnalyticsEvent",
     "PromotionAttributionConsent",
     "PromotionAttributionConversion",

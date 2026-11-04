@@ -1784,6 +1784,302 @@
         "description": "**Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**"
       }
     },
+    "/api/v1/admin/facebook/oauth/candidates": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Get Facebook Oauth Candidates",
+        "operationId": "get_facebook_oauth_candidates_api_v1_admin_facebook_oauth_candidates_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HandoffIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidatesOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
+    "/api/v1/admin/facebook/oauth/complete": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Complete Facebook Oauth",
+        "operationId": "complete_facebook_oauth_api_v1_admin_facebook_oauth_complete_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectPageIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacebookPageOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
+    "/api/v1/admin/facebook/oauth/start": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Start Facebook Oauth",
+        "operationId": "start_facebook_oauth_api_v1_admin_facebook_oauth_start_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthStartOut"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
+    "/api/v1/admin/facebook/pages": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "List Facebook Pages",
+        "operationId": "list_facebook_pages_api_v1_admin_facebook_pages_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagesOut"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
+    "/api/v1/admin/facebook/pages/{page_id}": {
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Disconnect Facebook Page",
+        "operationId": "disconnect_facebook_page_api_v1_admin_facebook_pages__page_id__delete",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,64}$",
+              "title": "Page Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
+    "/api/v1/admin/facebook/publications/{revision_id}": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Get Facebook Publication",
+        "operationId": "get_facebook_publication_api_v1_admin_facebook_publications__revision_id__get",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "revision_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f-]{36}$",
+              "title": "Revision Id"
+            }
+          },
+          {
+            "name": "pageId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,64}$",
+              "title": "Pageid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationStatusOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
+    "/api/v1/admin/facebook/publish": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Publish Facebook Page",
+        "operationId": "publish_facebook_page_api_v1_admin_facebook_publish_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
     "/api/v1/admin/feedback": {
       "post": {
         "tags": [
@@ -18117,7 +18413,8 @@
                 "exclusiveMinimum": 0.0
               },
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
               }
             ],
             "title": "Price"
@@ -18175,7 +18472,8 @@
                 "minimum": 0.0
               },
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
               },
               {
                 "type": "null"
@@ -18190,7 +18488,8 @@
                 "exclusiveMinimum": 0.0
               },
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
               },
               {
                 "type": "null"
@@ -19006,6 +19305,7 @@
           },
           "spend": {
             "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Spend"
           },
           "orders": {
@@ -19245,6 +19545,22 @@
         "additionalProperties": false,
         "type": "object",
         "title": "CampaignAudienceRequest"
+      },
+      "CandidatesOut": {
+        "properties": {
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/PageChoice"
+            },
+            "type": "array",
+            "title": "Pages"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pages"
+        ],
+        "title": "CandidatesOut"
       },
       "CatalogAnalyticsAccepted": {
         "properties": {
@@ -19626,6 +19942,7 @@
           },
           "price": {
             "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Price"
           },
           "pricedForQuantity": {
@@ -19641,7 +19958,8 @@
           "oldPrice": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
               },
               {
                 "type": "null"
@@ -20549,6 +20867,29 @@
           "totalSent"
         ],
         "title": "CommunicationUsageOut"
+      },
+      "ConnectPageIn": {
+        "properties": {
+          "handoffCode": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 32,
+            "title": "Handoffcode"
+          },
+          "pageId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Pageid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "handoffCode",
+          "pageId"
+        ],
+        "title": "ConnectPageIn"
       },
       "CountCancel": {
         "properties": {
@@ -21965,6 +22306,30 @@
         ],
         "title": "EffectiveAccessOut"
       },
+      "FacebookPageOut": {
+        "properties": {
+          "pageId": {
+            "type": "string",
+            "title": "Pageid"
+          },
+          "pageName": {
+            "type": "string",
+            "title": "Pagename"
+          },
+          "connectedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Connectedat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pageId",
+          "pageName",
+          "connectedAt"
+        ],
+        "title": "FacebookPageOut"
+      },
       "FeedbackAttachmentOut": {
         "properties": {
           "id": {
@@ -22554,6 +22919,22 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "HandoffIn": {
+        "properties": {
+          "handoffCode": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 32,
+            "title": "Handoffcode"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "handoffCode"
+        ],
+        "title": "HandoffIn"
       },
       "HealthSummary": {
         "properties": {
@@ -25435,6 +25816,19 @@
         ],
         "title": "NotificationReadBatchResponse"
       },
+      "OAuthStartOut": {
+        "properties": {
+          "authorizeUrl": {
+            "type": "string",
+            "title": "Authorizeurl"
+          }
+        },
+        "type": "object",
+        "required": [
+          "authorizeUrl"
+        ],
+        "title": "OAuthStartOut"
+      },
       "ObservabilitySummary": {
         "properties": {
           "status": {
@@ -25796,6 +26190,7 @@
           },
           "total": {
             "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Total"
           },
           "items": {
@@ -25863,6 +26258,7 @@
           },
           "total": {
             "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Total"
           },
           "currency": {
@@ -26223,7 +26619,8 @@
                 "type": "number"
               },
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
               },
               {
                 "type": "null"
@@ -26407,6 +26804,7 @@
           },
           "unit_price": {
             "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Unit Price"
           },
           "price_unit": {
@@ -26461,7 +26859,8 @@
           "original_price": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
               },
               {
                 "type": "null"
@@ -26472,7 +26871,8 @@
           "line_total": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
               },
               {
                 "type": "null"
@@ -26560,6 +26960,7 @@
           },
           "amount": {
             "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Amount"
           },
           "status": {
@@ -26662,6 +27063,7 @@
           },
           "amount": {
             "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Amount"
           },
           "status": {
@@ -26730,14 +27132,17 @@
           },
           "grossOrderValue": {
             "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Grossordervalue"
           },
           "periodGrossOrderValue": {
             "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Periodgrossordervalue"
           },
           "averageOrderValue": {
             "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Averageordervalue"
           },
           "statusBreakdown": {
@@ -26827,6 +27232,45 @@
           "reason"
         ],
         "title": "OverrideOut"
+      },
+      "PageChoice": {
+        "properties": {
+          "pageId": {
+            "type": "string",
+            "title": "Pageid"
+          },
+          "pageName": {
+            "type": "string",
+            "title": "Pagename"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pageId",
+          "pageName"
+        ],
+        "title": "PageChoice"
+      },
+      "PagesOut": {
+        "properties": {
+          "canConnect": {
+            "type": "boolean",
+            "title": "Canconnect"
+          },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/FacebookPageOut"
+            },
+            "type": "array",
+            "title": "Pages"
+          }
+        },
+        "type": "object",
+        "required": [
+          "canConnect",
+          "pages"
+        ],
+        "title": "PagesOut"
       },
       "PermissionCatalogOut": {
         "properties": {
@@ -27587,6 +28031,7 @@
           },
           "grossOrderValue": {
             "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Grossordervalue"
           },
           "totalProducts": {
@@ -28140,10 +28585,12 @@
           },
           "expected": {
             "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Expected"
           },
           "current": {
             "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Current"
           },
           "expected_price_unit": {
@@ -28369,7 +28816,8 @@
                 "exclusiveMinimum": 0.0
               },
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
               }
             ],
             "title": "Price"
@@ -28427,7 +28875,8 @@
                 "exclusiveMinimum": 0.0
               },
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
               },
               {
                 "type": "null"
@@ -28607,7 +29056,8 @@
                 "exclusiveMinimum": 0.0
               },
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
               },
               {
                 "type": "null"
@@ -28667,7 +29117,8 @@
                 "minimum": 0.0
               },
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
               },
               {
                 "type": "null"
@@ -28682,7 +29133,8 @@
                 "exclusiveMinimum": 0.0
               },
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
               },
               {
                 "type": "null"
@@ -28916,7 +29368,8 @@
                 "exclusiveMinimum": 0.0
               },
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
               }
             ],
             "title": "Price"
@@ -28974,7 +29427,8 @@
                 "minimum": 0.0
               },
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
               },
               {
                 "type": "null"
@@ -28989,7 +29443,8 @@
                 "exclusiveMinimum": 0.0
               },
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
               },
               {
                 "type": "null"
@@ -29246,6 +29701,7 @@
           },
           "price": {
             "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Price"
           },
           "pricedForQuantity": {
@@ -29261,7 +29717,8 @@
           "oldPrice": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
               },
               {
                 "type": "null"
@@ -30264,6 +30721,121 @@
         ],
         "title": "PromotionScheduleOut"
       },
+      "PublicationOut": {
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Operationid"
+          },
+          "pageId": {
+            "type": "string",
+            "title": "Pageid"
+          },
+          "revisionId": {
+            "type": "string",
+            "title": "Revisionid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "publishing",
+              "published",
+              "failed",
+              "unknown"
+            ],
+            "title": "Status"
+          },
+          "postUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Posturl"
+          },
+          "errorCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errorcode"
+          }
+        },
+        "type": "object",
+        "required": [
+          "operationId",
+          "pageId",
+          "revisionId",
+          "status"
+        ],
+        "title": "PublicationOut"
+      },
+      "PublicationStatusOut": {
+        "properties": {
+          "publication": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicationOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "publication"
+        ],
+        "title": "PublicationStatusOut"
+      },
+      "PublishIn": {
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Operationid"
+          },
+          "pageId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Pageid"
+          },
+          "revisionId": {
+            "type": "string",
+            "maxLength": 36,
+            "minLength": 36,
+            "title": "Revisionid"
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "en",
+              "ta",
+              "si"
+            ],
+            "title": "Language"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "operationId",
+          "pageId",
+          "revisionId",
+          "language"
+        ],
+        "title": "PublishIn"
+      },
       "QueueHealthDetail": {
         "properties": {
           "status": {
@@ -30452,6 +31024,7 @@
           },
           "total": {
             "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Total"
           },
           "createdAt": {
@@ -30914,7 +31487,8 @@
           "current_price": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
               },
               {
                 "type": "null"
@@ -30936,7 +31510,8 @@
           "historical_price": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
               },
               {
                 "type": "null"
@@ -31145,6 +31720,7 @@
           },
           "rate": {
             "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Rate"
           },
           "snapshotDate": {
@@ -34106,6 +34682,7 @@
           },
           "total": {
             "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Total"
           }
         },
@@ -34135,6 +34712,7 @@
           },
           "total": {
             "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Total"
           }
         },
@@ -36750,7 +37328,8 @@
                 "exclusiveMinimum": 0.0
               },
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
               }
             ],
             "title": "Price"
@@ -36808,7 +37387,8 @@
                 "minimum": 0.0
               },
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
               },
               {
                 "type": "null"
@@ -36823,7 +37403,8 @@
                 "exclusiveMinimum": 0.0
               },
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
               },
               {
                 "type": "null"
@@ -37017,7 +37598,8 @@
                 "exclusiveMinimum": 0.0
               },
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
               }
             ],
             "title": "Price"
@@ -37075,7 +37657,8 @@
                 "exclusiveMinimum": 0.0
               },
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
               },
               {
                 "type": "null"

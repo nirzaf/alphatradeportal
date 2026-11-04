@@ -68,7 +68,7 @@ import {
   ShieldCheck,
   Sparkles,
   Store,
-  Truck,
+  Megaphone,
   Users,
   X,
 } from "lucide-react";
@@ -2226,19 +2226,25 @@ function AdminDashboardContent({
               } ${section === "business-content" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
               aria-current={section === "business-content" ? "page" : undefined}
               aria-label={
-                navCollapsed ? t(isCatalogStaff ? "promoBanner" : "businessContent") : undefined
+                navCollapsed
+                  ? t(access.can("business.settings.manage") ? "marketingHub" : "promoBanner")
+                  : undefined
               }
               onClick={() => {
                 setSection("business-content");
                 onCloseNav();
               }}
               title={
-                navCollapsed ? t(isCatalogStaff ? "promoBanner" : "businessContent") : undefined
+                navCollapsed
+                  ? t(access.can("business.settings.manage") ? "marketingHub" : "promoBanner")
+                  : undefined
               }
             >
-              <Truck size={17} aria-hidden="true" className="shrink-0" />
+              <Megaphone size={17} aria-hidden="true" className="shrink-0" />
               {!navCollapsed && (
-                <span>{t(isCatalogStaff ? "promoBanner" : "businessContent")}</span>
+                <span>
+                  {t(access.can("business.settings.manage") ? "marketingHub" : "promoBanner")}
+                </span>
               )}
             </button>
           )}

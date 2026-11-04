@@ -1922,9 +1922,10 @@ export const si = {
   geminiApiKeyHint:
     "ලිවීමට පමණක් ඇති රහස්‍ය යතුරකි. සේවාදායකයේ සංකේතනය වන අතර කිසිවිටෙකත් ප්‍රදර්ශනය කිරීම හෝ ලොග් කිරීම සිදු නොවේ.",
   mediaGallery: "මාධ්‍ය ගැලරිය",
+  marketingHub: "අලෙවිකරණ මධ්‍යස්ථානය",
   businessContent: "ව්‍යාපාර අන්තර්ගතය",
   businessContentDescription:
-    "Buyer පෝර්ටලයේ පෙන්වන බෙදාහැරීම, ගෙවීම් සහ තත්ත්ව තොරතුරු කළමනාකරණය කරන්න.",
+    "නිෂ්පාදන ප්‍රවර්ධන සාදා සමාලෝචනය කරන්න, වෙබ් අඩවි බැනර් සැලසුම් කරන්න, අනුමත සමාජ මාධ්‍ය බෙදාගැනීම් සූදානම් කරන්න, අනුමත ප්‍රචාරණ යවා සමස්ත ප්‍රතිඵල බලන්න.",
   businessContentTranslations: "ව්‍යාපාරික අන්තර්ගත පරිවර්තන",
   businessContentTranslationsHint:
     "සෑම භාෂාවක්ම වෙන වෙනම සංස්කරණය කරන්න. හිස් ක්ෂේත්‍ර ඉංග්‍රීසි වෙත ආපසු යයි.",
@@ -1986,7 +1987,31 @@ export const si = {
     "මෙම අනුමත පෙළ සහ නාමාවලි රූපයේ පාරිභෝගිකයාට අනන්‍ය මිල ගණන් නොමැත. නිෂ්පාදන සබැඳියෙන් නාමාවලිය බැලීමට Buyer ලෙස පිවිසිය යුතුය.",
   promotionHandoffLanguage: "බෙදාගැනීමේ සටහනේ භාෂාව",
   promotionManualHandoffOnly:
-    "අනුමත ද්‍රව්‍ය Facebook හෝ Instagram සඳහා අතින් භාවිතයට පිටපත් කරන්න හෝ විවෘත කරන්න. මෙය සටහනක් පළ නොකරයි.",
+    "පහත පාලක අනුමත ද්‍රව්‍ය අතින් පිටපත් කිරීමට හෝ බෙදා ගැනීමට භාවිතා කරයි. සෘජුව පළ කිරීමට Facebook පිටු පළ කිරීම භාවිතා කරන්න.",
+  facebookPublishingTitle: "Facebook පිටුවට පළ කිරීම",
+  facebookPublishingDescription:
+    "වෙනම අනුමත කළ ප්‍රවර්ධන සංශෝධන පමණක් පළ කළ හැක. තහවුරු කිරීමට පෙර තෝරාගත් පිටුව, භාෂාව, රූපය සහ සබැඳිය පරීක්ෂා කරන්න.",
+  facebookPageLabel: "සම්බන්ධ කළ Facebook පිටුව",
+  facebookChoosePage: "Facebook පිටුවක් තෝරන්න",
+  facebookConnectPage: "Facebook පිටුව සම්බන්ධ කරන්න",
+  facebookDisconnectPage: "පිටුව විසන්ධි කරන්න",
+  facebookDisconnectDescription:
+    "මෙය AlphaTrade වෙතින් සංකේතනය කළ පිටු ටෝකනය ඉවත් කරයි. Facebook හි AlphaTrade අවසර අවලංගු නොකරයි.",
+  facebookConfirmDisconnectTitle: "මෙම Facebook පිටුව විසන්ධි කරන්නද?",
+  facebookConfirmPublishTitle: "මෙම අනුමත සටහන පළ කරන්නද?",
+  facebookPublishPage: "අනුමත සටහන පළ කරන්න",
+  facebookOpenPublishedPost: "පළ කළ සටහන විවෘත කරන්න",
+  facebookPublicationPending: "Facebook මෙම පළ කිරීම සකසයි. නැවත යවන්න එපා.",
+  facebookPublicationFailed:
+    "Facebook මෙම සටහන ප්‍රතික්ෂේප කළේය. මෙම අනුමත සංශෝධනය නැවත උත්සාහ කළ නොහැක; නව සංශෝධනයක් සාදා අනුමත කරන්න.",
+  facebookPublicationUncertain:
+    "පළ කිරීමේ ප්‍රතිඵලය පැහැදිලි නැත. ඉදිරි පියවරකට පෙර පිටුව පරීක්ෂා කරන්න.",
+  facebookPublishUncertain:
+    "ප්‍රතිඵලය පැහැදිලි නැත. ඉදිරි පියවරකට පෙර පිටුව පරීක්ෂා කරන්න; මෙම සංශෝධනය AlphaTrade වෙතින් නැවත යැවිය නොහැක.",
+  facebookNotConfigured:
+    "Facebook පළ කිරීම තවම සකසා නැත. Meta App ID සහ secret එක එක් කර callback URL ලියාපදිංචි කර Meta live-mode අවශ්‍යතා සම්පූර්ණ කරන්න.",
+  facebookActionFailed:
+    "Facebook පිටු ක්‍රියාව සම්පූර්ණ කළ නොහැකි විය. නැවත පූරණය කර උත්සාහ කරන්න.",
   promotionOpenAsset: "රූපය විවෘත කරන්න",
   promotionCaptionCopied: "අනුමත සටහන පිටපත් කරන ලදී.",
   promotionCopyCaption: "සටහන පිටපත් කරන්න",

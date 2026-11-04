@@ -7,6 +7,7 @@ from fastapi import FastAPI
 
 from app.modules.administration import (
     access_router,
+    facebook_publishing_router,
     recovery_router,
     staff_router,
     user_security_router,
@@ -182,6 +183,7 @@ app.include_router(buyer_price_category_router)
 app.include_router(health_router)
 app.include_router(system_logs.router)
 app.include_router(business_content.router)
+app.include_router(facebook_publishing_router.router)
 app.include_router(users.router)
 app.include_router(staff_router.router)
 app.include_router(access_router.router)

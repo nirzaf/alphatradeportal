@@ -5,6 +5,7 @@ import { Dialog, resolvePortalUrl, useLanguage } from "@alphatrade/shared";
 import { RequestError } from "@alphatrade/shared/api";
 import { notificationDestinationHref } from "@alphatrade/shared/api/notification-destinations";
 import type { CampaignAudience } from "@/api/businessContent";
+import FacebookPagePublishing from "./FacebookPagePublishing";
 import PromotionOutcomesPanel from "./PromotionOutcomesPanel";
 import {
   broadcastPromotion,
@@ -901,6 +902,7 @@ export default function PromotionWorkflowSection() {
                     {t("promotionShareOptions")}
                   </button>
                 </div>
+                <FacebookPagePublishing revision={selected} language={handoffLanguage} />
                 <p className="text-xs text-slate-600">
                   {Object.keys(selected.audience).length === 0
                     ? t("audienceAllActive")
