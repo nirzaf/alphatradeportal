@@ -2,7 +2,7 @@
 # docker-compose.prod.yml and runs the frontend inside the Nginx image.
 services:
   db:
-    image: postgres:18.4-alpine@sha256:9a8afca54e7861fd90fab5fdf4c42477a6b1cb7d293595148e674e0a3181de15
+    image: postgres:18.6-alpine@sha256:10a5c69a83035ab5239f5620d708520e8b28f5aa1f2b20143e6024532edadfb5
     container_name: alphatrade-db
     restart: unless-stopped
     environment:
@@ -398,7 +398,7 @@ services:
     restart: "no"
 
   nginx:
-    image: nginx:1.31.0-alpine@sha256:2f07d83bf561b506400dc183b1b2003803e39efbd22451f848adaba14d28c7c7
+    image: nginx:1.31.8-alpine@sha256:785835ea65db4bba6f021acc0f3be91b0fef76a53fe41f8588c6698d2aed0606
     container_name: alphatrade-nginx
     restart: unless-stopped
     volumes:
@@ -446,7 +446,7 @@ services:
       retries: 10
 
   vector:
-    image: timberio/vector:0.60.0-alpine@sha256:1c6a6c4c5c9de08df357fa8adbe72e5a7abcea458b0bd82de0b14ac9b79d5b31
+    image: timberio/vector:0.61.0-alpine@sha256:3bb7ed5152910ed51729e256937b1d8a4bf67ff624e9d565e8e5877bffd015c7
     container_name: alphatrade-vector
     profiles: ["observability"]
     restart: unless-stopped
@@ -489,7 +489,7 @@ services:
       start_period: 10s
 
   health-monitor:
-    image: python:3.15.2-alpine@sha256:20a82dbc2783112ddb91d1534603f802d222a3e63e593cd002eb2ac534e70211
+    image: python:3.16.0a1-alpine@sha256:9eaa6cfdd6baecec7581257a99b88f0541de65877e03e3afe9df432bd814c1a0
     container_name: alphatrade-health-monitor
     profiles: ["observability"]
     restart: unless-stopped
@@ -514,7 +514,7 @@ services:
           memory: 128M
 
   grafana:
-    image: grafana/grafana:13.2.5@sha256:9f7aa1e1e3246aade5792d35a738049f7f32f89cd51d1956cf426a4e86268a84
+    image: grafana/grafana:13.3.0@sha256:488984b716c0862639f91a698adbe2862677a5a07bad42da5f03f3030883b205
     container_name: alphatrade-grafana
     profiles: ["observability"]
     restart: unless-stopped
