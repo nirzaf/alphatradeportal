@@ -79,6 +79,7 @@ function renderMenu(onNavigate = vi.fn(), onClose = vi.fn()) {
 describe("NotificationMenu", () => {
   afterEach(() => {
     cleanup();
+    vi.restoreAllMocks();
     api.getNotificationPage.mockReset().mockResolvedValue(page([]));
     api.markNotificationsRead
       .mockReset()
@@ -135,6 +136,36 @@ describe("NotificationMenu", () => {
     ).toBe("true");
     await waitFor(() => {
       expect(document.activeElement).toBe(screen.getAllByRole("link", { name: /open target/i })[0]);
+    });
+  });
+
+  it("restores focus after viewing when the initial focus frame has not run", async () => {
+    const frames: FrameRequestCallback[] = [];
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      frames.push(callback);
+      return frames.length;
+    });
+    const serverItem = notification();
+    api.getNotificationPage.mockImplementation(() =>
+      Promise.resolve(page([serverItem], { unreadCount: serverItem.read ? 0 : 1 })),
+    );
+    api.markNotificationsRead.mockImplementation(async (ids: number[]) => {
+      serverItem.read = true;
+      serverItem.readAt = "2026-11-01T00:00:00Z";
+      return { acknowledged: ids, unavailable: [], unreadCount: 0 };
+    });
+    renderMenu();
+
+    await screen.findByText("Order AT-0000000007 updated");
+    expect(frames).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: /view notification: order/i }));
+
+    await waitFor(() => expect(api.markNotificationsRead).toHaveBeenCalledWith([501]));
+    expect(await screen.findByText("Notifications (0)")).toBeTruthy();
+    await waitFor(() => expect(frames.length).toBeGreaterThan(1));
+    act(() => frames.at(-1)?.(0));
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole("link", { name: /open target/i }));
     });
   });
 

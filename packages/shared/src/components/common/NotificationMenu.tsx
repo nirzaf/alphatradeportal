@@ -150,7 +150,7 @@ function NotificationMenuForOwner({
     }
   };
 
-  async function acknowledge(ids: number[]) {
+  async function acknowledge(ids: number[], focusNotificationId?: number) {
     const uniqueIds = [...new Set(ids)].filter((id) => Number.isSafeInteger(id) && id > 0);
     const ownerId = user.id;
     const eligible = uniqueIds.filter((id) => !pendingRef.current.has(`${ownerId}:${id}`));
@@ -158,7 +158,7 @@ function NotificationMenuForOwner({
     const focusedRow = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>(
       "[data-notification-id]",
     );
-    const focusedId = Number(focusedRow?.dataset.notificationId);
+    const focusedId = focusNotificationId ?? Number(focusedRow?.dataset.notificationId);
     if (Number.isSafeInteger(focusedId) && eligible.includes(focusedId))
       receiptFocusId.current = focusedId;
     eligible.forEach((id) => pendingRef.current.add(`${ownerId}:${id}`));
@@ -297,7 +297,8 @@ function NotificationMenuForOwner({
                 !notification.read && index === 0 ? "true" : undefined
               }
               onClick={() => {
-                if (!notification.read && !pending) void acknowledge([notification.id]);
+                if (!notification.read && !pending)
+                  void acknowledge([notification.id], notification.id);
               }}
               className="block min-h-11 w-full rounded-lg py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand aria-disabled:cursor-default"
             >
@@ -384,7 +385,7 @@ function NotificationMenuForOwner({
                 <button
                   type="button"
                   disabled={pending}
-                  onClick={() => void acknowledge([notification.id])}
+                  onClick={() => void acknowledge([notification.id], notification.id)}
                   className="min-h-11 rounded-lg px-2 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                 >
                   {pending ? notificationText("receiptPending") : t("markAsRead")}
