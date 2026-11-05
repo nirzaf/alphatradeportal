@@ -90,7 +90,7 @@ the subsequent Production CD run failed because a recovery-controlled activation
 was pending root review. This observation predates the current handoff changes and
 is not proof of a production deployment or of the current local candidate.
 
-## Current release and remaining acceptance — 3 November 2026
+## Historical release record — 3 November 2026
 
 **Released and live-verified:** application `6349fcf511b4f786ece952e4c96e712bd9cdb7c5`
 was pushed to `main` and activated at 21:13:43 UTC on 2 November (00:13:43 Qatar,
@@ -125,6 +125,30 @@ binds to application `6349fcf`. Recovery remains forward-only: no operational
 production database restore is claimed. Before an older notification worker
 rollback, retain the guarded worker or fence/reconcile queued `staff-low-stock`
 mail so current recipient eligibility remains enforced.
+
+## Production baseline and Meta readiness — 5 November 2026
+
+Before the pending code release, the public API readiness check returned `ready` at 03:37:35 UTC and reported
+release `cc5ea9b3fc47c7c150619d30f8825c407ac78e02`; database and auth checks were
+healthy. Release evidence records migration 075 and verified Recovery Point
+`RP-20261104-221353`. This check does not verify production secret values or an
+authenticated Facebook publishing journey.
+
+The Meta app (`1163315516349201`) has the production OAuth callback and privacy,
+terms, and data-deletion URLs configured. It remains in `dev_mode`, which allows
+permission use only by app-role users. Meta's App Review dashboard says Not
+submitted, and `pages_manage_posts` is absent from its new-request list. Business
+verification is incomplete and the app contact email is unverified. The
+DevTools `requirements` response says a prior submission is in review, but the
+dashboard and separate status/history reads show no submission; treat that
+requirements result as inconsistent. This release exposes Page connection
+controls without promotion selection, while publishing still requires an
+approved revision and explicit confirmation. No production Page connection or
+post has been verified. Tech Provider enrollment is for apps serving clients or
+other business portfolios and is irreversible; it is not selected for
+AlphaTrade's own-Page scope.
+See [Meta App Modes](https://developers.facebook.com/documentation/development/build-and-test/app-modes)
+and [Meta Marketing API use cases](https://developers.facebook.com/documentation/development/create-an-app/marketing-api-use-cases).
 
 ### Remaining work and actual prerequisites
 
@@ -261,10 +285,10 @@ or production acceptance.
 export snapshot passed 1,576 backend integration tests and 59 auth integration
 tests. It does not verify subsequent catalog-export changes.
 
-WhatsApp automation is deferred by the owner. Meta discovery confirmed Alpha
+**Historical Meta snapshot (2 November 2026; superseded):** WhatsApp automation is deferred by the owner. Meta discovery confirmed Alpha
 Trading Co (`1146780134464360`) and AlphaTradeCentre Marketing app
 `1163315516349201`; Page and Instagram use cases were added and read back. The
-last inspected app was in development mode without configured base domains or a
+app was then in development mode without configured base domains or a
 privacy-policy URL, and business verification was not passed. Submission allowed
 is not approval. Authorized publishing assets, permissions and actual publication
 remain unverified; no publication was attempted. The current evidence contains app setup, not authorized Page/Instagram asset
@@ -621,7 +645,7 @@ partially verified/external scenarios. This is not production deployment evidenc
 - [x] **Facebook & Instagram sharing** — Provide manual handoff of approved product captions, assets, and links; Facebook Page publishing code is implemented locally, with external activation separately gated. <!-- G7-03 -->
   - **Purpose:** Share approved product promotions on social media.
   - **Objective:** Reach more potential buyers.
-  - **Status (2026-11-04): Manual handoff remains available; Facebook Page OAuth/publishing code is implemented locally but provider activation is blocked** — Publishing is limited to independently approved revisions and requires explicit confirmation. Page tokens are encrypted at rest, never returned to the browser, and each Page/revision can be attempted once; uncertain outcomes are not retried. The Meta app remains in `dev_mode`, has no registered callback or privacy-policy URL, and has no live permissions. No Meta connection or real publication was verified.
+  - **Status (2026-11-05): Manual handoff remains available; Facebook Page OAuth/publishing code is implemented and deployed** — Publishing is limited to independently approved revisions and requires explicit confirmation. Page tokens are encrypted at rest, never returned to the browser, and each Page/revision can be attempted once; uncertain outcomes are not retried. Meta's callback and privacy/terms/data-deletion URLs are configured. In `dev_mode`, only app-role users can exercise the integration. Production secret-store configuration, an app-role account's Page authorization, and a real publication are unverified. Tech Provider enrollment is not needed for the current own-Page scope and is irreversible; broader access may require App Review and business verification.
   - **Evidence:** `backend/app/modules/administration/facebook_publishing_router.py`; `backend/tests/integration/test_facebook_publishing.py`; migration `075_meta_facebook_publishing`; `admin-frontend/src/components/dashboard/FacebookPagePublishing.tsx`; `admin-frontend/src/test/FacebookPagePublishing.test.tsx`; external gate EXT-01
   - **Prior verification (2026-11-02):** The promotion component and isolated-browser results below apply to the earlier manual-only implementation; they do not qualify the new OAuth or Page-publishing flow.
   - **Prior manual-handoff verification:** The promotion component suite passed 18/18 for native-share, fallback, revision links, clipboard failure, and unapproved-revision behavior. An earlier snapshot passed 417 Admin and 314 shared tests plus Admin typecheck and localization parity. A built-in browser fixture exercised Tamil/Sinhala fallback and copy controls at 390px. A separate isolated Chromium E2E passed revision-specific Tamil sharing; these results do not verify Facebook OAuth or publication.
@@ -1412,20 +1436,22 @@ of every other category.
 
 ### External prerequisites — six independently gated subfeatures
 
-Current account/credential/permission readiness was **not inspected**. Every external
-activation below is `blocked_external` / **Blocked—external** pending verified access,
+Meta account/app settings were inspected on 5 November 2026; production secret
+configuration and authorized Page access were not inspected. Other external
+account/credential/permission readiness was **not inspected**. Every external
+activation below remains `blocked_external` / **Blocked—external** pending verified access,
 not a claim the account does not exist. Internal mock/manual work is
 `ready_for_implementation` / **Ready—internal** only after the named business/contracts
 and prior waves. Owners are proposed accountable roles, awaiting assignment.
 
-| Gate / one parent                | Provider, owner and required evidence                                                                                                                   | Internal/mock/manual preparation                                                                   | Activation and acceptance                                                                                                                                                                  |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| EXT-01 / G7-03.facebook          | Meta; business Page owner and integration/security owner; eligible Page, live app, approved publishing permissions and applicable review                | Approved revisions, encrypted token storage, session-bound OAuth and explicit publish confirmation | blocked_external; app remains `dev_mode`, callback/privacy-policy URLs are unset, live permissions are empty, business verification is not passed, and real Page publication is unverified |
-| EXT-02 / G7-03.instagram         | Meta; Professional account owner + integration/security owner; supported account, chosen Meta login/API flow, publishing permissions/token              | Manual export/handoff and approved revision mock                                                   | blocked_external; verify chosen flow’s actual linking/review rules, not a universal Facebook-Page-link requirement; actual publication                                                     |
-| EXT-03 / G7-04.automated         | Meta WhatsApp; business messaging/consent owner; WABA/number, Cloud API access, consent/opt-out and applicable approved templates                       | User-initiated product links, channel-specific consent/template model and local delivery mock      | blocked_external; verify account access/limits, template/opt-out enforcement, retry-safe observed delivery                                                                                 |
-| EXT-04 / G5-04.push              | Browser push transport; application security/operations + consenting user/device; VAPID signing keys in protected storage, permitted subscriptions      | Preference UX, subscription contract and mocked expiry/revocation; retain existing channels        | blocked_external; no paid provider inherently needed; verify permission-denied, expired subscription, logout and real delivery; no sensitive cached payloads                               |
-| EXT-05 / G5-05.external          | Actual receiver organisation/endpoint owner + application integration/security owner; approved destination, payload/signing/auth/connectivity agreement | Transactional event/outbox and local receiver with signature/retry/idempotency tests               | blocked_external; real receiver acknowledgement and observed signed delivery; internal prep does not need live destination                                                                 |
-| EXT-06 / G7-06.platform-insights | Chosen platform account owner + analytics/privacy owner; authorized Insights API/access/metric permissions and retention agreement                      | First-party campaign clicks, registrations and order attribution can ship independently            | blocked_external; verify current API metric/access semantics and authorized ingestion; never imply first-party metrics prove platform access                                               |
+| Gate / one parent                | Provider, owner and required evidence                                                                                                                   | Internal/mock/manual preparation                                                                   | Activation and acceptance                                                                                                                                                                                                                                                                         |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| EXT-01 / G7-03.facebook          | Meta; AlphaTrade Page owner and integration/security owner; app-role account with Page publishing task and applicable access level                      | Approved revisions, encrypted token storage, session-bound OAuth and explicit publish confirmation | first-party pilot pending production-secret verification, app-role/Page authorization and observed test publication; broader non-role or non-owned Page access remains blocked pending applicable App Review/business verification. Tech Provider enrollment is not selected for own-business use |
+| EXT-02 / G7-03.instagram         | Meta; Professional account owner + integration/security owner; supported account, chosen Meta login/API flow, publishing permissions/token              | Manual export/handoff and approved revision mock                                                   | blocked_external; verify chosen flow’s actual linking/review rules, not a universal Facebook-Page-link requirement; actual publication                                                                                                                                                            |
+| EXT-03 / G7-04.automated         | Meta WhatsApp; business messaging/consent owner; WABA/number, Cloud API access, consent/opt-out and applicable approved templates                       | User-initiated product links, channel-specific consent/template model and local delivery mock      | blocked_external; verify account access/limits, template/opt-out enforcement, retry-safe observed delivery                                                                                                                                                                                        |
+| EXT-04 / G5-04.push              | Browser push transport; application security/operations + consenting user/device; VAPID signing keys in protected storage, permitted subscriptions      | Preference UX, subscription contract and mocked expiry/revocation; retain existing channels        | blocked_external; no paid provider inherently needed; verify permission-denied, expired subscription, logout and real delivery; no sensitive cached payloads                                                                                                                                      |
+| EXT-05 / G5-05.external          | Actual receiver organisation/endpoint owner + application integration/security owner; approved destination, payload/signing/auth/connectivity agreement | Transactional event/outbox and local receiver with signature/retry/idempotency tests               | blocked_external; real receiver acknowledgement and observed signed delivery; internal prep does not need live destination                                                                                                                                                                        |
+| EXT-06 / G7-06.platform-insights | Chosen platform account owner + analytics/privacy owner; authorized Insights API/access/metric permissions and retention agreement                      | First-party campaign clicks, registrations and order attribution can ship independently            | blocked_external; verify current API metric/access semantics and authorized ingestion; never imply first-party metrics prove platform access                                                                                                                                                      |
 
 Existing UseSend/mail/SMS, SSE, storage and campaign configuration are B readiness
 checks, not new provider dependencies. This task neither inspects secrets nor

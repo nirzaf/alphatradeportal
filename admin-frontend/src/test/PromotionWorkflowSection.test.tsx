@@ -28,7 +28,7 @@ vi.mock("@/components/dashboard/PromotionOutcomesPanel", () => ({
 }));
 
 vi.mock("@/components/dashboard/FacebookPagePublishing", () => ({
-  default: () => null,
+  default: () => <div data-testid="facebook-page-publishing" />,
 }));
 
 vi.mock("@/api/promotions", () => ({
@@ -104,6 +104,14 @@ afterEach(() => {
 });
 
 describe("promotion workflow", () => {
+  it("keeps Facebook Page connection available when no promotion exists", async () => {
+    mocks.products.mockResolvedValue([]);
+    mocks.promotions.mockResolvedValue({ revisions: [], schedules: [], scheduleVersion: 0 });
+    renderWorkflow();
+
+    expect(await screen.findByTestId("facebook-page-publishing")).toBeTruthy();
+  });
+
   it("requires an audience preview and a separate confirmation before queueing", async () => {
     renderWorkflow();
 

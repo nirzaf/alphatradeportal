@@ -1589,12 +1589,22 @@ It brings product promotion authoring/review, website banner scheduling, approve
 manual social sharing, audience-confirmed campaigns, and aggregate first-party
 outcomes into one permissioned workspace. The existing URL key and banner-only
 Catalog Staff view are preserved. Facebook Page OAuth/publishing is implemented
-locally for independently approved revisions, with encrypted Page credentials
-and explicit confirmation. The Meta app remains in development mode with no
-registered callback or privacy-policy URL, so external connection, live-mode
-readiness, and real publication remain unverified. Instagram publishing,
-automated WhatsApp delivery, and platform Insights remain separately gated;
-first-party outcomes do not imply those integrations are connected.
+and deployed for independently approved revisions, with encrypted Page
+credentials and explicit confirmation. Authorized Admins can connect or
+disconnect a Page without first selecting a promotion; publishing still
+requires an approved revision and explicit confirmation. The Meta app has its
+production OAuth callback and privacy, terms, and data-deletion URLs configured,
+but remains unpublished in development mode. The current App Review dashboard
+says Not submitted; `pages_manage_posts` is not in its new-request list, and
+business verification is incomplete. Do not treat code deployment or an
+app-role test as Meta approval. The app-mode rules limit development testing to
+app-role users. Tech Provider enrollment is for serving clients or other
+business portfolios and is irreversible in the current dashboard; it is not
+selected for AlphaTrade's own-Page scope. No production Page connection or
+publication has been verified. Instagram publishing, automated WhatsApp
+delivery, and platform Insights remain separately gated; first-party outcomes
+do not imply those integrations are connected. See [Meta App Modes](https://developers.facebook.com/documentation/development/build-and-test/app-modes)
+and [Meta Marketing API use cases](https://developers.facebook.com/documentation/development/create-an-app/marketing-api-use-cases).
 
 The local sign-out safety candidate confirms removal of the signed-cookie
 session against the auth database before reporting success. A failed or
@@ -2132,8 +2142,9 @@ Its shell entry and access boundary are in
 content, audience previews, and campaign handoff are in
 `BusinessContentSection.tsx`; reviewed promotions, schedules, sharing, and
 revision outcomes are in `PromotionWorkflowSection.tsx`,
-`FacebookPagePublishing.tsx`, and `PromotionOutcomesPanel.tsx`. Facebook OAuth
-and publication are owned by
+`FacebookPagePublishing.tsx`, and `PromotionOutcomesPanel.tsx`. The Page
+connection controls are independent of the selected promotion, while publish
+controls require an approved revision. Facebook OAuth and publication are owned by
 `backend/app/modules/administration/facebook_publishing_router.py`, with the
 credential/receipt models in `facebook_publishing_models.py` and schema in
 migration 075. The URL key is retained for existing links.
