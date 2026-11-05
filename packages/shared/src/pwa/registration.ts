@@ -1,5 +1,5 @@
 // Native registration avoids Workbox's automatic reload of other open clients.
-// Activation is only requested by the local, guarded Update now action.
+// Activation is only requested by the local, guarded refresh action.
 let registration: Promise<ServiceWorkerRegistration> | undefined;
 export function registerPortalWorker() {
   if (!("serviceWorker" in navigator) || !window.isSecureContext) return undefined;

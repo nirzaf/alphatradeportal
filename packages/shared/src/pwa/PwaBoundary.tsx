@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useIsMutating, useQueryClient } from "@tanstack/react-query";
+import { RefreshCw, X } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import { useLanguage } from "../i18n";
 import { useModalFocus } from "../components/common/Dialog";
+import IconButton from "../components/common/IconButton";
 import { Button } from "../components/ui/Button";
 import { RequestError } from "../api/client";
 import { registerPortalWorker, reloadPortal } from "./registration";
@@ -24,7 +26,7 @@ function hasUnfinishedSurface() {
     Boolean(document.querySelector('[role="dialog"], [aria-busy="true"]')) ||
     Array.from(
       document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
-        'input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]), textarea',
+        'input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="search"]), textarea',
       ),
     ).some((input) => input.value.length > 0)
   );
@@ -35,15 +37,14 @@ export function PwaBoundary(props: PwaProps) {
 }
 function EnabledPwaBoundary({ children, enabled, release, publicOfflineContent }: PwaProps) {
   const { t } = useLanguage();
-  const { user, loading, refreshUser, authReadState } = useAuth();
+  const { loading, refreshUser, authReadState } = useAuth();
   const client = useQueryClient();
   const mutationCount = useIsMutating();
-  const [edited, setEdited] = useState(false);
   const [online, setOnline] = useState(() => navigator.onLine);
   const [needsValidation, setNeedsValidation] = useState(() => !navigator.onLine);
   const [checking, setChecking] = useState(false);
   const [waiting, setWaiting] = useState<ServiceWorkerRegistration>();
-  const [later, setLater] = useState(false);
+  const [noticeDismissed, setNoticeDismissed] = useState(false);
   const [deferred, setDeferred] = useState(false);
   const [updating, setUpdating] = useState(false);
   const [requestingUpdate, setRequestingUpdate] = useState(false);
@@ -52,17 +53,10 @@ function EnabledPwaBoundary({ children, enabled, release, publicOfflineContent }
     () => window.matchMedia("(display-mode: standalone)").matches,
   );
   const connectionRef = useRef<HTMLElement>(null);
-  const dirty = useRef(false);
   const releaseWindow = useRef<(() => Promise<void>) | undefined>(undefined);
   const blockUpdates = useRef(true);
   blockUpdates.current = Boolean(
-    user ||
-    loading ||
-    checking ||
-    needsValidation ||
-    !online ||
-    dirty.current ||
-    client.isMutating(),
+    loading || checking || needsValidation || !online || client.isMutating(),
   );
 
   const holdWindow = useCallback(() => {
@@ -91,13 +85,6 @@ function EnabledPwaBoundary({ children, enabled, release, publicOfflineContent }
   useEffect(() => {
     if (!enabled) return;
     const release = holdWindow();
-    const changed = (event: Event) => {
-      if (event.isTrusted) {
-        dirty.current = true;
-        setEdited(true);
-        blockUpdates.current = true;
-      }
-    };
     const offline = () => {
       setOnline(false);
       setNeedsValidation(true);
@@ -130,8 +117,6 @@ function EnabledPwaBoundary({ children, enabled, release, publicOfflineContent }
     window.addEventListener("online", onlineHint);
     window.addEventListener("beforeinstallprompt", installPrompt);
     window.addEventListener("appinstalled", installed);
-    document.addEventListener("input", changed, true);
-    document.addEventListener("change", changed, true);
     mode.addEventListener("change", modeChanged);
     return () => {
       release();
@@ -140,8 +125,6 @@ function EnabledPwaBoundary({ children, enabled, release, publicOfflineContent }
       window.removeEventListener("online", onlineHint);
       window.removeEventListener("beforeinstallprompt", installPrompt);
       window.removeEventListener("appinstalled", installed);
-      document.removeEventListener("input", changed, true);
-      document.removeEventListener("change", changed, true);
       mode.removeEventListener("change", modeChanged);
     };
   }, [client, enabled, holdWindow]);
@@ -156,7 +139,7 @@ function EnabledPwaBoundary({ children, enabled, release, publicOfflineContent }
         const inspect = () => {
           if (reg.waiting) {
             setWaiting(reg);
-            setLater(false);
+            setNoticeDismissed(false);
           }
         };
         const listeners: (() => void)[] = [];
@@ -166,7 +149,7 @@ function EnabledPwaBoundary({ children, enabled, release, publicOfflineContent }
           const installed = () => {
             if (worker.state === "installed" && navigator.serviceWorker.controller) {
               setWaiting(reg);
-              setLater(false);
+              setNoticeDismissed(false);
             }
           };
           worker.addEventListener("statechange", installed);
@@ -284,11 +267,7 @@ function EnabledPwaBoundary({ children, enabled, release, publicOfflineContent }
     }
     holdWindow();
   };
-  const updateBlockReason = user
-    ? "pwaUpdateSignOut"
-    : edited || mutationCount > 0 || loading
-      ? "pwaUpdateFinishWork"
-      : undefined;
+  const updateBlockReason = mutationCount > 0 || loading ? "pwaUpdateFinishWork" : undefined;
   const blocked =
     !online || needsValidation || checking || updating || authReadState === "unavailable";
   useModalFocus(connectionRef, enabled && blocked, () => {});
@@ -362,7 +341,7 @@ function EnabledPwaBoundary({ children, enabled, release, publicOfflineContent }
                 ))}
               <p>{t(publicOfflineContent ? "pwaShellAndGuide" : "pwaShellOnly")}</p>
               {waiting && (
-                <Button type="button" variant="secondary" onClick={() => setLater(false)}>
+                <Button type="button" variant="secondary" onClick={() => setNoticeDismissed(false)}>
                   {t("pwaUpdateAvailable")}
                 </Button>
               )}
@@ -370,39 +349,46 @@ function EnabledPwaBoundary({ children, enabled, release, publicOfflineContent }
           </details>
         </aside>
       )}
-      {waiting && !later && !blocked && (
+      {waiting && !noticeDismissed && !blocked && (
         <section
-          role="status"
           aria-label={t("pwaUpdateAvailable")}
-          className="fixed right-3 bottom-20 z-50 max-w-sm rounded-xl border border-slate-300 bg-white p-4 text-slate-900 shadow-lg"
+          className="fixed left-1/2 top-[calc(env(safe-area-inset-top,0px)+0.5rem)] z-50 flex max-w-[calc(100vw-1rem)] -translate-x-1/2 items-center gap-1.5 rounded-full border border-slate-300 bg-white/95 py-1 pl-3 pr-1.5 text-slate-900 shadow-md backdrop-blur"
         >
-          <p className="font-semibold">{t("pwaUpdateAvailable")}</p>
-          <p className="my-3 text-sm">{t("pwaUpdateSafety")}</p>
+          <p className="sr-only" role="status" aria-live="polite">
+            {t("pwaUpdateAvailable")}
+          </p>
+          <span className="max-w-[7.5rem] truncate text-xs font-semibold">
+            {t("pwaUpdateAvailable")}
+          </span>
+          <Button
+            type="button"
+            variant="secondary"
+            loading={requestingUpdate}
+            disabled={Boolean(updateBlockReason)}
+            aria-describedby={updateBlockReason || deferred ? "pwa-update-reason" : undefined}
+            leftIcon={<RefreshCw className="size-4" aria-hidden="true" />}
+            className="whitespace-nowrap"
+            onClick={() => void update()}
+          >
+            {t("pwaUpdateNow")}
+          </Button>
+          <IconButton
+            label={t("pwaLater")}
+            tooltip={t("pwaLater")}
+            icon={<X className="size-4" />}
+            disabled={requestingUpdate}
+            onClick={() => setNoticeDismissed(true)}
+          />
           {(updateBlockReason || deferred) && (
-            <p id="pwa-update-reason" className="mb-3 text-sm" role="status">
+            <p
+              id="pwa-update-reason"
+              className="absolute left-1/2 top-[calc(100%+0.5rem)] w-max max-w-[calc(100vw-1rem)] -translate-x-1/2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-md"
+              role="status"
+              aria-live="polite"
+            >
               {t(updateBlockReason ?? "pwaUpdateDeferred")}
             </p>
           )}
-          <div className="flex gap-3">
-            <Button
-              type="button"
-              variant="secondary"
-              loading={requestingUpdate}
-              disabled={Boolean(updateBlockReason)}
-              aria-describedby={updateBlockReason || deferred ? "pwa-update-reason" : undefined}
-              onClick={() => void update()}
-            >
-              {t("pwaUpdateNow")}
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={requestingUpdate}
-              onClick={() => setLater(true)}
-            >
-              {t("pwaLater")}
-            </Button>
-          </div>
         </section>
       )}
     </>

@@ -700,6 +700,7 @@ partially verified/external scenarios. This is not production deployment evidenc
   - **Objective:** Protect user data and maintain reliability.
   - **Status: Verified locally (built Chromium fixtures)** — Inspected prompted registration and the static-cache allowlist; the current 16-case built PWA cohort covers three portals × five scenarios plus the Buyer public-guide case: manifest/static-cache/offline cold launch/no API mutation replay; dirty-form/Later update deferral; cross-tab deferral plus explicit upgrade/rollback; responsive keyboard/connection controls; and same-path worker removal/cache clearing. Physical install/device and non-Chromium acceptance remain unverified.
   - **Evidence:** `packages/shared/src/pwa/PwaBoundary.tsx`; `packages/shared/src/pwa/registration.ts`; `e2e/pwa.spec.ts`; all three Vite PWA configs (`runtimeCaching: []`, cleanupOutdatedCaches and selfDestroying); the local 16/16 built-PWA run on 2026-11-02.
+  - **Interaction update (local, 2026-11-05):** A compact, dismissible top notice offers an explicit refresh that activates the waiting worker and reloads the current route without signing out. In-flight operations, unfinished form content, and other open app windows still defer activation. Focused shared-package and built-PWA checks cover the updated interaction.
 
 ## 9. Cross-Cutting Implementation & Release Checks
 

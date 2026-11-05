@@ -17,7 +17,7 @@ async function controlled(page: Page, origin: string) {
 async function change(page: Page, origin: string, version: string) {
   await page.request.post(`${origin}/__pwa-test/version?value=${version}`);
   await page.evaluate(async () => (await navigator.serviceWorker.ready).update());
-  await expect(page.getByRole("button", { name: "Update now", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Refresh", exact: true })).toBeVisible();
 }
 for (const portal of portals) {
   const origin = `http://127.0.0.1:${portal.port}`;
@@ -144,7 +144,9 @@ for (const portal of portals) {
       await expect(page.getByRole("heading", { name: "Connection required" })).toBeHidden();
       expect(await (await page.request.get(origin + "/__pwa-test/mutations")).text()).toBe("0");
     });
-    test("updates preserve dirty forms and Later never reloads", async ({ page }) => {
+    test("the compact top update notice is dismissible and preserves unfinished work", async ({
+      page,
+    }) => {
       await controlled(page, origin);
       await page.evaluate(() => {
         const input = document.createElement("input");
@@ -153,16 +155,20 @@ for (const portal of portals) {
       });
       await page.getByLabel("PWA draft fixture").fill("unfinished work");
       await change(page, origin, "b");
-      await page.getByRole("button", { name: "Later", exact: true }).click();
+      await page.setViewportSize({ width: 360, height: 740 });
+      const notice = page.getByRole("region", { name: "Update ready" });
+      const box = await notice.boundingBox();
+      expect(box).not.toBeNull();
+      expect(box!.y).toBeLessThan(80);
+      expect(box!.height).toBeLessThanOrEqual(60);
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await page.getByRole("button", { name: "Close update notice" }).click();
+      await expect(notice).toBeHidden();
       await expect(page.getByLabel("PWA draft fixture")).toHaveValue("unfinished work");
       await page.locator('aside[aria-label="App options"] summary').click();
-      await page.getByRole("button", { name: "Update available", exact: true }).click();
-      await expect(page.getByRole("button", { name: "Update now", exact: true })).toBeDisabled();
-      await expect(
-        page.getByText(
-          "Finish your current work, then close and reopen this window before updating.",
-        ),
-      ).toBeVisible();
+      await page.getByRole("button", { name: "Update ready", exact: true }).click();
+      await page.getByRole("button", { name: "Refresh", exact: true }).click();
+      await expect(page.getByText(/This page or another app window is still in use/)).toBeVisible();
       await expect(page.locator('[data-release="pwa-test-a"]')).toBeVisible();
       await expect(page.getByLabel("PWA draft fixture")).toHaveValue("unfinished work");
     });
@@ -171,18 +177,20 @@ for (const portal of portals) {
       context,
     }) => {
       await controlled(page, origin);
+      await page.evaluate(() => history.replaceState({}, "", "/?source=catalog"));
       const other = await context.newPage();
       await other.goto(origin);
       await expect(other.locator('[data-release="pwa-test-a"]')).toBeVisible();
       await change(page, origin, "b");
-      await page.getByRole("button", { name: "Update now", exact: true }).click();
-      await expect(page.getByText(/^Update deferred\./)).toBeVisible();
+      await page.getByRole("button", { name: "Refresh", exact: true }).click();
+      await expect(page.getByText(/This page or another app window is still in use/)).toBeVisible();
       await expect(other.locator('[data-release="pwa-test-a"]')).toBeVisible();
       await other.close();
-      await page.getByRole("button", { name: "Update now", exact: true }).click();
+      await page.getByRole("button", { name: "Refresh", exact: true }).click();
       await expect(page.locator('[data-release="pwa-test-b"]')).toBeVisible();
+      await expect.poll(() => page.evaluate(() => location.search)).toBe("?source=catalog");
       await change(page, origin, "a");
-      await page.getByRole("button", { name: "Update now", exact: true }).click();
+      await page.getByRole("button", { name: "Refresh", exact: true }).click();
       await expect(page.locator('[data-release="pwa-test-a"]')).toBeVisible();
     });
     test("install guidance and connection controls reflow and remain keyboard reachable", async ({
