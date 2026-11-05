@@ -16,7 +16,7 @@ import {
 import type { PromotionRevision } from "@/api/promotions";
 
 type Props = {
-  revision: PromotionRevision;
+  revision?: PromotionRevision;
   language: "en" | "ta" | "si";
 };
 
@@ -24,11 +24,10 @@ export default function FacebookPagePublishing({ revision, language }: Props) {
   const { t } = useLanguage();
   const location = useLocation();
   const navigate = useNavigate();
-  const caption = {
-    en: revision.captionEn,
-    ta: revision.captionTa,
-    si: revision.captionSi,
-  }[language];
+  const caption = revision
+    ? { en: revision.captionEn, ta: revision.captionTa, si: revision.captionSi }[language]
+    : "";
+  const revisionId = revision?.revisionId;
   const [pages, setPages] = useState<FacebookPage[]>([]);
   const [canConnect, setCanConnect] = useState(false);
   const [pageId, setPageId] = useState("");
@@ -92,16 +91,21 @@ export default function FacebookPagePublishing({ revision, language }: Props) {
   }, [location.hash, location.pathname, location.search, navigate, t]);
 
   useEffect(() => {
-    if (!pageId) {
+    if (!pageId || !revisionId) {
       setPublication(null);
       return;
     }
     const controller = new AbortController();
-    void getFacebookPublication(pageId, revision.revisionId, controller.signal)
+    setPublication(null);
+    void getFacebookPublication(pageId, revisionId, controller.signal)
       .then((result) => !controller.signal.aborted && setPublication(result.publication))
       .catch(() => !controller.signal.aborted && setPublication(null));
     return () => controller.abort();
-  }, [pageId, revision.revisionId]);
+  }, [pageId, revisionId]);
+
+  useEffect(() => {
+    setShowPublishConfirm(false);
+  }, [revisionId]);
 
   async function connect() {
     setError("");
@@ -148,14 +152,14 @@ export default function FacebookPagePublishing({ revision, language }: Props) {
   }
 
   async function publish() {
-    if (!pageId) return;
+    if (!pageId || !revisionId) return;
     setError("");
     setSaving(true);
     try {
       const result = await publishFacebookPage({
         operationId: crypto.randomUUID(),
         pageId,
-        revisionId: revision.revisionId,
+        revisionId,
         language,
       });
       setPublication(result);
@@ -163,7 +167,7 @@ export default function FacebookPagePublishing({ revision, language }: Props) {
       if (result.status !== "published") setError(t("facebookPublishUncertain"));
     } catch {
       try {
-        const result = await getFacebookPublication(pageId, revision.revisionId);
+        const result = await getFacebookPublication(pageId, revisionId);
         setPublication(result.publication);
         setError(result.publication ? "" : t("facebookPublishUncertain"));
       } catch {
@@ -258,7 +262,7 @@ export default function FacebookPagePublishing({ revision, language }: Props) {
               >
                 {t("facebookDisconnectPage")}
               </button>
-              {publication?.status === "published" && publication.postUrl ? (
+              {revision && publication?.status === "published" && publication.postUrl ? (
                 <a
                   href={publication.postUrl}
                   target="_blank"
@@ -267,7 +271,7 @@ export default function FacebookPagePublishing({ revision, language }: Props) {
                 >
                   {t("facebookOpenPublishedPost")}
                 </a>
-              ) : publication ? (
+              ) : revision && publication ? (
                 <span
                   role="status"
                   className="inline-flex min-h-11 items-center text-sm font-semibold text-slate-700"
@@ -278,7 +282,7 @@ export default function FacebookPagePublishing({ revision, language }: Props) {
                       ? t("facebookPublicationFailed")
                       : t("facebookPublicationUncertain")}
                 </span>
-              ) : (
+              ) : revision ? (
                 <button
                   type="button"
                   disabled={saving}
@@ -287,12 +291,12 @@ export default function FacebookPagePublishing({ revision, language }: Props) {
                 >
                   {t("facebookPublishPage")}
                 </button>
-              )}
+              ) : null}
             </div>
           )}
         </>
       )}
-      {showPublishConfirm && pageId && (
+      {showPublishConfirm && pageId && revision && (
         <Dialog
           kicker={t("facebookPublishingTitle")}
           title={t("facebookConfirmPublishTitle")}

@@ -65,6 +65,16 @@ function renderPublishing(initialEntry = "/") {
   );
 }
 
+function renderConnectionOnly() {
+  return render(
+    <MemoryRouter>
+      <LanguageProvider fixedLanguage="en">
+        <FacebookPagePublishing language="en" />
+      </LanguageProvider>
+    </MemoryRouter>,
+  );
+}
+
 beforeEach(() => {
   mocks.listPages.mockResolvedValue({
     canConnect: true,
@@ -97,6 +107,14 @@ afterEach(() => {
 });
 
 describe("Facebook Page publishing", () => {
+  it("allows Page connection setup without a promotion revision", async () => {
+    mocks.listPages.mockResolvedValueOnce({ canConnect: true, pages: [] });
+    renderConnectionOnly();
+
+    expect(await screen.findByRole("button", { name: "Connect Facebook Page" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Publish approved post" })).toBeNull();
+  });
+
   it("requires explicit confirmation and then displays the published post", async () => {
     renderPublishing();
 

@@ -44,19 +44,30 @@ and [`validate_prod_env.py`](../scripts/validate_prod_env.py).
   lifecycle. Application and worker startup wait for this one-shot initializer
   to complete successfully. Artifacts are retrieved only through authenticated
   Super Admin endpoints.
-- Facebook Page publishing remains unavailable until `FACEBOOK_APP_ID`,
-  `FACEBOOK_APP_SECRET`, and a stable `RUNTIME_SETTINGS_ENCRYPTION_KEY` are
-  configured through the production secret store. Register the exact callback
-  `https://api.${BASE_DOMAIN}/api/v1/admin/facebook/callback` in Meta and set
-  `FACEBOOK_OAUTH_REDIRECT_URI` to the same value. A live app also requires the
-  Meta privacy-policy/data-deletion settings, business verification, and
-  approved Page publishing permissions. Do not switch the app to live mode or
-  deploy migration 075 until those external prerequisites and the Recovery
-  Point controlled release are qualified.
+- Facebook Page OAuth/publishing code and migration 075 are deployed. Meta's
+  production callback (`https://api.alphatradecentre.com/api/v1/admin/facebook/callback`)
+  and privacy, terms, and data-deletion URLs are configured. The app remains in
+  development mode, where only app-role users can exercise permissions. This
+  release exposes Admin Page connection controls independently of promotion
+  selection; actual publishing still requires an approved revision and explicit
+  confirmation. Meta's App Review dashboard currently says Not submitted,
+  `pages_manage_posts` is absent from its new-request list, business
+  verification is incomplete, and the contact email is unverified. A first-party
+  development test remains unverified until production credentials and Page
+  authorization are checked. Meta describes Tech Provider as the path for apps serving
+  clients or other business portfolios; the dashboard warns that this choice is
+  irreversible. Do not select it for the current own-business scope. Before an
+  owned-Page pilot, verify `FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET`,
+  `FACEBOOK_OAUTH_REDIRECT_URI` (the exact callback above), and a stable
+  `RUNTIME_SETTINGS_ENCRYPTION_KEY` in the protected production secret store.
+  Do not expose secret values in logs. Broader access to non-owned Page data or
+  non-role users requires the applicable Meta App Review/access level and
+  business verification. See [Meta App Modes](https://developers.facebook.com/documentation/development/build-and-test/app-modes)
+  and [Meta Marketing API use cases](https://developers.facebook.com/documentation/development/create-an-app/marketing-api-use-cases).
 
 ## Group 1 authorization cutover gate
 
-The local repository source head is `075_meta_facebook_publishing`; migration 073 prepares a disabled order-event outbox without a live sender or scheduled delivery, and migration 075 adds encrypted Meta Page credentials and publication receipts under a Recovery Point controlled release. Production remains on schema 074 until that release is separately qualified. Migrations 070–072 add task comments/reminders, Buyer order-update preferences, and recovery-controlled promotion approvals. This does not establish the live database head or activation state. The combined Group 1 candidate includes high-risk migrations 059–061 and 063, requires a verified Recovery Point, and rejects older role-only authorization behavior. The automatic release path must block newly staged high-risk revisions.
+The local repository source head is `075_meta_facebook_publishing`; migration 073 prepares a disabled order-event outbox without a live sender or scheduled delivery, and migration 075 adds encrypted Meta Page credentials and publication receipts. Before this release, the API readiness response reported release `cc5ea9b3fc47c7c150619d30f8825c407ac78e02` with database and auth dependencies healthy; release evidence records migration 075 under Recovery Point `RP-20261104-221353`. Migrations 070–072 add task comments/reminders, Buyer order-update preferences, and recovery-controlled promotion approvals. The combined Group 1 candidate includes high-risk migrations 059–061 and 063, requires a verified Recovery Point, and rejects older role-only authorization behavior. The automatic release path must block newly staged high-risk revisions.
 This documentation update authorizes no production operation.
 
 Migration 069 independently adds opt-in staff low-stock alerts. It is

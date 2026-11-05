@@ -581,9 +581,12 @@ export default function PromotionWorkflowSection() {
         </p>
       )}
       {!loading && products.length === 0 && (
-        <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
-          {t("promotionNoEligibleProducts")}
-        </p>
+        <>
+          <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+            {t("promotionNoEligibleProducts")}
+          </p>
+          <FacebookPagePublishing language={handoffLanguage} />
+        </>
       )}
       {!loading && products.length > 0 && (
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(18rem,.85fr)]">
@@ -833,6 +836,11 @@ export default function PromotionWorkflowSection() {
               </div>
             </div>
 
+            <FacebookPagePublishing
+              revision={selected && canPublish ? selected : undefined}
+              language={handoffLanguage}
+            />
+
             {selected && <PromotionOutcomesPanel revisionId={selected.revisionId} />}
 
             {selected && canPublish && (
@@ -902,7 +910,6 @@ export default function PromotionWorkflowSection() {
                     {t("promotionShareOptions")}
                   </button>
                 </div>
-                <FacebookPagePublishing revision={selected} language={handoffLanguage} />
                 <p className="text-xs text-slate-600">
                   {Object.keys(selected.audience).length === 0
                     ? t("audienceAllActive")

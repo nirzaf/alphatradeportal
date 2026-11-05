@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { LanguageProvider as BaseLanguageProvider, QueryProvider } from "@alphatrade/shared";
@@ -444,9 +445,11 @@ describe("admin UI release coverage", () => {
       scheduleVersion: 0,
     });
     render(
-      <LanguageProvider>
-        <BusinessContentSection />
-      </LanguageProvider>,
+      <MemoryRouter>
+        <LanguageProvider>
+          <BusinessContentSection />
+        </LanguageProvider>
+      </MemoryRouter>,
     );
     expect(await screen.findByRole("heading", { name: "Marketing Hub" })).toBeTruthy();
     expect(await screen.findByRole("heading", { name: "Promotions and review" })).toBeTruthy();
