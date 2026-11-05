@@ -260,19 +260,13 @@ export const en = {
   pwaRetry: "Retry connection",
   pwaChecking: "Checking connection…",
   pwaUnavailable: "The server is unavailable. Please try again.",
-  pwaUpdateAvailable: "Update available",
-  pwaUpdateSignOut:
-    "Sign out before updating. Save your work first; you can dismiss this notice with Later.",
-  pwaUpdateFinishWork:
-    "Finish your current work, then close and reopen this window before updating.",
-  pwaUpdateNow: "Update now",
-  pwaLater: "Later",
-  pwaUpdateSafety:
-    "To update safely, finish your work, sign out, and close other app windows. Edited forms defer updates until this window is reopened.",
+  pwaUpdateAvailable: "Update ready",
+  pwaUpdateFinishWork: "An operation is in progress. Wait for it to finish before refreshing.",
+  pwaUpdateNow: "Refresh",
+  pwaLater: "Close update notice",
   pwaUpdateDeferred:
-    "Update deferred. Finish any forms or operations and close other app windows, then reopen the app.",
-  pwaUpdatingHelp:
-    "Keep this window open while the update activates. If it takes too long, close and reopen the app.",
+    "This page or another app window is still in use. Keep working and try refreshing again later.",
+  pwaUpdatingHelp: "Keep this page open; it will refresh into the new version automatically.",
   pwaUpdating: "Updating app…",
 
   offerNotScheduled: "Preview: not scheduled",

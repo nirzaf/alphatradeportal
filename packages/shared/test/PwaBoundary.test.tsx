@@ -50,6 +50,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  state.user = null;
   vi.unstubAllGlobals();
 });
 describe("PWA safety boundary", () => {
@@ -90,8 +91,7 @@ describe("PWA safety boundary", () => {
     expect(state.refreshUser).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("button", { name: "Read public guide" })).toBeNull();
   });
-  it("never activates automatically and defers updates for an authenticated user", async () => {
-    state.user = { id: 1 };
+  it("shows a compact update notice that can be closed without reloading", async () => {
     const postMessage = vi.fn();
     state.register.mockResolvedValue({
       waiting: { postMessage },
@@ -99,17 +99,21 @@ describe("PWA safety boundary", () => {
       removeEventListener: vi.fn(),
       update: vi.fn().mockResolvedValue(undefined),
     });
-    mount();
-    await screen.findByRole("button", { name: "Update now" });
+    mount(true, "");
+    const notice = await screen.findByRole("region", { name: en.pwaUpdateAvailable });
+    expect(notice.className).toContain("top-[calc(");
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(postMessage).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Update now" }));
-    expect(screen.getByText(en.pwaUpdateSignOut)).toBeTruthy();
-    expect((screen.getByRole("button", { name: "Update now" }) as HTMLButtonElement).disabled).toBe(
-      true,
+    fireEvent.click(screen.getByRole("button", { name: en.pwaLater }));
+    expect(screen.queryByRole("region", { name: en.pwaUpdateAvailable })).toBeNull();
+    expect(screen.getByRole("button", { name: "Submit order" })).toBeTruthy();
+    expect(state.reload).not.toHaveBeenCalled();
+    fireEvent.click(
+      screen.getByRole("complementary", { name: en.pwaAppOptions }).querySelector("summary")!,
     );
+    fireEvent.click(screen.getByRole("button", { name: en.pwaUpdateAvailable }));
+    expect(screen.getByRole("region", { name: en.pwaUpdateAvailable })).toBeTruthy();
     expect(postMessage).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Later" }));
-    expect(screen.queryByRole("button", { name: "Update now" })).toBeNull();
   });
   it("prompts installation only from a user click and never declares success", async () => {
     mount();
@@ -125,7 +129,7 @@ describe("PWA safety boundary", () => {
   });
 });
 
-it("activates once only after an exclusive safe-window grant, then reloads the consenting window", async () => {
+it("lets a signed-in user refresh once an exclusive safe-window grant is available", async () => {
   const worker = Object.assign(new EventTarget(), {
     state: "installed",
     postMessage: vi.fn(() => {
@@ -140,6 +144,7 @@ it("activates once only after an exclusive safe-window grant, then reloads the c
       Promise.resolve(callback({ name: "test", mode: options.mode })),
   );
   Object.defineProperty(navigator, "locks", { configurable: true, value: { request } });
+  state.user = { id: 1 };
   state.register.mockResolvedValue({
     waiting: worker,
     addEventListener: vi.fn(),
@@ -147,12 +152,18 @@ it("activates once only after an exclusive safe-window grant, then reloads the c
     update: vi.fn().mockResolvedValue(undefined),
   });
   mount(true, "");
-  await screen.findByRole("button", { name: "Update now" });
+  const search = document.createElement("input");
+  search.type = "search";
+  search.value = "tea";
+  screen.getByRole("textbox", { name: "Draft" }).parentElement!.append(search);
+  await screen.findByRole("button", { name: en.pwaUpdateNow });
   expect(worker.postMessage).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "Update now" }));
+  fireEvent.click(screen.getByRole("button", { name: en.pwaUpdateNow }));
   await waitFor(() => expect(state.reload).toHaveBeenCalledTimes(1));
   expect(worker.postMessage).toHaveBeenCalledExactlyOnceWith({ type: "SKIP_WAITING" });
   expect(request.mock.calls.some((call) => call[1].mode === "exclusive")).toBe(true);
+  expect(state.user).toEqual({ id: 1 });
+  expect(state.refreshUser).not.toHaveBeenCalled();
 });
 it("discovers an installed update without activating it and hides installation after appinstalled", async () => {
   const installing = Object.assign(new EventTarget(), { state: "installing" });
@@ -173,7 +184,7 @@ it("discovers an installed update without activating it and hides installation a
     installing.state = "installed";
     installing.dispatchEvent(new Event("statechange"));
   });
-  await screen.findByRole("button", { name: "Update now" });
+  await screen.findByRole("button", { name: en.pwaUpdateNow });
   expect(state.reload).not.toHaveBeenCalled();
   act(() => window.dispatchEvent(new Event("appinstalled")));
   expect(screen.queryByRole("button", { name: "Install app" })).toBeNull();
@@ -216,15 +227,17 @@ it("keeps a slow activation guarded and reloads only once if activation arrives 
     update: vi.fn().mockResolvedValue(undefined),
   });
   mount(true, "");
-  await screen.findByRole("button", { name: "Update now" });
+  await screen.findByRole("button", { name: en.pwaUpdateNow });
   vi.useFakeTimers();
   try {
-    fireEvent.click(screen.getByRole("button", { name: "Update now" }));
+    fireEvent.click(screen.getByRole("button", { name: en.pwaUpdateNow }));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(15001);
     });
     expect(state.reload).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Update now" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("button", { name: en.pwaUpdateNow }).hasAttribute("disabled")).toBe(
+      true,
+    );
     expect(document.querySelector("[inert]")).not.toBeNull();
     await act(async () => {
       worker.state = "activating";
@@ -247,8 +260,8 @@ it("defers for prefilled signed-out forms even without a trusted input event", a
     update: vi.fn().mockResolvedValue(undefined),
   });
   mount();
-  await screen.findByRole("button", { name: "Update now" });
-  fireEvent.click(screen.getByRole("button", { name: "Update now" }));
+  await screen.findByRole("button", { name: en.pwaUpdateNow });
+  fireEvent.click(screen.getByRole("button", { name: en.pwaUpdateNow }));
   expect(postMessage).not.toHaveBeenCalled();
   expect(screen.getByText(en.pwaUpdateDeferred)).toBeTruthy();
 });
@@ -262,7 +275,7 @@ it("explains and disables activation during an in-flight mutation, then restores
     update: vi.fn().mockResolvedValue(undefined),
   });
   const client = mount(true, "");
-  const update = await screen.findByRole("button", { name: "Update now" });
+  const update = await screen.findByRole("button", { name: en.pwaUpdateNow });
   let finish = () => {};
   const pending = new Promise<void>((resolve) => {
     finish = resolve;
