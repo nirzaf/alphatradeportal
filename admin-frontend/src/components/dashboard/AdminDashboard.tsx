@@ -312,6 +312,7 @@ function AdminDashboardContent({
   } = queryState;
   const isCatalogStaff = user?.role === "catalog_staff";
   const access = useEffectiveAccess();
+  const canWriteCatalog = access.can("catalog.write");
   const taskScope = JSON.stringify([
     access.principalKey,
     access.data?.portal_role ?? null,
@@ -810,14 +811,21 @@ function AdminDashboardContent({
   );
 
   useEffect(() => {
-    if (!showAddProduct || newProductId !== null || !newProduct.sku.trim()) {
+    const sku = showAddProduct && newProductId === null ? newProduct.sku : editingProduct?.sku;
+    const excludeProductId =
+      showAddProduct && newProductId === null ? undefined : editingProduct?.id;
+    if (!sku?.trim() || (!showAddProduct && !canWriteCatalog)) {
       setSkuAvailable(null);
       return;
     }
+    setSkuAvailable(null);
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       try {
-        const response = await checkSkuAvailability(newProduct.sku.trim(), controller.signal);
+        const response =
+          excludeProductId === undefined
+            ? await checkSkuAvailability(sku.trim(), controller.signal)
+            : await checkSkuAvailability(sku.trim(), controller.signal, excludeProductId);
         setSkuAvailable(response.available);
       } catch (error) {
         if (!isAbortError(error, controller.signal)) setSkuAvailable(null);
@@ -827,7 +835,16 @@ function AdminDashboardContent({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [showAddProduct, newProductId, newProduct.sku]);
+  }, [
+    showAddProduct,
+    newProductId,
+    newProduct.sku,
+    editingProduct?.id,
+    editingProduct?.sku,
+    access.principalKey,
+    access.data?.access_version,
+    canWriteCatalog,
+  ]);
 
   async function applyBuyerStatus(
     id: number,
@@ -990,11 +1007,14 @@ function AdminDashboardContent({
     if (Object.keys(errors).length) reportProductValidation(errors);
   }
 
-  function validateProductForm(form: Omit<ProductFormState, "image_urls">): ProductFormErrors {
+  function validateProductForm(
+    form: Omit<ProductFormState, "image_urls">,
+    requireSku = false,
+  ): ProductFormErrors {
     const errors: ProductFormErrors = {};
-    // SKU is optional: blank values are generated server-side. Only non-blank
-    // values are validated here; availability is checked live when present.
-    if (form.sku.trim() && form.sku.trim().length > 60) errors.sku = t("catalogInvalidField");
+    // Blank SKUs are generated only when creating; edits must retain a SKU.
+    if (!form.sku.trim() && requireSku) errors.sku = t("skuRequired");
+    else if (form.sku.trim().length > 60) errors.sku = t("catalogInvalidField");
     if (!form.name.trim()) errors.name = t("productNameRequired");
     if (!form.category.trim()) errors.category = t("categoryRequired");
     const lowStockThreshold = form.low_stock_threshold?.trim();
@@ -1769,7 +1789,7 @@ function AdminDashboardContent({
       setCatalogError(t("catalogRefreshRequired"));
       return;
     }
-    const errors = validateProductForm(editingProduct);
+    const errors = validateProductForm(editingProduct, true);
     reportProductValidation(errors);
     if (Object.keys(errors).length) return;
     productEditInFlight.current = true;
@@ -1778,6 +1798,7 @@ function AdminDashboardContent({
       setCatalogError("");
       const stagedUrls = new Set(stagedUploads.map((upload) => upload.url));
       const payload = {
+        sku: editingProduct.sku.trim(),
         name: editingProduct.name,
         description: editingProduct.description ?? "",
         category: editingProduct.category,
@@ -2832,7 +2853,9 @@ function AdminDashboardContent({
                         }}
                         errors={productFormErrors}
                         validationAttempt={productValidationAttempt}
-                        skuEditable={false}
+                        skuEditable={canWriteCatalog}
+                        skuOptional={false}
+                        skuAvailable={skuAvailable}
                         showLowStockThreshold={access.can("inventory.alerts.manage")}
                         disabled={productSaving || productDetailLoading || imageUploading}
                         imagesLoading={productDetailLoading}
@@ -2960,7 +2983,9 @@ function AdminDashboardContent({
                           type="submit"
                           className="min-h-[40px] px-5 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors flex items-center gap-1.5"
                           pending={productSaving}
-                          disabled={productDetailLoading || imageUploading}
+                          disabled={
+                            productDetailLoading || imageUploading || skuAvailable === false
+                          }
                           pendingLabel={t("saving")}
                         >
                           <Check size={14} aria-hidden="true" /> {t("saveChanges")}

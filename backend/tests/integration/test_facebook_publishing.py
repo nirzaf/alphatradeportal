@@ -242,3 +242,88 @@ async def test_oauth_connects_encrypted_page_and_publishes_only_approved_revisio
             )
             is None
         )
+
+
+@pytest.mark.asyncio
+async def test_elevated_super_admin_can_open_marketing_hub_and_connect_page(
+    api_client, monkeypatch
+):
+    from app.platform.auth import jwt_verifier
+
+    monkeypatch.setattr(settings, "facebook_app_id", "test-app-id")
+    monkeypatch.setattr(settings, "facebook_app_secret", SecretStr("test-app-secret"))
+    monkeypatch.setattr(settings, "runtime_settings_encryption_key", "test-encryption-key")
+    original_verifier = jwt_verifier.verify_access_token
+
+    async def verify_access_token(token):
+        if token == "expired-super-token":
+            expired_at = int(time.time()) - 8 * 24 * 60 * 60
+            return {
+                "sub": "integration-super",
+                "email": "integration-super@example.test",
+                "session_id": "integration-super-session",
+                "super_admin_elevated": True,
+                "super_admin_elevated_at": expired_at,
+                "super_admin_elevated_until": expired_at + 7 * 24 * 60 * 60,
+            }
+        claims = await original_verifier(token)
+        return claims | {"exp": int(time.time()) + 3600} if token == "super-token" else claims
+
+    monkeypatch.setattr(jwt_verifier, "verify_access_token", verify_access_token)
+    async with engine.begin() as db:
+        await db.execute(
+            text(
+                'UPDATE auth_sessions SET "superAdminVerifiedAt"=NOW() '
+                "WHERE id='integration-super-session'"
+            )
+        )
+
+    super_headers = {"Authorization": "Bearer super-token"}
+    pages = await api_client.get("/api/v1/admin/facebook/pages", headers=super_headers)
+    assert pages.status_code == 200, pages.text
+    assert pages.json() == {"canConnect": True, "pages": []}
+
+    promotions = await api_client.get("/api/v1/admin/promotions", headers=super_headers)
+    assert promotions.status_code == 200, promotions.text
+    products = await api_client.get("/api/v1/admin/promotions/products", headers=super_headers)
+    assert products.status_code == 200, products.text
+    assert products.json()
+
+    stale_pages = await api_client.get(
+        "/api/v1/admin/facebook/pages",
+        headers={"Authorization": "Bearer expired-super-token"},
+    )
+    assert stale_pages.status_code == 403
+
+    graph = FakeGraphClient()
+
+    async def get_graph_client(*args, **kwargs):
+        return graph
+
+    monkeypatch.setattr(
+        "app.modules.administration.facebook_publishing_router.get_http_client",
+        get_graph_client,
+    )
+    started = await api_client.post("/api/v1/admin/facebook/oauth/start", headers=super_headers)
+    assert started.status_code == 200, started.text
+    authorize = urlsplit(started.json()["authorizeUrl"])
+    state = parse_qs(authorize.query)["state"][0]
+    callback = await api_client.get(
+        "/api/v1/admin/facebook/callback",
+        params={"state": state, "code": "synthetic-oauth-code"},
+    )
+    assert callback.status_code == 303
+    handoff = parse_qs(urlsplit(callback.headers["location"]).fragment)["facebook_handoff"][0]
+    candidates = await api_client.post(
+        "/api/v1/admin/facebook/oauth/candidates",
+        headers=super_headers,
+        json={"handoffCode": handoff},
+    )
+    assert candidates.status_code == 200, candidates.text
+    connected = await api_client.post(
+        "/api/v1/admin/facebook/oauth/complete",
+        headers=super_headers,
+        json={"handoffCode": handoff, "pageId": "123456789"},
+    )
+    assert connected.status_code == 200, connected.text
+    assert connected.json()["pageId"] == "123456789"

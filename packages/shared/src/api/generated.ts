@@ -8497,6 +8497,8 @@ export interface components {
         ProductPatch: {
             /** Expected Updated At */
             expected_updated_at?: string | null;
+            /** Sku */
+            sku?: string;
             /** Name */
             name?: string | null;
             /** Description */
@@ -14677,6 +14679,7 @@ export interface operations {
         parameters: {
             query: {
                 sku: string;
+                exclude_product_id?: number | null;
             };
             header?: never;
             path?: never;

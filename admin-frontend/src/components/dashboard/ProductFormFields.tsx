@@ -68,6 +68,7 @@ type Props = {
   onRetryCategories?: () => void;
   errors: ProductFormErrors;
   skuEditable: boolean;
+  skuOptional?: boolean;
   skuAvailable?: boolean | null;
   showLowStockThreshold?: boolean;
   disabled?: boolean;
@@ -155,6 +156,7 @@ export default function ProductFormFields({
   onRetryCategories,
   errors,
   skuEditable,
+  skuOptional = skuEditable,
   skuAvailable,
   showLowStockThreshold = false,
   disabled,
@@ -320,7 +322,7 @@ export default function ProductFormFields({
       <label className="block text-xs font-bold text-slate-700 space-y-1.5">
         <span className="flex items-center gap-2">
           <span>{t("sku")}</span>
-          {skuEditable && (
+          {skuEditable && skuOptional && (
             <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-slate-500">
               {t("optional")}
             </span>
@@ -333,6 +335,14 @@ export default function ProductFormFields({
           value={value.sku}
           onChange={(event) => onFieldChange("sku", event.target.value)}
           aria-invalid={Boolean(errors.sku) || skuAvailable === false}
+          aria-describedby={
+            errors.sku
+              ? "product-sku-error"
+              : skuEditable && skuAvailable === false
+                ? "product-sku-availability-error"
+                : undefined
+          }
+          required={skuEditable && !skuOptional}
           readOnly={!skuEditable}
           className={`w-full rounded-xl border ${errors.sku || skuAvailable === false ? "border-red-300" : "border-slate-300"} ${!skuEditable ? "bg-slate-100 text-slate-500 cursor-not-allowed" : "bg-white text-ink"} px-3.5 py-2.5 text-xs placeholder:text-slate-400 focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/20 focus-visible:outline-none transition-colors`}
           disabled={!canChangeField("sku")}
@@ -343,7 +353,10 @@ export default function ProductFormFields({
           </small>
         )}
         {skuEditable && skuAvailable === false && (
-          <small className="block text-xs font-semibold text-red-600 mt-1">
+          <small
+            id="product-sku-availability-error"
+            className="block text-xs font-semibold text-red-600 mt-1"
+          >
             {t("skuAlreadyExists")}
           </small>
         )}
@@ -352,7 +365,7 @@ export default function ProductFormFields({
             {t("skuAvailable")}
           </small>
         )}
-        {skuEditable && !value.sku.trim() && !errors.sku && (
+        {skuEditable && skuOptional && !value.sku.trim() && !errors.sku && (
           <small className="block text-xs font-semibold text-slate-500 mt-1">
             {t("skuOptionalHint")}
           </small>
