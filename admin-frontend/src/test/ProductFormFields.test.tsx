@@ -520,7 +520,11 @@ describe("ProductFormFields localization tabs", () => {
 describe("ProductFormFields optional SKU", () => {
   afterEach(() => cleanup());
 
-  function renderEditable(value: ProductFormState, skuAvailable: boolean | null = null) {
+  function renderEditable(
+    value: ProductFormState,
+    skuAvailable: boolean | null = null,
+    skuOptional = true,
+  ) {
     return render(
       <LanguageProvider fixedLanguage="en">
         <ProductFormFields
@@ -528,6 +532,7 @@ describe("ProductFormFields optional SKU", () => {
           categories={categories}
           errors={{}}
           skuEditable
+          skuOptional={skuOptional}
           skuAvailable={skuAvailable}
           imageUploading={false}
           pendingPreviews={[]}
@@ -556,6 +561,15 @@ describe("ProductFormFields optional SKU", () => {
     const sku = screen.getByLabelText(/SKU/) as HTMLInputElement;
     expect(sku.readOnly).toBe(true);
     expect(sku.value).toBe("ATC-GH-261013-A7K9Q2");
+    expect(screen.queryByText("Optional")).toBeNull();
+    expect(screen.queryByText("Leave blank to auto-generate.")).toBeNull();
+  });
+
+  it("renders an editable required SKU without creation-only guidance", () => {
+    renderEditable(baseValue, null, false);
+    const sku = screen.getByRole("textbox", { name: "SKU" }) as HTMLInputElement;
+    expect(sku.readOnly).toBe(false);
+    expect(sku.required).toBe(true);
     expect(screen.queryByText("Optional")).toBeNull();
     expect(screen.queryByText("Leave blank to auto-generate.")).toBeNull();
   });

@@ -5727,6 +5727,23 @@
               "maxLength": 60,
               "title": "Sku"
             }
+          },
+          {
+            "name": "exclude_product_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Exclude Product Id"
+            }
           }
         ],
         "responses": {
@@ -28968,6 +28985,11 @@
               }
             ],
             "title": "Expected Updated At"
+          },
+          "sku": {
+            "type": "string",
+            "maxLength": 60,
+            "title": "Sku"
           },
           "name": {
             "anyOf": [

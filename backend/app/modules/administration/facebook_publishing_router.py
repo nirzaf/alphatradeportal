@@ -27,11 +27,16 @@ from app.modules.administration.facebook_publishing_models import (
 )
 from app.modules.administration.promotion_service import approved_promotion_revision
 from app.modules.buyers.public import User
-from app.platform.auth.access import AUTH_SESSIONS, SUPER_ADMIN_ELEVATION_TTL_SECONDS, Admin
+from app.platform.auth.access import (
+    AUTH_SESSIONS,
+    SUPER_ADMIN_ELEVATION_TTL_SECONDS,
+    Admin,
+    require_role,
+)
 from app.platform.auth.identity import AuthenticatedUser
 from app.platform.auth.jwt_verifier import CurrentIdentity
 from app.platform.auth.normal_session import recheck_normal_session
-from app.platform.auth.policy import policy_lock, require_permissions
+from app.platform.auth.policy import current_policy, policy_lock, require_permissions
 from app.platform.database.database import get_commit_before_response_db, get_db
 from app.platform.http.client import get_http_client
 from app.platform.observability.audit import record_event
@@ -153,8 +158,17 @@ def _admin_redirect(*, handoff: str | None = None, error: str | None = None) -> 
     )
 
 
-async def _require_marketing_permission(actor: AuthenticatedUser, db: AsyncSession) -> None:
+async def _require_marketing_permission(
+    actor: AuthenticatedUser, identity: CurrentIdentity, db: AsyncSession
+) -> None:
     await policy_lock(db)
+    if actor.role == "super_admin":
+        policy = await current_policy(actor, db, refresh=True)
+        profile = policy["user"]
+        if profile is None or profile.status != "active" or profile.role != actor.role:
+            raise HTTPException(status_code=403, detail="ACCESS_POLICY_INVALID")
+        await require_role("admin")(profile, identity, db)
+        return
     await require_permissions(actor, db, _PUBLISH_PERMISSION)
 
 
@@ -197,7 +211,8 @@ async def _assert_oauth_owner(
     session_is_valid = await db.scalar(session_query)
     if session_is_valid is None:
         raise HTTPException(status_code=401, detail="FACEBOOK_OAUTH_SESSION_EXPIRED")
-    await require_permissions(actor, db, _PUBLISH_PERMISSION)
+    if actor.role != "super_admin":
+        await require_permissions(actor, db, _PUBLISH_PERMISSION)
 
 
 async def _graph_json(method: str, path: str, **kwargs: Any) -> dict:
@@ -235,7 +250,7 @@ async def start_facebook_oauth(
     if identity.get("support_session_id"):
         raise HTTPException(status_code=403, detail="SUPPORT_SESSION_NOT_ALLOWED")
     await recheck_normal_session(identity, db)
-    await _require_marketing_permission(actor, db)
+    await _require_marketing_permission(actor, identity, db)
     if actor.auth_user_id is None or identity.get("session_id") is None:
         raise HTTPException(status_code=401, detail="STAFF_SESSION_REQUIRED")
 
@@ -514,7 +529,7 @@ async def list_facebook_pages(
 ) -> PagesOut:
     if identity.get("support_session_id"):
         raise HTTPException(status_code=403, detail="SUPPORT_SESSION_NOT_ALLOWED")
-    await require_permissions(actor, db, _PUBLISH_PERMISSION)
+    await _require_marketing_permission(actor, identity, db)
     rows = (
         await db.scalars(
             select(FacebookPageConnection)
@@ -543,7 +558,7 @@ async def disconnect_facebook_page(
 ) -> None:
     if identity.get("support_session_id"):
         raise HTTPException(status_code=403, detail="SUPPORT_SESSION_NOT_ALLOWED")
-    await _require_marketing_permission(actor, db)
+    await _require_marketing_permission(actor, identity, db)
     connection = await db.get(FacebookPageConnection, page_id, with_for_update=True)
     if connection is not None:
         was_connected = connection.connected
@@ -590,7 +605,7 @@ async def get_facebook_publication(
 ) -> PublicationStatusOut:
     if identity.get("support_session_id"):
         raise HTTPException(status_code=403, detail="SUPPORT_SESSION_NOT_ALLOWED")
-    await require_permissions(actor, db, _PUBLISH_PERMISSION)
+    await _require_marketing_permission(actor, identity, db)
     row = await db.scalar(
         select(FacebookPublication).where(
             FacebookPublication.page_id == page_id,
@@ -610,7 +625,7 @@ async def publish_facebook_page(
     if identity.get("support_session_id"):
         raise HTTPException(status_code=403, detail="SUPPORT_SESSION_NOT_ALLOWED")
     await recheck_normal_session(identity, db)
-    await _require_marketing_permission(actor, db)
+    await _require_marketing_permission(actor, identity, db)
     revision = await approved_promotion_revision(db, body.revision_id, lock=True)
     connection = await db.get(FacebookPageConnection, body.page_id, with_for_update=True)
     if connection is None or not connection.connected:

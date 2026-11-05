@@ -1951,6 +1951,39 @@ describe("admin application workflows", () => {
     expect(window.location.search).not.toContain("productId");
   });
 
+  it("edits a product SKU from the catalog form and checks uniqueness excluding that product", async () => {
+    vi.mocked(checkSkuAvailability).mockResolvedValue({ available: true });
+    window.history.replaceState(null, "", "/?section=catalog");
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
+    await screen.findByRole("heading", { name: "Tea" });
+    const sku = screen.getByRole("textbox", { name: "SKU" }) as HTMLInputElement;
+    await waitFor(() => expect(sku.closest("fieldset")?.disabled).toBe(false));
+    expect(sku.readOnly).toBe(false);
+    expect(sku.required).toBe(true);
+    fireEvent.change(sku, { target: { value: "TEA-UPDATED" } });
+    await waitFor(() =>
+      expect(checkSkuAvailability).toHaveBeenCalledWith("TEA-UPDATED", expect.any(AbortSignal), 1),
+    );
+    const saveChanges = screen.getByRole("button", { name: "Save changes" });
+    await waitFor(() => expect((saveChanges as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(saveChanges);
+    await waitFor(() =>
+      expect(patchProduct).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({
+          sku: "TEA-UPDATED",
+          expected_updated_at: "2026-08-14T07:00:00Z",
+        }),
+      ),
+    );
+  });
+
   it.each(adminTransitionSequences)(
     "[NAV-ADMIN-001 NAV-ADMIN-002 NAV-ADMIN-004 NAV-ADMIN-005 NAV-ADMIN-007] preserves Admin route invariants for $name",
     async ({ actions }) => {

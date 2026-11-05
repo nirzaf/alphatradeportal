@@ -981,6 +981,9 @@ class ProductReplace(ProductCreate):
 
 class ProductPatch(CatalogInput):
     expected_updated_at: datetime | None = None
+    sku: StrictStr | None = Field(
+        default=None, max_length=SKU_MAX_LENGTH, json_schema_extra=omittable_non_null_schema
+    )
     name: str | None = Field(default=None, min_length=1, max_length=180)
     description: str | None = Field(default=None, max_length=10000)
     category: str | None = Field(default=None, min_length=1, max_length=100)
@@ -1020,6 +1023,17 @@ class ProductPatch(CatalogInput):
     @classmethod
     def trim_optional_strings(cls, value: Any) -> Any:
         return value.strip() if isinstance(value, str) else value
+
+    @field_validator("sku", mode="before")
+    @classmethod
+    def require_nonblank_sku(cls, value: Any) -> Any:
+        if value is None:
+            raise ValueError("This field cannot be null")
+        if isinstance(value, str):
+            value = value.strip()
+            if not value:
+                raise ValueError("SKU cannot be blank")
+        return value
 
     @field_validator("additional_category_ids", mode="before")
     @classmethod
@@ -1252,13 +1266,15 @@ async def sku_availability(
     sku: Annotated[str, Query(min_length=1, max_length=60)],
     db: Annotated[AsyncSession, Depends(get_catalog_db, scope="function")],
     _admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
+    exclude_product_id: Annotated[int | None, Query(ge=1)] = None,
 ) -> dict[str, bool]:
     normalized_sku = sku.strip()
     if not normalized_sku:
         raise HTTPException(status_code=422, detail="SKU_REQUIRED")
-    existing = (
-        await db.execute(select(Product.id).where(Product.sku == normalized_sku))
-    ).scalar_one_or_none()
+    statement = select(Product.id).where(Product.sku == normalized_sku)
+    if exclude_product_id is not None:
+        statement = statement.where(Product.id != exclude_product_id)
+    existing = (await db.execute(statement)).scalar_one_or_none()
     return {"available": existing is None}
 
 
@@ -1557,6 +1573,11 @@ async def patch_product(
     )
     pricing_before = product_pricing_state(product)
     require_edit_precondition(product, expected)
+    requested_sku = updates.get("sku")
+    if requested_sku is not None and requested_sku != product.sku:
+        conflict = await db.scalar(select(Product.id).where(Product.sku == requested_sku))
+        if conflict is not None and conflict != product.id:
+            raise field_error("sku", "SKU_ALREADY_EXISTS", "SKU already exists", status=409)
     target_name = updates.get("category", product.category)
     category = category_for_write(
         categories,
@@ -1592,6 +1613,7 @@ async def patch_product(
     if requested_additional_ids is not None:
         permission_projection["additional_category_ids"] = requested_additional_ids
     await authorize_product_changes(db, admin, permission_projection, product)
+    updates.pop("sku", None)
     requested_images = updates.pop("image_urls", None)
     upload_ids = updates.pop("staged_upload_ids", [])
     staged_records = await inspect_uploads(db, actor_user_id=admin.id, upload_ids=upload_ids)
@@ -1624,18 +1646,28 @@ async def patch_product(
     )
     if image_urls is not None:
         await sync_product_images(db, product, image_urls, lifecycle_locked=True)
+    if requested_sku is not None:
+        product.sku = requested_sku
     product.updated_at = func.clock_timestamp()
-    await record_audit_event(
-        db,
-        event_type="price_changed" if price_changed else "product_updated",
-        actor_id=admin.id,
-        target_type="product",
-        target_id=_product_audit_target_id(product),
-        previous=previous,
-        new=_audit_product_state(product),
-        request_id=request.headers.get("x-request-id"),
-    )
-    await db.flush()
+    try:
+        await record_audit_event(
+            db,
+            event_type="price_changed" if price_changed else "product_updated",
+            actor_id=admin.id,
+            target_type="product",
+            target_id=_product_audit_target_id(product),
+            previous=previous,
+            new=_audit_product_state(product),
+            request_id=request.headers.get("x-request-id"),
+        )
+        await db.flush()
+    except IntegrityError as error:
+        await db.rollback()
+        if is_sku_collision(error):
+            raise field_error(
+                "sku", "SKU_ALREADY_EXISTS", "SKU already exists", status=409
+            ) from error
+        raise
     log_event(
         action="product.updated.prepared",
         outcome="pending_commit",

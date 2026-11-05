@@ -48,6 +48,97 @@ async def detail(client):
     return response.json()
 
 
+async def test_patch_product_sku_is_audited_unique_and_available_for_edit(api_client):
+    original = await detail(api_client)
+    same_sku = await api_client.get(
+        f"{BASE}/sku-availability",
+        headers=ADMIN,
+        params={"sku": original["sku"], "exclude_product_id": original["id"]},
+    )
+    assert same_sku.status_code == 200 and same_sku.json() == {"available": True}
+
+    changed_sku = f"EDIT-{uuid4().hex[:12].upper()}"
+    updated = await api_client.patch(
+        f"{BASE}/{original['id']}",
+        headers=ADMIN,
+        json={"sku": f"  {changed_sku}  ", "expected_updated_at": original["updatedAt"]},
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["product"]["sku"] == changed_sku
+    async with async_session() as session:
+        audit = (
+            await session.execute(
+                text(
+                    "SELECT previous_values, new_values FROM audit_events "
+                    "WHERE event_type='product_updated' AND new_values->>'sku'=:sku "
+                    "ORDER BY id DESC LIMIT 1"
+                ),
+                {"sku": changed_sku},
+            )
+        ).one()
+        assert audit.previous_values["sku"] == original["sku"]
+        assert audit.new_values["sku"] == changed_sku
+
+    competing = f"OTHER-{uuid4().hex[:12].upper()}"
+    created = await api_client.post(
+        BASE,
+        headers=ADMIN,
+        json={
+            "sku": competing,
+            "name": "Competing product",
+            "category": original["category"],
+            "price": "1.00",
+        },
+    )
+    assert created.status_code == 201, created.text
+    conflict = await api_client.patch(
+        f"{BASE}/{original['id']}",
+        headers=ADMIN,
+        json={"sku": competing, "expected_updated_at": updated.json()["product"]["updatedAt"]},
+    )
+    assert conflict.status_code == 409 and conflict.json()["code"] == "SKU_ALREADY_EXISTS"
+    assert (await detail(api_client))["sku"] == changed_sku
+
+    for invalid_sku in (None, "   "):
+        invalid = await api_client.patch(
+            f"{BASE}/{original['id']}",
+            headers=ADMIN,
+            json={
+                "sku": invalid_sku,
+                "expected_updated_at": updated.json()["product"]["updatedAt"],
+            },
+        )
+        assert invalid.status_code == 422
+
+
+async def test_patch_sku_unique_index_race_returns_conflict(api_client, monkeypatch):
+    original = await detail(api_client)
+    raced_sku = f"RACE-{uuid4().hex[:12].upper()}"
+    record_event = products.record_audit_event
+
+    async def insert_competing_sku(db, **kwargs):
+        if kwargs.get("event_type") == "product_updated":
+            async with async_session.begin() as competitor:
+                await competitor.execute(
+                    text(
+                        "INSERT INTO products(sku,name,category,description,pack,price,stock,reserved_stock,"
+                        "order_increment,minimum_order,active) VALUES "
+                        "(:sku,'External winner',:category,'','',1,0,0,1,1,true)"
+                    ),
+                    {"sku": raced_sku, "category": original["category"]},
+                )
+        await record_event(db, **kwargs)
+
+    monkeypatch.setattr(products, "record_audit_event", insert_competing_sku)
+    response = await api_client.patch(
+        f"{BASE}/{original['id']}",
+        headers=ADMIN,
+        json={"sku": raced_sku, "expected_updated_at": original["updatedAt"]},
+    )
+    assert response.status_code == 409 and response.json()["code"] == "SKU_ALREADY_EXISTS"
+    assert (await detail(api_client))["sku"] == original["sku"]
+
+
 async def test_edit_contract_precision_nulls_and_image_only_version(api_client):
     original = await detail(api_client)
     missing = await api_client.patch(f"{BASE}/1", headers=ADMIN, json={"name": "Missing token"})

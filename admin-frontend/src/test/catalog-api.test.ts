@@ -44,7 +44,11 @@ describe("admin catalog API client", () => {
     };
     await upsertProduct({ ...product, staged_upload_ids: ["upload-1"] });
     await bulkImportProducts([product]);
-    await patchProduct(42, { name: "Premium Tea", expected_updated_at: "2026-08-14T00:00:00Z" });
+    await patchProduct(42, {
+      name: "Premium Tea",
+      sku: "TEA-2",
+      expected_updated_at: "2026-08-14T00:00:00Z",
+    });
     await updateProductStatus(42, false, "Supplier discontinued this item");
     await updateProductStatus(42, true);
 
@@ -58,7 +62,11 @@ describe("admin catalog API client", () => {
     });
     expect(request).toHaveBeenNthCalledWith(3, "/admin/products/42", {
       method: "PATCH",
-      body: JSON.stringify({ name: "Premium Tea", expected_updated_at: "2026-08-14T00:00:00Z" }),
+      body: JSON.stringify({
+        name: "Premium Tea",
+        sku: "TEA-2",
+        expected_updated_at: "2026-08-14T00:00:00Z",
+      }),
     });
     expect(request).toHaveBeenNthCalledWith(4, "/admin/products/42/status", {
       method: "PATCH",
@@ -142,6 +150,7 @@ describe("admin catalog API client", () => {
     await listAdminProducts({}, signal);
     await getProductDetail(7, signal);
     await checkSkuAvailability("TEA / 7", signal);
+    await checkSkuAvailability("TEA-1", signal, 7);
 
     expect(request).toHaveBeenNthCalledWith(
       1,
@@ -155,6 +164,11 @@ describe("admin catalog API client", () => {
     expect(request).toHaveBeenNthCalledWith(
       4,
       "/admin/products/sku-availability?sku=TEA%20%2F%207",
+      { signal },
+    );
+    expect(request).toHaveBeenNthCalledWith(
+      5,
+      "/admin/products/sku-availability?sku=TEA-1&exclude_product_id=7",
       { signal },
     );
   });

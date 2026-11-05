@@ -35,8 +35,9 @@ from app.modules.administration.promotion_schemas import (
     PromotionScheduleOut,
 )
 from app.modules.catalog.public import Product, ProductImage
+from app.platform.auth.access import require_role
 from app.platform.auth.identity import AuthenticatedUser
-from app.platform.auth.policy import policy_lock, require_permissions
+from app.platform.auth.policy import current_policy, policy_lock, require_permissions
 from app.platform.observability.audit import record_event
 from app.platform.settings.config import settings
 
@@ -59,6 +60,12 @@ async def _operation_lock(db: AsyncSession, operation_id: UUID) -> None:
 
 
 async def _authorize(db: AsyncSession, actor: AuthenticatedUser) -> None:
+    if actor.role == "super_admin":
+        profile = (await current_policy(actor, db, refresh=True))["user"]
+        if profile is None or profile.status != "active" or profile.role != actor.role:
+            raise HTTPException(status_code=403, detail="ACCESS_POLICY_INVALID")
+        await require_role("admin")(profile, db.info.get("request_identity", {}), db)
+        return
     await require_permissions(actor, db, PROMOTION_PERMISSION)
 
 

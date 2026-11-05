@@ -48,6 +48,13 @@ def test_patch_rejects_explicit_required_null(field):
         ProductPatch(**{field: None})
 
 
+def test_patch_sku_is_trimmed_but_must_be_nonblank_nonnull_and_within_limit():
+    assert ProductPatch(sku="  TEA-1  ").sku == "TEA-1"
+    for value in (None, "", "   ", "S" * 61, 123):
+        with pytest.raises(ValidationError):
+            ProductPatch(sku=value)
+
+
 def test_reject_invalid_localized_language():
     with pytest.raises(ValidationError):
         ProductCreate(**create_payload(localized={"fr": {"name": "Tea"}}))

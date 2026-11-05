@@ -158,11 +158,11 @@ export function listAdminProducts(
   return request<AdminProductListResponse>(`/admin/products?${params}`, { signal });
 }
 
-export function checkSkuAvailability(sku: string, signal?: AbortSignal) {
-  return request<{ available: boolean }>(
-    `/admin/products/sku-availability?sku=${encodeURIComponent(sku)}`,
-    { signal },
-  );
+export function checkSkuAvailability(sku: string, signal?: AbortSignal, excludeProductId?: number) {
+  const query = `sku=${encodeURIComponent(sku)}${
+    excludeProductId === undefined ? "" : `&exclude_product_id=${excludeProductId}`
+  }`;
+  return request<{ available: boolean }>(`/admin/products/sku-availability?${query}`, { signal });
 }
 
 export function patchProduct(productId: number, updates: ProductPatchDto) {
