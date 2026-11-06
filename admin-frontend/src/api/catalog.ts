@@ -172,6 +172,16 @@ export function patchProduct(productId: number, updates: ProductPatchDto) {
   });
 }
 
+export function correctSellingUnit(
+  productId: number,
+  correction: components["schemas"]["SellingUnitCorrection"],
+) {
+  return request<{ ok: boolean; product: AdminProductDetail }>(
+    `/admin/products/${productId}/selling-unit-correction`,
+    { method: "POST", body: JSON.stringify(correction) },
+  );
+}
+
 export function queueImageEnhancements(
   productId: number,
   options: { image_ids?: number[]; force?: boolean } = {},

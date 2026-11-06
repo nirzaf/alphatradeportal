@@ -82,6 +82,10 @@ class InventoryAdjustmentSubmit(Protocol):
     ) -> ReviewedAdjustmentReceipt: ...
 
 
+class SellingUnitCorrectionValidator(Protocol):
+    async def __call__(self, db: AsyncSession, product: Any) -> None: ...
+
+
 _unit_validator: InventoryUnitValidator | None = None
 _batch_unit_validator: InventoryUnitBatchValidator | None = None
 _initializer: InventoryInitializer | None = None
@@ -90,6 +94,7 @@ _reviewed_preparer: InventoryPreparation | None = None
 _opening_location_locker: InventoryOpeningLocationLocker | None = None
 _adjustment_preview: InventoryAdjustmentPreview | None = None
 _adjustment_submit: InventoryAdjustmentSubmit | None = None
+_selling_unit_correction_validator: SellingUnitCorrectionValidator | None = None
 
 
 def register_inventory_initializer(
@@ -181,3 +186,14 @@ async def submit_inventory_adjustment_plan(
     return await _adjustment_submit(
         db, actor, intent, source_plan_id=source_plan_id, request_id=request_id
     )
+
+
+def register_selling_unit_correction_validator(validator: SellingUnitCorrectionValidator) -> None:
+    global _selling_unit_correction_validator
+    _selling_unit_correction_validator = validator
+
+
+async def validate_selling_unit_correction(db: AsyncSession, product: Any) -> None:
+    if _selling_unit_correction_validator is None:
+        raise HTTPException(503, detail={"code": "INVENTORY_WRITER_UNAVAILABLE"})
+    await _selling_unit_correction_validator(db, product)

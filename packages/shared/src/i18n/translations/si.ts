@@ -514,6 +514,43 @@ export const si = {
     "සුරැකීම තහවුරු කළ නොහැකි විය. නැවත උත්සාහ කිරීමට පෙර SKU මඟින් නාමාවලිය පරීක්ෂා කරන්න.",
   productEditConflict:
     "ඔබ මෙය විවෘත කළ පසු නිෂ්පාදන විස්තර වෙනස් වී ඇත. සංස්කාරකය නැවත විවෘත කර වෙනස්කම් සිදු කරන්න.",
+  correctSellingUnit: "විකුණුම් ඒකකය නිවැරදි කරන්න",
+  sellingUnitCorrectionProduct: "නිෂ්පාදන SKU: {sku}",
+  sellingUnitCorrectionCurrent: "දැනට ඇති විකුණුම් ඒකකය",
+  sellingUnitCorrectionProposed: "යෝජිත විකුණුම් ඒකකය",
+  sellingUnitCorrectionPrices: "මිල සහ දීමනා පරීක්ෂාව",
+  sellingUnitCorrectionPriceValues:
+    "මිල {price}; පෙර මිල {previous}; දීමනාව {offer}; දීමනා කාලය {starts} සිට {ends} දක්වා.",
+  sellingUnitCorrectionStock: "තොග ප්‍රමාණ පරීක්ෂාව",
+  sellingUnitCorrectionStockValues:
+    "අතේ ඇති {onHand}; වෙන් කළ {reserved}; විකිණිය නොහැකි {nonSellable}; ලබාගත හැකි {available}.",
+  sellingUnitCorrectionReasonLabel: "නිවැරදි කිරීමේ හේතුව",
+  sellingUnitCorrectionReasonHint:
+    "සුරැකි විකුණුම් ඒකකය වැරදි ලෙස ඇතුළත් වූයේ මන්දැයි පැහැදිලි කරන්න (අක්ෂර 10–500).",
+  sellingUnitCorrectionConfirmation:
+    "දැක්වූ තොග ප්‍රමාණ සහ වත්මන් මිල/දීමනා දැනටමත් යෝජිත විකුණුම් ඒකකයට අදාළ බව තහවුරු කරමි. මෙය විස්තර පමණක් නිවැරදි කරයි; ප්‍රමාණ හෝ මුදල් පරිවර්තනය නොකරයි.",
+  sellingUnitCorrectionSave: "නිවැරදි කිරීම තහවුරු කරන්න",
+  sellingUnitCorrectionSaving: "නිවැරදි කරමින්…",
+  sellingUnitCorrectionReasonRequired: "අවම වශයෙන් අක්ෂර 10ක හේතුවක් ඇතුළත් කරන්න.",
+  sellingUnitCorrectionConfirmationRequired: "මෙය විස්තර පමණක් නිවැරදි කිරීමක් බව තහවුරු කරන්න.",
+  sellingUnitCorrectionFailed:
+    "විකුණුම් ඒකකය නිවැරදි කළ නොහැකි විය. නිෂ්පාදනය පරීක්ෂා කර නැවත උත්සාහ කරන්න.",
+  sellingUnitCorrectionNoChange: "නිවැරදි කිරීමට පෙර වෙනස් විකුණුම් ඒකකයක් තෝරන්න.",
+  sellingUnitCorrectionPriceStale:
+    "මිල හෝ දීමනාව වෙනස් වී ඇත. නිෂ්පාදනය නැවුම් කර නැවත පරීක්ෂා කරන්න.",
+  sellingUnitCorrectionInventoryStale:
+    "මෙම සංවාදය විවෘතව තිබියදී තොගය වෙනස් වී ඇත. නිවැරදි කිරීමට පෙර නිෂ්පාදනය යාවත්කාලීන කර වත්මන් ප්‍රමාණ පරීක්ෂා කරන්න.",
+  sellingUnitCorrectionLedgerUnverified:
+    "තොගය ආරම්භ කර නැත හෝ එහි ලෙජරය නොගැළපේ. පළමුව තොග ගැටලුව විසඳන්න.",
+  sellingUnitCorrectionStockNotFree:
+    "මෙම නිවැරදි කිරීම භාවිත කළ හැක්කේ නිදහස්, විකිණිය හැකි තොගයට පමණි. වෙන් කළ හෝ විකිණිය නොහැකි තොගය පළමුව විසඳන්න.",
+  sellingUnitCorrectionInFlight:
+    "ඒකකය නිවැරදි කිරීමට පෙර සක්‍රීය ඇණවුම්, හිමිකම්, ආපසු භාරදීම්, ගණන්, ගැළපීම් හෝ නාමාවලි පෙරදසුන් අවසන් කරන්න හෝ අවලංගු කරන්න.",
+  sellingUnitCorrectionActivePriceRule:
+    "විකුණුම් ඒකකය නිවැරදි කිරීමට පෙර සක්‍රීය පාරිභෝගික මිල නීති අක්‍රිය කරන්න.",
+  sellingUnitCorrectionInvalidBasis: "තෝරාගත් විකුණුම් ඒකකයට නිවැරදි කැබලි ගණනක් අවශ්‍යයි.",
+  sellingUnitCorrectionInvalidLabel:
+    "අක්ෂර 1–40ක මුද්‍රණය කළ හැකි අභිරුචි ඒකක නාමයක් ඇතුළත් කර එය අභිරුචි ඒකකයට පමණක් භාවිත කරන්න.",
   needHelp: "උදව් අවශ්‍යද?",
   announcementMessage: "{amount}ට වැඩි තොග ඇණවුම් සඳහා දිවයින පුරා නොමිලේ බෙදාහැරීම",
   portalNavigation: "පෝර්ටල් සංචාලනය",

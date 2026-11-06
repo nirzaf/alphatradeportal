@@ -98,6 +98,22 @@ def test_selling_unit_defaults_legacy_inference_and_custom_label_rules():
             ProductCreate(**create_payload(**invalid))
 
 
+@pytest.mark.asyncio
+async def test_selling_unit_correction_fails_closed_before_uninitialized_inventory_reads():
+    from types import SimpleNamespace
+    from typing import cast
+
+    from app.composition import assert_selling_unit_correction_safe
+    from app.modules.catalog.models import Product
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    product = SimpleNamespace(id=1, inventory_initialized=False)
+    with pytest.raises(HTTPException) as error:
+        await assert_selling_unit_correction_safe(cast(AsyncSession, None), cast(Product, product))
+    assert error.value.status_code == 409
+    assert error.value.detail == {"code": "SELLING_UNIT_CORRECTION_LEDGER_UNVERIFIED"}
+
+
 def test_update_models_preserve_omitted_unit_and_clear_custom_label_on_unit_change():
     replacement = ProductReplace.model_validate(
         {

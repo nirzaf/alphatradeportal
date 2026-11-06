@@ -11,6 +11,7 @@ import argparse
 import asyncio
 import json
 import os
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse
@@ -127,6 +128,9 @@ async def main() -> int:
             code = getattr(exc, "response", {}).get("Error", {}).get("Code", "unknown")
             missing.append({**reference, "key": key, "error": str(code)})
 
+    manifest_sha256 = os.getenv("MEDIA_MANIFEST_SHA256")
+    if manifest_sha256 and not re.fullmatch(r"[0-9a-f]{64}", manifest_sha256):
+        raise ValueError("media manifest identity is invalid")
     report = {
         "status": "success" if not missing and not unresolved else "failed",
         "completedAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
@@ -135,6 +139,8 @@ async def main() -> int:
         "missing": missing,
         "unresolved": unresolved,
     }
+    if manifest_sha256:
+        report["manifestSha256"] = manifest_sha256
     status_path = Path(args.status_file)
     status_path.parent.mkdir(parents=True, exist_ok=True)
     status_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

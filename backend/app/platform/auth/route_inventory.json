@@ -437,6 +437,11 @@
     "permissions": ["catalog.read"],
     "endpoint": "app.modules.catalog.products_router.get_admin_product"
   },
+  "POST /api/v1/admin/products/{product_id}/selling-unit-correction": {
+    "kind": "product_fields",
+    "permissions": ["catalog.prices.write"],
+    "endpoint": "app.modules.catalog.products_router.correct_selling_unit"
+  },
   "POST /api/v1/admin/products": {
     "kind": "product_fields",
     "permissions": ["catalog.read"],

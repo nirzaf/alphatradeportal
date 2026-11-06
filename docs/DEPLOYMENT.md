@@ -492,20 +492,32 @@ The two verifiers are invoked explicitly rather than through the host-installed
 releases. The recorder independently requires successful, timezone-aware,
 non-future reports within the same freshness limits as the health gate: 90
 minutes for PostgreSQL, 30 minutes for media, and 25 hours for each verifier.
-It records the point with a `not-before` watermark set strictly after the
-checkpoint window opens, so every component must describe state newer than the
-activated release. Timers that were active are restored on every exit path.
+Release checkpoints require both the exact `RELEASE_SHA` and a `not-before`
+watermark set strictly after the checkpoint opens. Backup verification must
+follow both the database archive and media copy; reference verification must
+follow backup verification. Both verifier reports must identify the same RustFS
+manifest recorded by the media report. Missing cutoff/SHA pairing, reordered
+reports, or a changed/mismatched manifest is rejected. Routine backup records
+remain available but are explicitly tagged `routine_backup`; they cannot be
+used where a release-bound point is required. Timers that were active are
+restored on every exit path.
 
-A point is accepted only when it reports `verified`, its `recoveryPointId`
-matches `RP-YYYYMMDD-HHMMSS`, its `applicationReleaseSha` equals the deployed
-SHA, it carries both a database checksum and a media manifest checksum, and all
-four component reports are independently fresh. The recovery-controlled
-release validator repeats those component timestamp checks; a recent record
-timestamp cannot make a stale verifier result acceptable. All Recovery Point
-metadata records—including verified, incomplete, malformed, and older records—
-are preserved as operational evidence. Backup-artifact retention is managed
-separately. The Recovery Point definition and restore semantics belong to
-[Reliability](./RELIABILITY.md); this runbook only sequences the step.
+A release-bound point is accepted only when it is schema version 2, reports
+`evidenceScope: release_checkpoint`, has `status: verified`, its
+`recoveryPointId` matches `RP-YYYYMMDD-HHMMSS`, its
+`applicationReleaseSha` equals the deployed SHA, it carries both a database
+checksum and a media manifest checksum, and all four component reports are
+independently fresh and correctly ordered. The recovery-controlled release
+validator repeats the scope, ordering and manifest-lineage checks; a recent
+record timestamp cannot make stale or unrelated reports acceptable. A
+`routine_backup` point is not release-bound. Neither label proves that an
+archive was restored or that independent recovery qualification passed. A
+Recovery Point ID collision is rejected without replacing the existing record.
+All Recovery Point metadata records—including verified, incomplete, malformed,
+and older records—are preserved as operational evidence. Backup-artifact
+retention is managed separately. The Recovery Point definition and restore
+semantics belong to [Reliability](./RELIABILITY.md); this runbook only sequences
+the step.
 
 Failure behaviour here differs from the health gates. The wrapper marks the
 deployment as no longer rollback-eligible the moment health is accepted, so a
@@ -561,7 +573,10 @@ done
 "${COMPOSE[@]}" logs --no-color --tail=100 worker worker-media worker-maintenance
 ```
 
-The migration query must return `060_sales_reporting_targets`.
+The migration query must return the candidate's expected revision. The current
+source migration head is `075_meta_facebook_publishing`; verify the exact live
+revision against the release candidate and never replay an already-applied
+migration.
 
 The backend image installs only the hashed `backend/requirements.txt` lock with
 `--require-hashes`, so it contains exactly the dependency versions the Release
@@ -1481,7 +1496,9 @@ The local operator also distinguishes inventory-opening markers from historical
 schema-migration markers and includes ordered, immutable, operation-bound
 checkpoint storage. A checkpoint is retained evidence, not proof that a fence
 still exists; every continuation must re-establish the live fence. The inventory
-coordinator and its restoration/fault-injection qualification are not yet complete.
+coordinator now verifies a separately captured qualification bundle before any
+fence operation; no positive host rehearsal bundle has been produced, so this
+check currently rejects activation.
 Local operator helpers now re-observe the marker, host-job scope and masks,
 maintenance response, mirror, database listener and identity, and writer
 collector before and after the immutable-image opening command. The local enable
@@ -1513,10 +1530,54 @@ original container identities, and reports `refencing_required`. It performs no
 refencing or activation and cannot establish that the saved fence is still live.
 The local coordinator helper connects the existing deployment and operator locks,
 host fence and opening sequence, with failures retaining maintenance. Its
-qualification function currently fails closed: restore/fallback evidence and
-interruption-safe restoration have not been implemented and demonstrated. The
-candidate supervised commands are not qualified or installed for production and
-must not be used for activation.
+qualification verifier binds the staged manifest and opening plan, Recovery Point,
+operator/tool/systemd hashes, Docker/systemd/OS profile, all fifteen required
+scenario logs, and a separate reviewer record. The verifier records the exact
+report/review hashes once and requires the same evidence on resume. It checks the
+active supervised systemd unit before fencing. The candidate supervised commands
+are not installed or qualified for production and must not be used for activation.
+The current development VM has systemd and Docker, but Docker is 29.1.3/API 1.52;
+the offline database-recovery path requires 29.7.1/API 1.55. It has no running
+LXD/Incus service, QEMU, or systemd-nspawn. The shared VM and its unrelated Docker
+projects were not used for destructive rehearsal.
+
+### Inventory qualification evidence contract
+
+For a disposable host-equivalent rehearsal, install the exact candidate operator,
+release-plan validator, writer-fence collector, opening tool and reviewed systemd
+template. Capture the evidence under the operation's protected stage:
+
+```text
+/var/lib/ckc-recovery/inventory-<operation-sha256>/qualification/
+  report.json                  root:root 0600
+  review.json                  root:root 0600
+  artifacts/                   root:root 0700
+    <artifact-sha256>.log      root:root 0600
+```
+
+Both directories must be mode 0700. The version-1 report must bind the exact
+operation/opening plan, deployed and fallback SHAs, schema/database/system ID,
+Recovery Point ID and metadata hash, current operator/tool hashes, host profile,
+executor identity, completion time, and these ordered scenarios: systemd
+supervision; Docker writer fencing; unknown host-writer rejection; lock
+contention; process termination; interrupted opening; resume; Recovery Point
+restore; compatible fallback restore; database recovery; service restart;
+service restoration; host reboot recovery; normal CD with a prepared plan; normal
+CD with an active marker. Each
+scenario needs exit code zero, `passed`, and a private log whose SHA-256 matches
+its report entry. The report is rejected after 30 days or when the current host,
+operator, tools, Recovery Point or staged plan differs. The Recovery Point must
+also be fresh at rehearsal completion and, for a new start, at activation time.
+
+The review record must bind the raw report SHA-256 and operation SHA-256, name
+the same executor and a distinct reviewer, and be timestamped after the report.
+Existing root-owned custody is the trust root; hashes bind artifacts and code but
+do not prove that a rehearsal ran or authenticate a human. No signing key or
+production proof was created. The reviewer record must come from a genuinely
+independent review process; identity authenticity remains an external governance
+check. Unit-test fixtures exercise only verifier behavior and are not qualification
+evidence. Normal CD remains independent: a prepared plan has no activation marker;
+the existing deployment guard still rejects an actual pending marker.
 Host-job observation permits a release-checkpoint transient only when its name
 matches the bounded checkpoint pattern, it is transient and inactive or failed,
 and it has no queued job or systemd triggers. Active, linked, persistent or

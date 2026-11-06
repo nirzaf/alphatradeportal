@@ -424,7 +424,9 @@ def verify_recovery(
         "deployed_sha_mismatch",
     )
     require(
-        point.get("status") == "verified"
+        point.get("schemaVersion") == 2
+        and point.get("status") == "verified"
+        and point.get("evidenceScope") == "release_checkpoint"
         and point.get("applicationReleaseSha") == expected,
         "recovery_release_mismatch",
     )
@@ -445,6 +447,21 @@ def verify_recovery(
             and 0 <= (now - timestamp(value)).total_seconds() <= 3600,
             "recovery_not_fresh",
         )
+    require(
+        timestamp(point["verification"]["backupCompletedAt"])
+        >= max(
+            timestamp(point["database"]["completedAt"]),
+            timestamp(point["media"]["completedAt"]),
+        )
+        and timestamp(point["verification"]["mediaReferencesCompletedAt"])
+        >= timestamp(point["verification"]["backupCompletedAt"]),
+        "recovery_report_order_invalid",
+    )
+    require(
+        timestamp(point["createdAt"])
+        >= timestamp(point["verification"]["mediaReferencesCompletedAt"]),
+        "recovery_created_before_verification",
+    )
     require(
         point.get("database", {}).get("archiveAvailable") is True, "archive_unavailable"
     )
@@ -471,6 +488,28 @@ def verify_recovery(
             == hashlib.sha256(canonical).hexdigest(),
             "recovery_metadata_mismatch",
         )
+        require(
+            point.get(section, {}).get("completedAt") == report.get("completedAt"),
+            "recovery_report_timestamp_mismatch",
+        )
+    manifest_checksum = point.get("media", {}).get("manifestChecksum")
+    require(
+        point.get("verification", {}).get("manifestSha256") == manifest_checksum
+        and point.get("verification", {}).get("mediaReferencesManifestSha256")
+        == manifest_checksum
+        and reports["verification-last-success.json"].get("manifestSha256")
+        == manifest_checksum
+        and reports["media-reference-last-success.json"].get("manifestSha256")
+        == manifest_checksum,
+        "recovery_media_lineage_mismatch",
+    )
+    require(
+        point.get("verification", {}).get("backupCompletedAt")
+        == reports["verification-last-success.json"].get("completedAt")
+        and point.get("verification", {}).get("mediaReferencesCompletedAt")
+        == reports["media-reference-last-success.json"].get("completedAt"),
+        "recovery_report_timestamp_mismatch",
+    )
     for report in reports.values():
         require(report.get("status") == "success", "backup_verification_not_successful")
 

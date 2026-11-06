@@ -195,7 +195,7 @@ for path in directory.glob("RP-*.json"):
         point = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         continue
-    if point.get("status") == "verified" and re.fullmatch(
+    if point.get("schemaVersion") == 2 and point.get("status") == "verified" and point.get("evidenceScope") == "release_checkpoint" and re.fullmatch(
         r"RP-[0-9]{8}-[0-9]{6}", str(point.get("recoveryPointId", ""))
     ):
         records.append(point)

@@ -408,15 +408,27 @@ SHA, object count, and media watermark. Neon is a warm copy, not historical
 restore storage. V1 can stage and validate a verified point without changing
 production; it does not expose live cutover.
 
+Recovery Point metadata schema version 2 distinguishes `routine_backup` from
+`release_checkpoint`. Only the latter is accepted by release-controlled
+migration and inventory paths. Its reports must be fresh, ordered, and bind the
+same RustFS manifest through media parity and reference verification. Older
+records remain readable with an unknown evidence scope, and their historical
+status is not rewritten. A `verified` metadata record proves the recorded
+checks and identities only; it is not evidence that the archive was restored,
+the application/auth sessions were reconciled, or an independent recovery
+review passed.
+
 Every accepted production release records one point automatically.
 `scripts/create-release-recovery-point.sh` runs after release health passes and
 reuses the existing systemd backup timers rather than adding a scheduler, then
 records verified metadata through `scripts/record-recovery-point.py`. Only a
-point whose release SHA equals the deployed SHA, and which carries both a
-database checksum and a media manifest checksum, counts as restore evidence; all
-existing Recovery Point metadata records are preserved. Sequencing, the timer
-set, and failure behaviour are owned by [Deployment](./DEPLOYMENT.md) and are
-not restated here.
+schema-version-2 point tagged `release_checkpoint`, whose release SHA equals
+the deployed SHA and whose database/media checksums and verifier lineage match,
+can be used by release-controlled paths. Routine backup records are tagged
+`routine_backup` and cannot stand in for that checkpoint. Existing Recovery
+Point metadata records are preserved; same-ID conflicting evidence fails
+without overwriting history. Sequencing, the timer set, and failure behaviour
+are owned by [Deployment](./DEPLOYMENT.md) and are not restated here.
 
 Any future cutover must first create and verify a fresh pre-cutover recovery
 point, fence FastAPI/auth-service/worker/PostgreSQL writers and RustFS mutation
@@ -525,10 +537,13 @@ Database restore requires every writer—including app, worker, and auth-service
 be stopped. Schema migrations must then run before reopening traffic. The
 approved policy also requires clearing promotion consent and attribution from
 the restored copy so that withdrawn records cannot reappear. Buyers must opt in
-again and historical promotion totals are lost. A qualified purge and
-verification procedure has not yet been established; keep writers fenced until
-it and the other recovery gates are satisfied. See [DEPLOYMENT.md](./DEPLOYMENT.md)
-for the incident procedure.
+again and historical promotion totals are lost. The synthetic privacy rehearsal
+performs a real `pg_dump`/`pg_restore` into an isolated disposable PostgreSQL
+database and tests proof invalidation, business-row preservation and session
+checks. This is code/test evidence only: it does not qualify a production-derived
+archive, independent review, or an operator procedure. Keep writers fenced until
+those recovery gates are satisfied. See [DEPLOYMENT.md](./DEPLOYMENT.md) for the
+incident procedure.
 
 ## Observability guarantees
 

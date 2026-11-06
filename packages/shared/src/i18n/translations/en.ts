@@ -516,6 +516,43 @@ export const en = {
     "The save could not be confirmed. Check the catalog by SKU before trying again.",
   productEditConflict:
     "This product changed after you opened it. Reopen the editor and apply your changes again.",
+  correctSellingUnit: "Correct selling unit",
+  sellingUnitCorrectionProduct: "Product SKU: {sku}",
+  sellingUnitCorrectionCurrent: "Current selling unit",
+  sellingUnitCorrectionProposed: "Proposed selling unit",
+  sellingUnitCorrectionPrices: "Price and offer review",
+  sellingUnitCorrectionPriceValues:
+    "Price {price}; previous {previous}; offer {offer}; offer period {starts} to {ends}.",
+  sellingUnitCorrectionStock: "Inventory quantity review",
+  sellingUnitCorrectionStockValues:
+    "On hand {onHand}; reserved {reserved}; non-sellable {nonSellable}; available {available}.",
+  sellingUnitCorrectionReasonLabel: "Correction reason",
+  sellingUnitCorrectionReasonHint:
+    "Explain why the saved selling unit was entered incorrectly (10–500 characters).",
+  sellingUnitCorrectionConfirmation:
+    "I confirm these stock quantities and current prices/offers already represent the proposed selling unit. This correction changes metadata only; it does not convert quantities or amounts.",
+  sellingUnitCorrectionSave: "Confirm correction",
+  sellingUnitCorrectionSaving: "Correcting…",
+  sellingUnitCorrectionReasonRequired: "Enter a reason of at least 10 characters.",
+  sellingUnitCorrectionConfirmationRequired: "Confirm that this is a metadata-only correction.",
+  sellingUnitCorrectionFailed:
+    "The selling unit could not be corrected. Review the product and try again.",
+  sellingUnitCorrectionNoChange: "Choose a different selling unit before correcting it.",
+  sellingUnitCorrectionPriceStale:
+    "The price or offer changed. Refresh the product and review it again.",
+  sellingUnitCorrectionInventoryStale:
+    "Inventory changed while this dialog was open. Refresh the product and review its current quantities before correcting it.",
+  sellingUnitCorrectionLedgerUnverified:
+    "Inventory is not initialized or its ledger does not reconcile. Resolve inventory first.",
+  sellingUnitCorrectionStockNotFree:
+    "Only free, sellable stock can use this correction. Resolve reserved or non-sellable stock first.",
+  sellingUnitCorrectionInFlight:
+    "Complete or cancel active orders, claims, returns, counts, adjustments, or catalog previews before correcting the unit.",
+  sellingUnitCorrectionActivePriceRule:
+    "Disable active customer-specific price rules before correcting the selling unit.",
+  sellingUnitCorrectionInvalidBasis: "The selected selling unit requires a valid piece count.",
+  sellingUnitCorrectionInvalidLabel:
+    "Enter a printable custom unit name of 1–40 characters, and use it only with Custom.",
   needHelp: "Need help?",
   announcementMessage: "Islandwide delivery on wholesale orders over {amount}",
   portalNavigation: "Portal navigation",

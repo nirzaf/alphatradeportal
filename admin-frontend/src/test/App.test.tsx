@@ -11,6 +11,7 @@ import { listAdminOrders } from "@/api/adminOrders";
 import {
   checkSkuAvailability,
   createCategory,
+  correctSellingUnit,
   deleteCategory,
   getImageEnhancements,
   getProductDetail,
@@ -56,7 +57,11 @@ vi.mock("@/api/inventory", () => ({
   patchLocation: vi.fn(),
 }));
 
-const authState = vi.hoisted(() => ({ role: "admin", mfaEnabled: true }));
+const authState = vi.hoisted(() => ({
+  role: "admin",
+  mfaEnabled: true,
+  withoutInventoryAdjust: false,
+}));
 const logout = vi.fn();
 const refetch = vi.fn();
 const { getAdminRetention } = vi.hoisted(() => ({ getAdminRetention: vi.fn() }));
@@ -335,6 +340,7 @@ vi.mock("@/api/catalog", () => ({
   uploadProductImages: vi.fn(),
   releaseProductUploads: vi.fn(),
   checkSkuAvailability: vi.fn(),
+  correctSellingUnit: vi.fn(),
   updateProductStatus: vi.fn(),
   patchProduct: vi.fn(),
   queueImageEnhancements: vi.fn(),
@@ -355,6 +361,7 @@ describe("admin application workflows", () => {
   beforeEach(() => {
     authState.role = "admin";
     authState.mfaEnabled = true;
+    authState.withoutInventoryAdjust = false;
     cleanup();
     vi.clearAllMocks();
     const storage = new Map<string, string>();
@@ -1984,6 +1991,179 @@ describe("admin application workflows", () => {
     );
   });
 
+  it("requires explicit confirmation and preserves the draft in a selling-unit correction", async () => {
+    const product = {
+      id: 1,
+      sku: "TEA",
+      name: "Tea",
+      category: "Beverages",
+      pack: "case",
+      priceUnit: "each" as const,
+      piecesPerUnit: 1,
+      price: 100,
+      oldPrice: 120,
+      offerPrice: 90,
+      offerStartsAt: "2026-10-01T00:00:00Z",
+      offerEndsAt: "2026-12-01T00:00:00Z",
+      stock: 10,
+      onHandStock: 10,
+      reservedStock: 0,
+      nonSellableStock: 0,
+      availableStock: 10,
+      inventoryInitialized: true,
+      inventoryUnitVersion: 1,
+      images: [],
+      active: true,
+      updatedAt: "2026-10-20T07:00:00Z",
+    };
+    vi.mocked(getProductDetail).mockResolvedValue(product);
+    vi.mocked(listAdminProducts).mockResolvedValue({
+      items: [product],
+      page: 1,
+      limit: 10,
+      totalCount: 1,
+      nextPage: null,
+    });
+    vi.mocked(correctSellingUnit)
+      .mockRejectedValueOnce(
+        new RequestError("Inventory changed", 409, "SELLING_UNIT_CORRECTION_INVENTORY_STALE"),
+      )
+      .mockResolvedValueOnce({
+        ok: true,
+        product: {
+          ...product,
+          priceUnit: "box",
+          piecesPerUnit: 12,
+          customUnitLabel: null,
+          updatedAt: "2026-10-20T07:01:00Z",
+        },
+      });
+
+    window.history.replaceState(null, "", "/?section=catalog");
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
+    await screen.findByRole("heading", { name: "Tea" });
+    fireEvent.change(screen.getByRole("combobox", { name: "Price unit" }), {
+      target: { value: "box" },
+    });
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Pieces per selling unit" }), {
+      target: { value: "12" },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Correct selling unit" }));
+
+    const correctionDialog = screen.getAllByRole("dialog").at(-1)!;
+    expect(within(correctionDialog).getByText(/Price Rs\./)).toBeTruthy();
+    expect(
+      within(correctionDialog).getByText("On hand 10; reserved 0; non-sellable 0; available 10."),
+    ).toBeTruthy();
+    const confirm = within(correctionDialog).getByRole("button", {
+      name: "Confirm correction",
+    });
+    fireEvent.click(confirm);
+    expect(correctSellingUnit).not.toHaveBeenCalled();
+    expect(within(correctionDialog).getByRole("alert").textContent).toContain(
+      "Enter a reason of at least 10 characters.",
+    );
+
+    fireEvent.change(within(correctionDialog).getByRole("textbox", { name: "Correction reason" }), {
+      target: { value: "The actual selling unit was always a box of 12." },
+    });
+    fireEvent.click(within(correctionDialog).getByRole("checkbox"));
+    fireEvent.click(confirm);
+
+    await waitFor(() => expect(correctSellingUnit).toHaveBeenCalledOnce());
+    expect(within(correctionDialog).getByRole("alert").textContent).toContain(
+      "Inventory changed while this dialog was open.",
+    );
+    const reasonInput = within(correctionDialog).getByRole("textbox", {
+      name: "Correction reason",
+    }) as HTMLTextAreaElement;
+    expect(reasonInput.value).toBe("The actual selling unit was always a box of 12.");
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeTruthy();
+    await waitFor(() => expect((confirm as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(confirm);
+    await waitFor(() => expect(correctSellingUnit).toHaveBeenCalledTimes(2));
+    expect(correctSellingUnit).toHaveBeenCalledWith(1, {
+      expected_updated_at: product.updatedAt,
+      expected_inventory_unit_version: 1,
+      expected_stock: 10,
+      expected_reserved_stock: 0,
+      expected_non_sellable_stock: 0,
+      price_unit: "box",
+      pieces_per_unit: 12,
+      custom_unit_label: null,
+      price: 100,
+      old_price: 120,
+      offer_price: 90,
+      offer_starts_at: product.offerStartsAt,
+      offer_ends_at: product.offerEndsAt,
+      confirmed_metadata_only: true,
+      reason: "The actual selling unit was always a box of 12.",
+    });
+    expect(patchProduct).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeTruthy();
+  });
+
+  it("includes unchanged stock as unit-review evidence without granting inventory edits", async () => {
+    authState.withoutInventoryAdjust = true;
+    const product = {
+      id: 1,
+      sku: "ZERO",
+      name: "Zero stock item",
+      category: "Beverages",
+      pack: "case",
+      priceUnit: "each" as const,
+      piecesPerUnit: 1,
+      price: 100,
+      stock: 0,
+      images: [],
+      active: true,
+      updatedAt: "2026-10-20T07:00:00Z",
+    };
+    vi.mocked(getProductDetail).mockResolvedValue(product);
+    vi.mocked(listAdminProducts).mockResolvedValue({
+      items: [product],
+      page: 1,
+      limit: 10,
+      totalCount: 1,
+      nextPage: null,
+    });
+    vi.mocked(patchProduct).mockResolvedValue({
+      ok: true,
+      product: { ...product, priceUnit: "box", piecesPerUnit: 12 },
+    });
+    window.history.replaceState(null, "", "/?section=catalog");
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+    fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
+    await screen.findByRole("heading", { name: "Zero stock item" });
+    fireEvent.change(screen.getByRole("combobox", { name: "Price unit" }), {
+      target: { value: "box" },
+    });
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Pieces per selling unit" }), {
+      target: { value: "12" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => expect(patchProduct).toHaveBeenCalledOnce());
+    const sent = vi.mocked(patchProduct).mock.calls[0][1];
+    expect(sent).toMatchObject({
+      price_unit: "box",
+      pieces_per_unit: 12,
+      stock: 0,
+      expected_updated_at: product.updatedAt,
+    });
+    expect(sent).not.toHaveProperty("show_stock_to_buyers");
+  });
+
   it.each(adminTransitionSequences)(
     "[NAV-ADMIN-001 NAV-ADMIN-002 NAV-ADMIN-004 NAV-ADMIN-005 NAV-ADMIN-007] preserves Admin route invariants for $name",
     async ({ actions }) => {
@@ -2149,9 +2329,14 @@ vi.mock("../../../packages/shared/src/hooks/useEffectiveAccess", async () => {
   const { accessFixture, baselineAdminPermissions, baselineCatalogPermissions } =
     await import("../../../packages/shared/test/accessFixture");
   return {
-    useEffectiveAccess: () =>
-      accessFixture(
-        authState.role === "catalog_staff" ? baselineCatalogPermissions : baselineAdminPermissions,
-      ),
+    useEffectiveAccess: () => {
+      const permissions =
+        authState.role === "catalog_staff" ? baselineCatalogPermissions : baselineAdminPermissions;
+      return accessFixture(
+        authState.withoutInventoryAdjust
+          ? permissions.filter((permission) => permission !== "inventory.adjust")
+          : permissions,
+      );
+    },
   };
 });

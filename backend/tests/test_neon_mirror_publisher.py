@@ -163,17 +163,32 @@ def recovery_fixture(publisher):
             "completedAt": date,
             "manifestSha256": "b" * 64,
         },
-        "verification-last-success.json": {"status": "success", "completedAt": date},
-        "media-reference-last-success.json": {"status": "success", "completedAt": date},
+        "verification-last-success.json": {
+            "status": "success",
+            "completedAt": date,
+            "manifestSha256": "b" * 64,
+        },
+        "media-reference-last-success.json": {
+            "status": "success",
+            "completedAt": date,
+            "manifestSha256": "b" * 64,
+        },
     }
     point = {
+        "schemaVersion": 2,
         "status": "verified",
+        "evidenceScope": "release_checkpoint",
         "recoveryPointId": now.strftime("RP-%Y%m%d-%H%M%S"),
         "applicationReleaseSha": "c" * 40,
         "createdAt": date,
         "database": {"completedAt": date, "checksum": "a" * 64, "archiveAvailable": True},
         "media": {"completedAt": date, "manifestChecksum": "b" * 64, "appendPreserving": True},
-        "verification": {"backupCompletedAt": date, "mediaReferencesCompletedAt": date},
+        "verification": {
+            "backupCompletedAt": date,
+            "mediaReferencesCompletedAt": date,
+            "manifestSha256": "b" * 64,
+            "mediaReferencesManifestSha256": "b" * 64,
+        },
         "checksums": {
             "databaseMetadata": hashlib.sha256(
                 json.dumps(
@@ -204,6 +219,26 @@ def test_recovery_requires_fresh_exact_release_and_verified_metadata(publisher):
     with pytest.raises(publisher.PublisherError):
         publisher.verify_recovery(point, reports, "c" * 40, "c" * 40, now + timedelta(hours=2))
     reports["postgres-last-success.json"]["sha256"] = "e" * 64
+    with pytest.raises(publisher.PublisherError):
+        publisher.verify_recovery(point, reports, "c" * 40, "c" * 40, now)
+
+
+def test_recovery_requires_release_scope_and_matching_media_lineage(publisher):
+    point, reports, now = recovery_fixture(publisher)
+    point["evidenceScope"] = "routine_backup"
+    with pytest.raises(publisher.PublisherError):
+        publisher.verify_recovery(point, reports, "c" * 40, "c" * 40, now)
+    point["evidenceScope"] = "release_checkpoint"
+    reports["media-reference-last-success.json"]["manifestSha256"] = "f" * 64
+    with pytest.raises(publisher.PublisherError):
+        publisher.verify_recovery(point, reports, "c" * 40, "c" * 40, now)
+
+
+def test_recovery_rejects_verification_report_timestamp_mismatch(publisher):
+    point, reports, now = recovery_fixture(publisher)
+    reports["verification-last-success.json"]["completedAt"] = (
+        now - timedelta(seconds=1)
+    ).isoformat()
     with pytest.raises(publisher.PublisherError):
         publisher.verify_recovery(point, reports, "c" * 40, "c" * 40, now)
 

@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from app.composition import assert_selling_unit_correction_safe
 from app.modules.administration import (
     access_router,
     facebook_publishing_router,
@@ -85,7 +86,10 @@ from app.platform.http.client import close_http_clients
 from app.platform.http.exceptions import register_exception_handlers
 from app.platform.http.health import router as health_router
 from app.platform.http.middleware import register_middleware
-from app.platform.inventory_hooks import register_inventory_initializer
+from app.platform.inventory_hooks import (
+    register_inventory_initializer,
+    register_selling_unit_correction_validator,
+)
 from app.platform.notification_hooks import (
     register_image_enhancement_notifier,
     register_notification_writer,
@@ -127,6 +131,7 @@ register_inventory_initializer(
     preview_adjustment=preview_adjustment_plan,
     submit_adjustment=submit_adjustment_plan,
 )
+register_selling_unit_correction_validator(assert_selling_unit_correction_safe)
 register_notification_writer(create_notification)
 register_image_enhancement_notifier(notify_image_enhancement_ready)
 register_stock_invalidation_publisher(publish_stock_changed)

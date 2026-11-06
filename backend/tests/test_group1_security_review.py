@@ -72,6 +72,12 @@ def test_inventory_rejects_unknown_permissions_and_unreviewed_policy_kinds():
             assert entry["permissions"], f"Unrestricted staff operation: {key}"
 
 
+def test_selling_unit_correction_requires_catalog_price_write():
+    entry = ROUTE_INVENTORY["POST /api/v1/admin/products/{product_id}/selling-unit-correction"]
+    assert entry["kind"] == "product_fields"
+    assert entry["permissions"] == ["catalog.prices.write"]
+
+
 @pytest.mark.parametrize(
     "method,path",
     [("GET", "/api/v1/unreviewed"), ("DELETE", "/api/v1/admin/products/{product_id}")],
