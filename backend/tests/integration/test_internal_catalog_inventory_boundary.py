@@ -493,6 +493,75 @@ async def test_explicit_unit_correction_allows_initialized_zero_stock(
     assert corrected.json()["product"]["stock"] == 0
 
 
+async def test_reported_stocked_card_correction_preserves_stock_price_and_movements(
+    api_client, ready_checkout, staff_headers
+):
+    from app.platform.database.database import engine
+    from sqlalchemy import text
+
+    created = await create(
+        api_client,
+        "canonical",
+        staff_headers["admin"],
+        {
+            **payload(stock=100, sku=f"UNIT-CARD-{uuid4().hex[:8]}"),
+            "name": "NATRAJ MATT MAGIC DARK 2B PENCIL",
+            "price": "380.00",
+            "price_unit": "each",
+            "pieces_per_unit": 1,
+        },
+    )
+    assert created.status_code == 201, created.text
+    product = created.json()["product"]["id"]
+    current = await existing(api_client, product, staff_headers["admin"])
+    async with engine.connect() as db:
+        movements_before = (
+            await db.execute(
+                text(
+                    "SELECT id,price_unit,pieces_per_unit,inventory_unit_version,delta_on_hand,delta_reserved,delta_non_sellable,delta_picked FROM stock_movements WHERE product_id=:id ORDER BY id"
+                ),
+                {"id": product},
+            )
+        ).all()
+
+    response = await api_client.post(
+        f"{BASE}/{product}/selling-unit-correction",
+        headers={**staff_headers["admin"], "X-Request-ID": "unit-card-100-correction"},
+        json=correction_payload(
+            current,
+            price_unit="card",
+            pieces_per_unit=12,
+            reason="The existing 100 units have always represented cards of twelve.",
+        ),
+    )
+    assert response.status_code == 200, response.text
+    corrected = response.json()["product"]
+    assert (corrected["priceUnit"], corrected["piecesPerUnit"], corrected["stock"]) == (
+        "card",
+        12,
+        100,
+    )
+    assert corrected["price"] == 380
+    assert corrected["reservedStock"] == 0
+    assert corrected["availableStock"] == 100
+    async with engine.connect() as db:
+        movements_after = (
+            await db.execute(
+                text(
+                    "SELECT id,price_unit,pieces_per_unit,inventory_unit_version,delta_on_hand,delta_reserved,delta_non_sellable,delta_picked FROM stock_movements WHERE product_id=:id ORDER BY id"
+                ),
+                {"id": product},
+            )
+        ).all()
+        audit = await db.scalar(
+            text(
+                "SELECT reason FROM audit_events WHERE event_type='product_selling_unit_corrected' AND request_id='unit-card-100-correction'"
+            )
+        )
+    assert movements_after == movements_before
+    assert audit == "The existing 100 units have always represented cards of twelve."
+
+
 @pytest.mark.parametrize(
     "changes",
     [

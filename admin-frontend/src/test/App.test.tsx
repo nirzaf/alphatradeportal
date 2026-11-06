@@ -1991,25 +1991,25 @@ describe("admin application workflows", () => {
     );
   });
 
-  it("requires explicit confirmation and preserves the draft in a selling-unit correction", async () => {
+  it("routes Save Changes through the confirmed stocked selling-unit correction and preserves other edits", async () => {
     const product = {
       id: 1,
-      sku: "TEA",
-      name: "Tea",
+      sku: "6036",
+      name: "NATRAJ MATT MAGIC DARK 2B PENCIL",
       category: "Beverages",
       pack: "case",
       priceUnit: "each" as const,
       piecesPerUnit: 1,
-      price: 100,
+      price: 380,
       oldPrice: 120,
       offerPrice: 90,
       offerStartsAt: "2026-10-01T00:00:00Z",
       offerEndsAt: "2026-12-01T00:00:00Z",
-      stock: 10,
-      onHandStock: 10,
+      stock: 100,
+      onHandStock: 100,
       reservedStock: 0,
       nonSellableStock: 0,
-      availableStock: 10,
+      availableStock: 100,
       inventoryInitialized: true,
       inventoryUnitVersion: 1,
       images: [],
@@ -2032,13 +2032,12 @@ describe("admin application workflows", () => {
         ok: true,
         product: {
           ...product,
-          priceUnit: "box",
+          priceUnit: "card",
           piecesPerUnit: 12,
           customUnitLabel: null,
           updatedAt: "2026-10-20T07:01:00Z",
         },
       });
-
     window.history.replaceState(null, "", "/?section=catalog");
     render(
       <LanguageProvider>
@@ -2047,19 +2046,24 @@ describe("admin application workflows", () => {
     );
 
     fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
-    await screen.findByRole("heading", { name: "Tea" });
+    await screen.findByRole("heading", { name: product.name });
+    const draftName = `${product.name} reviewed`;
+    fireEvent.change(screen.getByRole("textbox", { name: "Product name" }), {
+      target: { value: draftName },
+    });
     fireEvent.change(screen.getByRole("combobox", { name: "Price unit" }), {
-      target: { value: "box" },
+      target: { value: "card" },
     });
     fireEvent.change(screen.getByRole("spinbutton", { name: "Pieces per selling unit" }), {
       target: { value: "12" },
     });
-    fireEvent.click(await screen.findByRole("button", { name: "Correct selling unit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
     const correctionDialog = screen.getAllByRole("dialog").at(-1)!;
+    expect(within(correctionDialog).getByText("Product SKU: 6036")).toBeTruthy();
     expect(within(correctionDialog).getByText(/Price Rs\./)).toBeTruthy();
     expect(
-      within(correctionDialog).getByText("On hand 10; reserved 0; non-sellable 0; available 10."),
+      within(correctionDialog).getByText("On hand 100; reserved 0; non-sellable 0; available 100."),
     ).toBeTruthy();
     const confirm = within(correctionDialog).getByRole("button", {
       name: "Confirm correction",
@@ -2071,7 +2075,7 @@ describe("admin application workflows", () => {
     );
 
     fireEvent.change(within(correctionDialog).getByRole("textbox", { name: "Correction reason" }), {
-      target: { value: "The actual selling unit was always a box of 12." },
+      target: { value: "The actual selling unit was always a card of twelve." },
     });
     fireEvent.click(within(correctionDialog).getByRole("checkbox"));
     fireEvent.click(confirm);
@@ -2083,7 +2087,7 @@ describe("admin application workflows", () => {
     const reasonInput = within(correctionDialog).getByRole("textbox", {
       name: "Correction reason",
     }) as HTMLTextAreaElement;
-    expect(reasonInput.value).toBe("The actual selling unit was always a box of 12.");
+    expect(reasonInput.value).toBe("The actual selling unit was always a card of twelve.");
     expect(screen.getByRole("button", { name: "Save changes" })).toBeTruthy();
     await waitFor(() => expect((confirm as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(confirm);
@@ -2091,22 +2095,30 @@ describe("admin application workflows", () => {
     expect(correctSellingUnit).toHaveBeenCalledWith(1, {
       expected_updated_at: product.updatedAt,
       expected_inventory_unit_version: 1,
-      expected_stock: 10,
+      expected_stock: 100,
       expected_reserved_stock: 0,
       expected_non_sellable_stock: 0,
-      price_unit: "box",
+      price_unit: "card",
       pieces_per_unit: 12,
       custom_unit_label: null,
-      price: 100,
+      price: 380,
       old_price: 120,
       offer_price: 90,
       offer_starts_at: product.offerStartsAt,
       offer_ends_at: product.offerEndsAt,
       confirmed_metadata_only: true,
-      reason: "The actual selling unit was always a box of 12.",
+      reason: "The actual selling unit was always a card of twelve.",
     });
     expect(patchProduct).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Save changes" })).toBeTruthy();
+    await waitFor(() =>
+      expect(
+        (screen.getByRole("combobox", { name: "Price unit" }) as HTMLSelectElement).value,
+      ).toBe("card"),
+    );
+    expect((screen.getByRole("textbox", { name: "Product name" }) as HTMLInputElement).value).toBe(
+      draftName,
+    );
   });
 
   it("includes unchanged stock as unit-review evidence without granting inventory edits", async () => {

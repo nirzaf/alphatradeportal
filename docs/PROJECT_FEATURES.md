@@ -1623,6 +1623,13 @@ delivery, and platform Insights remain separately gated; first-party outcomes
 do not imply those integrations are connected. See [Meta App Modes](https://developers.facebook.com/documentation/development/build-and-test/app-modes)
 and [Meta Marketing API use cases](https://developers.facebook.com/documentation/development/create-an-app/marketing-api-use-cases).
 
+The Admin catalog preserves ordinary product editing when no inventory exists.
+When a selling unit changes while any stock balance exists, Save Changes opens
+the existing audited correction dialog instead of sending a normal PATCH. The
+correction requires pricing authority, a 10–500 character reason, explicit
+metadata-only confirmation, and the server's inventory and order-safety checks;
+it never converts quantities or prices.
+
 The local sign-out safety candidate confirms removal of the signed-cookie
 session against the auth database before reporting success. A failed or
 unconfirmable removal returns an error and preserves the cookie for retry.
@@ -2173,6 +2180,12 @@ Catalog CSV export: `backend/app/modules/catalog/export.py` and its route in
 `products_router.py`, with the download control in
 `admin-frontend/src/components/dashboard/CatalogSection.tsx` and its API client
 in `admin-frontend/src/api/catalog.ts`.
+
+Admin selling-unit correction: `products_router.py` and the shared inventory
+eligibility guard own the audited correction endpoint. In
+`admin-frontend/src/components/dashboard/AdminDashboard.tsx`, a stocked unit
+change submitted through Save Changes opens the reason-and-confirmation dialog;
+the corrected unit is then persisted through the dedicated API.
 
 Order-webhook receiver preparation: Super Admin settings in
 `super-admin-frontend/src/App.tsx`, validation in
