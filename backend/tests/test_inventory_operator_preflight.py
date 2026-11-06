@@ -1,6 +1,7 @@
 """Read-only preflight binds the reviewed opening to current host observations."""
 
 import copy
+import hashlib
 import json
 import subprocess
 from datetime import datetime, timedelta, timezone
@@ -46,7 +47,9 @@ def observation(operator, monkeypatch, tmp_path):
     }
     now = datetime.now(timezone.utc).isoformat()
     rp = {
+        "schemaVersion": 2,
         "recoveryPointId": manifest["recovery_point_id"],
+        "evidenceScope": "release_checkpoint",
         "status": "verified",
         "applicationReleaseSha": sha,
         "createdAt": now,
@@ -54,6 +57,8 @@ def observation(operator, monkeypatch, tmp_path):
             "mediaReferencesStatus": "success",
             "backupCompletedAt": now,
             "mediaReferencesCompletedAt": now,
+            "manifestSha256": "d" * 64,
+            "mediaReferencesManifestSha256": "d" * 64,
         },
         "database": {
             "archiveAvailable": True,
@@ -246,6 +251,10 @@ def test_supervised_entrypoint_fences_before_restoration(operator, monkeypatch, 
     operation = operator.canonical(manifest)
     stage = tmp_path / ("inventory-" + operation)
     stage.mkdir()
+    (stage / "inventory-qualification-verified.json").write_text(
+        json.dumps({"reportSha256": "e" * 64})
+    )
+    (stage / "inventory-qualification-verified.json").chmod(0o600)
     (tmp_path / "input/inventory-activation.json").write_text(json.dumps(manifest))
     (tmp_path / "input/inventory-activation.json").chmod(0o600)
     (stage / "inventory-manifest.json").write_text(json.dumps(manifest))
@@ -268,7 +277,10 @@ def test_supervised_entrypoint_fences_before_restoration(operator, monkeypatch, 
         "inventory_restore",
         lambda *_args: events.append(("restore",)) or {"status": "restored"},
     )
-    assert operator.inventory_run_supervised(phase, object(), object()) == {"status": "restored"}
+    assert operator.inventory_run_supervised(phase, object(), object()) == {
+        "status": "restored",
+        "qualification_report_sha256": "e" * 64,
+    }
     assert events == [("supervisor", phase), ("fence_and_open", phase == "resume"), ("restore",)]
 
 
@@ -825,7 +837,7 @@ def test_coordinator_holds_both_locks_and_refences_failures(
     (source / "Dockerfile").write_text("reviewed")
     monkeypatch.setattr(operator, "protected", lambda path, **_kwargs: path)
     monkeypatch.setattr(operator, "inventory_stage_plan", lambda *_args: {})
-    monkeypatch.setattr(operator, "inventory_require_qualification", lambda *_args: None)
+    monkeypatch.setattr(operator, "inventory_require_qualification", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(operator, "inventory_validate_source", lambda *_args: source.parent)
     monkeypatch.setattr(operator, "maintenance_image", lambda *_args: "pinned-image")
     monkeypatch.setattr(
@@ -926,23 +938,301 @@ def test_coordinator_rejects_real_lock_contention_before_any_fence(
             operator.inventory_fence_and_open({}, tmp_path / "stage", first, second)
 
 
-def test_inventory_qualification_fails_closed_until_rehearsals_are_enforced(operator):
-    with pytest.raises(ValueError, match="qualification is not implemented"):
-        operator.inventory_require_qualification({}, None)
+def _qualification_fixture(operator, monkeypatch, tmp_path):
+    root = tmp_path / "recovery"
+    recovery_points = tmp_path / "recovery-points"
+    app = tmp_path / "app"
+    for directory in (root, recovery_points, app):
+        directory.mkdir(mode=0o700)
+    operator.ROOT = root
+    operator.APP = app
+    operator.INVENTORY_RECOVERY_POINT_DIRECTORY = recovery_points
+    monkeypatch.setattr(operator, "protected", lambda path, **_kwargs: path)
+    identity_paths = {
+        "operator": tmp_path / "operator.py",
+        "release_plan": tmp_path / "release-plan.py",
+        "writer_fence": tmp_path / "writer-fence.py",
+        "supervisor_template": tmp_path / "inventory.service",
+        "inventory_opening": app / "scripts/initialize_inventory_ledger.py",
+    }
+    for path in identity_paths.values():
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        path.write_text(path.name)
+        path.chmod(0o600)
+    operator.OPERATOR = identity_paths["operator"]
+    operator.TOOL = identity_paths["release_plan"]
+    operator.COLLECTOR = identity_paths["writer_fence"]
+    operator.INVENTORY_SUPERVISOR_TEMPLATE = identity_paths["supervisor_template"]
+    operator.INVENTORY_OPENING_TOOL = identity_paths["inventory_opening"]
+    monkeypatch.setattr(
+        operator,
+        "inventory_host_profile",
+        lambda: {
+            "os_id": "ubuntu",
+            "os_version_id": "24.04",
+            "kernel_release": "6.8.0-test",
+            "architecture": "x86_64",
+            "systemd_version": "systemd 255",
+            "docker_engine_version": "29.7.1",
+            "docker_api_version": "1.55",
+            "docker_storage_driver": "overlayfs",
+            "docker_cgroup_driver": "systemd",
+            "docker_cgroup_version": "2",
+            "docker_compose_version": "2.40.3",
+            "supervisor_unit_sha256": hashlib.sha256(
+                identity_paths["supervisor_template"].read_bytes()
+            ).hexdigest(),
+        },
+    )
+    phases = []
+    monkeypatch.setattr(
+        operator, "require_inventory_supervisor", lambda phase: phases.append(phase)
+    )
+
+    manifest = {
+        "version": 1,
+        "opening_plan_sha256": "",
+        "deployed_sha": "a" * 40,
+        "fallback_sha": "b" * 40,
+        "schema_revision": "075_meta_facebook_publishing",
+        "database": "alphatrade",
+        "system_identifier": "123456789",
+        "recovery_point_id": "RP-20261106-123456",
+    }
+    opening_core = {
+        "format_version": 2,
+        "database": manifest["database"],
+        "schema_revision": manifest["schema_revision"],
+        "system_identifier": manifest["system_identifier"],
+        "products": [{"product_id": 1, "initialized": False, "exceptions": []}],
+    }
+    manifest["opening_plan_sha256"] = operator.canonical(opening_core)
+    operation = operator.canonical(manifest)
+    stage = root / ("inventory-" + operation)
+    stage.mkdir(mode=0o700)
+    (stage / "inventory-manifest.json").write_text(json.dumps(manifest))
+    (stage / "inventory-manifest.json").chmod(0o600)
+    opening = {**opening_core, "plan_hash": manifest["opening_plan_sha256"]}
+    (stage / "inventory-opening.json").write_text(json.dumps(opening))
+    (stage / "inventory-opening.json").chmod(0o600)
+
+    now = datetime.now(timezone.utc)
+    timestamp = now.isoformat()
+    manifest_checksum = "d" * 64
+    recovery_point = {
+        "schemaVersion": 2,
+        "evidenceScope": "release_checkpoint",
+        "status": "verified",
+        "recoveryPointId": manifest["recovery_point_id"],
+        "applicationReleaseSha": manifest["deployed_sha"],
+        "createdAt": timestamp,
+        "database": {
+            "archiveAvailable": True,
+            "migrationHead": manifest["schema_revision"],
+            "checksum": "c" * 64,
+            "completedAt": timestamp,
+        },
+        "media": {
+            "appendPreserving": True,
+            "manifestChecksum": manifest_checksum,
+            "completedAt": timestamp,
+        },
+        "verification": {
+            "mediaReferencesStatus": "success",
+            "manifestSha256": manifest_checksum,
+            "mediaReferencesManifestSha256": manifest_checksum,
+            "backupCompletedAt": timestamp,
+            "mediaReferencesCompletedAt": timestamp,
+        },
+    }
+    recovery_path = recovery_points / (manifest["recovery_point_id"] + ".json")
+    recovery_bytes = json.dumps(recovery_point, sort_keys=True).encode()
+    recovery_path.write_bytes(recovery_bytes)
+    recovery_path.chmod(0o600)
+
+    directory = stage / "qualification"
+    artifacts = directory / "artifacts"
+    directory.mkdir(mode=0o700)
+    artifacts.mkdir(mode=0o700)
+    scenarios = []
+    for scenario_id in operator.INVENTORY_QUALIFICATION_SCENARIOS:
+        contents = ("unit test fixture; not rehearsal evidence: " + scenario_id + "\n").encode()
+        digest = hashlib.sha256(contents).hexdigest()
+        artifact = artifacts / (digest + ".log")
+        artifact.write_bytes(contents)
+        artifact.chmod(0o600)
+        scenarios.append(
+            {"id": scenario_id, "status": "passed", "exitCode": 0, "artifactSha256": digest}
+        )
+    report = {
+        "schemaVersion": 1,
+        "status": "passed",
+        "operationSha256": operation,
+        "openingPlanSha256": manifest["opening_plan_sha256"],
+        "deployedSha": manifest["deployed_sha"],
+        "fallbackSha": manifest["fallback_sha"],
+        "schemaRevision": manifest["schema_revision"],
+        "database": manifest["database"],
+        "systemIdentifier": manifest["system_identifier"],
+        "recoveryPointId": manifest["recovery_point_id"],
+        "recoveryPointSha256": hashlib.sha256(recovery_bytes).hexdigest(),
+        "recoveryArchiveSha256": recovery_point["database"]["checksum"],
+        "hostProfile": operator.inventory_host_profile(),
+        "toolSha256": operator.inventory_tool_identities(),
+        "executorId": "operator@example.invalid",
+        "completedAt": timestamp,
+        "scenarios": scenarios,
+    }
+    report_path = directory / "report.json"
+    report_path.write_text(json.dumps(report, sort_keys=True))
+    report_path.chmod(0o600)
+    review = {
+        "schemaVersion": 1,
+        "status": "approved",
+        "operationSha256": operation,
+        "reportSha256": hashlib.sha256(report_path.read_bytes()).hexdigest(),
+        "executorId": report["executorId"],
+        "reviewerId": "reviewer@example.invalid",
+        "reviewedAt": timestamp,
+    }
+    review_path = directory / "review.json"
+    review_path.write_text(json.dumps(review, sort_keys=True))
+    review_path.chmod(0o600)
+    return manifest, stage, directory, artifacts, report, review, phases
+
+
+def test_inventory_qualification_requires_complete_bound_evidence_and_supports_resume(
+    operator, monkeypatch, tmp_path
+):
+    manifest, stage, _directory, _artifacts, _report, _review, phases = _qualification_fixture(
+        operator, monkeypatch, tmp_path
+    )
+
+    result = operator.inventory_require_qualification(manifest, stage)
+
+    assert result["operationSha256"] == operator.canonical(manifest)
+    assert (stage / "inventory-qualification-verified.json").exists()
+    assert operator.inventory_require_qualification(manifest, stage, resume=True) == result
+    assert phases == ["start", "resume"]
+
+
+def test_inventory_host_profile_reads_os_systemd_and_docker_identity(
+    operator, monkeypatch, tmp_path
+):
+    release = tmp_path / "os-release"
+    release.write_text('ID=ubuntu\nVERSION_ID="24.04"\n')
+    unit = tmp_path / "inventory.service"
+    unit.write_text("reviewed unit template\n")
+    unit.chmod(0o600)
+    monkeypatch.setattr(operator, "INVENTORY_SUPERVISOR_TEMPLATE", unit)
+    monkeypatch.setattr(
+        operator,
+        "protected",
+        lambda path, **_kwargs: release if path == Path("/etc/os-release") else path,
+    )
+
+    def run(*args):
+        if args == ("systemd", "--version"):
+            return "systemd 255 (255.4-1ubuntu8)\n+PAM"
+        if args[0:3] == ("docker", "version", "--format"):
+            return "29.7.1|1.55"
+        if args[0:3] == ("docker", "info", "--format"):
+            return "overlayfs|systemd|2"
+        if args == ("docker", "compose", "version", "--short"):
+            return "2.40.3"
+        pytest.fail(f"unexpected host identity command: {args}")
+
+    monkeypatch.setattr(operator, "run", run)
+
+    profile = operator.inventory_host_profile()
+
+    assert profile["os_id"] == "ubuntu"
+    assert profile["os_version_id"] == "24.04"
+    assert profile["systemd_version"] == "systemd 255 (255.4-1ubuntu8)"
+    assert profile["docker_engine_version"] == "29.7.1"
+    assert profile["docker_api_version"] == "1.55"
+    assert profile["docker_storage_driver"] == "overlayfs"
+    assert profile["docker_cgroup_driver"] == "systemd"
+    assert profile["docker_cgroup_version"] == "2"
+    assert profile["docker_compose_version"] == "2.40.3"
+    assert profile["supervisor_unit_sha256"] == hashlib.sha256(unit.read_bytes()).hexdigest()
+
+
+@pytest.mark.parametrize(
+    "damage",
+    ["operation", "stale", "fallback", "reviewer", "scenario", "host", "tools", "artifact"],
+)
+def test_inventory_qualification_rejects_changed_or_incomplete_evidence(
+    operator, monkeypatch, tmp_path, damage
+):
+    manifest, stage, directory, artifacts, report, review, _phases = _qualification_fixture(
+        operator, monkeypatch, tmp_path
+    )
+    if damage == "operation":
+        report["operationSha256"] = "e" * 64
+    elif damage == "stale":
+        report["completedAt"] = (datetime.now(timezone.utc) - timedelta(days=31)).isoformat()
+    elif damage == "fallback":
+        report["fallbackSha"] = "e" * 40
+    elif damage == "reviewer":
+        review["reviewerId"] = review["executorId"]
+        review["reportSha256"] = ""
+    elif damage == "scenario":
+        report["scenarios"][-1]["status"] = "failed"
+    elif damage == "host":
+        report["hostProfile"]["docker_api_version"] = "1.52"
+    elif damage == "tools":
+        report["toolSha256"]["operator"] = "e" * 64
+    elif damage == "artifact":
+        artifact = artifacts / (report["scenarios"][0]["artifactSha256"] + ".log")
+        artifact.write_text("altered rehearsal output\n")
+    report_path = directory / "report.json"
+    report_path.write_text(json.dumps(report, sort_keys=True))
+    report_path.chmod(0o600)
+    review_path = directory / "review.json"
+    if damage != "reviewer":
+        review["reportSha256"] = hashlib.sha256(report_path.read_bytes()).hexdigest()
+    review_path.write_text(json.dumps(review, sort_keys=True))
+    review_path.chmod(0o600)
+
+    with pytest.raises(ValueError):
+        operator.inventory_require_qualification(manifest, stage)
+    assert not (stage / "inventory-qualification-verified.json").exists()
+
+
+def test_inventory_qualification_rejects_missing_supervisor_and_resume_receipt(
+    operator, monkeypatch, tmp_path
+):
+    manifest, stage, _directory, _artifacts, _report, _review, _phases = _qualification_fixture(
+        operator, monkeypatch, tmp_path
+    )
+    monkeypatch.setattr(
+        operator,
+        "require_inventory_supervisor",
+        lambda _phase: (_ for _ in ()).throw(ValueError("inventory supervisor unavailable")),
+    )
+    with pytest.raises(ValueError, match="supervisor unavailable"):
+        operator.inventory_require_qualification(manifest, stage)
+    monkeypatch.setattr(operator, "require_inventory_supervisor", lambda _phase: None)
+    with pytest.raises(ValueError, match="resume qualification receipt missing"):
+        operator.inventory_require_qualification(manifest, stage, resume=True)
 
 
 def test_coordinator_cannot_fence_without_activation_qualification(operator, monkeypatch, tmp_path):
     operator.ROOT = tmp_path
     operator.LOCK = tmp_path / "deployment.lock"
+    operator.PENDING_MARKER = tmp_path / "activation-pending.json"
     manifest = {"deployed_sha": "a" * 40}
     stage = tmp_path / ("inventory-" + operator.canonical(manifest))
     stage.mkdir()
     monkeypatch.setattr(operator, "protected", lambda path, **_kwargs: path)
     monkeypatch.setattr(operator, "inventory_stage_plan", lambda *_args: {})
+    monkeypatch.setattr(operator, "require_inventory_supervisor", lambda _phase: None)
     monkeypatch.setattr(operator, "fence", lambda *_args, **_kwargs: pytest.fail("fence reached"))
     with (tmp_path / "operator.lock").open("w") as first, operator.LOCK.open("w") as second:
-        with pytest.raises(ValueError, match="qualification is not implemented"):
+        with pytest.raises(ValueError, match="qualification evidence unavailable"):
             operator.inventory_fence_and_open(manifest, stage, first, second)
+    assert not operator.PENDING_MARKER.exists()
 
 
 @pytest.mark.parametrize("damage", [None, "source", "archive", "plan"])

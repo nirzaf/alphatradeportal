@@ -1,4 +1,4 @@
-"""Simulated restore privacy checks. This is not a restore or activation operator."""
+"""Synthetic restored-copy privacy checks; this is not a production operator."""
 
 from __future__ import annotations
 
@@ -239,6 +239,35 @@ async def _generation():
         )
 
 
+async def _restored_fixture_state():
+    async with async_session() as db:
+        await _guard(db, os.environ["REHEARSAL_MARKER"])
+        revision = await db.scalar(
+            text(
+                "SELECT id FROM promotion_revisions WHERE product_name_snapshot='Synthetic product'"
+            )
+        )
+        epoch = await db.scalar(
+            text(
+                "SELECT consent_epoch FROM promotion_attribution_consents WHERE subject='recovery-074-buyer'"
+            )
+        )
+        seeded_tables = (*ATTRIBUTION_TABLES, "auth_sessions")
+        counts = {
+            table: await db.scalar(text(f'SELECT count(*) FROM public."{table}"'))
+            for table in seeded_tables
+        }
+        if (
+            revision is None
+            or epoch is None
+            or any(counts[table] != 1 for table in ATTRIBUTION_TABLES)
+        ):
+            raise RuntimeError("restored synthetic attribution fixture is incomplete")
+        if counts["auth_sessions"] != 2:
+            raise RuntimeError("restored synthetic auth-session fixture is incomplete")
+        return revision, epoch
+
+
 async def _wait_for_lock(task, needle: str):
     async with async_session() as db:
         async with asyncio.timeout(5):
@@ -261,10 +290,13 @@ async def _wait_for_lock(task, needle: str):
                 await asyncio.sleep(0.03)
 
 
-async def test_simulated_restore_reset_fences_proofs_and_preserves_business_data():
+async def test_restored_copy_reset_fences_proofs_and_preserves_business_data():
     params = _parameters()
     marker = os.environ["REHEARSAL_MARKER"]
-    revision, epoch = await _seed(params)
+    if os.environ.get("REHEARSAL_PRESEEDED") == "1":
+        revision, epoch = await _restored_fixture_state()
+    else:
+        revision, epoch = await _seed(params)
     now = int(time.time())
     fresh = {
         "sub": "recovery-074-fresh",

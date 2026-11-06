@@ -19,6 +19,7 @@ import {
   localizeErrorCode,
   queryKeys,
   resolvePortalUrl,
+  sellingUnitLabel,
 } from "@alphatrade/shared";
 import type { Language, PortalData, ProductImageAsset, PriceUnit, User } from "@alphatrade/shared";
 import { RequestError } from "@alphatrade/shared/api";
@@ -27,6 +28,7 @@ import { updateBuyerStatus } from "@/api/buyers";
 import {
   checkSkuAvailability,
   createCategory,
+  correctSellingUnit,
   deleteCategory,
   patchProduct,
   queueImageEnhancements,
@@ -280,7 +282,7 @@ function AdminDashboardContent({
   onBusinessContentDirtyChange,
   user,
 }: Props) {
-  const { t, language } = useLanguage();
+  const { t, language, formatCurrency, formatNumber, formatDateTime } = useLanguage();
   const navigate = useNavigate();
   const location = useLocation();
   const queryState = useMemo(
@@ -382,6 +384,12 @@ function AdminDashboardContent({
   const reopenProductIdAfterEdit = useRef<number | null>(null);
   const [showAddProduct, setShowAddProduct] = useState(false);
   const [editingProduct, setEditingProduct] = useState<EditingProduct | null>(null);
+  const [sellingUnitCorrectionOpen, setSellingUnitCorrectionOpen] = useState(false);
+  const [sellingUnitCorrectionReason, setSellingUnitCorrectionReason] = useState("");
+  const [sellingUnitCorrectionConfirmed, setSellingUnitCorrectionConfirmed] = useState(false);
+  const [sellingUnitCorrectionError, setSellingUnitCorrectionError] = useState("");
+  const [sellingUnitCorrectionSaving, setSellingUnitCorrectionSaving] = useState(false);
+  const sellingUnitCorrectionInFlight = useRef(false);
   const [productSaving, setProductSaving] = useState(false);
   const [newProduct, setNewProduct] = useState<ProductFormState>({
     sku: "",
@@ -583,6 +591,15 @@ function AdminDashboardContent({
   const productDetailError = editProductQuery.error
     ? catalogErrorMessage(editProductQuery.error, t("unableLoadProductImages"))
     : "";
+  const hasSellingUnitCorrection = Boolean(
+    editingProduct &&
+    editProductQuery.data &&
+    (editingProduct.price_unit !== editProductQuery.data.priceUnit ||
+      Number(editingProduct.pieces_per_unit) !== storedPiecesPerUnit(editProductQuery.data) ||
+      (editingProduct.price_unit === "custom"
+        ? editingProduct.custom_unit_label.trim() || null
+        : null) !== (editProductQuery.data.customUnitLabel ?? null)),
+  );
 
   useEffect(() => {
     if (!enhancementQuery.data || enhancementProductId === null) return;
@@ -682,6 +699,18 @@ function AdminDashboardContent({
         CATEGORY_NOT_SUBCATEGORY: t("categoryDeleteSubcategoryOnly"),
         PRODUCT_EDIT_CONFLICT: t("productEditConflict"),
         EXPECTED_UPDATED_AT_REQUIRED: t("catalogRefreshRequired"),
+        SELLING_UNIT_CORRECTION_NO_CHANGE: t("sellingUnitCorrectionNoChange"),
+        SELLING_UNIT_CORRECTION_PRICE_REVIEW_STALE: t("sellingUnitCorrectionPriceStale"),
+        SELLING_UNIT_CORRECTION_INVENTORY_STALE: t("sellingUnitCorrectionInventoryStale"),
+        SELLING_UNIT_CORRECTION_LEDGER_UNVERIFIED: t("sellingUnitCorrectionLedgerUnverified"),
+        SELLING_UNIT_CORRECTION_STOCK_NOT_FREE: t("sellingUnitCorrectionStockNotFree"),
+        SELLING_UNIT_CORRECTION_IN_FLIGHT: t("sellingUnitCorrectionInFlight"),
+        INVENTORY_UNIT_ACTIVE_PRICE_RULE: t("sellingUnitCorrectionActivePriceRule"),
+        INVALID_PIECES_PER_UNIT: t("sellingUnitCorrectionInvalidBasis"),
+        SELLING_UNIT_COUNT_MISMATCH: t("sellingUnitCorrectionInvalidBasis"),
+        CUSTOM_UNIT_LABEL_REQUIRED: t("sellingUnitCorrectionInvalidLabel"),
+        INVALID_CUSTOM_UNIT_LABEL: t("sellingUnitCorrectionInvalidLabel"),
+        CUSTOM_UNIT_LABEL_NOT_ALLOWED: t("sellingUnitCorrectionInvalidLabel"),
         STOCK_BELOW_RESERVED: t("catalogStockReserved"),
         UPLOAD_SIZE_EXCEEDED: t("imageTooLarge"),
         UPLOAD_DIMENSIONS_REJECTED: t("imageDimensionsRejected"),
@@ -1409,6 +1438,10 @@ function AdminDashboardContent({
     setCatalogError("");
     setProductValidationAttempt(0);
     setProductConflict(false);
+    setSellingUnitCorrectionOpen(false);
+    setSellingUnitCorrectionReason("");
+    setSellingUnitCorrectionConfirmed(false);
+    setSellingUnitCorrectionError("");
     updateProductFormDirty(false);
     const imageAssets = product.imageAssets ?? [];
     const reviewTarget =
@@ -1436,6 +1469,73 @@ function AdminDashboardContent({
           : []
         : imageAssets.map((image) => image.imageId),
     );
+  }
+
+  async function handleCorrectSellingUnit() {
+    const current = editProductQuery.data;
+    const draft = editingProduct;
+    if (
+      !current?.updatedAt ||
+      current.inventoryUnitVersion == null ||
+      current.reservedStock == null ||
+      current.nonSellableStock == null ||
+      !draft ||
+      draft.id !== current.id ||
+      sellingUnitCorrectionInFlight.current
+    )
+      return;
+    if (!sellingUnitCorrectionReason.trim()) {
+      setSellingUnitCorrectionError(t("sellingUnitCorrectionReasonRequired"));
+      return;
+    }
+    if (!sellingUnitCorrectionConfirmed) {
+      setSellingUnitCorrectionError(t("sellingUnitCorrectionConfirmationRequired"));
+      return;
+    }
+    sellingUnitCorrectionInFlight.current = true;
+    setSellingUnitCorrectionSaving(true);
+    setSellingUnitCorrectionError("");
+    try {
+      const response = await correctSellingUnit(current.id, {
+        expected_updated_at: current.updatedAt,
+        expected_inventory_unit_version: current.inventoryUnitVersion,
+        expected_stock: current.stock,
+        expected_reserved_stock: current.reservedStock,
+        expected_non_sellable_stock: current.nonSellableStock,
+        price_unit: draft.price_unit,
+        pieces_per_unit: Number(draft.pieces_per_unit),
+        custom_unit_label: draft.price_unit === "custom" ? draft.custom_unit_label.trim() : null,
+        price: current.price,
+        old_price: current.oldPrice ?? null,
+        offer_price: current.offerPrice ?? null,
+        offer_starts_at: current.offerStartsAt ?? null,
+        offer_ends_at: current.offerEndsAt ?? null,
+        confirmed_metadata_only: true,
+        reason: sellingUnitCorrectionReason.trim(),
+      });
+      queryClient.setQueryData(queryKeys.adminProduct(current.id), response.product);
+      setEditingProduct((existing) =>
+        existing?.id === current.id
+          ? {
+              ...existing,
+              price_unit: response.product.priceUnit,
+              pieces_per_unit: String(storedPiecesPerUnit(response.product)),
+              custom_unit_label: response.product.customUnitLabel ?? "",
+              updatedAt: response.product.updatedAt ?? existing.updatedAt,
+            }
+          : existing,
+      );
+      setSellingUnitCorrectionOpen(false);
+      setSellingUnitCorrectionReason("");
+      setSellingUnitCorrectionConfirmed(false);
+      setProductConflict(false);
+      await Promise.allSettled([refreshCatalog(), onPortalRefresh()]);
+    } catch (error) {
+      setSellingUnitCorrectionError(catalogErrorMessage(error, t("sellingUnitCorrectionFailed")));
+    } finally {
+      sellingUnitCorrectionInFlight.current = false;
+      setSellingUnitCorrectionSaving(false);
+    }
   }
 
   useEffect(() => {
@@ -1834,7 +1934,12 @@ function AdminDashboardContent({
           )
             return access.can("catalog.prices.write");
           if (["stock", "show_stock_to_buyers"].includes(key))
-            return access.can("inventory.adjust");
+            return (
+              access.can("inventory.adjust") ||
+              (key === "stock" &&
+                access.can("catalog.prices.write") &&
+                Number(payload.stock) === editProductQuery.data?.stock)
+            );
           if (key === "low_stock_threshold") return access.can("inventory.alerts.manage");
           if (["image_urls", "staged_upload_ids"].includes(key)) return access.can("media.write");
           return access.can("catalog.write");
@@ -2979,6 +3084,22 @@ function AdminDashboardContent({
                         >
                           {t("cancel")}
                         </button>
+                        {hasSellingUnitCorrection && access.can("catalog.prices.write") && (
+                          <button
+                            type="button"
+                            className="min-h-[40px] px-4 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold text-xs cursor-pointer transition-colors"
+                            disabled={productDetailLoading || productSaving || imageUploading}
+                            onClick={() => {
+                              setSellingUnitCorrectionReason("");
+                              setSellingUnitCorrectionConfirmed(false);
+                              setSellingUnitCorrectionError("");
+                              setSellingUnitCorrectionOpen(true);
+                            }}
+                          >
+                            <ShieldCheck size={14} aria-hidden="true" className="inline mr-1" />
+                            {t("correctSellingUnit")}
+                          </button>
+                        )}
                         <AsyncButton
                           type="submit"
                           className="min-h-[40px] px-5 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors flex items-center gap-1.5"
@@ -2994,6 +3115,155 @@ function AdminDashboardContent({
                     </form>
                   </Dialog>
                 )}
+              {sellingUnitCorrectionOpen &&
+                editingProduct &&
+                editProductQuery.data &&
+                (() => {
+                  const current = editProductQuery.data;
+                  const proposed = editingProduct;
+                  const currentUnit =
+                    sellingUnitLabel(
+                      current.priceUnit,
+                      storedPiecesPerUnit(current),
+                      current.customUnitLabel,
+                      t,
+                      formatNumber,
+                    ) ?? "—";
+                  const proposedUnit =
+                    sellingUnitLabel(
+                      proposed.price_unit,
+                      Number(proposed.pieces_per_unit),
+                      proposed.custom_unit_label,
+                      t,
+                      formatNumber,
+                    ) ?? "—";
+                  return (
+                    <Dialog
+                      kicker={t("correctSellingUnit")}
+                      title={current.name}
+                      closeLabel={t("close")}
+                      onClose={() => {
+                        if (!sellingUnitCorrectionSaving) setSellingUnitCorrectionOpen(false);
+                      }}
+                    >
+                      <div className="space-y-4 text-sm">
+                        <p className="text-slate-600">
+                          {t("sellingUnitCorrectionProduct", { sku: current.sku })}
+                        </p>
+                        <dl className="grid gap-2 rounded-xl border border-slate-200 bg-slate-50 p-4">
+                          <div>
+                            <dt className="font-semibold text-slate-600">
+                              {t("sellingUnitCorrectionCurrent")}
+                            </dt>
+                            <dd className="text-slate-900">{currentUnit}</dd>
+                          </div>
+                          <div>
+                            <dt className="font-semibold text-slate-600">
+                              {t("sellingUnitCorrectionProposed")}
+                            </dt>
+                            <dd className="text-slate-900">{proposedUnit}</dd>
+                          </div>
+                          <div>
+                            <dt className="font-semibold text-slate-600">
+                              {t("sellingUnitCorrectionPrices")}
+                            </dt>
+                            <dd className="text-slate-900">
+                              {t("sellingUnitCorrectionPriceValues", {
+                                price: formatCurrency(current.price),
+                                previous:
+                                  current.oldPrice == null ? "—" : formatCurrency(current.oldPrice),
+                                offer:
+                                  current.offerPrice == null
+                                    ? "—"
+                                    : formatCurrency(current.offerPrice),
+                                starts:
+                                  current.offerStartsAt == null
+                                    ? "—"
+                                    : formatDateTime(current.offerStartsAt),
+                                ends:
+                                  current.offerEndsAt == null
+                                    ? "—"
+                                    : formatDateTime(current.offerEndsAt),
+                              })}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt className="font-semibold text-slate-600">
+                              {t("sellingUnitCorrectionStock")}
+                            </dt>
+                            <dd className="text-slate-900">
+                              {t("sellingUnitCorrectionStockValues", {
+                                onHand: formatNumber(current.onHandStock ?? current.stock),
+                                reserved: formatNumber(current.reservedStock ?? 0),
+                                nonSellable: formatNumber(current.nonSellableStock ?? 0),
+                                available:
+                                  current.availableStock == null
+                                    ? "—"
+                                    : formatNumber(current.availableStock),
+                              })}
+                            </dd>
+                          </div>
+                        </dl>
+                        {sellingUnitCorrectionError && (
+                          <p role="alert" className="rounded-lg bg-red-50 p-3 text-red-700">
+                            {sellingUnitCorrectionError}
+                          </p>
+                        )}
+                        <label className="block space-y-1.5 font-semibold text-slate-700">
+                          <span>{t("sellingUnitCorrectionReasonLabel")}</span>
+                          <textarea
+                            aria-label={t("sellingUnitCorrectionReasonLabel")}
+                            value={sellingUnitCorrectionReason}
+                            maxLength={500}
+                            rows={3}
+                            onChange={(event) => {
+                              setSellingUnitCorrectionReason(event.target.value);
+                              setSellingUnitCorrectionError("");
+                            }}
+                            disabled={sellingUnitCorrectionSaving}
+                            className="w-full rounded-xl border border-slate-300 px-3 py-2 font-normal"
+                          />
+                          <small className="block font-normal text-slate-500">
+                            {t("sellingUnitCorrectionReasonHint")}
+                          </small>
+                        </label>
+                        <label className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-amber-950">
+                          <input
+                            type="checkbox"
+                            checked={sellingUnitCorrectionConfirmed}
+                            onChange={(event) => {
+                              setSellingUnitCorrectionConfirmed(event.target.checked);
+                              setSellingUnitCorrectionError("");
+                            }}
+                            disabled={sellingUnitCorrectionSaving}
+                            className="mt-0.5 size-4 accent-amber-700"
+                          />
+                          <span>{t("sellingUnitCorrectionConfirmation")}</span>
+                        </label>
+                        <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+                          <button
+                            type="button"
+                            className="min-h-11 rounded-xl border border-slate-200 px-4 font-semibold"
+                            disabled={sellingUnitCorrectionSaving}
+                            onClick={() => setSellingUnitCorrectionOpen(false)}
+                          >
+                            {t("cancel")}
+                          </button>
+                          <AsyncButton
+                            type="button"
+                            className="min-h-11 rounded-xl bg-brand px-4 font-semibold text-white disabled:opacity-50"
+                            pending={sellingUnitCorrectionSaving}
+                            disabled={!current.updatedAt || !hasSellingUnitCorrection}
+                            pendingLabel={t("sellingUnitCorrectionSaving")}
+                            onClick={() => void handleCorrectSellingUnit()}
+                          >
+                            {t("sellingUnitCorrectionSave")}
+                          </AsyncButton>
+                        </div>
+                      </div>
+                    </Dialog>
+                  );
+                })()}
               {access.can("categories.write") && showCategories && (
                 <CategoryManagerDialog
                   categories={categories}

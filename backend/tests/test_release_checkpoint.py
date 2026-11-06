@@ -177,6 +177,21 @@ def test_release_checkpoint_refreshes_both_verification_reports_before_health_ga
     assert '"$systemctl_bin" start alphatrade-backup-verify.service' not in source
 
 
+def test_release_verifiers_bind_the_same_manifest_to_media_and_reference_checks():
+    root = Path(__file__).parents[2] / "scripts"
+    parity = (root / "verify-rustfs-backup.sh").read_text(encoding="utf-8")
+    references = (root / "verify-production-media-references.sh").read_text(encoding="utf-8")
+
+    assert parity.index('rclone check "${args[@]}" "$RCLONE_CLAIMS_SOURCE"') < parity.index(
+        'manifest_metadata="$('
+    )
+    assert 'media.get("manifestSha256") != manifest' in parity
+    assert '"manifestSha256":manifest' in parity
+    assert "MEDIA_MANIFEST_SHA256=$manifest_sha256" in references
+    assert 'report.get("manifestSha256") != manifest_sha256' in references
+    assert 'media.get("manifestSha256") != manifest_sha256' in references
+
+
 def test_release_checkpoint_preserves_recovery_point_metadata_history():
     script = Path(__file__).parents[2] / "scripts/create-release-recovery-point.sh"
     source = script.read_text(encoding="utf-8")

@@ -1687,6 +1687,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/products/{product_id}/selling-unit-correction": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Correct Selling Unit
+         * @description **Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**
+         */
+        post: operations["correct_selling_unit_api_v1_admin_products__product_id__selling_unit_correction_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/products/{product_id}/status": {
         parameters: {
             query?: never;
@@ -4665,6 +4685,8 @@ export interface components {
             availableStock?: number | null;
             /** Inventoryinitialized */
             inventoryInitialized?: boolean | null;
+            /** Inventoryunitversion */
+            inventoryUnitVersion?: number | null;
             /** Lowstockthreshold */
             lowStockThreshold?: number | null;
             /**
@@ -9274,6 +9296,8 @@ export interface components {
             schemaVersion: number;
             /** Recoverypointid */
             recoveryPointId: string;
+            /** Evidencescope */
+            evidenceScope?: ("routine_backup" | "release_checkpoint") | null;
             /**
              * Status
              * @enum {string}
@@ -10393,6 +10417,45 @@ export interface components {
             activeSessions: number;
             /** Privilegedactions */
             privilegedActions: number;
+        };
+        /** SellingUnitCorrection */
+        SellingUnitCorrection: {
+            /** Expected Updated At */
+            expected_updated_at?: string | null;
+            /** Expected Inventory Unit Version */
+            expected_inventory_unit_version: number;
+            /** Expected Stock */
+            expected_stock: number;
+            /** Expected Reserved Stock */
+            expected_reserved_stock: number;
+            /** Expected Non Sellable Stock */
+            expected_non_sellable_stock: number;
+            /**
+             * Price Unit
+             * @enum {string}
+             */
+            price_unit: "each" | "10pc" | "12pc" | "24pc" | "40pc" | "60pc" | "pcs" | "card" | "case" | "box" | "bottle" | "pack" | "bundle" | "custom";
+            /** Pieces Per Unit */
+            pieces_per_unit: number;
+            /** Custom Unit Label */
+            custom_unit_label: string | null;
+            /** Price */
+            price: number | string;
+            /** Old Price */
+            old_price: number | string | null;
+            /** Offer Price */
+            offer_price: number | string | null;
+            /** Offer Starts At */
+            offer_starts_at: string | null;
+            /** Offer Ends At */
+            offer_ends_at: string | null;
+            /**
+             * Confirmed Metadata Only
+             * @constant
+             */
+            confirmed_metadata_only: true;
+            /** Reason */
+            reason: string;
         };
         /** SessionActionOut */
         SessionActionOut: {
@@ -14904,6 +14967,41 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    correct_selling_unit_api_v1_admin_products__product_id__selling_unit_correction_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                product_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SellingUnitCorrection"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminProductMutationResponse"];
                 };
             };
             /** @description Validation Error */

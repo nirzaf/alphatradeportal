@@ -296,6 +296,9 @@ class RecoverySummaryOut(BaseModel):
 class RecoveryPointOut(BaseModel):
     schema_version: int = Field(alias="schemaVersion")
     recovery_point_id: str = Field(alias="recoveryPointId")
+    evidence_scope: Literal["routine_backup", "release_checkpoint"] | None = Field(
+        default=None, alias="evidenceScope"
+    )
     status: Literal["verified", "incomplete"]
     created_at: datetime = Field(alias="createdAt")
     database: dict[str, Any]

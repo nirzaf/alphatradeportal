@@ -31,11 +31,26 @@ if [[ "$mode" == download ]]; then args+=(--download); else args+=(--size-only);
 rclone check "${args[@]}" "$RCLONE_SOURCE" "$RCLONE_DEST"
 rclone check "${args[@]}" "$RCLONE_FEEDBACK_SOURCE" "$RCLONE_FEEDBACK_DEST"
 rclone check "${args[@]}" "$RCLONE_CLAIMS_SOURCE" "$RCLONE_CLAIMS_DEST"
+manifest_metadata="$(
+  RCLONE_CONFIG="$RCLONE_CONFIG" \
+    RCLONE_DEST="$RCLONE_DEST" \
+    BACKUP_STATUS_DIR="$status_dir" \
+    python3 "$(dirname "$0")/generate-rustfs-manifest.py" --emit-metadata
+)"
 now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-python3 - "$status_dir/verification-last-success.json" "$now" "$mode" <<'PY'
+python3 - "$status_dir/verification-last-success.json" "$status_dir/rustfs-last-success.json" "$now" "$mode" "$manifest_metadata" <<'PY'
 import json, pathlib, sys
-path, completed, mode = sys.argv[1:]
-pathlib.Path(path).write_text(json.dumps({"status":"success","mode":mode,"completedAt":completed,"missing":0}, indent=2) + "\n", encoding="utf-8")
+path, media_path, completed, mode, metadata_raw = sys.argv[1:]
+metadata = json.loads(metadata_raw)
+media = json.loads(pathlib.Path(media_path).read_text(encoding="utf-8"))
+manifest = metadata.get("manifestSha256")
+if (
+    metadata.get("status") != "success"
+    or not isinstance(manifest, str)
+    or media.get("manifestSha256") != manifest
+):
+    raise SystemExit("verified media manifest changed during backup verification")
+pathlib.Path(path).write_text(json.dumps({"status":"success","mode":mode,"completedAt":completed,"manifestSha256":manifest,"missing":0}, indent=2) + "\n", encoding="utf-8")
 PY
 BACKUP_STATUS_DIR="$status_dir" python3 "$(dirname "$0")/record-recovery-point.py" || true
 echo "[$now] RustFS SharePoint $mode verification succeeded" >> "$log_file"

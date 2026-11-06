@@ -1,5 +1,8 @@
 """T015: catalog cannot act as an alternate stock writer (isolated PostgreSQL)."""
 
+import asyncio
+from uuid import uuid4
+
 import pytest
 
 from . import test_internal_inventory_order_races as order_fixtures
@@ -29,6 +32,28 @@ def payload(*, stock=None, expected=None, sku="INT-TEA"):
         result["stock"] = stock
     if expected is not None:
         result["expected_updated_at"] = expected
+    return result
+
+
+def correction_payload(current, **changes):
+    result = {
+        "expected_updated_at": current["updatedAt"],
+        "expected_inventory_unit_version": current["inventoryUnitVersion"],
+        "expected_stock": current["stock"],
+        "expected_reserved_stock": current["reservedStock"],
+        "expected_non_sellable_stock": current["nonSellableStock"],
+        "price_unit": "12pc",
+        "pieces_per_unit": 12,
+        "custom_unit_label": None,
+        "price": current["price"],
+        "old_price": current.get("oldPrice"),
+        "offer_price": current.get("offerPrice"),
+        "offer_starts_at": current.get("offerStartsAt"),
+        "offer_ends_at": current.get("offerEndsAt"),
+        "confirmed_metadata_only": True,
+        "reason": "The actual selling unit has always been a box of twelve.",
+    }
+    result.update(changes)
     return result
 
 
@@ -323,6 +348,412 @@ async def test_unit_change_with_stock_is_denied(api_client, ready_checkout, staf
         response.status_code == 409 and response.json()["code"] == "INVENTORY_UNIT_CHANGE_NOT_EMPTY"
     ), response.text
     assert await state() == before
+
+
+async def test_price_only_edit_remains_allowed_with_nonzero_inventory(
+    api_client, ready_checkout, staff_headers
+):
+    product, _ = ready_checkout
+    current = await existing(api_client, product, staff_headers["admin"])
+    before = await state()
+    response = await api_client.patch(
+        f"{BASE}/{product}",
+        headers=staff_headers["admin"],
+        json={"expected_updated_at": current["updatedAt"], "price": current["price"] + 1},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["product"]["price"] == current["price"] + 1
+    assert response.json()["product"]["stock"] == current["stock"]
+    after = await state()
+    for key in ("products", "balances", "allocations", "commands", "movements"):
+        assert after[key] == before[key]
+
+
+async def test_explicit_unit_correction_preserves_free_stock_and_completed_history(
+    api_client, ready_checkout, staff_headers
+):
+    from app.platform.database.database import engine
+    from sqlalchemy import text
+
+    product, buyer = ready_checkout
+    submitted = await order_fixtures.submit(
+        api_client, buyer, product, quantity=2, key="unit-correction-history"
+    )
+    assert submitted.status_code == 200, submitted.text
+    async with engine.connect() as db:
+        order = await db.scalar(
+            text("SELECT id FROM orders WHERE order_number=:number"),
+            {"number": submitted.json()["order_number"]},
+        )
+    await order_fixtures.approve_processing(api_client, order, staff_headers["admin"])
+    for next_status in ("dispatched", "delivered"):
+        transition = await api_client.patch(
+            f"/api/v1/admin/orders/{order}/status",
+            headers=staff_headers["admin"],
+            json={"status": next_status},
+        )
+        assert transition.status_code == 200, transition.text
+
+    current = await existing(api_client, product, staff_headers["admin"])
+    async with engine.connect() as db:
+        movements = (
+            await db.execute(
+                text(
+                    "SELECT id,price_unit,pieces_per_unit,inventory_unit_version,delta_on_hand,delta_reserved,delta_non_sellable,delta_picked FROM stock_movements WHERE product_id=:id ORDER BY id"
+                ),
+                {"id": product},
+            )
+        ).all()
+    request_headers = {**staff_headers["admin"], "X-Request-ID": "unit-correction-accepted"}
+    response = await api_client.post(
+        f"{BASE}/{product}/selling-unit-correction",
+        headers=request_headers,
+        json=correction_payload(current),
+    )
+    assert response.status_code == 200, response.text
+    corrected = response.json()["product"]
+    assert (corrected["priceUnit"], corrected["piecesPerUnit"], corrected["stock"]) == (
+        "12pc",
+        12,
+        8,
+    )
+    assert corrected["price"] == current["price"]
+    assert corrected["oldPrice"] == current["oldPrice"]
+    assert corrected["offerPrice"] == current["offerPrice"]
+    assert corrected["offerStartsAt"] == current["offerStartsAt"]
+    assert corrected["offerEndsAt"] == current["offerEndsAt"]
+    assert corrected["inventoryInitialized"] is True
+
+    duplicate = await api_client.post(
+        f"{BASE}/{product}/selling-unit-correction",
+        headers=request_headers,
+        json=correction_payload(current),
+    )
+    assert duplicate.status_code == 409
+    assert duplicate.json()["code"] == "SELLING_UNIT_CORRECTION_INVENTORY_STALE"
+    async with engine.connect() as db:
+        unchanged_movements = (
+            await db.execute(
+                text(
+                    "SELECT id,price_unit,pieces_per_unit,inventory_unit_version,delta_on_hand,delta_reserved,delta_non_sellable,delta_picked FROM stock_movements WHERE product_id=:id ORDER BY id"
+                ),
+                {"id": product},
+            )
+        ).all()
+        historical_item = (
+            await db.execute(
+                text("SELECT price_unit,pieces_per_unit FROM order_items WHERE order_id=:id"),
+                {"id": order},
+            )
+        ).one()
+        audit = (
+            await db.execute(
+                text(
+                    "SELECT actor_id,target_type,target_id,previous_values,new_values,reason,request_id FROM audit_events WHERE event_type='product_selling_unit_corrected' AND request_id=:request_id"
+                ),
+                {"request_id": "unit-correction-accepted"},
+            )
+        ).one()
+        version = await db.scalar(
+            text("SELECT inventory_unit_version FROM products WHERE id=:id"), {"id": product}
+        )
+    assert unchanged_movements == movements
+    assert historical_item == ("each", 1)
+    assert version == 2
+    assert audit[1:3] == ("product", "INT-TEA")
+    assert audit[3]["price_unit"] == "each"
+    assert audit[4]["price_unit"] == "12pc"
+    assert audit[4]["inventory_unit_version"] == 2
+    assert audit[4]["selling_unit_correction"] == {
+        "product_id": product,
+        "metadata_only": True,
+        "preserved_stock": {"stock": 8, "reserved_stock": 0, "non_sellable_stock": 0},
+    }
+    assert audit[5:] == (
+        "The actual selling unit has always been a box of twelve.",
+        "unit-correction-accepted",
+    )
+
+
+async def test_explicit_unit_correction_allows_initialized_zero_stock(
+    api_client, ready_checkout, staff_headers
+):
+    created = await create(
+        api_client, "canonical", staff_headers["admin"], payload(stock=0, sku="ZERO-UNIT")
+    )
+    assert created.status_code == 201, created.text
+    zero_product = created.json()["product"]["id"]
+    current = await existing(api_client, zero_product, staff_headers["admin"])
+    corrected = await api_client.post(
+        f"{BASE}/{zero_product}/selling-unit-correction",
+        headers=staff_headers["admin"],
+        json=correction_payload(current),
+    )
+    assert corrected.status_code == 200, corrected.text
+    assert corrected.json()["product"]["stock"] == 0
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"reason": "   "},
+        {"confirmed_metadata_only": False},
+        {"pieces_per_unit": 13},
+        {"price_unit": "custom", "custom_unit_label": ""},
+    ],
+)
+async def test_explicit_unit_correction_validates_reason_confirmation_and_unit(
+    api_client, ready_checkout, staff_headers, changes
+):
+    product, _ = ready_checkout
+    current = await existing(api_client, product, staff_headers["admin"])
+    response = await api_client.post(
+        f"{BASE}/{product}/selling-unit-correction",
+        headers=staff_headers["admin"],
+        json=correction_payload(current, **changes),
+    )
+    assert response.status_code == 422, response.text
+
+
+async def test_explicit_unit_correction_requires_catalog_pricing_authority(
+    api_client, ready_checkout, staff_headers
+):
+    product, buyer = ready_checkout
+    current = await existing(api_client, product, staff_headers["admin"])
+    response = await api_client.post(
+        f"{BASE}/{product}/selling-unit-correction",
+        headers=buyer,
+        json=correction_payload(current),
+    )
+    assert response.status_code == 403, response.text
+
+
+async def test_explicit_unit_correction_blocks_pending_order_and_active_price_rule(
+    api_client, ready_checkout, staff_headers
+):
+    from app.platform.database.database import engine
+    from sqlalchemy import text
+
+    product, buyer = ready_checkout
+    submitted = await order_fixtures.submit(
+        api_client, buyer, product, quantity=2, key="unit-correction-pending"
+    )
+    assert submitted.status_code == 200, submitted.text
+    current = await existing(api_client, product, staff_headers["admin"])
+    pending_order = await api_client.post(
+        f"{BASE}/{product}/selling-unit-correction",
+        headers=staff_headers["admin"],
+        json=correction_payload(current),
+    )
+    assert pending_order.status_code == 409, pending_order.text
+    assert pending_order.json()["code"] in {
+        "SELLING_UNIT_CORRECTION_INVENTORY_STALE",
+        "SELLING_UNIT_CORRECTION_STOCK_NOT_FREE",
+        "SELLING_UNIT_CORRECTION_IN_FLIGHT",
+    }
+
+    created = await create(
+        api_client, "canonical", staff_headers["admin"], payload(stock=0, sku="RULE-CORRECTION")
+    )
+    assert created.status_code == 201, created.text
+    rule_product = created.json()["product"]["id"]
+    from .test_internal_context_pricing import rule
+
+    async with engine.begin() as db:
+        actor = await db.scalar(
+            text("SELECT id FROM portal_users WHERE auth_user_id='integration-admin'")
+        )
+        buyer_id = await db.scalar(
+            text("SELECT id FROM portal_users WHERE auth_user_id='integration-buyer'")
+        )
+        await rule(db, actor, buyer_id=buyer_id, product_id=rule_product)
+    current = await existing(api_client, rule_product, staff_headers["admin"])
+    active_rule = await api_client.post(
+        f"{BASE}/{rule_product}/selling-unit-correction",
+        headers=staff_headers["admin"],
+        json=correction_payload(current),
+    )
+    assert active_rule.status_code == 409, active_rule.text
+    assert active_rule.json()["code"] == "INVENTORY_UNIT_ACTIVE_PRICE_RULE"
+
+
+async def test_explicit_unit_correction_rejects_stale_inventory_review(
+    api_client, ready_checkout, staff_headers
+):
+    from app.platform.database.database import engine
+    from sqlalchemy import text
+
+    from .test_internal_inventory_movements import bins
+
+    product, _ = ready_checkout
+    current = await existing(api_client, product, staff_headers["admin"])
+    first, _, _ = await bins()
+    receipt = await api_client.post(
+        "/api/v1/admin/inventory/receipts",
+        headers=staff_headers["admin"],
+        json={
+            "operation_id": str(uuid4()),
+            "product_id": str(product),
+            "location_id": str(first),
+            "quantity": 1,
+            "non_sellable": False,
+            "expected_balance_version": 0,
+            "expected_unit_version": current["inventoryUnitVersion"],
+            "reason": "Receipt recorded in the reviewed selling unit",
+            "reference": "UNIT-REVIEW",
+        },
+    )
+    assert receipt.status_code == 200, receipt.text
+    stale = await api_client.post(
+        f"{BASE}/{product}/selling-unit-correction",
+        headers=staff_headers["admin"],
+        json=correction_payload(current),
+    )
+    assert stale.status_code == 409, stale.text
+    assert stale.json()["code"] == "SELLING_UNIT_CORRECTION_INVENTORY_STALE"
+    async with engine.connect() as db:
+        assert (
+            await db.scalar(text("SELECT stock FROM products WHERE id=:id"), {"id": product})
+            == current["stock"] + 1
+        )
+
+
+async def test_selling_unit_correction_serializes_with_inventory_receipt(
+    api_client, ready_checkout, staff_headers
+):
+    from app.platform.database.database import engine
+    from sqlalchemy import text
+
+    from .test_internal_inventory_movements import bins
+
+    product, _ = ready_checkout
+    current = await existing(api_client, product, staff_headers["admin"])
+    first, _, _ = await bins()
+    correction, receipt = await asyncio.gather(
+        api_client.post(
+            f"{BASE}/{product}/selling-unit-correction",
+            headers=staff_headers["admin"],
+            json=correction_payload(current),
+        ),
+        api_client.post(
+            "/api/v1/admin/inventory/receipts",
+            headers=staff_headers["admin"],
+            json={
+                "operation_id": str(uuid4()),
+                "product_id": str(product),
+                "location_id": str(first),
+                "quantity": 1,
+                "non_sellable": False,
+                "expected_balance_version": 0,
+                "expected_unit_version": current["inventoryUnitVersion"],
+                "reason": "Receipt recorded in the reviewed selling unit",
+                "reference": "UNIT-CORRECTION-RACE",
+            },
+        ),
+    )
+    assert sorted((correction.status_code, receipt.status_code)) == [200, 409]
+    async with engine.connect() as db:
+        product_state = (
+            await db.execute(
+                text(
+                    "SELECT price_unit,pieces_per_unit,inventory_unit_version,stock FROM products WHERE id=:id"
+                ),
+                {"id": product},
+            )
+        ).one()
+    if correction.status_code == 200:
+        assert product_state == ("12pc", 12, 2, current["stock"])
+        assert receipt.json()["code"] == "VERSION_CONFLICT"
+    else:
+        assert correction.json()["code"] == "SELLING_UNIT_CORRECTION_INVENTORY_STALE"
+        assert product_state == ("each", 1, 1, current["stock"] + 1)
+
+
+async def test_selling_unit_correction_serializes_with_checkout_snapshot(
+    api_client, ready_checkout, staff_headers
+):
+    from app.platform.database.database import engine
+    from sqlalchemy import text
+
+    product, buyer = ready_checkout
+    current = await existing(api_client, product, staff_headers["admin"])
+    correction, checkout = await asyncio.gather(
+        api_client.post(
+            f"{BASE}/{product}/selling-unit-correction",
+            headers=staff_headers["admin"],
+            json=correction_payload(current),
+        ),
+        order_fixtures.submit(api_client, buyer, product, key="unit-correction-checkout-race"),
+    )
+    assert checkout.status_code == 200, checkout.text
+    async with engine.connect() as db:
+        order_id = await db.scalar(
+            text("SELECT id FROM orders WHERE order_number=:number"),
+            {"number": checkout.json()["order_number"]},
+        )
+        historical_item = (
+            await db.execute(
+                text("SELECT price_unit,pieces_per_unit FROM order_items WHERE order_id=:id"),
+                {"id": order_id},
+            )
+        ).one()
+        product_state = (
+            await db.execute(
+                text(
+                    "SELECT price_unit,pieces_per_unit,inventory_unit_version,stock,reserved_stock FROM products WHERE id=:id"
+                ),
+                {"id": product},
+            )
+        ).one()
+    if correction.status_code == 200:
+        assert historical_item == ("12pc", 12)
+        assert product_state == ("12pc", 12, 2, current["stock"], 2)
+    else:
+        assert correction.status_code == 409, correction.text
+        assert correction.json()["code"] in {
+            "SELLING_UNIT_CORRECTION_INVENTORY_STALE",
+            "SELLING_UNIT_CORRECTION_STOCK_NOT_FREE",
+            "SELLING_UNIT_CORRECTION_IN_FLIGHT",
+        }
+        assert historical_item == ("each", 1)
+        assert product_state == ("each", 1, 1, current["stock"], 2)
+
+
+async def test_simultaneous_unit_corrections_serialize_on_product_and_update_once(
+    api_client, ready_checkout, staff_headers
+):
+    product, _ = ready_checkout
+    current = await existing(api_client, product, staff_headers["admin"])
+    results = await asyncio.gather(
+        *(
+            api_client.post(
+                f"{BASE}/{product}/selling-unit-correction",
+                headers=staff_headers["admin"],
+                json=correction_payload(current),
+            )
+            for _ in range(2)
+        )
+    )
+    assert sorted(response.status_code for response in results) == [200, 409]
+    assert sum(response.status_code == 200 for response in results) == 1
+    from app.platform.database.database import engine
+    from sqlalchemy import text
+
+    async with engine.connect() as db:
+        assert (
+            await db.scalar(
+                text("SELECT inventory_unit_version FROM products WHERE id=:id"), {"id": product}
+            )
+            == 2
+        )
+        assert (
+            await db.scalar(
+                text(
+                    "SELECT count(*) FROM audit_events WHERE event_type='product_selling_unit_corrected' AND target_id='INT-TEA'"
+                )
+            )
+            == 1
+        )
 
 
 @pytest.mark.parametrize("path", ["patch", "put", "bulk", "legacy_bulk"])

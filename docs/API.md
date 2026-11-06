@@ -677,6 +677,19 @@ explicit null clears nullable fields only. Validation responses retain existing
 keys and add `errors` entries with safe `field`, `message` and `code` values.
 Bulk domain errors include zero-based `products.N.field` paths in `data.errors`.
 
+`POST /api/v1/admin/products/{product_id}/selling-unit-correction` is the
+explicit audited path for correcting a previously mis-entered unit while free
+stock exists. It requires `catalog.prices.write`, the current
+`expected_updated_at`, a corrected unit definition, the unchanged current
+price/previous-price/offer snapshot, `confirmed_metadata_only: true`, and a
+10–500-character reason. The server locks the product, verifies initialized
+ledger totals, and rejects reservations, non-sellable stock, active orders or
+claims, unfinished returns/counts/adjustments, unexpired catalog previews, and
+active customer price rules. It changes only the unit fields and unit version;
+stock, prices, offers, orders, invoices, and movement history remain unchanged.
+Ordinary PATCH/PUT, import, and bulk paths retain the existing unit-change
+inventory guard.
+
 ### Staff low-stock settings (migration 069)
 
 The dedicated `inventory.alerts.manage` capability is Admin-only, requires
@@ -989,6 +1002,11 @@ approval are separate outstanding work.
 | POST     | `/api/v1/super-admin/backups/operations/{operation}`                     | Start one fixed safe host operation with audited reason and typed confirmation                                                                                                                                                               |
 | POST     | `/api/v1/super-admin/restores/{recovery_point_id}/stage`                 | Stage a verified recovery point without modifying production                                                                                                                                                                                 |
 | POST     | `/api/v1/super-admin/restores/{job_id}/validate`                         | Validate a staged recovery job without production cutover                                                                                                                                                                                    |
+
+Recovery-point responses include optional `evidenceScope`: `routine_backup` or
+`release_checkpoint`. Older records may omit it. `verified` reports successful
+metadata checks; it does not claim an executed restore or independent recovery
+qualification.
 
 `/api/v1/super-admin/cockpit/summary` accepts either `month=YYYY-MM` or the
 inclusive UTC pair `date_from=YYYY-MM-DD&date_to=YYYY-MM-DD`. The default is the
@@ -1403,9 +1421,9 @@ movement. Inventory-disabled creation still observes that baseline without enabl
 operational stock writes. Explicit existing SKUs still return SKU_ALREADY_EXISTS
 before opening preparation, including when the initializer is unavailable.
 
-Selling-unit changes require zero counters, zero balances/picks and no allocations;
-otherwise 409 INVENTORY_UNIT_CHANGE_NOT_EMPTY (or the existing reserved-stock review
-error) is returned. Active customer price rules block with
+Ordinary PATCH/PUT/import/bulk selling-unit changes require zero counters, zero
+balances/picks and no allocations; otherwise 409 INVENTORY_UNIT_CHANGE_NOT_EMPTY
+(or the existing reserved-stock review error) is returned. Active customer price rules block with
 INVENTORY_UNIT_ACTIVE_PRICE_RULE when that catalog-owned relation exists. Approved
 empty-state changes increment inventory_unit_version without converting quantities
 or rewriting historic order/movement facts. Existing price/stock/offer review and
@@ -1415,6 +1433,16 @@ rejecting explicit client null. Future return authorization must still reject mi
 or different historic unit basis (T027); the pricing API is a separate T033 task.
 This overall partial wave is not approved for activation or release.
 
+`POST /api/v1/admin/products/{product_id}/selling-unit-correction` is the audited
+metadata-only path for a previously mis-entered selling unit. It requires
+`catalog.prices.write`, an edit timestamp, a reason, explicit confirmation, an
+unchanged price/offer review, and the displayed `inventoryUnitVersion`, `stock`,
+`reservedStock` and `nonSellableStock` snapshot. A stale stock or unit snapshot
+returns 409 `SELLING_UNIT_CORRECTION_INVENTORY_STALE`. The handler locks the product,
+reconciles the initialized ledger, and rejects reserved/quarantined/picked stock,
+active obligations and active customer price rules. It preserves all stock and
+historical order/movement snapshots and increments the unit version once.
+
 Sellable stock reads (T016, locally staged): while inventory is enabled, catalog
 positive-stock filters/facets, product availability, saved draft normalization,
 checkout, portal KPI/cockpit stock metrics and stock-alert eligibility use
@@ -1423,7 +1451,8 @@ unchanged. Quarantine stock alone is not buyable and cannot trigger back-in-stoc
 The existing stock-alert channel/preferences/cycle contract is unchanged.
 
 Admin product detail/list/mutation responses add onHandStock, nonSellableStock,
-availableStock and inventoryInitialized alongside legacy stock/reservedStock. These
+availableStock, inventoryInitialized and inventoryUnitVersion alongside legacy
+stock/reservedStock. These
 are nullable additive metadata for compatibility; absent data is unavailable, not
 zero. A false initialization flag distinguishes legacy reported counters from
 ledger-observed zero. The existing catalog.read prerequisite inventory.read protects

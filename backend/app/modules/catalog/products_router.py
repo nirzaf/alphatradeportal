@@ -105,6 +105,7 @@ from app.modules.catalog.validation import (
     selling_unit_changed,
     validate_new_selling_unit,
     validate_projected_product,
+    validate_selling_unit_values,
 )
 from app.platform.auth.access import require_active_user, require_catalog_manager
 from app.platform.auth.identity import AuthenticatedUser
@@ -113,7 +114,11 @@ from app.platform.auth.policy import require_permissions
 from app.platform.database.database import get_db
 from app.platform.database.pagination import page_params
 from app.platform.database.search import LIKE_ESCAPE, SEARCH_MAX_LENGTH, contains_pattern
-from app.platform.inventory_hooks import initialize_inventory_product, prepare_inventory_products
+from app.platform.inventory_hooks import (
+    initialize_inventory_product,
+    prepare_inventory_products,
+    validate_selling_unit_correction,
+)
 from app.platform.observability.audit import record_event as record_audit_event
 from app.platform.observability.observability import log_event
 from app.platform.settings.config import settings
@@ -1056,6 +1061,34 @@ class ProductPatch(CatalogInput):
         return self
 
 
+class SellingUnitCorrection(CatalogInput):
+    expected_updated_at: datetime | None = None
+    expected_inventory_unit_version: StrictInt = Field(ge=1, le=PG_INTEGER_MAX)
+    expected_stock: StrictInt = Field(ge=0, le=PG_INTEGER_MAX)
+    expected_reserved_stock: StrictInt = Field(ge=0, le=PG_INTEGER_MAX)
+    expected_non_sellable_stock: StrictInt = Field(ge=0, le=PG_INTEGER_MAX)
+    price_unit: PriceUnit
+    pieces_per_unit: StrictInt = Field(ge=1, le=PG_INTEGER_MAX)
+    custom_unit_label: StrictStr | None = Field(..., max_length=40)
+    price: Decimal
+    old_price: Decimal | None = Field(...)
+    offer_price: Decimal | None = Field(...)
+    offer_starts_at: datetime | None = Field(...)
+    offer_ends_at: datetime | None = Field(...)
+    confirmed_metadata_only: Literal[True]
+    reason: StrictStr = Field(min_length=10, max_length=500)
+
+    @field_validator("reason", mode="before")
+    @classmethod
+    def trim_reason(cls, value: Any) -> Any:
+        return value.strip() if isinstance(value, str) else value
+
+    @model_validator(mode="after")
+    def validate_selling_unit(self) -> "SellingUnitCorrection":
+        validate_selling_unit_values(self.price_unit, self.pieces_per_unit, self.custom_unit_label)
+        return self
+
+
 class ProductStatusUpdate(CatalogInput):
     expected_updated_at: datetime | None = None
     active: bool
@@ -1150,6 +1183,7 @@ def _product_out(product: Product) -> dict[str, Any]:
         if product.reserved_stock is not None and product.non_sellable_stock is not None
         else None,
         "inventoryInitialized": product.inventory_initialized,
+        "inventoryUnitVersion": product.inventory_unit_version,
         "lowStockThreshold": product.low_stock_threshold,
         "show_stock_to_buyers": show_stock,
         "showStockToBuyers": show_stock,
@@ -1285,6 +1319,103 @@ async def get_admin_product(
     _admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
 ) -> dict[str, Any]:
     return _product_out(await _get_product_or_404(db, product_id))
+
+
+@admin_products_router.post(
+    "/{product_id}/selling-unit-correction", response_model=AdminProductMutationResponse
+)
+async def correct_selling_unit(
+    product_id: int,
+    body: SellingUnitCorrection,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_catalog_db, scope="function")],
+    admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
+) -> dict[str, Any]:
+    if body.expected_updated_at is None:
+        raise HTTPException(status_code=428, detail="EXPECTED_UPDATED_AT_REQUIRED")
+    product, _ = await _lock_product_for_write(db, product_id, admin)
+    pricing_before = product_pricing_state(product)
+    if (
+        body.expected_inventory_unit_version != product.inventory_unit_version
+        or body.expected_stock != product.stock
+        or body.expected_reserved_stock != product.reserved_stock
+        or body.expected_non_sellable_stock != product.non_sellable_stock
+    ):
+        raise HTTPException(409, detail={"code": "SELLING_UNIT_CORRECTION_INVENTORY_STALE"})
+    require_edit_precondition(product, body.expected_updated_at)
+    if not selling_unit_changed(
+        product,
+        {
+            "price_unit": body.price_unit,
+            "pieces_per_unit": body.pieces_per_unit,
+            "custom_unit_label": body.custom_unit_label,
+        },
+    ):
+        raise HTTPException(409, detail={"code": "SELLING_UNIT_CORRECTION_NO_CHANGE"})
+    if (
+        body.price != product.price
+        or body.old_price != product.old_price
+        or body.offer_price != product.offer_price
+        or body.offer_starts_at != product.offer_starts_at
+        or body.offer_ends_at != product.offer_ends_at
+    ):
+        raise HTTPException(409, detail={"code": "SELLING_UNIT_CORRECTION_PRICE_REVIEW_STALE"})
+
+    await validate_selling_unit_correction(db, product)
+    projection = {
+        "price_unit": body.price_unit,
+        "pieces_per_unit": body.pieces_per_unit,
+        "custom_unit_label": body.custom_unit_label,
+        "price": body.price,
+        "old_price": body.old_price,
+        "offer_price": body.offer_price,
+        "offer_starts_at": body.offer_starts_at,
+        "offer_ends_at": body.offer_ends_at,
+        "stock": product.stock,
+    }
+    validate_projected_product(projection, previous=product)
+    await authorize_product_changes(
+        db,
+        admin,
+        {
+            "price_unit": body.price_unit,
+            "pieces_per_unit": body.pieces_per_unit,
+            "custom_unit_label": body.custom_unit_label,
+        },
+        product,
+    )
+
+    previous = _audit_product_state(product)
+    previous["inventory_unit_version"] = product.inventory_unit_version
+    preserved_stock = {
+        name: getattr(product, name) for name in ("stock", "reserved_stock", "non_sellable_stock")
+    }
+    product.price_unit = body.price_unit
+    product.pieces_per_unit = body.pieces_per_unit
+    product.custom_unit_label = body.custom_unit_label
+    product.inventory_unit_version += 1
+    product.updated_at = func.clock_timestamp()
+    new = _audit_product_state(product)
+    new["inventory_unit_version"] = product.inventory_unit_version
+    new["selling_unit_correction"] = {
+        "product_id": product.id,
+        "metadata_only": True,
+        "preserved_stock": preserved_stock,
+    }
+    request_id = request.headers.get("x-request-id")
+    await record_audit_event(
+        db,
+        event_type="product_selling_unit_corrected",
+        actor_id=admin.id,
+        target_type="product",
+        target_id=_product_audit_target_id(product),
+        previous=previous,
+        new=new,
+        reason=body.reason,
+        request_id=request_id,
+    )
+    await _refresh_product_timestamp(db, product, pricing_before=pricing_before)
+    return {"ok": True, "product": _product_out(product)}
 
 
 @admin_products_router.post(

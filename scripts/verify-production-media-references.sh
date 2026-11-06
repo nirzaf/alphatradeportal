@@ -23,6 +23,19 @@ flock -n 9 || {
 host_tmp="$(mktemp -d "$status_dir/.media-reference-verification.XXXXXX")"
 remote_tmp="/tmp/$(basename "$host_tmp")"
 pending_status="$status_dir/.media-reference-last-success.$$.json"
+manifest_sha256="$(python3 - "$status_dir/rustfs-last-success.json" <<'PY'
+import json
+import re
+import sys
+from pathlib import Path
+
+report = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+value = report.get("manifestSha256")
+if not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{64}", value):
+    raise SystemExit("media backup manifest is unavailable")
+print(value)
+PY
+)"
 
 cleanup() {
   docker exec "$app_container" rm -rf -- "$remote_tmp" >/dev/null 2>&1 || true
@@ -38,7 +51,8 @@ docker cp "$app_dir/scripts/record-recovery-point.py" \
   "$app_container:$remote_tmp/record-recovery-point.py" >/dev/null
 
 verify_exit=0
-docker exec -e "BACKUP_STATUS_DIR=$remote_tmp" "$app_container" \
+docker exec -e "BACKUP_STATUS_DIR=$remote_tmp" \
+  -e "MEDIA_MANIFEST_SHA256=$manifest_sha256" "$app_container" \
   python3 "$remote_tmp/verify-media-references.py" \
   --status-file "$remote_tmp/media-reference-last-success.json" \
   >"$host_tmp/verifier-output.json" 2>&1 || verify_exit=$?
@@ -46,16 +60,25 @@ docker exec -e "BACKUP_STATUS_DIR=$remote_tmp" "$app_container" \
 docker cp "$app_container:$remote_tmp/media-reference-last-success.json" \
   "$host_tmp/report.json" >/dev/null
 
-python3 - "$host_tmp/report.json" "$verify_exit" <<'PY'
+python3 - "$host_tmp/report.json" "$status_dir/rustfs-last-success.json" "$verify_exit" "$manifest_sha256" <<'PY'
 import json
+import re
 import sys
 from pathlib import Path
 
 report = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
-verify_exit = int(sys.argv[2])
+media = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
+verify_exit = int(sys.argv[3])
+manifest_sha256 = sys.argv[4]
 missing = report.get("missing", [])
 unresolved = report.get("unresolved", [])
-if report.get("status") != "success" or verify_exit != 0:
+if (
+    report.get("status") != "success"
+    or verify_exit != 0
+    or not re.fullmatch(r"[0-9a-f]{64}", manifest_sha256)
+    or report.get("manifestSha256") != manifest_sha256
+    or media.get("manifestSha256") != manifest_sha256
+):
     print(
         "Media-reference verification failed: "
         f"missing={len(missing)} unresolved={len(unresolved)}",

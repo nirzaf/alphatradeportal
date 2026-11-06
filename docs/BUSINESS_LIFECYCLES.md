@@ -556,14 +556,20 @@ not legacy repair or physical receipt inference. Missing writer or any opening/a
 failure prevents product success and rolls back the entire import. Zero initial
 stock is observed readiness, not an unavailable counter fabricated as zero.
 
-Selling-unit changes are allowed only with empty current counters/balances/picks and
-no allocations or active contextual price rules. Every allowed basis change advances
-the product's unit version; existing immutable movements and order-line basis remain
-unchanged. This does not permanently forbid change merely because historical movement
-facts exist. Physical-return authorization (T027) rejects unknown/different
-order-line basis and snapshots the current version only after matching, preserving
-those separate facts. Full contextual price behavior remains with T035–T040. No pending
-schema is created by the current guard and no historical quantity is converted.
+Ordinary PATCH/PUT/import/bulk selling-unit changes remain limited by the existing
+empty-inventory guard. The dedicated audited selling-unit correction command also
+requires the reviewed inventory-unit version and exact on-hand, reserved and
+non-sellable counters; changed quantities reject the stale confirmation. It allows
+free, sellable on-hand stock when the initialized ledger reconciles and no
+reservation, picked/non-sellable quantity, active order/claim/return, open count,
+submitted adjustment, unexpired catalog preview, or active customer price rule can
+depend on the old basis. It requires a current edit timestamp, a matching unchanged
+price/offer review, explicit metadata-only confirmation, and a meaningful reason.
+The command changes only the unit tuple and increments its version once; quantities,
+prices, offers, immutable movements, invoices, and historical order-line bases remain
+unchanged. Completed history alone does not block correction. Physical-return
+authorization still rejects an unknown or mismatched historical order-line basis.
+No schema change or historical quantity conversion is part of this command.
 
 T016 aligns sellable reads with the same on-hand − reserved − non-sellable quantity
 used by reservation posting. This covers catalog filters/facets/presentation, draft

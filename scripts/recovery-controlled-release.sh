@@ -81,6 +81,17 @@ DOCKER_BOOT_GUARD_EXECSTART = [
     '/usr/bin/dockerd', '-H', 'fd://', '--containerd=/run/containerd/containerd.sock']
 INVENTORY_SUPERVISOR_TEMPLATE = Path('/etc/systemd/system/ckc-inventory-activation@.service')
 INVENTORY_SUPERVISOR_SHA256 = '904610ba841981fea7beb38990eee27914cf069388766f5e994a6aa38ae38c6f'
+INVENTORY_RECOVERY_POINT_DIRECTORY = Path('/var/lib/ckc-backup/recovery-points')
+INVENTORY_QUALIFICATION_MAX_AGE_SECONDS = 30 * 24 * 60 * 60
+INVENTORY_QUALIFICATION_SCENARIOS = (
+    'systemd_supervision', 'docker_writer_fence', 'unknown_host_writer_rejection',
+    'lock_contention', 'process_termination',
+    'interrupted_opening', 'resume_after_interruption', 'recovery_point_restore',
+    'compatible_fallback_restore', 'database_recovery', 'service_restart',
+    'service_restoration', 'host_reboot_recovery',
+    'normal_cd_prepared_plan', 'normal_cd_active_marker',
+)
+INVENTORY_OPENING_TOOL = APP / 'scripts/initialize_inventory_ledger.py'
 STEPS = '''Operator phases: build, prepare, validate, activate, resume.
 build reads input/build-request.json (action BUILD_IMMUTABLE_RELEASE_INPUTS,
 profile_version and approved_candidate_sha); emits build-SHA/build.json before any plan or rehearsal.
@@ -188,6 +199,24 @@ def canonical(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(',', ':'),
                                      allow_nan=False).encode()).hexdigest()
 
+def inventory_recovery_point(manifest, *, now=None):
+    path = INVENTORY_RECOVERY_POINT_DIRECTORY / (manifest['recovery_point_id'] + '.json')
+    metadata = read_protected(path)
+    require(type(metadata) is dict and metadata.get('recoveryPointId') == manifest['recovery_point_id'] and
+            metadata.get('status') == 'verified' and
+            metadata.get('applicationReleaseSha') == manifest['deployed_sha'],
+            'unverified inventory recovery point')
+    db_backup, media, verification = metadata.get('database'), metadata.get('media'), metadata.get('verification')
+    require(type(db_backup) is dict and db_backup.get('archiveAvailable') is True and
+            db_backup.get('migrationHead') == manifest['schema_revision'] and
+            type(db_backup.get('checksum')) is str and re.fullmatch('[0-9a-f]{64}', db_backup['checksum']) and
+            type(media) is dict and media.get('appendPreserving') is True and
+            type(media.get('manifestChecksum')) is str and re.fullmatch('[0-9a-f]{64}', media['manifestChecksum']) and
+            type(verification) is dict and verification.get('mediaReferencesStatus') == 'success',
+            'incomplete inventory recovery point')
+    fresh_recovery_point(metadata, now=now)
+    return path, metadata
+
 def inventory_preflight():
     """Observe a new opening only; does not acquire a fence or modify host state."""
     manifest = read_protected(ROOT / 'input/inventory-activation.json')
@@ -233,22 +262,9 @@ def inventory_preflight():
                 type(product.get('initialized')) is bool, 'invalid opening product')
         ids.append(product['product_id'])
     require(ids == sorted(set(ids)), 'invalid opening product scope')
-    rp_path = Path('/var/lib/ckc-backup/recovery-points') / (manifest['recovery_point_id'] + '.json')
-    rp = read_protected(rp_path)
-    require(type(rp) is dict and rp.get('recoveryPointId') == manifest['recovery_point_id'] and
-            rp.get('status') == 'verified' and rp.get('applicationReleaseSha') == manifest['deployed_sha'],
-            'unverified inventory recovery point')
-    db_backup, media, verification = rp.get('database'), rp.get('media'), rp.get('verification')
-    require(type(db_backup) is dict and db_backup.get('archiveAvailable') is True and
-            db_backup.get('migrationHead') == manifest['schema_revision'] and
-            type(db_backup.get('checksum')) is str and re.fullmatch('[0-9a-f]{64}', db_backup['checksum']) and
-            type(media) is dict and media.get('appendPreserving') is True and
-            type(media.get('manifestChecksum')) is str and re.fullmatch('[0-9a-f]{64}', media['manifestChecksum']) and
-            type(verification) is dict and verification.get('mediaReferencesStatus') == 'success',
-            'incomplete inventory recovery point')
     # A recent metadata record cannot make its database, media, or verification
     # reports fresh. Apply the same component checks as the release operator.
-    fresh_recovery_point(rp)
+    inventory_recovery_point(manifest)
     protected(APP / '.deployed-commit')
     require((APP / '.deployed-commit').read_text().strip() == manifest['deployed_sha'],
             'inventory deployed release mismatch')
@@ -919,11 +935,177 @@ def inventory_open_and_enable(manifest, stage, db):
     inventory_checkpoint(stage, operation, 'enabled', common)
     return result
 
-def inventory_require_qualification(manifest, stage):
-    # Do not turn a read-only preflight or mocked rehearsal into authority to
-    # change production. The actual restore/fallback and interruption evidence
-    # verifier must be implemented and exercised before exposing this operation.
-    raise ValueError('inventory activation qualification is not implemented')
+def inventory_host_profile():
+    os_release = {}
+    for line in protected(Path('/etc/os-release')).read_text().splitlines():
+        if line.startswith(('ID=', 'VERSION_ID=')):
+            values = shlex.split(line, comments=False)
+            require(len(values) == 1 and '=' in values[0], 'invalid host OS identity')
+            key, value = values[0].split('=', 1)
+            os_release[key] = value
+    systemd_version = run('systemd', '--version').splitlines()[0]
+    docker_version = run('docker', 'version', '--format', '{{.Server.Version}}|{{.Server.APIVersion}}').split('|')
+    docker_info = run('docker', 'info', '--format', '{{.Driver}}|{{.CgroupDriver}}|{{.CgroupVersion}}').split('|')
+    require(set(os_release) == {'ID', 'VERSION_ID'} and len(docker_version) == 2 and
+            len(docker_info) == 3, 'incomplete host runtime identity')
+    profile = {
+        'os_id': os_release['ID'],
+        'os_version_id': os_release['VERSION_ID'],
+        'kernel_release': os.uname().release,
+        'architecture': os.uname().machine,
+        'systemd_version': systemd_version,
+        'docker_engine_version': docker_version[0],
+        'docker_api_version': docker_version[1],
+        'docker_storage_driver': docker_info[0],
+        'docker_cgroup_driver': docker_info[1],
+        'docker_cgroup_version': docker_info[2],
+        'docker_compose_version': run('docker', 'compose', 'version', '--short'),
+        'supervisor_unit_sha256': inventory_file_sha256(INVENTORY_SUPERVISOR_TEMPLATE),
+    }
+    require(all(type(value) is str and value and len(value) <= 256 for value in profile.values()),
+            'invalid host runtime identity')
+    return profile
+
+def inventory_file_sha256(path, *, max_bytes=64 * 1024 * 1024):
+    protected(path)
+    info = path.stat()
+    require(stat.S_ISREG(info.st_mode) and 0 < info.st_size <= max_bytes,
+            'invalid inventory qualification artifact')
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+def inventory_tool_identities():
+    paths = {
+        'operator': OPERATOR,
+        'release_plan': TOOL,
+        'writer_fence': COLLECTOR,
+        'supervisor_template': INVENTORY_SUPERVISOR_TEMPLATE,
+        'inventory_opening': INVENTORY_OPENING_TOOL,
+    }
+    return {name: inventory_file_sha256(path) for name, path in paths.items()}
+
+def inventory_private_json(path, *, max_bytes):
+    protected(path)
+    require(stat.S_IMODE(path.stat().st_mode) == 0o600,
+            'inventory qualification record must be mode 0600')
+    return read_protected(path, max_bytes=max_bytes)
+
+def inventory_qualification_time(value, label):
+    require(type(value) is str, label + ' timestamp is missing')
+    try:
+        parsed = datetime.fromisoformat(value.replace('Z', '+00:00'))
+        require(parsed.utcoffset() is not None, label + ' timestamp must include timezone')
+        return parsed.astimezone(timezone.utc)
+    except (ValueError, OverflowError) as exc:
+        raise ValueError(label + ' timestamp is invalid') from exc
+
+def inventory_require_qualification(manifest, stage, *, resume=False):
+    """Verify exact, root-protected rehearsals and an independent review before fencing."""
+    operation = canonical(manifest)
+    require(stage == ROOT / ('inventory-' + operation), 'inventory qualification stage mismatch')
+    inventory_stage_plan(manifest, stage)
+    require_inventory_supervisor('resume' if resume else 'start')
+
+    directory = stage / 'qualification'
+    artifacts = directory / 'artifacts'
+    require(not directory.is_symlink() and directory.is_dir() and
+            not artifacts.is_symlink() and artifacts.is_dir(),
+            'inventory qualification evidence unavailable')
+    protected(directory, directory=True)
+    protected(artifacts, directory=True)
+    require(stat.S_IMODE(directory.stat().st_mode) == 0o700 and
+            stat.S_IMODE(artifacts.stat().st_mode) == 0o700,
+            'inventory qualification directories must be mode 0700')
+    report_path = directory / 'report.json'
+    review_path = directory / 'review.json'
+    require(not report_path.is_symlink() and report_path.is_file() and
+            not review_path.is_symlink() and review_path.is_file(),
+            'inventory qualification report or review unavailable')
+    report = inventory_private_json(report_path, max_bytes=262144)
+    report_fields = {
+        'schemaVersion', 'status', 'operationSha256', 'openingPlanSha256', 'deployedSha',
+        'fallbackSha', 'schemaRevision', 'database', 'systemIdentifier', 'recoveryPointId',
+        'recoveryPointSha256', 'recoveryArchiveSha256', 'hostProfile', 'toolSha256',
+        'executorId', 'completedAt', 'scenarios',
+    }
+    require(type(report) is dict and set(report) == report_fields and
+            report.get('schemaVersion') == 1 and report.get('status') == 'passed' and
+            report.get('operationSha256') == operation and
+            report.get('openingPlanSha256') == manifest.get('opening_plan_sha256') and
+            report.get('deployedSha') == manifest.get('deployed_sha') and
+            report.get('fallbackSha') == manifest.get('fallback_sha') and
+            report.get('schemaRevision') == manifest.get('schema_revision') and
+            report.get('database') == manifest.get('database') and
+            report.get('systemIdentifier') == manifest.get('system_identifier') and
+            report.get('recoveryPointId') == manifest.get('recovery_point_id'),
+            'inventory qualification report identity mismatch')
+    executor = report.get('executorId')
+    require(type(executor) is str and executor.strip() == executor and 1 <= len(executor) <= 254,
+            'inventory qualification executor identity missing')
+    completed = inventory_qualification_time(report.get('completedAt'), 'inventory qualification')
+    now = datetime.now(timezone.utc)
+    age = (now - completed).total_seconds()
+    require(-60 <= age <= INVENTORY_QUALIFICATION_MAX_AGE_SECONDS,
+            'inventory qualification is stale or future-dated')
+    require(report.get('toolSha256') == inventory_tool_identities() and
+            report.get('hostProfile') == inventory_host_profile(),
+            'inventory qualification host or tool identity changed')
+
+    recovery_path, recovery_point = inventory_recovery_point(manifest, now=completed)
+    require(report.get('recoveryPointSha256') == inventory_file_sha256(recovery_path, max_bytes=262144),
+            'inventory qualification Recovery Point changed')
+    require(report.get('recoveryArchiveSha256') == recovery_point['database'].get('checksum'),
+            'inventory qualification recovery archive changed')
+    if not resume:
+        fresh_recovery_point(recovery_point)
+
+    scenarios = report.get('scenarios')
+    require(type(scenarios) is list and len(scenarios) == len(INVENTORY_QUALIFICATION_SCENARIOS),
+            'inventory qualification scenario set incomplete')
+    for scenario, expected_id in zip(scenarios, INVENTORY_QUALIFICATION_SCENARIOS, strict=True):
+        require(type(scenario) is dict and set(scenario) ==
+                {'id', 'status', 'exitCode', 'artifactSha256'} and
+                scenario.get('id') == expected_id and scenario.get('status') == 'passed' and
+                type(scenario.get('exitCode')) is int and scenario['exitCode'] == 0 and
+                type(scenario.get('artifactSha256')) is str and
+                re.fullmatch('[0-9a-f]{64}', scenario['artifactSha256']) is not None,
+                'inventory qualification scenario failed or is malformed')
+        artifact = artifacts / (scenario['artifactSha256'] + '.log')
+        require(stat.S_IMODE(protected(artifact).stat().st_mode) == 0o600 and
+                inventory_file_sha256(artifact) == scenario['artifactSha256'],
+                'inventory qualification scenario artifact missing or changed')
+
+    report_sha256 = inventory_file_sha256(report_path, max_bytes=262144)
+    review = inventory_private_json(review_path, max_bytes=16384)
+    require(type(review) is dict and set(review) == {
+                'schemaVersion', 'status', 'operationSha256', 'reportSha256', 'executorId',
+                'reviewerId', 'reviewedAt'
+            } and review.get('schemaVersion') == 1 and review.get('status') == 'approved' and
+            review.get('operationSha256') == operation and review.get('reportSha256') == report_sha256 and
+            review.get('executorId') == executor and type(review.get('reviewerId')) is str and
+            review['reviewerId'].strip() == review['reviewerId'] and
+            1 <= len(review['reviewerId']) <= 254 and review['reviewerId'] != executor,
+            'inventory qualification lacks a separate matching reviewer')
+    reviewed = inventory_qualification_time(review.get('reviewedAt'), 'inventory qualification review')
+    review_age = (now - reviewed).total_seconds()
+    require(completed <= reviewed and -60 <= review_age <= INVENTORY_QUALIFICATION_MAX_AGE_SECONDS,
+            'inventory qualification review is stale or out of order')
+
+    qualification_record = {
+        'schemaVersion': 1,
+        'operationSha256': operation,
+        'reportSha256': report_sha256,
+        'reviewSha256': inventory_file_sha256(review_path, max_bytes=16384),
+    }
+    record_path = stage / 'inventory-qualification-verified.json'
+    if record_path.exists() or record_path.is_symlink():
+        record = inventory_private_json(record_path, max_bytes=16384)
+        require(record == qualification_record, 'inventory qualification conflicts with prior validation')
+    else:
+        require(not resume, 'inventory resume qualification receipt missing')
+        write_private_file_once(record_path,
+            (json.dumps(qualification_record, sort_keys=True, separators=(',', ':')) + '\n').encode())
+    return qualification_record
 
 def inventory_fence_and_open(manifest, stage, operator_lock, deployment_lock, *, resume=False):
     """Fence and open under both locks; deliberately leave restoration to the caller."""
@@ -940,7 +1122,7 @@ def inventory_fence_and_open(manifest, stage, operator_lock, deployment_lock, *,
     inventory_stage_plan(manifest, stage)
     operation = canonical(manifest)
     require(stage == ROOT / ('inventory-' + operation), 'inventory operation stage mismatch')
-    inventory_require_qualification(manifest, stage)
+    inventory_require_qualification(manifest, stage, resume=resume)
     sha = manifest.get('deployed_sha')
     require(type(sha) is str and re.fullmatch('[0-9a-f]{40}', sha), 'invalid inventory release identity')
     source = inventory_validate_source(manifest, stage)
@@ -1007,7 +1189,10 @@ def inventory_run_supervised(phase, operator_lock, deployment_lock):
     db = state.get('db') if type(state) is dict else None
     require(type(db) is str and re.fullmatch('[0-9a-f]{64}', db),
             'supervised inventory database identity unavailable')
-    return inventory_restore(manifest, stage, db)
+    result = inventory_restore(manifest, stage, db)
+    qualification = read_protected(stage / 'inventory-qualification-verified.json', max_bytes=16384)
+    result['qualification_report_sha256'] = qualification.get('reportSha256')
+    return result
 
 def inventory_restore_plan(state, observed):
     """Validate the exact original container set and derive a bounded start order."""
@@ -2933,7 +3118,8 @@ def evidence(require_receipt=True):
             'deployed identity changed; prepare a new plan')
     rp = plan['recovery_point']
     metadata = load_json(Path('/var/lib/ckc-backup/recovery-points') / (rp['id'] + '.json'), module)
-    require(metadata.get('status') == 'verified' and
+    require(metadata.get('schemaVersion') == 2 and metadata.get('status') == 'verified' and
+            metadata.get('evidenceScope') == 'release_checkpoint' and
             metadata.get('applicationReleaseSha') == PRE and
             metadata.get('database', {}).get('migrationHead') == plan['pre_schema'] and
             metadata.get('database', {}).get('checksum') == rp['database_checksum'] and
@@ -2943,8 +3129,19 @@ def evidence(require_receipt=True):
     return plan, result
 
 def fresh_recovery_point(metadata, now=None):
+    require(metadata.get('schemaVersion') == 2,
+            'Recovery Point evidence schema is not release-qualified')
+    require(metadata.get('evidenceScope') == 'release_checkpoint',
+            'Recovery Point is not release-bound')
     require(metadata.get('database', {}).get('archiveAvailable') is True,
             'Recovery Point database archive is unavailable')
+    manifest_checksum = metadata.get('media', {}).get('manifestChecksum')
+    require(type(manifest_checksum) is str and
+            re.fullmatch('[0-9a-f]{64}', manifest_checksum) is not None and
+            metadata.get('verification', {}).get('manifestSha256') == manifest_checksum and
+            metadata.get('verification', {}).get('mediaReferencesManifestSha256') == manifest_checksum and
+            metadata.get('verification', {}).get('mediaReferencesStatus') == 'success',
+            'Recovery Point media verification lineage mismatch')
     now = now or datetime.now(timezone.utc)
     created = metadata.get('createdAt')
     require(type(created) is str, 'Recovery Point creation timestamp is missing')
@@ -2965,6 +3162,7 @@ def fresh_recovery_point(metadata, now=None):
         ('verification.mediaReferencesCompletedAt',
          metadata.get('verification', {}).get('mediaReferencesCompletedAt'), 90000),
     )
+    parsed_reports = {}
     for label, completed, max_age in component_reports:
         require(type(completed) is str, label + ' timestamp is missing')
         try:
@@ -2979,6 +3177,12 @@ def fresh_recovery_point(metadata, now=None):
                 label + ' report is stale or future-dated')
         require(completed_at <= timestamp,
                 label + ' report postdates the Recovery Point record')
+        parsed_reports[label] = completed_at
+    require(parsed_reports['verification.backupCompletedAt'] >= max(
+                parsed_reports['database.completedAt'], parsed_reports['media.completedAt']) and
+            parsed_reports['verification.mediaReferencesCompletedAt'] >=
+                parsed_reports['verification.backupCompletedAt'],
+            'Recovery Point report order is invalid')
 
 def archive(sha, destination):
     repo = protected(ROOT / 'source.git', directory=True)

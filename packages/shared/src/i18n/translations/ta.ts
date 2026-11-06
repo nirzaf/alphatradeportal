@@ -533,6 +533,44 @@ export const ta = {
     "சேமிப்பு உறுதிப்படுத்தப்படவில்லை. மீண்டும் முயலும் முன் SKU மூலம் பட்டியலைச் சரிபார்க்கவும்.",
   productEditConflict:
     "நீங்கள் திறந்த பிறகு இந்தத் தயாரிப்பு மாற்றப்பட்டுள்ளது. எடிட்டரை மீண்டும் திறந்து மாற்றங்களைச் செய்யவும்.",
+  correctSellingUnit: "விற்பனை அலகைச் சரிசெய்",
+  sellingUnitCorrectionProduct: "பொருள் SKU: {sku}",
+  sellingUnitCorrectionCurrent: "தற்போதைய விற்பனை அலகு",
+  sellingUnitCorrectionProposed: "பரிந்துரைக்கப்படும் விற்பனை அலகு",
+  sellingUnitCorrectionPrices: "விலை மற்றும் சலுகை சரிபார்ப்பு",
+  sellingUnitCorrectionPriceValues:
+    "விலை {price}; முந்தைய விலை {previous}; சலுகை {offer}; சலுகைக் காலம் {starts} முதல் {ends} வரை.",
+  sellingUnitCorrectionStock: "கையிருப்பு அளவு சரிபார்ப்பு",
+  sellingUnitCorrectionStockValues:
+    "கையிருப்பு {onHand}; ஒதுக்கப்பட்டது {reserved}; விற்பனைக்கல்லாதது {nonSellable}; கிடைப்பது {available}.",
+  sellingUnitCorrectionReasonLabel: "சரிசெய்த காரணம்",
+  sellingUnitCorrectionReasonHint:
+    "சேமிக்கப்பட்ட விற்பனை அலகு ஏன் தவறாக உள்ளிடப்பட்டது என்பதை விளக்கவும் (10–500 எழுத்துகள்).",
+  sellingUnitCorrectionConfirmation:
+    "காட்டப்பட்ட கையிருப்பு அளவுகளும் தற்போதைய விலைகள்/சலுகைகளும் பரிந்துரைக்கப்படும் விற்பனை அலகையே ஏற்கனவே குறிக்கின்றன என உறுதிப்படுத்துகிறேன். இது விவரத்தை மட்டும் மாற்றும்; அளவுகள் அல்லது தொகைகளை மாற்றாது.",
+  sellingUnitCorrectionSave: "சரிசெய்தலை உறுதிப்படுத்து",
+  sellingUnitCorrectionSaving: "சரிசெய்கிறது…",
+  sellingUnitCorrectionReasonRequired: "குறைந்தது 10 எழுத்துகள் கொண்ட காரணத்தை உள்ளிடவும்.",
+  sellingUnitCorrectionConfirmationRequired:
+    "இது விவரத்தை மட்டும் சரிசெய்வது என உறுதிப்படுத்தவும்.",
+  sellingUnitCorrectionFailed:
+    "விற்பனை அலகைச் சரிசெய்ய முடியவில்லை. பொருளைச் சரிபார்த்து மீண்டும் முயலவும்.",
+  sellingUnitCorrectionNoChange: "சரிசெய்வதற்கு முன் வேறு விற்பனை அலகைத் தேர்ந்தெடுக்கவும்.",
+  sellingUnitCorrectionPriceStale:
+    "விலை அல்லது சலுகை மாறியுள்ளது. பொருளைப் புதுப்பித்து மீண்டும் சரிபார்க்கவும்.",
+  sellingUnitCorrectionInventoryStale:
+    "இந்த உரையாடல் திறந்திருந்தபோது கையிருப்பு மாறியுள்ளது. சரிசெய்வதற்கு முன் பொருளைப் புதுப்பித்து தற்போதைய அளவுகளைச் சரிபார்க்கவும்.",
+  sellingUnitCorrectionLedgerUnverified:
+    "கையிருப்பு தொடங்கப்படவில்லை அல்லது அதன் பதிவுகள் பொருந்தவில்லை. முதலில் கையிருப்பைச் சரிசெய்யவும்.",
+  sellingUnitCorrectionStockNotFree:
+    "ஒதுக்கப்படாத, விற்பனைக்கான கையிருப்பை மட்டுமே இவ்வாறு சரிசெய்யலாம். முதலில் ஒதுக்கப்பட்ட அல்லது விற்பனைக்கல்லாத கையிருப்பைத் தீர்க்கவும்.",
+  sellingUnitCorrectionInFlight:
+    "அலகைச் சரிசெய்யும் முன் செயலில் உள்ள ஆர்டர்கள், கோரிக்கைகள், திருப்பல்கள், எண்ணிக்கைகள், சரிசெய்தல்கள் அல்லது பட்டியல் முன்னோட்டங்களை முடிக்கவும் அல்லது ரத்து செய்யவும்.",
+  sellingUnitCorrectionActivePriceRule:
+    "விற்பனை அலகைச் சரிசெய்யும் முன் செயலில் உள்ள வாடிக்கையாளர்-சார் விலை விதிகளை முடக்கவும்.",
+  sellingUnitCorrectionInvalidBasis: "தேர்ந்தெடுத்த விற்பனை அலகிற்கு சரியான துண்டு எண்ணிக்கை தேவை.",
+  sellingUnitCorrectionInvalidLabel:
+    "1–40 அச்சிடக்கூடிய எழுத்துகள் கொண்ட தனிப்பயன் அலகுப் பெயரை உள்ளிடவும்; தனிப்பயன் அலகுடன் மட்டுமே பயன்படுத்தவும்.",
   needHelp: "உதவி தேவையா?",
   announcementMessage: "{amount}க்கு மேற்பட்ட மொத்த வர்த்தக ஆர்டர்களுக்கு நாடளாவிய இலவச விநியோகம்",
   portalNavigation: "தள வழிசெலுத்தல்",

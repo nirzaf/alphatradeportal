@@ -125,7 +125,19 @@ def main() -> int:
         )
         return 2
 
+    release_sha = os.getenv("RELEASE_SHA", "")
     not_before_value = os.getenv("RECOVERY_POINT_NOT_BEFORE")
+    release_checkpoint = bool(release_sha or not_before_value)
+    if release_checkpoint and (not release_sha or not not_before_value):
+        print(
+            json.dumps(
+                {
+                    "status": "not_ready",
+                    "reason": "release_checkpoint_identity_required",
+                }
+            )
+        )
+        return 2
     if not_before_value:
         not_before = timestamp(not_before_value)
         if not_before is None:
@@ -185,17 +197,50 @@ def main() -> int:
             )
             return 2
 
+    postgres = reports["postgres-last-success.json"] or {}
+    media = reports["rustfs-last-success.json"] or {}
+    verification = reports["verification-last-success.json"] or {}
+    references = reports["media-reference-last-success.json"] or {}
+    if release_checkpoint:
+        postgres_completed = timestamp(postgres.get("completedAt"))
+        media_completed = timestamp(media.get("completedAt"))
+        backup_verified = timestamp(verification.get("completedAt"))
+        references_verified = timestamp(references.get("completedAt"))
+        if (
+            postgres_completed is None
+            or media_completed is None
+            or backup_verified is None
+            or references_verified is None
+            or backup_verified < max(postgres_completed, media_completed)
+            or references_verified < backup_verified
+        ):
+            print(
+                json.dumps(
+                    {"status": "not_ready", "reason": "release_report_order_invalid"}
+                )
+            )
+            return 2
+        manifest_checksum = media.get("manifestSha256")
+        if (
+            not isinstance(manifest_checksum, str)
+            or not re.fullmatch(r"[0-9a-f]{64}", manifest_checksum)
+            or verification.get("manifestSha256") != manifest_checksum
+            or references.get("manifestSha256") != manifest_checksum
+        ):
+            print(
+                json.dumps(
+                    {"status": "not_ready", "reason": "release_media_lineage_mismatch"}
+                )
+            )
+            return 2
+
     latest = max(completed)
     recovery_id = f"RP-{latest.strftime('%Y%m%d-%H%M%S')}"
     if not SAFE_ID.fullmatch(recovery_id):
         raise SystemExit("invalid recovery point id")
 
-    postgres = reports["postgres-last-success.json"] or {}
-    media = reports["rustfs-last-success.json"] or {}
-    verification = reports["verification-last-success.json"] or {}
-    references = reports["media-reference-last-success.json"] or {}
-    release_sha = os.getenv("RELEASE_SHA", "")
     deployed_file = Path(os.getenv("DEPLOYED_COMMIT_FILE", "/opt/ckc/.deployed-commit"))
+    deployed_sha = ""
     try:
         deployed_sha = deployed_file.read_text(encoding="utf-8").strip()
         if release_sha and deployed_sha != release_sha:
@@ -208,7 +253,13 @@ def main() -> int:
         if deployed_sha:
             release_sha = deployed_sha
     except OSError:
-        pass
+        if release_checkpoint:
+            print(
+                json.dumps(
+                    {"status": "not_ready", "reason": "deployed_release_sha_missing"}
+                )
+            )
+            return 2
     if not re.fullmatch(r"[0-9a-f]{40}", release_sha):
         print(
             json.dumps(
@@ -218,8 +269,11 @@ def main() -> int:
         return 2
 
     payload: dict[str, Any] = {
-        "schemaVersion": 1,
+        "schemaVersion": 2,
         "recoveryPointId": recovery_id,
+        "evidenceScope": "release_checkpoint"
+        if release_checkpoint
+        else "routine_backup",
         "status": "verified",
         "createdAt": latest.isoformat().replace("+00:00", "Z"),
         "database": {
@@ -242,6 +296,8 @@ def main() -> int:
             "mediaReferencesCompletedAt": references.get("completedAt"),
             "backupMode": verification.get("mode"),
             "mediaReferencesStatus": references.get("status"),
+            "manifestSha256": verification.get("manifestSha256"),
+            "mediaReferencesManifestSha256": references.get("manifestSha256"),
         },
         "applicationReleaseSha": release_sha,
         "checksums": {
@@ -266,6 +322,30 @@ def main() -> int:
         )
 
     output = recovery_dir / f"{recovery_id}.json"
+    if output.is_symlink():
+        print(
+            json.dumps({"status": "not_ready", "reason": "recovery_point_id_collision"})
+        )
+        return 2
+    if output.exists():
+        previous = read_json(output)
+        if previous == payload:
+            print(
+                json.dumps(
+                    {
+                        "status": payload["status"],
+                        "recoveryPointId": recovery_id,
+                        "unchanged": True,
+                    }
+                )
+            )
+            if checkpoint_lock is not None:
+                checkpoint_lock.close()
+            return 0 if payload["status"] == "verified" else 2
+        print(
+            json.dumps({"status": "not_ready", "reason": "recovery_point_id_collision"})
+        )
+        return 2
     write_recovery_point(output, payload)
     # Recovery Point metadata is operational history. Keep every prior record;
     # artifact retention is managed independently by the backup system.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise simulated restore privacy only on a newly created disposable database."""
+"""Restore a synthetic backup in disposable PostgreSQL and test privacy reset."""
 
 from __future__ import annotations
 
@@ -294,6 +294,104 @@ def main() -> None:
             catalog.validate_database_container(
                 network, network_id, container_id, project, pg_image
             )
+            phase(
+                "seed",
+                test_image,
+                [
+                    *base_options,
+                    "-w",
+                    "/candidate",
+                    "--entrypoint",
+                    "python",
+                    "-e",
+                    "TEST_DATABASE_URL=" + database_url,
+                    "-e",
+                    "REHEARSAL_NAME=" + database,
+                    "-e",
+                    "REHEARSAL_PASSWORD=" + password,
+                    "-e",
+                    "REHEARSAL_MARKER=" + marker,
+                ],
+                [
+                    "-c",
+                    "import asyncio; from backend.tests.test_promotion_restore_privacy_postgres import _parameters, _seed; asyncio.run(_seed(_parameters()))",
+                ],
+            )
+            dump_path = "/tmp/" + project + ".dump"
+            catalog.validate_database_container(
+                network, network_id, container_id, project, pg_image
+            )
+            catalog.command(
+                "docker",
+                "exec",
+                container_id,
+                "pg_dump",
+                "--no-password",
+                "--format=custom",
+                "--no-owner",
+                "--no-acl",
+                "--file=" + dump_path,
+                "--username=" + database,
+                "--dbname=" + database,
+            )
+            dump_digest = safe_command(
+                "docker", "exec", container_id, "sha256sum", dump_path
+            ).split()[0]
+            if not re.fullmatch(r"[0-9a-f]{64}", dump_digest):
+                raise RuntimeError("synthetic restore archive checksum is invalid")
+            catalog.validate_database_container(
+                network, network_id, container_id, project, pg_image
+            )
+            catalog.command(
+                "docker",
+                "exec",
+                container_id,
+                "psql",
+                "-X",
+                "-v",
+                "ON_ERROR_STOP=1",
+                "-U",
+                database,
+                "-d",
+                "postgres",
+                "-c",
+                'DROP DATABASE "' + database + '"',
+            )
+            catalog.command(
+                "docker",
+                "exec",
+                container_id,
+                "psql",
+                "-X",
+                "-v",
+                "ON_ERROR_STOP=1",
+                "-U",
+                database,
+                "-d",
+                "postgres",
+                "-c",
+                'CREATE DATABASE "' + database + '" OWNER "' + database + '"',
+            )
+            catalog.validate_database_container(
+                network, network_id, container_id, project, pg_image
+            )
+            catalog.command(
+                "docker",
+                "exec",
+                container_id,
+                "pg_restore",
+                "--no-password",
+                "--no-owner",
+                "--no-acl",
+                "--exit-on-error",
+                "--single-transaction",
+                "--username=" + database,
+                "--dbname=" + database,
+                dump_path,
+            )
+            catalog.validate_database_container(
+                network, network_id, container_id, project, pg_image
+            )
             output = phase(
                 "privacy-tests",
                 test_image,
@@ -311,6 +409,8 @@ def main() -> None:
                     "REHEARSAL_PASSWORD=" + password,
                     "-e",
                     "REHEARSAL_MARKER=" + marker,
+                    "-e",
+                    "REHEARSAL_PRESEEDED=1",
                 ],
                 [
                     "-m",
@@ -369,8 +469,13 @@ def main() -> None:
                     )
             result = {
                 "status": "passed",
-                "scope": "simulated_restore_only_not_an_operator_or_release_gate",
+                "scope": "synthetic_dump_restore_only_not_a_production_operator_or_release_gate",
                 "database": "new_unique_internal_docker_tmpfs",
+                "restore": {
+                    "method": "pg_dump_custom_format_then_pg_restore",
+                    "fixture_id": project,
+                    "archive_sha256": dump_digest,
+                },
                 "test_image": test_image,
                 "auth_image": auth_image,
                 "privacy_tests": privacy_counts,

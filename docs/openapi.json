@@ -6103,6 +6103,64 @@
         "description": "**Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**"
       }
     },
+    "/api/v1/admin/products/{product_id}/selling-unit-correction": {
+      "post": {
+        "tags": [
+          "admin-products"
+        ],
+        "summary": "Correct Selling Unit",
+        "operationId": "correct_selling_unit_api_v1_admin_products__product_id__selling_unit_correction_post",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Product Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SellingUnitCorrection"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProductMutationResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**"
+      }
+    },
     "/api/v1/admin/products/{product_id}/status": {
       "patch": {
         "tags": [
@@ -17395,6 +17453,17 @@
               }
             ],
             "title": "Inventoryinitialized"
+          },
+          "inventoryUnitVersion": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inventoryunitversion"
           },
           "lowStockThreshold": {
             "anyOf": [
@@ -31291,6 +31360,21 @@
             "type": "string",
             "title": "Recoverypointid"
           },
+          "evidenceScope": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "routine_backup",
+                  "release_checkpoint"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidencescope"
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -34413,6 +34497,176 @@
           "privilegedActions"
         ],
         "title": "SecuritySummary"
+      },
+      "SellingUnitCorrection": {
+        "properties": {
+          "expected_updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Updated At"
+          },
+          "expected_inventory_unit_version": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Expected Inventory Unit Version"
+          },
+          "expected_stock": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
+            "title": "Expected Stock"
+          },
+          "expected_reserved_stock": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
+            "title": "Expected Reserved Stock"
+          },
+          "expected_non_sellable_stock": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
+            "title": "Expected Non Sellable Stock"
+          },
+          "price_unit": {
+            "type": "string",
+            "enum": [
+              "each",
+              "10pc",
+              "12pc",
+              "24pc",
+              "40pc",
+              "60pc",
+              "pcs",
+              "card",
+              "case",
+              "box",
+              "bottle",
+              "pack",
+              "bundle",
+              "custom"
+            ],
+            "title": "Price Unit"
+          },
+          "pieces_per_unit": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Pieces Per Unit"
+          },
+          "custom_unit_label": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Unit Label"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Price"
+          },
+          "old_price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Old Price"
+          },
+          "offer_price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offer Price"
+          },
+          "offer_starts_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offer Starts At"
+          },
+          "offer_ends_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offer Ends At"
+          },
+          "confirmed_metadata_only": {
+            "type": "boolean",
+            "const": true,
+            "title": "Confirmed Metadata Only"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 10,
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "expected_inventory_unit_version",
+          "expected_stock",
+          "expected_reserved_stock",
+          "expected_non_sellable_stock",
+          "price_unit",
+          "pieces_per_unit",
+          "custom_unit_label",
+          "price",
+          "old_price",
+          "offer_price",
+          "offer_starts_at",
+          "offer_ends_at",
+          "confirmed_metadata_only",
+          "reason"
+        ],
+        "title": "SellingUnitCorrection"
       },
       "SessionActionOut": {
         "properties": {

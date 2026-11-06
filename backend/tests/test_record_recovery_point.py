@@ -89,11 +89,13 @@ def test_verified_recovery_point_uses_deployed_sha_and_preserves_existing_histor
         "verification-last-success.json",
         completed_text,
         mode="size",
+        manifestSha256="e" * 64,
     )
     write_report(
         status_dir,
         "media-reference-last-success.json",
         completed_text,
+        manifestSha256="e" * 64,
     )
 
     monkeypatch.setenv("BACKUP_STATUS_DIR", str(status_dir))
@@ -101,6 +103,7 @@ def test_verified_recovery_point_uses_deployed_sha_and_preserves_existing_histor
     monkeypatch.setenv(
         "RECOVERY_POINT_NOT_BEFORE", (completed_at - timedelta(seconds=1)).isoformat()
     )
+    monkeypatch.setenv("RELEASE_SHA", release_sha)
     monkeypatch.setenv("RECOVERY_POINT_CHECKPOINT_LOCKED", "1")
 
     with (status_dir / "recovery-point.lock").open("w", encoding="utf-8") as lock_file:
@@ -109,7 +112,9 @@ def test_verified_recovery_point_uses_deployed_sha_and_preserves_existing_histor
     result = json.loads(capsys.readouterr().out)
     assert result["status"] == "verified"
     saved = json.loads((recovery_dir / f"{result['recoveryPointId']}.json").read_text())
+    assert saved["schemaVersion"] == 2
     assert saved["applicationReleaseSha"] == release_sha
+    assert saved["evidenceScope"] == "release_checkpoint"
     assert saved["database"]["checksum"] == "d" * 64
     assert saved["media"]["manifestChecksum"] == "e" * 64
 
@@ -182,6 +187,7 @@ def test_checkpoint_rejects_backup_reports_predating_release(tmp_path, monkeypat
     monkeypatch.setenv("BACKUP_STATUS_DIR", str(status_dir))
     monkeypatch.setenv("DEPLOYED_COMMIT_FILE", str(deployed_file))
     monkeypatch.setenv("RECOVERY_POINT_NOT_BEFORE", "2026-10-19T00:00:00Z")
+    monkeypatch.setenv("RELEASE_SHA", "b" * 40)
 
     assert recorder.main() == 2
     result = json.loads(capsys.readouterr().out)
@@ -248,3 +254,175 @@ def test_regular_backup_jobs_defer_recovery_recording_during_release_checkpoint(
         "reason": "release_checkpoint_in_progress",
     }
     assert not (status_dir / "recovery-points").exists()
+
+
+def release_reports(status_dir: Path, completed_at: str, manifest: str = "e" * 64) -> None:
+    for filename in load_recorder().STATUS_NAMES:
+        extra = {}
+        if filename == "postgres-last-success.json":
+            extra = {
+                "sha256": "d" * 64,
+                "archiveAvailable": True,
+                "migrationHead": "075_meta_facebook_publishing",
+            }
+        elif filename == "rustfs-last-success.json":
+            extra = {"manifestSha256": manifest, "appendPreserving": True}
+        elif filename in {"verification-last-success.json", "media-reference-last-success.json"}:
+            extra = {"manifestSha256": manifest}
+        write_report(status_dir, filename, completed_at, **extra)
+
+
+def test_release_checkpoint_requires_explicit_sha_and_cutoff(tmp_path, monkeypatch, capsys):
+    recorder = load_recorder()
+    status_dir = tmp_path / "status"
+    status_dir.mkdir()
+    completed = datetime.now(timezone.utc).replace(microsecond=0)
+    release_reports(status_dir, completed.isoformat().replace("+00:00", "Z"))
+    deployed = tmp_path / ".deployed-commit"
+    deployed.write_text("a" * 40, encoding="utf-8")
+    monkeypatch.setenv("BACKUP_STATUS_DIR", str(status_dir))
+    monkeypatch.setenv("DEPLOYED_COMMIT_FILE", str(deployed))
+    monkeypatch.setenv("RELEASE_SHA", "a" * 40)
+    monkeypatch.delenv("RECOVERY_POINT_NOT_BEFORE", raising=False)
+    monkeypatch.setenv("RECOVERY_POINT_CHECKPOINT_LOCKED", "1")
+
+    assert recorder.main() == 2
+    assert json.loads(capsys.readouterr().out) == {
+        "status": "not_ready",
+        "reason": "release_checkpoint_identity_required",
+    }
+    assert not list((status_dir / "recovery-points").glob("RP-*.json"))
+
+
+def test_routine_backup_point_is_explicitly_not_release_bound(tmp_path, monkeypatch, capsys):
+    recorder = load_recorder()
+    status_dir = tmp_path / "status"
+    status_dir.mkdir()
+    completed = datetime.now(timezone.utc).replace(microsecond=0)
+    completed_text = completed.isoformat().replace("+00:00", "Z")
+    release_reports(status_dir, completed_text)
+    deployed = tmp_path / ".deployed-commit"
+    deployed.write_text("a" * 40, encoding="utf-8")
+    monkeypatch.setenv("BACKUP_STATUS_DIR", str(status_dir))
+    monkeypatch.setenv("DEPLOYED_COMMIT_FILE", str(deployed))
+    monkeypatch.delenv("RELEASE_SHA", raising=False)
+    monkeypatch.delenv("RECOVERY_POINT_NOT_BEFORE", raising=False)
+    monkeypatch.setenv("RECOVERY_POINT_CHECKPOINT_LOCKED", "1")
+
+    assert recorder.main() == 0
+    result = json.loads(capsys.readouterr().out)
+    saved = json.loads(
+        (status_dir / "recovery-points" / f"{result['recoveryPointId']}.json").read_text()
+    )
+    assert result["status"] == "verified"
+    assert saved["evidenceScope"] == "routine_backup"
+
+
+@pytest.mark.parametrize(
+    "damage", ["verification_order", "reference_order", "verify_manifest", "reference_manifest"]
+)
+def test_release_checkpoint_rejects_reordered_or_mismatched_media_evidence(
+    tmp_path, monkeypatch, capsys, damage
+):
+    recorder = load_recorder()
+    status_dir = tmp_path / "status"
+    status_dir.mkdir()
+    base = (datetime.now(timezone.utc) - timedelta(seconds=10)).replace(microsecond=0)
+    database_at = base
+    media_at = base + timedelta(seconds=1)
+    verification_at = base + timedelta(seconds=2)
+    references_at = base + timedelta(seconds=3)
+    times = {
+        "postgres-last-success.json": database_at,
+        "rustfs-last-success.json": media_at,
+        "verification-last-success.json": verification_at,
+        "media-reference-last-success.json": references_at,
+    }
+    for filename in recorder.STATUS_NAMES:
+        extra = {}
+        if filename == "postgres-last-success.json":
+            extra = {"sha256": "d" * 64, "archiveAvailable": True}
+        elif filename == "rustfs-last-success.json":
+            extra = {"manifestSha256": "e" * 64, "appendPreserving": True}
+        elif filename == "verification-last-success.json":
+            extra = {"manifestSha256": "e" * 64}
+        else:
+            extra = {"manifestSha256": "e" * 64}
+        write_report(
+            status_dir,
+            filename,
+            times[filename].isoformat().replace("+00:00", "Z"),
+            **extra,
+        )
+    if damage == "verification_order":
+        write_report(
+            status_dir,
+            "verification-last-success.json",
+            (database_at + timedelta(milliseconds=500)).isoformat(),
+            manifestSha256="e" * 64,
+        )
+    elif damage == "reference_order":
+        write_report(
+            status_dir,
+            "media-reference-last-success.json",
+            (verification_at - timedelta(milliseconds=1)).isoformat(),
+            manifestSha256="e" * 64,
+        )
+    elif damage == "verify_manifest":
+        write_report(
+            status_dir,
+            "verification-last-success.json",
+            verification_at.isoformat(),
+            manifestSha256="f" * 64,
+        )
+    else:
+        write_report(
+            status_dir,
+            "media-reference-last-success.json",
+            references_at.isoformat(),
+            manifestSha256="f" * 64,
+        )
+    deployed = tmp_path / ".deployed-commit"
+    deployed.write_text("a" * 40, encoding="utf-8")
+    monkeypatch.setenv("BACKUP_STATUS_DIR", str(status_dir))
+    monkeypatch.setenv("DEPLOYED_COMMIT_FILE", str(deployed))
+    monkeypatch.setenv("RELEASE_SHA", "a" * 40)
+    monkeypatch.setenv("RECOVERY_POINT_NOT_BEFORE", (base - timedelta(seconds=1)).isoformat())
+    monkeypatch.setenv("RECOVERY_POINT_CHECKPOINT_LOCKED", "1")
+
+    assert recorder.main() == 2
+    result = json.loads(capsys.readouterr().out)
+    assert result["status"] == "not_ready"
+    assert result["reason"] in {
+        "release_report_order_invalid",
+        "release_media_lineage_mismatch",
+    }
+    assert not list((status_dir / "recovery-points").glob("RP-*.json"))
+
+
+def test_recovery_point_collision_preserves_existing_record(tmp_path, monkeypatch, capsys):
+    recorder = load_recorder()
+    status_dir = tmp_path / "status"
+    recovery_dir = status_dir / "recovery-points"
+    recovery_dir.mkdir(parents=True)
+    completed = datetime.now(timezone.utc).replace(microsecond=0)
+    completed_text = completed.isoformat().replace("+00:00", "Z")
+    release_reports(status_dir, completed_text)
+    deployed = tmp_path / ".deployed-commit"
+    deployed.write_text("a" * 40, encoding="utf-8")
+    recovery_id = f"RP-{completed:%Y%m%d-%H%M%S}"
+    path = recovery_dir / f"{recovery_id}.json"
+    previous = '{"status":"verified","prior":true}\n'
+    path.write_text(previous, encoding="utf-8")
+    monkeypatch.setenv("BACKUP_STATUS_DIR", str(status_dir))
+    monkeypatch.setenv("DEPLOYED_COMMIT_FILE", str(deployed))
+    monkeypatch.setenv("RELEASE_SHA", "a" * 40)
+    monkeypatch.setenv("RECOVERY_POINT_NOT_BEFORE", (completed - timedelta(seconds=1)).isoformat())
+    monkeypatch.setenv("RECOVERY_POINT_CHECKPOINT_LOCKED", "1")
+
+    assert recorder.main() == 2
+    assert json.loads(capsys.readouterr().out) == {
+        "status": "not_ready",
+        "reason": "recovery_point_id_collision",
+    }
+    assert path.read_text(encoding="utf-8") == previous

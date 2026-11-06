@@ -466,7 +466,9 @@ def test_evidence_keeps_review_policy_when_measured_receipt_is_validated(
         },
     }
     metadata = {
+        "schemaVersion": 2,
         "status": "verified",
+        "evidenceScope": "release_checkpoint",
         "applicationReleaseSha": operator.PRE,
         "createdAt": created_at,
         "database": {
@@ -482,6 +484,9 @@ def test_evidence_keeps_review_policy_when_measured_receipt_is_validated(
         "verification": {
             "backupCompletedAt": created_at,
             "mediaReferencesCompletedAt": created_at,
+            "mediaReferencesStatus": "success",
+            "manifestSha256": "e" * 64,
+            "mediaReferencesManifestSha256": "e" * 64,
         },
     }
     app = tmp_path / "app"
@@ -1032,7 +1037,9 @@ def test_wrapper_uses_parent_validator_without_fabricating_outputs(
     }
     completed_at = operator.datetime.now(operator.timezone.utc).isoformat()
     metadata = {
+        "schemaVersion": 2,
         "status": "verified",
+        "evidenceScope": "release_checkpoint",
         "createdAt": completed_at,
         "applicationReleaseSha": operator.PRE,
         "database": {
@@ -1045,6 +1052,9 @@ def test_wrapper_uses_parent_validator_without_fabricating_outputs(
         "verification": {
             "backupCompletedAt": completed_at,
             "mediaReferencesCompletedAt": completed_at,
+            "mediaReferencesStatus": "success",
+            "manifestSha256": "b" * 64,
+            "mediaReferencesManifestSha256": "b" * 64,
         },
     }
     calls = []
@@ -1104,12 +1114,17 @@ def test_live_recovery_point_freshness_requires_recent_components(operator, age_
 
     completed_at = (now - timedelta(seconds=age_seconds)).isoformat()
     metadata = {
+        "schemaVersion": 2,
+        "evidenceScope": "release_checkpoint",
         "createdAt": completed_at,
         "database": {"archiveAvailable": True, "completedAt": completed_at},
-        "media": {"completedAt": completed_at},
+        "media": {"completedAt": completed_at, "manifestChecksum": "c" * 64},
         "verification": {
             "backupCompletedAt": completed_at,
             "mediaReferencesCompletedAt": completed_at,
+            "mediaReferencesStatus": "success",
+            "manifestSha256": "c" * 64,
+            "mediaReferencesManifestSha256": "c" * 64,
         },
     }
     if 0 <= age_seconds <= 1800:
@@ -1133,12 +1148,17 @@ def test_recovery_point_rejects_each_stale_component_report(operator, section, f
 
     now = operator.datetime(2026, 10, 29, 12, 0, tzinfo=operator.timezone.utc)
     metadata = {
+        "schemaVersion": 2,
+        "evidenceScope": "release_checkpoint",
         "createdAt": now.isoformat(),
         "database": {"archiveAvailable": True, "completedAt": now.isoformat()},
-        "media": {"completedAt": now.isoformat()},
+        "media": {"completedAt": now.isoformat(), "manifestChecksum": "c" * 64},
         "verification": {
             "backupCompletedAt": now.isoformat(),
             "mediaReferencesCompletedAt": now.isoformat(),
+            "mediaReferencesStatus": "success",
+            "manifestSha256": "c" * 64,
+            "mediaReferencesManifestSha256": "c" * 64,
         },
     }
     metadata[section][field] = (now - timedelta(seconds=max_age + 1)).isoformat()
@@ -1158,7 +1178,13 @@ def test_missing_malformed_or_timezone_naive_rp_timestamp_blocks(operator, creat
 @pytest.mark.parametrize("available", [False, None, 1, "true"])
 def test_rp_archive_requires_actual_metadata_boolean_true(operator, available):
     with pytest.raises(ValueError, match="archive is unavailable"):
-        operator.fresh_recovery_point({"database": {"archiveAvailable": available}})
+        operator.fresh_recovery_point(
+            {
+                "schemaVersion": 2,
+                "evidenceScope": "release_checkpoint",
+                "database": {"archiveAvailable": available},
+            }
+        )
 
 
 def containers(operator):

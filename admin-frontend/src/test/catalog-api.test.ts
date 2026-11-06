@@ -3,6 +3,7 @@ import { request, requestFormData } from "@alphatrade/shared/api";
 import {
   bulkImportProducts,
   checkSkuAvailability,
+  correctSellingUnit,
   createCategory,
   deleteCategory,
   getImageEnhancements,
@@ -31,6 +32,31 @@ describe("admin catalog API client", () => {
     vi.clearAllMocks();
     vi.mocked(request).mockResolvedValue({ ok: true });
     vi.mocked(requestFormData).mockResolvedValue({ ok: true, urls: [], uploads: [] });
+  });
+
+  it("sends the separate audited selling-unit correction command", async () => {
+    const correction = {
+      expected_updated_at: "2026-10-20T07:00:00Z",
+      expected_inventory_unit_version: 1,
+      expected_stock: 10,
+      expected_reserved_stock: 0,
+      expected_non_sellable_stock: 0,
+      price_unit: "12pc" as const,
+      pieces_per_unit: 12,
+      custom_unit_label: null,
+      price: 100,
+      old_price: 120,
+      offer_price: 90,
+      offer_starts_at: "2026-10-01T00:00:00Z",
+      offer_ends_at: "2026-12-01T00:00:00Z",
+      confirmed_metadata_only: true as const,
+      reason: "The actual selling unit has always been a box of twelve.",
+    };
+    await correctSellingUnit(42, correction);
+    expect(request).toHaveBeenCalledWith("/admin/products/42/selling-unit-correction", {
+      method: "POST",
+      body: JSON.stringify(correction),
+    });
   });
 
   it("sends strict product create, bulk import, patch, and status requests", async () => {

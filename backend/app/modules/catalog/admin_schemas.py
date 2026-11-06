@@ -59,6 +59,7 @@ class AdminProductDetailResponse(BaseModel):
     nonSellableStock: int | None = None
     availableStock: int | None = None
     inventoryInitialized: bool | None = None
+    inventoryUnitVersion: int | None = None
     lowStockThreshold: int | None = None
     show_stock_to_buyers: bool = False
     showStockToBuyers: bool = False
