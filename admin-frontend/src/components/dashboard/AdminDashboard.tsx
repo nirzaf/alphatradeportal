@@ -705,6 +705,7 @@ function AdminDashboardContent({
         SELLING_UNIT_CORRECTION_LEDGER_UNVERIFIED: t("sellingUnitCorrectionLedgerUnverified"),
         SELLING_UNIT_CORRECTION_STOCK_NOT_FREE: t("sellingUnitCorrectionStockNotFree"),
         SELLING_UNIT_CORRECTION_IN_FLIGHT: t("sellingUnitCorrectionInFlight"),
+        INVENTORY_UNIT_CHANGE_NOT_EMPTY: t("sellingUnitCorrectionUseAction"),
         INVENTORY_UNIT_ACTIVE_PRICE_RULE: t("sellingUnitCorrectionActivePriceRule"),
         INVALID_PIECES_PER_UNIT: t("sellingUnitCorrectionInvalidBasis"),
         SELLING_UNIT_COUNT_MISMATCH: t("sellingUnitCorrectionInvalidBasis"),
@@ -1887,6 +1888,21 @@ function AdminDashboardContent({
       return;
     if (!editingProduct.updatedAt) {
       setCatalogError(t("catalogRefreshRequired"));
+      return;
+    }
+    const reviewedProduct = editProductQuery.data;
+    const hasExistingInventory = reviewedProduct
+      ? [
+          reviewedProduct.stock,
+          reviewedProduct.onHandStock,
+          reviewedProduct.reservedStock,
+          reviewedProduct.nonSellableStock,
+        ].some((quantity) => Number(quantity ?? 0) > 0)
+      : false;
+    if (hasSellingUnitCorrection && hasExistingInventory && access.can("catalog.prices.write")) {
+      setCatalogError("");
+      setSellingUnitCorrectionError("");
+      setSellingUnitCorrectionOpen(true);
       return;
     }
     const errors = validateProductForm(editingProduct, true);

@@ -243,3 +243,95 @@ test("@regression complete product fields survive save/reopen and stale editor r
   );
   expect(archived.status()).toBe(200);
 });
+
+test("@regression admin corrects a stocked catalog item's selling unit and reloads it", async ({
+  page,
+}) => {
+  const sku = `UNIT-CORRECTION-${Date.now()}`;
+  const name = "NATRAJ MATT MAGIC DARK 2B PENCIL";
+  await browserAdminSignIn(page, "admin@e2e.example.com");
+  await page.goto(`${ADMIN_URL}/?section=catalog`);
+  await page.getByRole("button", { name: "Add product", exact: true }).click();
+  const create = page.getByRole("dialog", { name: "Add to catalog", exact: true });
+  await create.getByRole("textbox", { name: /^SKU/ }).fill(sku);
+  await create.getByRole("textbox", { name: "Product name", exact: true }).fill(name);
+  await create
+    .getByRole("combobox", { name: "Main category (required)", exact: true })
+    .selectOption("GENERAL HOUSEHOLDS");
+  await create.getByRole("spinbutton", { name: "Price (Rs.)", exact: true }).fill("380");
+  await create.getByRole("combobox", { name: "Price unit", exact: true }).selectOption("each");
+  await create.getByRole("spinbutton", { name: /^Stock/ }).fill("100");
+  const createResponse = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/admin/products") && response.request().method() === "POST",
+  );
+  await create.getByRole("button", { name: "Add product", exact: true }).click();
+  const created = await createResponse;
+  expect(created.status()).toBe(201);
+  const product = (await created.json()).product;
+  expect(product).toMatchObject({ price: 380, priceUnit: "each", piecesPerUnit: 1, stock: 100 });
+  await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).last().click();
+  await page.getByRole("textbox", { name: "Search catalog…", exact: true }).fill(sku);
+  await page
+    .getByRole("row")
+    .filter({ hasText: sku })
+    .or(page.getByRole("article").filter({ hasText: sku }))
+    .getByRole("button", { name: "Edit", exact: true })
+    .click();
+
+  const editor = page.getByRole("dialog").last();
+  await editor.getByRole("combobox", { name: "Price unit", exact: true }).selectOption("card");
+  await editor.getByRole("spinbutton", { name: "Pieces per selling unit", exact: true }).fill("12");
+  const productPatches: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "PATCH" && request.url().endsWith(`/admin/products/${product.id}`))
+      productPatches.push(request.url());
+  });
+  await editor.getByRole("button", { name: "Save changes", exact: true }).click();
+
+  const correction = page.getByRole("dialog").last();
+  await expect(correction.getByText(`Product SKU: ${sku}`)).toBeVisible();
+  await expect(correction.getByText(/Price Rs\.\s*380/)).toBeVisible();
+  await expect(
+    correction.getByText(/On hand 100; reserved 0; non-sellable 0; available 100\./),
+  ).toBeVisible();
+  await correction
+    .getByRole("textbox", { name: "Correction reason" })
+    .fill("The existing 100 units already represent cards of twelve.");
+  await correction.getByRole("checkbox").check();
+  const correctionResponse = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(`/admin/products/${product.id}/selling-unit-correction`) &&
+      response.request().method() === "POST",
+  );
+  await correction.getByRole("button", { name: "Confirm correction", exact: true }).click();
+  const corrected = await correctionResponse;
+  expect(corrected.status()).toBe(200);
+  expect((await corrected.json()).product).toMatchObject({
+    price: 380,
+    priceUnit: "card",
+    piecesPerUnit: 12,
+    stock: 100,
+  });
+  expect(productPatches).toEqual([]);
+
+  await page.goto(`${ADMIN_URL}/?section=catalog&catalogSearch=${encodeURIComponent(sku)}`);
+  await page.reload();
+  await page
+    .getByRole("row")
+    .filter({ hasText: sku })
+    .or(page.getByRole("article").filter({ hasText: sku }))
+    .getByRole("button", { name: "Edit", exact: true })
+    .click();
+  const reopened = page.getByRole("dialog").last();
+  await expect(reopened.getByRole("combobox", { name: "Price unit", exact: true })).toHaveValue(
+    "card",
+  );
+  await expect(
+    reopened.getByRole("spinbutton", { name: "Pieces per selling unit", exact: true }),
+  ).toHaveValue("12");
+  await expect(reopened.getByRole("spinbutton", { name: "Price (Rs.)", exact: true })).toHaveValue(
+    "380",
+  );
+  await expect(reopened.getByRole("spinbutton", { name: /^Stock/ })).toHaveValue("100");
+});

@@ -546,6 +546,8 @@ export const en = {
     "Inventory is not initialized or its ledger does not reconcile. Resolve inventory first.",
   sellingUnitCorrectionStockNotFree:
     "Only free, sellable stock can use this correction. Resolve reserved or non-sellable stock first.",
+  sellingUnitCorrectionUseAction:
+    "This product has inventory. Use Correct selling unit, then confirm the quantities already represent the proposed unit.",
   sellingUnitCorrectionInFlight:
     "Complete or cancel active orders, claims, returns, counts, adjustments, or catalog previews before correcting the unit.",
   sellingUnitCorrectionActivePriceRule:
