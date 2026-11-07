@@ -2,7 +2,7 @@
 
 > Documentation map: [README](./README.md)
 > **Last code audit:** 2026-09-03
-> **Backend migration head:** `075_meta_facebook_publishing`
+> **Backend migration head:** `076_coordinated_pwa_updates`
 
 This document records the production performance controls implemented for the
 single-VPS AlphaTrade deployment. Performance claims require measurements from

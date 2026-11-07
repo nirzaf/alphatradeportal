@@ -23,7 +23,7 @@ function run(args, env = {}) {
 }
 try {
   for (const portal of portals) {
-    for (const version of ["a", "b", "remove"]) {
+    for (const version of ["a", "b", "rollback", "remove"]) {
       run(
         [
           "--dir",
@@ -36,14 +36,17 @@ try {
           "--emptyOutDir",
         ],
         {
-          VITE_RELEASE_SHA: `pwa-test-${version}`,
+          VITE_RELEASE_SHA: version === "rollback" ? "pwa-test-a" : `pwa-test-${version}`,
+          VITE_DEPLOYMENT_GENERATION: `pwa-test-${version}`,
           VITE_API_URL: "/api",
           PWA_SELF_DESTROY: String(version === "remove"),
         },
       );
     }
   }
-  run(["exec", "playwright", "test", "--config", "pwa.playwright.config.ts"], {
+  const playwrightArgs = ["exec", "playwright", "test", "--config", "pwa.playwright.config.ts"];
+  if (process.env.PWA_TEST_GREP) playwrightArgs.push("--grep", process.env.PWA_TEST_GREP);
+  run(playwrightArgs, {
     PWA_FIXTURES_DIR: fixtures,
     PWA_TEST_PORTS: JSON.stringify(ports),
   });

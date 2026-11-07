@@ -36,6 +36,7 @@ jobs:
     timeout-minutes: 360
     env:
       RELEASE_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.release_sha }}
+      DEPLOYMENT_GENERATION: ${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - name: Verify manual Release Gate approval
         if: ${{ github.event_name == 'workflow_dispatch' }}

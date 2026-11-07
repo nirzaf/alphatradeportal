@@ -22,9 +22,9 @@ export function checkPwaBuild(dist, name) {
   assert.equal((html.match(/rel="manifest"/g) ?? []).length, 1);
   const sw = readFileSync(join(dist, "sw.js"), "utf8");
   assert.ok(Buffer.byteLength(sw) < 64 * 1024, "Worker exceeds 64 KiB");
-  const entries = [...sw.matchAll(/\{url:"([^"]+)",revision:(?:"[^"]+"|null)\}/g)].map(
-    (match) => match[1],
-  );
+  const precache = sw.match(/addToCacheList\((\[[\s\S]*?\])\)/);
+  assert.ok(precache, "Missing emitted precache manifest");
+  const entries = JSON.parse(precache[1]).map((entry) => entry.url);
   assert.ok(
     entries.includes("index.html") && entries.length > 10,
     "Missing emitted precache manifest",

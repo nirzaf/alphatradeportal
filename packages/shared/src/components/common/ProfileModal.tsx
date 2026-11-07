@@ -10,6 +10,7 @@ import {
 import { updateProfile, type ProfileFields } from "../../api/auth";
 import type { User } from "../../types";
 import { useAuth } from "../../contexts/AuthContext";
+import { useUpdateBlocker } from "../../pwa/useUpdateBlocker";
 import { useEffect, useRef, useState } from "react";
 
 type Props = {
@@ -83,6 +84,7 @@ export default function ProfileModal({ user, onClose }: Props) {
       Boolean(phoneOtp) ||
       phoneStep === "verify" ||
       emailPending);
+  useUpdateBlocker(profileDirty, "dirty_form", "buyer_profile");
 
   useEffect(() => {
     if (profileDirty || previousUser.current === user) return;

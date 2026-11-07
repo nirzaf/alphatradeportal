@@ -6,6 +6,7 @@ import AsyncButton from "./AsyncButton";
 import { Select } from "../ui/Select";
 import { TextInput } from "../ui/TextInput";
 import { localizeErrorCode, useLanguage } from "../../i18n";
+import { useUpdateBlocker } from "../../pwa/useUpdateBlocker";
 import { RequestError } from "../../api/client";
 import type {
   FeedbackCategory,
@@ -67,6 +68,11 @@ export default function FeedbackDialog({ open, onClose, submitFeedback, onSubmit
 
   const feedbackDirty =
     category !== "general" || Boolean(subject) || Boolean(message) || acknowledged;
+  useUpdateBlocker(
+    open && (feedbackDirty || screenshot !== null || capturing || pending),
+    pending || capturing ? "write_in_flight" : "volatile_work",
+    "feedback",
+  );
 
   async function capture(): Promise<void> {
     setCapturing(true);

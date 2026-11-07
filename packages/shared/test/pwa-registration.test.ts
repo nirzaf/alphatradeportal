@@ -1,41 +1,97 @@
-import { afterEach, expect, it, vi } from "vitest";
-afterEach(() => {
-  vi.unstubAllGlobals();
+import { MessageChannel } from "node:worker_threads";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const releaseIdentity = {
+  portal: "admin",
+  buildId: "admin:abc:generation-1",
+  releaseSha: "abc",
+  deploymentGeneration: "generation-1",
+  protocolVersion: 1,
+};
+
+async function loadRegistration() {
   vi.resetModules();
-});
-it("does not register workers on unsupported or insecure contexts", async () => {
-  const { registerPortalWorker } = await import("../src/pwa/registration");
-  vi.stubGlobal("navigator", {});
-  expect(registerPortalWorker()).toBeUndefined();
-  const register = vi.fn();
-  vi.stubGlobal("navigator", { serviceWorker: { register } });
-  vi.stubGlobal("isSecureContext", false);
-  expect(registerPortalWorker()).toBeUndefined();
-  expect(register).not.toHaveBeenCalled();
-});
-it("registers once at the origin root with HTTP-cache bypass for updates", async () => {
-  const promise = Promise.resolve({});
-  const register = vi.fn().mockReturnValue(promise);
-  vi.stubGlobal("navigator", { serviceWorker: { register } });
-  vi.stubGlobal("isSecureContext", true);
-  const { registerPortalWorker } = await import("../src/pwa/registration");
-  expect(registerPortalWorker()).toBe(promise);
-  expect(registerPortalWorker()).toBe(promise);
-  expect(register).toHaveBeenCalledExactlyOnceWith("/sw.js", {
-    scope: "/",
-    updateViaCache: "none",
+  return import("../src/pwa/registration");
+}
+
+beforeEach(() => {
+  vi.stubGlobal("MessageChannel", MessageChannel);
+  vi.stubGlobal("navigator", {
+    serviceWorker: { register: vi.fn().mockResolvedValue({ scope: "/" }) },
   });
+  Object.defineProperty(window, "isSecureContext", { configurable: true, value: true });
 });
 
-it("turns a synchronous browser registration refusal into a handled rejection", async () => {
-  vi.stubGlobal("navigator", {
-    serviceWorker: {
-      register: () => {
-        throw new Error("browser refused");
-      },
-    },
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe("PWA service worker registration", () => {
+  it("skips unsupported or insecure contexts and caches the safe registration", async () => {
+    const { registerPortalWorker } = await loadRegistration();
+    vi.stubGlobal("navigator", {});
+    expect(registerPortalWorker()).toBeUndefined();
+
+    const register = vi.fn().mockResolvedValue({ scope: "/" });
+    vi.stubGlobal("navigator", { serviceWorker: { register } });
+    Object.defineProperty(window, "isSecureContext", { configurable: true, value: false });
+    expect(registerPortalWorker()).toBeUndefined();
+
+    Object.defineProperty(window, "isSecureContext", { configurable: true, value: true });
+    const first = registerPortalWorker();
+    const second = registerPortalWorker();
+    expect(first).toBe(second);
+    expect(register).toHaveBeenCalledOnce();
+    expect(register).toHaveBeenCalledWith("/sw.js", { scope: "/", updateViaCache: "none" });
   });
-  vi.stubGlobal("isSecureContext", true);
-  const { registerPortalWorker } = await import("../src/pwa/registration");
-  await expect(registerPortalWorker()).rejects.toThrow("PWA_REGISTRATION_UNAVAILABLE");
+
+  it("returns a rejected registration promise when browser registration throws", async () => {
+    vi.stubGlobal("navigator", {
+      serviceWorker: {
+        register: vi.fn(() => {
+          throw new Error("denied");
+        }),
+      },
+    });
+    const { registerPortalWorker } = await loadRegistration();
+    await expect(registerPortalWorker()).rejects.toThrow("PWA_REGISTRATION_UNAVAILABLE");
+  });
+
+  it("accepts only a valid release identity from the worker message", async () => {
+    const { readWorkerRelease } = await loadRegistration();
+    const worker = {
+      postMessage: vi.fn((_message: unknown, ports: MessagePort[]) => {
+        ports[0]?.postMessage({ type: "RELEASE_IDENTITY", identity: releaseIdentity });
+      }),
+    } as unknown as ServiceWorker;
+    await expect(readWorkerRelease(worker)).resolves.toEqual(releaseIdentity);
+    expect(worker.postMessage).toHaveBeenCalledWith({ type: "GET_RELEASE" }, expect.any(Array));
+  });
+
+  it("returns null for invalid replies, postMessage errors, and timed-out workers", async () => {
+    const { readWorkerRelease } = await loadRegistration();
+    const invalidReply = {
+      postMessage: (_message: unknown, ports: MessagePort[]) => {
+        ports[0]?.postMessage({
+          type: "RELEASE_IDENTITY",
+          identity: { ...releaseIdentity, portal: "owner" },
+        });
+      },
+    } as unknown as ServiceWorker;
+    await expect(readWorkerRelease(invalidReply)).resolves.toBeNull();
+
+    await expect(
+      readWorkerRelease({
+        postMessage: () => {
+          throw new Error("closed");
+        },
+      } as unknown as ServiceWorker),
+    ).resolves.toBeNull();
+
+    vi.useFakeTimers();
+    const pending = readWorkerRelease({ postMessage: () => undefined } as unknown as ServiceWorker);
+    await vi.advanceTimersByTimeAsync(3000);
+    await expect(pending).resolves.toBeNull();
+  });
 });

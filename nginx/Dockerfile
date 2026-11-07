@@ -6,9 +6,11 @@ ARG PWA_SELF_DESTROY=false
 ARG VITE_API_URL=
 ARG VITE_BASE_DOMAIN=localhost
 ARG VITE_RELEASE_SHA=unknown
+ARG VITE_DEPLOYMENT_GENERATION=unknown
 ARG VITE_APP_VERSION=unknown
 ENV VITE_BASE_DOMAIN=${VITE_BASE_DOMAIN}
 ENV VITE_RELEASE_SHA=${VITE_RELEASE_SHA}
+ENV VITE_DEPLOYMENT_GENERATION=${VITE_DEPLOYMENT_GENERATION}
 ENV VITE_APP_VERSION=${VITE_APP_VERSION}
 # Frontend packages use Better Auth's browser client, which keeps the
 # optional better-sqlite3 package in the workspace dependency graph.  The

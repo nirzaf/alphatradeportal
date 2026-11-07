@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Mail } from "lucide-react";
-import { AsyncButton, useLanguage } from "@alphatrade/shared";
+import { AsyncButton, useLanguage, useUpdateBlocker } from "@alphatrade/shared";
 import { useAuth } from "@alphatrade/shared/auth";
 import AdminAuthShell from "./AdminAuthShell";
 
@@ -12,6 +12,7 @@ export default function AdminEmailOtpScreen({ email }: { email: string }) {
   const [working, setWorking] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [error, setError] = useState("");
+  useUpdateBlocker(Boolean(code || working), "volatile_work", "admin_otp");
   const autoSendStarted = useRef(false);
 
   useEffect(() => {

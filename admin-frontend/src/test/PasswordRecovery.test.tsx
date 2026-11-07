@@ -47,6 +47,7 @@ vi.mock("@alphatrade/shared", async () => {
     }: React.InputHTMLAttributes<HTMLInputElement> & { label: React.ReactNode }) =>
       React.createElement("label", null, label, React.createElement("input", props)),
     useLanguage: () => ({ t: (key: string) => key }),
+    useUpdateBlocker: () => undefined,
   };
 });
 

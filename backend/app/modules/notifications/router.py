@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.notifications.access import ENTITY_PERMISSIONS, notification_predicate
 from app.modules.notifications.models import Notification
 from app.modules.notifications.realtime import (
+    APP_UPDATE_EVENT,
     NOTIFICATION_EVENT,
     NOTIFICATION_STREAM_HEARTBEAT_SECONDS,
     STOCK_CHANGE_EVENT,
@@ -37,7 +38,7 @@ router = APIRouter(prefix="/api/v1/notifications", tags=["notifications"])
 
 
 def _sse_event(event_type: str = NOTIFICATION_EVENT) -> str:
-    if event_type not in {NOTIFICATION_EVENT, STOCK_CHANGE_EVENT}:
+    if event_type not in {NOTIFICATION_EVENT, STOCK_CHANGE_EVENT, APP_UPDATE_EVENT}:
         raise ValueError("Unsupported notification stream event")
     return f"event: {event_type}\ndata: {{}}\n\n"
 

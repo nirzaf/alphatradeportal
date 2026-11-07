@@ -2,7 +2,7 @@
 
 > **Status:** Verified locally; production rollout not performed
 > **Source review:** 2026-10-29, existing `main` worktree, baseline `fad70ddc`
-> **Backend migration head:** `075_meta_facebook_publishing`
+> **Backend migration head:** `076_coordinated_pwa_updates`
 > **Documentation map:** [Handbook](./README.md)
 
 This document owns the Group 1 staff authorization contract, implementation

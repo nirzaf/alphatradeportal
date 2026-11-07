@@ -9979,6 +9979,78 @@
         }
       }
     },
+    "/api/v1/app-updates/request": {
+      "post": {
+        "tags": [
+          "application updates"
+        ],
+        "summary": "Request Update",
+        "operationId": "request_update_api_v1_app_updates_request_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateRequestAccepted"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/app-updates/state": {
+      "get": {
+        "tags": [
+          "application updates"
+        ],
+        "summary": "Get Update State",
+        "operationId": "get_update_state_api_v1_app_updates_state_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateState"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
     "/api/v1/business-content": {
       "get": {
         "tags": [
@@ -31483,6 +31555,44 @@
         ],
         "title": "RecoverySummaryOut"
       },
+      "ReleaseTarget": {
+        "properties": {
+          "portal": {
+            "type": "string",
+            "enum": [
+              "buyer",
+              "admin",
+              "super_admin"
+            ],
+            "title": "Portal"
+          },
+          "buildId": {
+            "type": "string",
+            "title": "Buildid"
+          },
+          "releaseSha": {
+            "type": "string",
+            "title": "Releasesha"
+          },
+          "deploymentGeneration": {
+            "type": "string",
+            "title": "Deploymentgeneration"
+          },
+          "protocolVersion": {
+            "type": "integer",
+            "title": "Protocolversion",
+            "default": 1
+          }
+        },
+        "type": "object",
+        "required": [
+          "portal",
+          "buildId",
+          "releaseSha",
+          "deploymentGeneration"
+        ],
+        "title": "ReleaseTarget"
+      },
       "ReleaseUploadsRequest": {
         "properties": {
           "upload_ids": {
@@ -36971,6 +37081,81 @@
           "expected_to_balance_version"
         ],
         "title": "TransferCreate"
+      },
+      "UpdateIntent": {
+        "properties": {
+          "deploymentGeneration": {
+            "type": "string",
+            "title": "Deploymentgeneration"
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Requestedat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "deploymentGeneration",
+          "requestedAt"
+        ],
+        "title": "UpdateIntent"
+      },
+      "UpdateRequestAccepted": {
+        "properties": {
+          "requestRecorded": {
+            "type": "boolean",
+            "title": "Requestrecorded"
+          },
+          "target": {
+            "$ref": "#/components/schemas/ReleaseTarget"
+          }
+        },
+        "type": "object",
+        "required": [
+          "requestRecorded",
+          "target"
+        ],
+        "title": "UpdateRequestAccepted"
+      },
+      "UpdateRequestBody": {
+        "properties": {
+          "expectedDeploymentGeneration": {
+            "type": "string",
+            "maxLength": 96,
+            "minLength": 1,
+            "title": "Expecteddeploymentgeneration"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "expectedDeploymentGeneration"
+        ],
+        "title": "UpdateRequestBody"
+      },
+      "UpdateState": {
+        "properties": {
+          "target": {
+            "$ref": "#/components/schemas/ReleaseTarget"
+          },
+          "request": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UpdateIntent"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "target",
+          "request"
+        ],
+        "title": "UpdateState"
       },
       "UploadResponse": {
         "properties": {

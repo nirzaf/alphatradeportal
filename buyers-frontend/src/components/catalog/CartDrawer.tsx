@@ -13,7 +13,13 @@ import { ChevronRight, Minus, Plus, ShoppingCart, Trash2 } from "lucide-react";
 import { submitOrder } from "@/api/orders";
 import { quotePrices, type PriceQuote } from "@/api/pricing";
 import { quoteKey, quoteMatchesCart } from "@/components/catalog/quoteState";
-import { AsyncButton, Dialog, IconButton, useAsyncAction } from "@alphatrade/shared";
+import {
+  AsyncButton,
+  Dialog,
+  IconButton,
+  useAsyncAction,
+  useUpdateBlocker,
+} from "@alphatrade/shared";
 import { getCatalogProduct, RequestError } from "@alphatrade/shared/api";
 
 type Props = {
@@ -49,6 +55,7 @@ export default function CartDrawer({
     productCount,
     cartTotal,
     checkoutDraft,
+    checkoutDraftDirty,
     pendingSubmission,
     checkoutLocked,
     orderReceipt,
@@ -67,6 +74,7 @@ export default function CartDrawer({
   const { t, language, formatCurrency, formatNumber } = useLanguage();
   const effectivePaymentDisclaimer = paymentDisclaimer ?? t("paymentSeparately");
   const submitAction = useAsyncAction();
+  useUpdateBlocker(Boolean(pendingSubmission || checkoutLocked), "outcome_unknown", "checkout");
   const [reviewOpen, setReviewOpen] = useState(false);
   const [quotePending, setQuotePending] = useState(false);
   const [quote, setQuote] = useState<Product[] | null>(null);
@@ -98,6 +106,11 @@ export default function CartDrawer({
   const [orderError, setOrderError] = useState("");
   const [removalProduct, setRemovalProduct] = useState<Product | null>(null);
   const [quantityDrafts, setQuantityDrafts] = useState<Record<number, string>>({});
+  useUpdateBlocker(
+    Object.keys(quantityDrafts).length > 0 || (reviewOpen && checkoutDraftDirty),
+    "volatile_work",
+    "checkout",
+  );
   const {
     deliveryAddress,
     billingAddress,

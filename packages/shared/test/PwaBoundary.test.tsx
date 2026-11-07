@@ -1,33 +1,58 @@
+import { MessageChannel } from "node:worker_threads";
 import { RequestError } from "../src/api/client";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
 import { PwaBoundary } from "../src/pwa/index";
+import { beginUpdateWrite, releaseUpdateQuiescence } from "../src/pwa/update-registry";
 import { en } from "../src/i18n/translations/en";
 const state = vi.hoisted(() => ({
   user: null as { id: number } | null,
+  loading: false,
+  authReadState: "ready" as "ready" | "unavailable",
   refreshUser: vi.fn().mockResolvedValue(undefined),
   register: vi.fn(),
+  readWorkerRelease: vi.fn(),
+  requestAppUpdate: vi.fn(),
+  getAppUpdateState: vi.fn(),
   reload: vi.fn(),
+  workerIdentity: {
+    portal: "buyer",
+    buildId: "buyer:test-sha:test-generation",
+    releaseSha: "test-sha",
+    deploymentGeneration: "test-generation",
+    protocolVersion: 1,
+  },
+  serviceWorker: null as EventTarget | null,
 }));
 vi.mock("../src/contexts/AuthContext", () => ({
   useAuth: () => ({
     user: state.user,
-    loading: false,
+    loading: state.loading,
     refreshUser: state.refreshUser,
-    authReadState: "ready",
+    authReadState: state.authReadState,
   }),
 }));
 vi.mock("../src/i18n", () => ({ useLanguage: () => ({ t: (key: keyof typeof en) => en[key] }) }));
 vi.mock("../src/pwa/registration", () => ({
   registerPortalWorker: state.register,
+  readWorkerRelease: state.readWorkerRelease,
   reloadPortal: state.reload,
 }));
-function mount(enabled = true, draft = "preserved", publicOfflineContent?: React.ReactNode) {
+vi.mock("../src/api/app-updates", () => ({
+  getAppUpdateState: state.getAppUpdateState,
+  requestAppUpdate: state.requestAppUpdate,
+}));
+function mount(
+  enabled = true,
+  draft = "preserved",
+  publicOfflineContent?: React.ReactNode,
+  releaseProps: Partial<React.ComponentProps<typeof PwaBoundary>> = {},
+) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <PwaBoundary enabled={enabled} publicOfflineContent={publicOfflineContent}>
+      <PwaBoundary {...releaseProps} enabled={enabled} publicOfflineContent={publicOfflineContent}>
         <input aria-label="Draft" defaultValue={draft} />
         <button>Submit order</button>
       </PwaBoundary>
@@ -37,21 +62,230 @@ function mount(enabled = true, draft = "preserved", publicOfflineContent?: React
 }
 beforeEach(() => {
   state.user = null;
+  state.loading = false;
+  state.authReadState = "ready";
   state.register.mockReset();
-  state.refreshUser.mockClear();
+  state.readWorkerRelease.mockImplementation(async () => state.workerIdentity);
+  state.requestAppUpdate.mockReset().mockResolvedValue({ requestRecorded: true });
+  state.getAppUpdateState.mockReset().mockResolvedValue({
+    target: state.workerIdentity,
+    request: null,
+  });
+  state.refreshUser.mockReset().mockResolvedValue(undefined);
   state.reload.mockClear();
+  localStorage.clear();
+  sessionStorage.clear();
   Object.defineProperty(navigator, "locks", { configurable: true, value: undefined });
   Object.defineProperty(navigator, "onLine", { configurable: true, value: true });
+  state.serviceWorker = Object.assign(new EventTarget(), { controller: {} });
+  Object.defineProperty(navigator, "serviceWorker", {
+    configurable: true,
+    value: state.serviceWorker,
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => ({ ok: true, json: async () => state.workerIdentity }) as Response),
+  );
   vi.stubGlobal("matchMedia", () => ({
     matches: false,
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),
   }));
+  vi.stubGlobal("MessageChannel", MessageChannel);
 });
+function waitingWorker() {
+  const worker = Object.assign(new EventTarget(), { state: "installed", postMessage: vi.fn() });
+  state.register.mockResolvedValue({
+    waiting: worker,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    update: vi.fn().mockResolvedValue(undefined),
+  });
+  return worker;
+}
+async function sendWorkerMessage(data: unknown) {
+  const channel = new MessageChannel();
+  const response = new Promise<unknown>((resolve) => {
+    channel.port1.onmessage = (event) => resolve(event.data);
+  });
+  await act(async () => {
+    state.serviceWorker?.dispatchEvent(
+      new MessageEvent("message", { data, ports: [channel.port2] }),
+    );
+    await response;
+  });
+  channel.port1.close();
+  channel.port2.close();
+  return response;
+}
 afterEach(() => {
   cleanup();
+  releaseUpdateQuiescence("accepted-operation");
   state.user = null;
   vi.unstubAllGlobals();
+});
+
+it("validates peer identity and reloads only after an accepted update activates", async () => {
+  waitingWorker();
+  mount();
+  await screen.findByRole("button", { name: en.pwaUpdateThisApp });
+
+  await expect(sendWorkerMessage({ type: "CHECK_CLIENT_RELEASE" })).resolves.toMatchObject({
+    identity: { portal: "buyer", protocolVersion: 1 },
+  });
+  await expect(
+    sendWorkerMessage({
+      type: "CHECK_UPDATE_READY",
+      operationId: "old-target",
+      target: { ...state.workerIdentity, releaseSha: "stale" },
+    }),
+  ).resolves.toMatchObject({ ready: false, blockers: ["release_mismatch"] });
+  await expect(
+    sendWorkerMessage({
+      type: "CHECK_UPDATE_READY",
+      operationId: "ready-check",
+      target: state.workerIdentity,
+    }),
+  ).resolves.toMatchObject({ ready: true, blockers: [] });
+
+  await expect(
+    sendWorkerMessage({
+      type: "PREPARE_UPDATE",
+      operationId: "accepted-operation",
+      target: state.workerIdentity,
+    }),
+  ).resolves.toMatchObject({ ready: true });
+  expect(sessionStorage.getItem("atc:pwa:accepted-update:v1")).toContain("accepted-operation");
+  act(() =>
+    state.serviceWorker?.dispatchEvent(
+      new MessageEvent("message", {
+        data: {
+          type: "UPDATE_ACTIVATING",
+          operationId: "accepted-operation",
+          target: state.workerIdentity,
+        },
+      }),
+    ),
+  );
+  act(() =>
+    state.serviceWorker?.dispatchEvent(
+      new MessageEvent("message", {
+        data: {
+          type: "UPDATE_ACTIVATED",
+          operationId: "accepted-operation",
+          target: state.workerIdentity,
+        },
+      }),
+    ),
+  );
+  await waitFor(() => expect(state.reload).toHaveBeenCalledOnce());
+  act(() =>
+    state.serviceWorker?.dispatchEvent(
+      new MessageEvent("message", {
+        data: {
+          type: "RELEASE_UPDATE",
+          operationId: "accepted-operation",
+          target: state.workerIdentity,
+        },
+      }),
+    ),
+  );
+});
+
+it("sanitizes blocked-update messages and offers retry after a worker failure", async () => {
+  const worker = waitingWorker();
+  mount();
+  await screen.findByRole("button", { name: en.pwaUpdateThisApp });
+  fireEvent.click(screen.getByRole("button", { name: en.pwaUpdateThisApp }));
+  await waitFor(() => expect(worker.postMessage).toHaveBeenCalledOnce());
+  const operationId = worker.postMessage.mock.calls[0]?.[0].operationId as string;
+  act(() =>
+    state.serviceWorker?.dispatchEvent(
+      new MessageEvent("message", {
+        data: {
+          type: "UPDATE_BLOCKED",
+          operationId,
+          target: state.workerIdentity,
+          blockers: ["offline", "credential-secret", "release_mismatch"],
+          readyCount: 1,
+          clientCount: 2,
+        },
+      }),
+    ),
+  );
+  const options = screen.getByRole("complementary", { name: en.pwaAppOptions });
+  const details = options.querySelector("details")!;
+  fireEvent.click(details.querySelector("summary")!);
+  await waitFor(() => expect(details.textContent).toContain(en.pwaUpdateBlockOffline));
+
+  act(() =>
+    state.serviceWorker?.dispatchEvent(
+      new MessageEvent("message", {
+        data: {
+          type: "UPDATE_FAILED",
+          operationId,
+          target: state.workerIdentity,
+        },
+      }),
+    ),
+  );
+  await waitFor(() => expect(details.textContent).toContain(en.pwaUpdateFailed));
+  fireEvent.click(await screen.findByRole("button", { name: en.pwaUpdateRetry }));
+  await waitFor(() => expect(worker.postMessage).toHaveBeenCalledTimes(2));
+});
+
+it("discards retiring workers and rejects invalid release manifests", async () => {
+  const worker = waitingWorker();
+  state.readWorkerRelease.mockResolvedValue({ ...state.workerIdentity, removing: true });
+  mount();
+  await waitFor(() =>
+    expect(worker.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "PWA_REMOVE" }),
+    ),
+  );
+  expect(screen.queryByRole("region", { name: en.pwaUpdateAvailable })).toBeNull();
+
+  cleanup();
+  state.register.mockReset();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => ({ ok: false }) as Response),
+  );
+  mount();
+  await act(async () => {});
+  expect(screen.queryByRole("region", { name: en.pwaUpdateAvailable })).toBeNull();
+});
+
+it("automatically checks a stale offline hint and keeps the portal blocked on auth failure", async () => {
+  Object.defineProperty(navigator, "onLine", { configurable: true, value: false });
+  state.refreshUser.mockRejectedValue(new Error("offline"));
+  mount();
+  await waitFor(() => expect(state.refreshUser).toHaveBeenCalledOnce());
+  expect(screen.queryByRole("button", { name: "Submit order" })).toBeNull();
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Retry connection" }).hasAttribute("disabled")).toBe(
+      false,
+    ),
+  );
+});
+
+it("marks a different server release target as a mismatch without requesting it", async () => {
+  const worker = waitingWorker();
+  state.user = { id: 9 };
+  state.getAppUpdateState.mockResolvedValue({
+    target: { ...state.workerIdentity, deploymentGeneration: "different-generation" },
+    request: null,
+  });
+  mount();
+  await screen.findByRole("button", { name: en.pwaUpdateNow });
+  act(() => window.dispatchEvent(new Event("atc:app-update-state-check")));
+  const details = screen
+    .getByRole("complementary", { name: en.pwaAppOptions })
+    .querySelector("details")!;
+  fireEvent.click(details.querySelector("summary")!);
+  await waitFor(() => expect(details.textContent).toContain(en.pwaUpdateMismatch));
+  expect(worker.postMessage).not.toHaveBeenCalled();
+  expect(state.requestAppUpdate).not.toHaveBeenCalled();
 });
 describe("PWA safety boundary", () => {
   it("keeps the ordinary site usable when registration is unsupported or rejected", async () => {
@@ -130,27 +364,8 @@ describe("PWA safety boundary", () => {
 });
 
 it("lets a signed-in user refresh once an exclusive safe-window grant is available", async () => {
-  const worker = Object.assign(new EventTarget(), {
-    state: "installed",
-    postMessage: vi.fn(() => {
-      worker.state = "activating";
-      worker.dispatchEvent(new Event("statechange"));
-      worker.state = "activated";
-      worker.dispatchEvent(new Event("statechange"));
-    }),
-  });
-  const request = vi.fn(
-    (_name: string, options: { mode: string }, callback: (lock: object) => unknown) =>
-      Promise.resolve(callback({ name: "test", mode: options.mode })),
-  );
-  Object.defineProperty(navigator, "locks", { configurable: true, value: { request } });
+  const worker = waitingWorker();
   state.user = { id: 1 };
-  state.register.mockResolvedValue({
-    waiting: worker,
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-    update: vi.fn().mockResolvedValue(undefined),
-  });
   mount(true, "");
   const search = document.createElement("input");
   search.type = "search";
@@ -159,22 +374,64 @@ it("lets a signed-in user refresh once an exclusive safe-window grant is availab
   await screen.findByRole("button", { name: en.pwaUpdateNow });
   expect(worker.postMessage).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: en.pwaUpdateNow }));
-  await waitFor(() => expect(state.reload).toHaveBeenCalledTimes(1));
-  expect(worker.postMessage).toHaveBeenCalledExactlyOnceWith({ type: "SKIP_WAITING" });
-  expect(request.mock.calls.some((call) => call[1].mode === "exclusive")).toBe(true);
+  await waitFor(() => expect(worker.postMessage).toHaveBeenCalledTimes(1));
+  expect(worker.postMessage).toHaveBeenCalledWith(
+    expect.objectContaining({
+      type: "PREPARE_UPDATE",
+      target: state.workerIdentity,
+    }),
+  );
+  expect(state.requestAppUpdate).toHaveBeenCalledWith("test-generation", expect.any(AbortSignal));
+  expect(state.reload).not.toHaveBeenCalled();
   expect(state.user).toEqual({ id: 1 });
   expect(state.refreshUser).not.toHaveBeenCalled();
+});
+it("continues a safe local update when cross-session notification fails", async () => {
+  const worker = waitingWorker();
+  state.user = { id: 2 };
+  state.requestAppUpdate.mockRejectedValue(new Error("request unavailable"));
+  mount(true, "");
+  fireEvent.click(await screen.findByRole("button", { name: en.pwaUpdateNow }));
+  await waitFor(() => expect(worker.postMessage).toHaveBeenCalledTimes(1));
+  await waitFor(() =>
+    expect(screen.getByRole("region", { name: en.pwaUpdateAvailable }).textContent).toContain(
+      en.pwaUpdateRemoteFailed,
+    ),
+  );
+});
+it("does not treat a populated input or absent Web Locks as an update blocker", async () => {
+  const worker = waitingWorker();
+  mount(true, "prefilled value");
+  await screen.findByRole("button", { name: en.pwaUpdateThisApp });
+  fireEvent.click(screen.getByRole("button", { name: en.pwaUpdateThisApp }));
+  await waitFor(() => expect(worker.postMessage).toHaveBeenCalledTimes(1));
+  expect(worker.postMessage.mock.calls[0]?.[0]).toMatchObject({ type: "PREPARE_UPDATE" });
+});
+it("retains a registered draft blocker and starts the requested update when cleared", async () => {
+  const worker = waitingWorker();
+  const { registerUpdateBlocker } = await import("../src/pwa/update-registry");
+  const release = registerUpdateBlocker({ kind: "dirty_form", owner: "test editor" });
+  try {
+    mount(true, "draft");
+    const update = await screen.findByRole("button", { name: en.pwaUpdateThisApp });
+    fireEvent.click(update);
+    await screen.findByText(en.pwaUpdateBlockDirty);
+    expect(worker.postMessage).not.toHaveBeenCalled();
+    expect((screen.getByRole("textbox", { name: "Draft" }) as HTMLInputElement).value).toBe(
+      "draft",
+    );
+    act(() => release());
+    await waitFor(() => expect(worker.postMessage).toHaveBeenCalledTimes(1));
+  } finally {
+    release();
+  }
 });
 it("discovers an installed update without activating it and hides installation after appinstalled", async () => {
   const installing = Object.assign(new EventTarget(), { state: "installing" });
   const reg = Object.assign(new EventTarget(), {
     installing,
-    waiting: undefined,
+    waiting: undefined as ServiceWorker | undefined,
     update: vi.fn().mockResolvedValue(undefined),
-  });
-  Object.defineProperty(navigator, "serviceWorker", {
-    configurable: true,
-    value: { controller: {} },
   });
   state.register.mockResolvedValue(reg);
   mount();
@@ -182,9 +439,10 @@ it("discovers an installed update without activating it and hides installation a
   act(() => {
     reg.dispatchEvent(new Event("updatefound"));
     installing.state = "installed";
+    reg.waiting = waitingWorker();
     installing.dispatchEvent(new Event("statechange"));
   });
-  await screen.findByRole("button", { name: en.pwaUpdateNow });
+  await screen.findByRole("button", { name: en.pwaUpdateThisApp });
   expect(state.reload).not.toHaveBeenCalled();
   act(() => window.dispatchEvent(new Event("appinstalled")));
   expect(screen.queryByRole("button", { name: "Install app" })).toBeNull();
@@ -213,86 +471,14 @@ it("keeps business actions hidden when session retry succeeds but an active data
   stop();
 });
 
-it("keeps a slow activation guarded and reloads only once if activation arrives later", async () => {
-  const worker = Object.assign(new EventTarget(), { state: "installed", postMessage: vi.fn() });
-  const request = vi.fn(
-    (_name: string, options: { mode: string }, callback: (lock: object) => unknown) =>
-      Promise.resolve(callback({ mode: options.mode })),
-  );
-  Object.defineProperty(navigator, "locks", { configurable: true, value: { request } });
-  state.register.mockResolvedValue({
-    waiting: worker,
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-    update: vi.fn().mockResolvedValue(undefined),
-  });
-  mount(true, "");
-  await screen.findByRole("button", { name: en.pwaUpdateNow });
-  vi.useFakeTimers();
-  try {
-    fireEvent.click(screen.getByRole("button", { name: en.pwaUpdateNow }));
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(15001);
-    });
-    expect(state.reload).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: en.pwaUpdateNow }).hasAttribute("disabled")).toBe(
-      true,
-    );
-    expect(document.querySelector("[inert]")).not.toBeNull();
-    await act(async () => {
-      worker.state = "activating";
-      worker.dispatchEvent(new Event("statechange"));
-      worker.state = "activated";
-      worker.dispatchEvent(new Event("statechange"));
-    });
-    expect(state.reload).toHaveBeenCalledTimes(1);
-  } finally {
-    vi.useRealTimers();
-  }
-});
-
-it("defers for prefilled signed-out forms even without a trusted input event", async () => {
-  const postMessage = vi.fn();
-  state.register.mockResolvedValue({
-    waiting: { postMessage },
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-    update: vi.fn().mockResolvedValue(undefined),
-  });
-  mount();
-  await screen.findByRole("button", { name: en.pwaUpdateNow });
-  fireEvent.click(screen.getByRole("button", { name: en.pwaUpdateNow }));
-  expect(postMessage).not.toHaveBeenCalled();
-  expect(screen.getByText(en.pwaUpdateDeferred)).toBeTruthy();
-});
-
 it("explains and disables activation during an in-flight mutation, then restores eligibility", async () => {
-  const postMessage = vi.fn();
-  state.register.mockResolvedValue({
-    waiting: { postMessage },
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-    update: vi.fn().mockResolvedValue(undefined),
-  });
-  const client = mount(true, "");
-  const update = await screen.findByRole("button", { name: en.pwaUpdateNow });
-  let finish = () => {};
-  const pending = new Promise<void>((resolve) => {
-    finish = resolve;
-  });
-  const mutation = client.getMutationCache().build(client, { mutationFn: () => pending });
-  let completed: Promise<void>;
-  act(() => {
-    completed = mutation.execute(undefined);
-  });
-  await waitFor(() => expect((update as HTMLButtonElement).disabled).toBe(true));
-  expect(screen.getByText(en.pwaUpdateFinishWork)).toBeTruthy();
-  expect(update.getAttribute("aria-describedby")).toBe("pwa-update-reason");
+  const worker = waitingWorker();
+  const write = await beginUpdateWrite("POST", "/orders", "in-flight-update-test");
+  mount(true, "");
+  const update = await screen.findByRole("button", { name: en.pwaUpdateThisApp });
   fireEvent.click(update);
-  expect(postMessage).not.toHaveBeenCalled();
-  await act(async () => {
-    finish();
-    await completed;
-  });
-  await waitFor(() => expect((update as HTMLButtonElement).disabled).toBe(false));
+  await waitFor(() => expect(screen.getByText(en.pwaUpdateBlockWrite)).toBeTruthy());
+  await waitFor(() => expect(worker.postMessage).not.toHaveBeenCalled());
+  act(() => write.complete());
+  await waitFor(() => expect(worker.postMessage).toHaveBeenCalledTimes(1));
 });

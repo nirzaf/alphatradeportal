@@ -1,5 +1,5 @@
 import { Link, useSearchParams } from "react-router-dom";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { BusinessContent, PortalData, Product, User } from "@alphatrade/shared";
 import {
   localizeStatus,
@@ -9,6 +9,7 @@ import {
   resolveLocalizedProductField,
   resolveLocalizedText,
   useLanguage,
+  useUpdateBlocker,
 } from "@alphatrade/shared";
 import {
   CircleDollarSign,
@@ -128,10 +129,20 @@ export default function BuyerDashboard({
   const { t, language, formatCurrency, formatNumber, formatDate } = useLanguage();
   const isSuperAdminSupport = user.role === "super_admin";
   const [preferences, setPreferences] = useState<BuyerNotificationPreferences | null>(null);
+  const preferencesBaseline = useRef<BuyerNotificationPreferences | null>(null);
   const [preferencesSaving, setPreferencesSaving] = useState(false);
   const [preferencesMessage, setPreferencesMessage] = useState("");
   const [preferencesLoadAttempt, setPreferencesLoadAttempt] = useState(0);
   const [preferencesLoadError, setPreferencesLoadError] = useState(false);
+  useUpdateBlocker(
+    Boolean(
+      preferences &&
+      preferencesBaseline.current &&
+      JSON.stringify(preferences) !== JSON.stringify(preferencesBaseline.current),
+    ),
+    "dirty_form",
+    "buyer_notifications",
+  );
   const [searchParams] = useSearchParams();
   const requestedSection = searchParams.get("buyerSection") as BuyerSection | null;
   const validSections: BuyerSection[] = ["overview", "orders", "saved", "reorders", "claims"];
@@ -140,6 +151,7 @@ export default function BuyerDashboard({
     : "overview";
 
   useEffect(() => {
+    preferencesBaseline.current = null;
     setPreferences(null);
     setPreferencesMessage("");
     setPreferencesLoadError(false);
@@ -149,7 +161,10 @@ export default function BuyerDashboard({
     const controller = new AbortController();
     void getBuyerNotificationPreferences(controller.signal)
       .then((value) => {
-        if (!controller.signal.aborted) setPreferences(value);
+        if (!controller.signal.aborted) {
+          preferencesBaseline.current = value;
+          setPreferences(value);
+        }
       })
       .catch(() => {
         if (!controller.signal.aborted) setPreferencesLoadError(true);
@@ -162,7 +177,9 @@ export default function BuyerDashboard({
     setPreferencesSaving(true);
     setPreferencesMessage("");
     try {
-      setPreferences(await patchBuyerNotificationPreferences(preferences));
+      const saved = await patchBuyerNotificationPreferences(preferences);
+      preferencesBaseline.current = saved;
+      setPreferences(saved);
       setPreferencesMessage(t("preferencesSaved"));
     } catch {
       setPreferencesMessage(t("preferencesFailed"));

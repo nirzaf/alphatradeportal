@@ -2656,6 +2656,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/app-updates/request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Request Update */
+        post: operations["request_update_api_v1_app_updates_request_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/app-updates/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Update State */
+        get: operations["get_update_state_api_v1_app_updates_state_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business-content": {
         parameters: {
             query?: never;
@@ -9352,6 +9386,25 @@ export interface components {
                 [key: string]: string;
             };
         };
+        /** ReleaseTarget */
+        ReleaseTarget: {
+            /**
+             * Portal
+             * @enum {string}
+             */
+            portal: "buyer" | "admin" | "super_admin";
+            /** Buildid */
+            buildId: string;
+            /** Releasesha */
+            releaseSha: string;
+            /** Deploymentgeneration */
+            deploymentGeneration: string;
+            /**
+             * Protocolversion
+             * @default 1
+             */
+            protocolVersion: number;
+        };
         /** ReleaseUploadsRequest */
         ReleaseUploadsRequest: {
             /** Upload Ids */
@@ -11254,6 +11307,32 @@ export interface components {
             expected_from_balance_version: number;
             /** Expected To Balance Version */
             expected_to_balance_version: number;
+        };
+        /** UpdateIntent */
+        UpdateIntent: {
+            /** Deploymentgeneration */
+            deploymentGeneration: string;
+            /**
+             * Requestedat
+             * Format: date-time
+             */
+            requestedAt: string;
+        };
+        /** UpdateRequestAccepted */
+        UpdateRequestAccepted: {
+            /** Requestrecorded */
+            requestRecorded: boolean;
+            target: components["schemas"]["ReleaseTarget"];
+        };
+        /** UpdateRequestBody */
+        UpdateRequestBody: {
+            /** Expecteddeploymentgeneration */
+            expectedDeploymentGeneration: string;
+        };
+        /** UpdateState */
+        UpdateState: {
+            target: components["schemas"]["ReleaseTarget"];
+            request: components["schemas"]["UpdateIntent"] | null;
         };
         /** UploadResponse */
         UploadResponse: {
@@ -16913,6 +16992,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    request_update_api_v1_app_updates_request_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateRequestAccepted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_update_state_api_v1_app_updates_state_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateState"];
                 };
             };
         };

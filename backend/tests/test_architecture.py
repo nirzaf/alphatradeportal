@@ -21,6 +21,7 @@ EXPECTED_MODULE_DEPENDENCIES: dict[str, set[str]] = {
         "orders",
         "reporting",
     },
+    "app_updates": {"notifications"},
     "buyers": {"analytics", "notifications", "catalog"},
     "catalog": set(),
     "inventory": {"catalog"},
@@ -65,6 +66,7 @@ EXPECTED_PUBLIC_EXPORTS: dict[str, set[str]] = {
         "require_super_admin",
         "revoke_sessions_batch",
     },
+    "app_updates": {"AppUpdateRequest"},
     "buyers": {
         "BUYER_STATUSES",
         "BUYER_TRANSITIONS",
@@ -229,6 +231,7 @@ EXPECTED_PUBLIC_EXPORTS: dict[str, set[str]] = {
         "try_deliver_sms",
         "create_notification",
         "notify_image_enhancement_ready",
+        "publish_app_update_requested",
         "publish_stock_changed",
     },
     "orders": {
@@ -551,6 +554,7 @@ def test_feature_dependencies_match_expected_dag():
 
     all_modules = {
         "administration",
+        "app_updates",
         "buyers",
         "catalog",
         "inventory",

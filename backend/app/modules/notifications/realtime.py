@@ -27,6 +27,7 @@ NOTIFICATION_EVENT = "notification.changed"
 STOCK_CHANGE_CHANNEL = "alphatrade_stock_changed"
 STOCK_CHANGE_EVENT = "stock.changed"
 STOCK_CHANGE_PAYLOAD = "changed"
+APP_UPDATE_EVENT = "app.update.requested"
 NOTIFICATION_STREAM_HEARTBEAT_SECONDS = 25.0
 NOTIFICATION_STREAM_MAX_LIFETIME_SECONDS = 8 * 60
 NOTIFICATION_STREAM_CLOCK_SKEW_SECONDS = 30
@@ -73,6 +74,10 @@ class NotificationBroker:
         )
         return self._publish(subscribers, STOCK_CHANGE_EVENT)
 
+    def publish_app_update_requested(self, user_id: int) -> int:
+        """Wake the subject's connected sessions without carrying release or account data."""
+        return self._publish(tuple(self._subscribers.get(user_id, ())), APP_UPDATE_EVENT)
+
     def _publish(self, queues: tuple[asyncio.Queue[None], ...], event: str) -> int:
         delivered = 0
         for queue in queues:
@@ -97,7 +102,9 @@ class NotificationBroker:
         if not events:
             return ()
         pending = tuple(
-            event for event in (NOTIFICATION_EVENT, STOCK_CHANGE_EVENT) if event in events
+            event
+            for event in (NOTIFICATION_EVENT, STOCK_CHANGE_EVENT, APP_UPDATE_EVENT)
+            if event in events
         )
         events.clear()
         return pending
@@ -156,6 +163,26 @@ async def publish_stock_changed(db: AsyncSession) -> None:
     await db.execute(
         text("SELECT pg_notify(:channel, :payload)"),
         {"channel": STOCK_CHANGE_CHANNEL, "payload": STOCK_CHANGE_PAYLOAD},
+    )
+
+
+async def publish_app_update_requested(db: AsyncSession, user_id: int) -> None:
+    """Schedule a payload-free self-session wake-up after its intent commits."""
+    if user_id <= 0:
+        return
+    get_bind = getattr(db, "get_bind", None)
+    if not callable(get_bind):
+        return
+    bind = get_bind()
+    dialect_name = getattr(getattr(bind, "dialect", None), "name", None)
+    if dialect_name and dialect_name != "postgresql":
+        return
+    await db.execute(
+        text("SELECT pg_notify(:channel, :payload)"),
+        {
+            "channel": NOTIFICATION_CHANNEL,
+            "payload": f"{user_id}:{APP_UPDATE_EVENT}",
+        },
     )
 
 
@@ -306,6 +333,17 @@ class PostgresNotificationListener:
             return
         if channel != NOTIFICATION_CHANNEL:
             return
+        if ":" in payload:
+            user_raw, event = payload.split(":", 1)
+            if event != APP_UPDATE_EVENT:
+                return
+            try:
+                user_id = int(user_raw)
+            except (TypeError, ValueError):
+                return
+            if user_id > 0:
+                self._broker.publish_app_update_requested(user_id)
+            return
         try:
             user_id = int(payload)
         except (TypeError, ValueError):
@@ -324,6 +362,7 @@ notification_listener = PostgresNotificationListener(
 __all__ = [
     "NOTIFICATION_CHANNEL",
     "NOTIFICATION_EVENT",
+    "APP_UPDATE_EVENT",
     "STOCK_CHANGE_CHANNEL",
     "STOCK_CHANGE_EVENT",
     "STOCK_CHANGE_PAYLOAD",
@@ -338,6 +377,7 @@ __all__ = [
     "notification_broker",
     "notification_listener",
     "publish_notification_changed",
+    "publish_app_update_requested",
     "publish_stock_changed",
     "stream_lifetime_seconds",
 ]

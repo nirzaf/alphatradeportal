@@ -21,7 +21,9 @@ describe("auth read boundary screen", () => {
     expect(screen.getByText(/Your private data is hidden/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Retry account check" }));
     await waitFor(() => expect(onRetry).toHaveBeenCalledOnce());
-    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    const signOut = screen.getByRole("button", { name: "Sign out" });
+    await waitFor(() => expect(signOut.hasAttribute("disabled")).toBe(false));
+    fireEvent.click(signOut);
     await waitFor(() => expect(onLogout).toHaveBeenCalledOnce());
   });
 });

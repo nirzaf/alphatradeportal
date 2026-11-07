@@ -13,10 +13,12 @@ export {
   NOTIFICATION_CHANGED_EVENT,
   NOTIFICATION_STREAM_PATH,
   STOCK_CHANGED_EVENT,
+  APP_UPDATE_REQUESTED_EVENT,
   SseParser,
   type SseEvent,
 } from "./notification-stream";
 export { API_BASE_URL, resolveApiBaseURL } from "./base-url";
+export * from "./app-updates";
 export * from "./auth";
 export * from "./portal";
 export * from "./catalog";

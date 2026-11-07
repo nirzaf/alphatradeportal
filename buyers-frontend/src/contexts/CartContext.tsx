@@ -26,6 +26,7 @@ type CartContextType = {
   productCount: number;
   cartTotal: number;
   checkoutDraft: CheckoutDraft;
+  checkoutDraftDirty: boolean;
   pendingSubmission: PendingBuyerSubmission | null;
   checkoutLocked: boolean;
   orderReceipt: string | null;
@@ -55,6 +56,18 @@ export type CheckoutDraft = {
   notes: string;
 };
 
+function defaultCheckoutDraft(deliveryAddress?: string, billingAddress?: string): CheckoutDraft {
+  return {
+    deliveryAddress: deliveryAddress ?? "",
+    billingAddress: billingAddress ?? "",
+    sameAddress: true,
+    poReference: "",
+    paymentTerms: "",
+    requestedDeliveryDate: "",
+    notes: "",
+  };
+}
+
 export type PendingBuyerSubmission = {
   fingerprint: string;
   key: string;
@@ -76,15 +89,12 @@ export function CartProvider({
   checkoutDefaults?: Pick<CheckoutDraft, "deliveryAddress" | "billingAddress">;
 }) {
   const [cart, setCart] = useState<Record<number, number>>({});
-  const [checkoutDraft, setCheckoutDraft] = useState<CheckoutDraft>(() => ({
-    deliveryAddress: checkoutDefaults?.deliveryAddress ?? "",
-    billingAddress: checkoutDefaults?.billingAddress ?? "",
-    sameAddress: true,
-    poReference: "",
-    paymentTerms: "",
-    requestedDeliveryDate: "",
-    notes: "",
-  }));
+  const [checkoutDraft, setCheckoutDraft] = useState<CheckoutDraft>(() =>
+    defaultCheckoutDraft(checkoutDefaults?.deliveryAddress, checkoutDefaults?.billingAddress),
+  );
+  const [checkoutDraftBaseline, setCheckoutDraftBaseline] = useState<CheckoutDraft>(() =>
+    defaultCheckoutDraft(checkoutDefaults?.deliveryAddress, checkoutDefaults?.billingAddress),
+  );
   const [pendingSubmission, setPendingSubmissionState] = useState<PendingBuyerSubmission | null>(
     null,
   );
@@ -128,15 +138,12 @@ export function CartProvider({
   useEffect(() => {
     if (checkoutIdentity.current === buyerId) return;
     checkoutIdentity.current = buyerId;
-    setCheckoutDraft({
-      deliveryAddress: checkoutDefaults?.deliveryAddress ?? "",
-      billingAddress: checkoutDefaults?.billingAddress ?? "",
-      sameAddress: true,
-      poReference: "",
-      paymentTerms: "",
-      requestedDeliveryDate: "",
-      notes: "",
-    });
+    const defaults = defaultCheckoutDraft(
+      checkoutDefaults?.deliveryAddress,
+      checkoutDefaults?.billingAddress,
+    );
+    setCheckoutDraft(defaults);
+    setCheckoutDraftBaseline(defaults);
     setPendingSubmissionState(null);
     checkoutLockedRef.current = false;
     setCheckoutLockedState(false);
@@ -479,6 +486,9 @@ export function CartProvider({
   }, [cart, productsById]);
 
   const identityMatches = checkoutIdentity.current === buyerId;
+  const checkoutDraftDirty = Object.entries(checkoutDraft).some(
+    ([key, value]) => value !== checkoutDraftBaseline[key as keyof CheckoutDraft],
+  );
   const value = useMemo(
     () => ({
       buyerId,
@@ -487,6 +497,7 @@ export function CartProvider({
       productCount: identityMatches ? productCount : 0,
       cartTotal: identityMatches ? cartTotal : 0,
       checkoutDraft,
+      checkoutDraftDirty,
       pendingSubmission: identityMatches ? pendingSubmission : null,
       checkoutLocked: identityMatches && checkoutLocked,
       orderReceipt: identityMatches ? orderReceipt : null,
@@ -513,6 +524,7 @@ export function CartProvider({
       productCount,
       cartTotal,
       checkoutDraft,
+      checkoutDraftDirty,
       pendingSubmission,
       checkoutLocked,
       orderReceipt,

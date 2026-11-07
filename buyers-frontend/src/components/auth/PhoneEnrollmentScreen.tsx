@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { BrandLogo, LanguageSwitcher, useLanguage } from "@alphatrade/shared";
+import { BrandLogo, LanguageSwitcher, useLanguage, useUpdateBlocker } from "@alphatrade/shared";
 import { sendPhoneOtp, useAuth, verifyPhoneOtp } from "@alphatrade/shared/auth";
 import SegmentedOtpInput from "./SegmentedOtpInput";
 
@@ -12,6 +12,11 @@ export default function PhoneEnrollmentScreen() {
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
   const [resendSeconds, setResendSeconds] = useState(0);
+  useUpdateBlocker(
+    Boolean(phoneNumber || otp || working),
+    "volatile_work",
+    "buyer_phone_enrollment",
+  );
 
   useEffect(() => {
     if (resendSeconds <= 0) return;

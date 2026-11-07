@@ -5,6 +5,7 @@ import {
   PasswordField,
   localizeErrorCode,
   useLanguage,
+  useUpdateBlocker,
 } from "@alphatrade/shared";
 import {
   authClient,
@@ -50,6 +51,21 @@ export default function LoginScreen({ initialMode = "login" }: LoginScreenProps)
   const [existingAccountSignInRequired, setExistingAccountSignInRequired] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [resendSeconds, setResendSeconds] = useState(0);
+  useUpdateBlocker(
+    Boolean(
+      identifier ||
+      email ||
+      phoneNumber ||
+      password ||
+      newPassword ||
+      confirmPassword ||
+      name ||
+      otp ||
+      submitting,
+    ),
+    "volatile_work",
+    "buyer_auth",
+  );
   const busy = loading || submitting;
 
   useEffect(() => {

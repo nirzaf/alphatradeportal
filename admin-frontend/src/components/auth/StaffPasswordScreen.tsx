@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AsyncButton, PasswordField, useLanguage } from "@alphatrade/shared";
+import { AsyncButton, PasswordField, useLanguage, useUpdateBlocker } from "@alphatrade/shared";
 import {
   completeStaffPassword,
   useAuth,
@@ -16,6 +16,11 @@ export default function StaffPasswordScreen() {
   const [confirmation, setConfirmation] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  useUpdateBlocker(
+    Boolean(currentPassword || password || confirmation || pending),
+    "volatile_work",
+    "catalog_staff_password",
+  );
   async function submit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;

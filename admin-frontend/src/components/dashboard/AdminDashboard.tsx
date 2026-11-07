@@ -20,6 +20,7 @@ import {
   queryKeys,
   resolvePortalUrl,
   sellingUnitLabel,
+  useUpdateBlocker,
 } from "@alphatrade/shared";
 import type { Language, PortalData, ProductImageAsset, PriceUnit, User } from "@alphatrade/shared";
 import { RequestError } from "@alphatrade/shared/api";
@@ -493,6 +494,7 @@ function AdminDashboardContent({
   const productFormDirtyRef = useRef(false);
   const hasUnsavedProductDraft =
     productFormDirty && (editingProduct !== null || (showAddProduct && newProductId === null));
+  useUpdateBlocker(hasUnsavedProductDraft, "dirty_form", "catalog");
   useEffect(() => {
     if (!hasUnsavedProductDraft) return;
     function preventProductDraftUnload(event: BeforeUnloadEvent) {

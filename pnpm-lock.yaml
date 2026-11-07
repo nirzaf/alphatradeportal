@@ -351,6 +351,9 @@ importers:
       tailwind-merge:
         specifier: ^3.7.0
         version: 3.7.0
+      workbox-precaching:
+        specifier: 7.4.1
+        version: 7.4.1
     devDependencies:
       '@testing-library/react':
         specifier: ^16.3.3

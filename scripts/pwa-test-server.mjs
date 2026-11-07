@@ -17,7 +17,7 @@ for (const [index, portal] of [
     res.setHeader("Cache-Control", "no-store");
     if (url.pathname === "/__pwa-test/version" && req.method === "POST") {
       const next = url.searchParams.get("value");
-      if (!["a", "b", "remove"].includes(next)) {
+      if (!["a", "b", "rollback", "remove"].includes(next)) {
         res.writeHead(400).end();
         return;
       }
@@ -118,6 +118,7 @@ for (const [index, portal] of [
           ".js": "application/javascript",
           ".css": "text/css",
           ".html": "text/html",
+          ".json": "application/json",
           ".png": "image/png",
           ".webmanifest": "application/manifest+json",
         }[extname(file)] ?? "application/octet-stream",

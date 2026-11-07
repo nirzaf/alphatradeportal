@@ -79,6 +79,7 @@ export * from "./data/srilankaLocations";
 
 export { categoryPathLabel } from "./utils/categoryHierarchy";
 export { useEffectiveAccess } from "./hooks/useEffectiveAccess";
+export { useUpdateBlocker } from "./pwa";
 export { default as LogoutNotice } from "./components/common/LogoutNotice";
 export { default as AccessState } from "./components/common/AccessState";
 export {

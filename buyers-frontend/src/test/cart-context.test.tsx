@@ -1,8 +1,10 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { Product } from "@alphatrade/shared";
 import { LanguageProvider } from "@alphatrade/shared";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { CartProvider, useCart } from "@/contexts/CartContext";
+
+afterEach(cleanup);
 
 const product: Product = {
   id: 1,
@@ -21,10 +23,18 @@ const product: Product = {
 };
 
 function CartHarness() {
-  const { add, decrease, getProductQty, setProductQty } = useCart();
+  const { add, decrease, getProductQty, setProductQty, checkoutDraftDirty, updateCheckoutDraft } =
+    useCart();
   return (
     <div>
       <output data-testid="quantity">{getProductQty(product.id)}</output>
+      <output data-testid="checkout-draft-dirty">{String(checkoutDraftDirty)}</output>
+      <button type="button" onClick={() => updateCheckoutDraft({ poReference: "PO-1" })}>
+        edit-checkout
+      </button>
+      <button type="button" onClick={() => updateCheckoutDraft({ poReference: "" })}>
+        reset-checkout
+      </button>
       <button type="button" onClick={() => add(product.id)}>
         add
       </button>
@@ -63,5 +73,24 @@ describe("CartProvider purchase enforcement", () => {
     expect(quantity()).toBe("100");
     fireEvent.click(screen.getByRole("button", { name: "decrease" }));
     expect(quantity()).toBe("0");
+  });
+
+  it("detects changed checkout metadata without treating profile defaults as a draft", () => {
+    render(
+      <CartProvider
+        products={[product]}
+        checkoutDefaults={{ deliveryAddress: "1 Main St", billingAddress: "1 Main St" }}
+      >
+        <CartHarness />
+      </CartProvider>,
+      { wrapper: LanguageProvider },
+    );
+
+    const dirty = () => screen.getByTestId("checkout-draft-dirty").textContent;
+    expect(dirty()).toBe("false");
+    fireEvent.click(screen.getByRole("button", { name: "edit-checkout" }));
+    expect(dirty()).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "reset-checkout" }));
+    expect(dirty()).toBe("false");
   });
 });

@@ -10,6 +10,16 @@ from pathlib import Path
 import pytest
 
 
+def test_automatic_rollback_publishes_a_new_pwa_deployment_generation():
+    deployment = (Path(__file__).parents[2] / "infra/github-runners/deploy-commit").read_text(
+        encoding="utf-8"
+    )
+    assert 'rollback_generation="rollback-' in deployment
+    assert "DEPLOYMENT_GENERATION=%s" in deployment
+    assert '"$rollback_generation" || return 1' in deployment
+    assert 'wait_for_release_health "$rollback_sha" "$rollback_activation_epoch" \\' in deployment
+
+
 def test_deployment_waits_for_media_backup_and_releases_lock(tmp_path):
     deployment = (Path(__file__).parents[2] / "infra/github-runners/deploy-commit").read_text()
     functions = re.search(
@@ -288,12 +298,12 @@ def test_remote_health_probe_preserves_checkpoint_commands_on_stdin(tmp_path, ch
     consumed = tmp_path / "consumed-stdin"
     harness = (
         'set -eu\napp_dir="$TEST_APP_DIR"\nrelease_sha="0123456789abcdef0123456789abcdef01234567"\n'
-        "activation_epoch=1\nbase_domain=example.test\n"
+        "activation_epoch=1\ndeployment_generation=test-generation\nbase_domain=example.test\n"
         "unlock_media_backup_after_activation() { :; }\n"
         # Docker exec attaches stdin even when its command does not read it.
         'compose() { cat > "$CONSUMED_STDIN"; printf "3\\n"; }\n'
         "service_is_stable() { return 0; }\n"
-        'curl() { case "$*" in *api/health/ready*) printf \'{"release":"%s"}\' "$release_sha";; '
+        'curl() { case "$*" in *api/health/ready*) printf \'{"release":"%s","deployment_generation":"%s"}\' "$release_sha" "$deployment_generation";; '
         "*) printf 200;; esac; }\n"
         "sleep() { :; }\n" + health_function.group(0) + "\n" + post_health + "\n"
     )

@@ -57,6 +57,7 @@ import {
   useLanguage,
   useNotifications,
   useToast,
+  useUpdateBlocker,
 } from "@alphatrade/shared";
 import { RequestError } from "@alphatrade/shared/api";
 import { notificationMenuId } from "@alphatrade/shared/api/notification-menu";
@@ -244,6 +245,7 @@ function LoginScreen() {
   const [error, setError] = useState("");
   const [working, setWorking] = useState(false);
   const [resetSent, setResetSent] = useState(false);
+  useUpdateBlocker(Boolean(email || password || working), "volatile_work", "super_admin_auth");
 
   const requestReset = async () => {
     if (!email.trim()) return setError(t("businessEmail"));
@@ -402,6 +404,11 @@ function ResetPasswordScreen() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  useUpdateBlocker(
+    Boolean(password || confirmation || saving),
+    "volatile_work",
+    "super_admin_password",
+  );
 
   return (
     <main className="min-h-dvh p-4 sm:p-6 grid place-items-center bg-[radial-gradient(circle_at_50%_0,rgba(237,28,36,.07),transparent_38%),#f4f5f7]">
@@ -547,6 +554,7 @@ function EmailOtpGate({ onVerified }: { onVerified: () => void }) {
   const [working, setWorking] = useState(false);
   const [cooldown, setCooldown] = useState(0);
   const [error, setError] = useState("");
+  useUpdateBlocker(Boolean(code || working), "volatile_work", "super_admin_otp");
   const automaticRequestStarted = useRef(false);
 
   useEffect(() => {
@@ -819,6 +827,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
   const [selected, setSelected] = useState<number[]>([]);
   const [settings, setSettings] = useState<Record<string, unknown>>({});
   const [settingsDirty, setSettingsDirty] = useState(false);
+  useUpdateBlocker(securityDirty || settingsDirty, "dirty_form", "super_admin");
   const [pendingNavigation, setPendingNavigation] = useState<PendingNavigation | null>(null);
   const [pendingSettingsRefresh, setPendingSettingsRefresh] = useState(false);
   const [action, setAction] = useState<PrivilegedAction | null>(null);

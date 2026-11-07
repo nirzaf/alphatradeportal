@@ -29,6 +29,7 @@ from app.modules.notifications.realtime import (
     notification_listener as _notification_listener,
 )
 from app.modules.notifications.realtime import (
+    publish_app_update_requested,
     publish_stock_changed,
 )
 from app.modules.notifications.service import create_notification
@@ -60,5 +61,6 @@ __all__ = [
     "create_notification",
     "notify_image_enhancement_ready",
     "publish_stock_changed",
+    "publish_app_update_requested",
     "USESEND_EVENT_TYPES",
 ]

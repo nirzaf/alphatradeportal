@@ -5,6 +5,7 @@ import { resetSessionQueryCache } from "../query/session-cache";
 import { API_BASE_URL } from "./base-url";
 import { recordApiFailure } from "../diagnostics/clientDiagnostics";
 import { persistActiveNotificationIntent } from "../auth/notification-intent";
+import { beginUpdateWrite } from "../pwa/update-registry";
 
 export type RequestFieldError = { field: string; message?: string; code?: string; row?: number };
 
@@ -112,6 +113,30 @@ type TransportPolicy = {
   body?: BodyInit | null;
   allowUnauthorizedSuppression?: boolean;
 };
+type UpdateWork = Awaited<ReturnType<typeof beginUpdateWrite>>;
+type ExecutedResponse = { response: Response; updateWork?: UpdateWork };
+
+function headerValue(headers: RequestInit["headers"], wanted: string) {
+  if (headers instanceof Headers) return headers.get(wanted);
+  const entries = Array.isArray(headers) ? headers : Object.entries(headers ?? {});
+  const entry = entries.find(([name]) => name.toLowerCase() === wanted.toLowerCase());
+  return entry?.[1] ?? null;
+}
+
+async function consumeResponse<T>(
+  response: Response,
+  updateWork: UpdateWork | undefined,
+  consume: () => Promise<T>,
+): Promise<T> {
+  try {
+    const value = await consume();
+    updateWork?.complete();
+    return value;
+  } catch (error) {
+    updateWork?.outcomeUnknown();
+    throw error;
+  }
+}
 
 function mergeHeaders(
   defaultHeaders: Record<string, string>,
@@ -140,24 +165,40 @@ async function executeRequest(
   options: RequestOptions | undefined,
   policy: TransportPolicy,
   retried: boolean,
-): Promise<Response> {
+): Promise<ExecutedResponse> {
   const {
     suppressUnauthorizedRedirect,
     allowAuthPrincipalTransition,
     noAutomaticRetry,
     ...fetchOptions
   } = options ?? {};
+  const method = String(policy.method || fetchOptions.method || "GET").toUpperCase();
+  const mutating = !["GET", "HEAD", "OPTIONS"].includes(method) && path !== "/app-updates/request";
+  const updateWork = mutating
+    ? await beginUpdateWrite(
+        method,
+        path,
+        headerValue(fetchOptions.headers, "Idempotency-Key"),
+        fetchOptions.signal,
+      )
+    : undefined;
   const allowPrincipalTransitionForRequest =
     allowAuthPrincipalTransition === true && path === "/users/me";
-  const token = allowPrincipalTransitionForRequest
-    ? await getAccessToken(retried, true)
-    : await getAccessToken(retried);
-  const support = isSupportSession();
-  if (support && !token) {
-    expireSupportSession();
-    throw new RequestError("Support session ended", 401);
+  let token: string | null;
+  let support: boolean;
+  try {
+    token = allowPrincipalTransitionForRequest
+      ? await getAccessToken(retried, true)
+      : await getAccessToken(retried);
+    support = isSupportSession();
+    if (support && !token) {
+      expireSupportSession();
+      throw new RequestError("Support session ended", 401);
+    }
+  } catch (error) {
+    updateWork?.complete();
+    throw error;
   }
-  const method = String(policy.method || fetchOptions.method || "GET");
   const requestOptions: RequestInit = {
     ...fetchOptions,
     credentials: support ? "omit" : "include",
@@ -177,24 +218,29 @@ async function executeRequest(
     response = await fetch(`${API_BASE_URL}${path}`, requestOptions);
   } catch (cause) {
     if (isAbortError(cause, fetchOptions.signal)) {
+      updateWork?.complete();
       throw cause instanceof DOMException && cause.name === "AbortError"
         ? cause
         : new DOMException("The user aborted a request.", "AbortError");
     }
+    updateWork?.outcomeUnknown();
     const error = new RequestError("Network request failed");
     recordApiFailure({ method, path, name: error.name, stack: error.stack });
     throw error;
   }
 
   if (response.status === 401 && support) {
+    updateWork?.complete();
     expireSupportSession();
     await resetSessionQueryCache();
     throw new RequestError("Support session ended", 401);
   }
   if (response.status === 401 && !retried && !noAutomaticRetry) {
+    updateWork?.complete();
     return executeRequest(path, options, policy, true);
   }
   if (response.status === 401) {
+    updateWork?.complete();
     recordApiFailure({
       method,
       path,
@@ -215,7 +261,15 @@ async function executeRequest(
   if (response.status === 403 && path !== "/users/me/access")
     window.dispatchEvent(new Event("atc:access-denied"));
   if (!response.ok) {
-    const error = await parseError(response, policy.fallbackMessage);
+    let error: RequestError;
+    try {
+      error = await parseError(response, policy.fallbackMessage);
+    } catch (cause) {
+      updateWork?.outcomeUnknown();
+      throw cause;
+    }
+    if (error.status >= 500 || error.status === 408) updateWork?.outcomeUnknown();
+    else updateWork?.complete();
     recordApiFailure({
       method,
       path,
@@ -227,7 +281,7 @@ async function executeRequest(
     });
     throw error;
   }
-  return response;
+  return { response, updateWork };
 }
 
 export async function request<T>(
@@ -235,7 +289,7 @@ export async function request<T>(
   options?: RequestOptions,
   retried = false,
 ): Promise<T> {
-  const response = await executeRequest(
+  const executed = await executeRequest(
     path,
     options,
     {
@@ -245,8 +299,10 @@ export async function request<T>(
     },
     retried,
   );
-  if (response.status === 204 || response.status === 205) return undefined as T;
-  return (await response.json()) as T;
+  return consumeResponse(executed.response, executed.updateWork, async () => {
+    if (executed.response.status === 204 || executed.response.status === 205) return undefined as T;
+    return (await executed.response.json()) as T;
+  });
 }
 
 export async function requestStream(
@@ -263,7 +319,7 @@ export async function requestStream(
       allowUnauthorizedSuppression: true,
     },
     retried,
-  );
+  ).then(({ response }) => response);
 }
 
 export type FileResponse = {
@@ -284,13 +340,16 @@ export async function requestFile(
   options?: RequestInit,
   retried = false,
 ): Promise<FileResponse> {
-  const response = await executeRequest(
+  const executed = await executeRequest(
     path,
     options,
     { fallbackMessage: "File request failed" },
     retried,
   );
-  return { blob: await response.blob(), filename: responseFilename(response) };
+  return consumeResponse(executed.response, executed.updateWork, async () => ({
+    blob: await executed.response.blob(),
+    filename: responseFilename(executed.response),
+  }));
 }
 
 export async function requestFormData<T>(
@@ -299,11 +358,15 @@ export async function requestFormData<T>(
   options?: RequestInit,
   retried = false,
 ): Promise<T> {
-  const response = await executeRequest(
+  const executed = await executeRequest(
     path,
     options,
     { fallbackMessage: "Upload failed", method: "POST", body },
     retried,
   );
-  return (await response.json()) as T;
+  return consumeResponse(
+    executed.response,
+    executed.updateWork,
+    async () => (await executed.response.json()) as T,
+  );
 }
