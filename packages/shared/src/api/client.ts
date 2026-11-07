@@ -13,8 +13,18 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+const REQUEST_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{7,63}$/;
+
+function safeRequestId(value: string | null | undefined): string | null {
+  const candidate = value?.trim() ?? "";
+  return REQUEST_ID_RE.test(candidate) ? candidate : null;
+}
+
 function responseRequestId(response: Response): string | null {
-  return response.headers.get("x-request-id") ?? response.headers.get("x-correlation-id");
+  return (
+    safeRequestId(response.headers.get("x-request-id")) ??
+    safeRequestId(response.headers.get("x-correlation-id"))
+  );
 }
 
 async function parseError(response: Response, fallback: string) {
@@ -34,8 +44,8 @@ async function parseError(response: Response, fallback: string) {
           ? body.detail
           : null;
   const data = isRecord(body.data) ? body.data : null;
-  const requestId =
-    typeof body.request_id === "string" ? body.request_id : responseRequestId(response);
+  const bodyRequestId = typeof body.request_id === "string" ? safeRequestId(body.request_id) : null;
+  const requestId = bodyRequestId ?? responseRequestId(response);
   const errors = Array.isArray(body.errors)
     ? body.errors
     : Array.isArray(data?.errors)
@@ -207,7 +217,7 @@ async function executeRequest(
     updateWork?.complete();
     expireSupportSession();
     await resetSessionQueryCache();
-    throw new RequestError("Support session ended", 401);
+    throw new RequestError("Support session ended", 401, null, null, responseRequestId(response));
   }
   if (response.status === 401 && !retried && !noAutomaticRetry) {
     updateWork?.complete();
@@ -215,12 +225,13 @@ async function executeRequest(
   }
   if (response.status === 401) {
     updateWork?.complete();
+    const requestId = responseRequestId(response);
     recordApiFailure({
       method,
       path,
       status: 401,
       code: "UNAUTHORIZED",
-      requestId: response.headers.get("x-request-id") || response.headers.get("x-correlation-id"),
+      requestId,
       name: "RequestError",
     });
     if (!(policy.allowUnauthorizedSuppression && suppressUnauthorizedRedirect)) {
@@ -230,7 +241,7 @@ async function executeRequest(
       await authClient.signOut().catch(() => undefined);
       window.location.href = "/";
     }
-    throw new RequestError("Unauthorized", 401);
+    throw new RequestError("Unauthorized", 401, null, null, requestId);
   }
   if (response.status === 403 && path !== "/users/me/access")
     window.dispatchEvent(new Event("atc:access-denied"));

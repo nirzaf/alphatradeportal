@@ -6,6 +6,10 @@ const tokenMocks = vi.hoisted(() => ({
   signOut: vi.fn(),
 }));
 const queryMocks = vi.hoisted(() => ({ resetSessionQueryCache: vi.fn() }));
+const supportMocks = vi.hoisted(() => ({
+  expireSupportSession: vi.fn(),
+  isSupportSession: vi.fn(),
+}));
 const updateMocks = vi.hoisted(() => ({ complete: vi.fn(), outcomeUnknown: vi.fn() }));
 
 vi.mock("../src/auth/token-manager", () => ({
@@ -18,6 +22,7 @@ vi.mock("../src/auth/auth-client", () => ({
 vi.mock("../src/query/session-cache", () => ({
   resetSessionQueryCache: queryMocks.resetSessionQueryCache,
 }));
+vi.mock("../src/auth/support-session", () => supportMocks);
 vi.mock("../src/pwa/update-registry", () => ({
   beginUpdateWrite: vi.fn(async () => updateMocks),
 }));
@@ -31,6 +36,7 @@ import {
 } from "../src/api/client";
 import { RequestError as PublicRequestError } from "../src/api";
 import { RequestError as LeafRequestError } from "../src/api/request-error";
+import { getFeedbackDiagnosticsSnapshot, resetClientDiagnosticsForTests } from "../src/diagnostics";
 
 describe("shared API failure diagnostics", () => {
   beforeEach(() => {
@@ -39,8 +45,11 @@ describe("shared API failure diagnostics", () => {
     tokenMocks.clearAccessToken.mockReset();
     tokenMocks.signOut.mockReset().mockResolvedValue(undefined);
     queryMocks.resetSessionQueryCache.mockReset().mockResolvedValue(undefined);
+    supportMocks.expireSupportSession.mockReset();
+    supportMocks.isSupportSession.mockReset().mockReturnValue(false);
     updateMocks.complete.mockReset();
     updateMocks.outcomeUnknown.mockReset();
+    resetClientDiagnosticsForTests();
   });
 
   afterEach(() => {
@@ -58,7 +67,10 @@ describe("shared API failure diagnostics", () => {
         ...(shape === "top" ? { errors } : { [shape]: { errors, row: 2 } }),
       };
       vi.spyOn(globalThis, "fetch").mockResolvedValue(
-        new Response(JSON.stringify(payload), { status: 422 }),
+        new Response(JSON.stringify(payload), {
+          status: 422,
+          headers: { "x-request-id": "header-request" },
+        }),
       );
       try {
         await request("/admin/products/1");
@@ -214,6 +226,52 @@ describe("shared API failure diagnostics", () => {
     });
   });
 
+  it("keeps request identity tied to each concurrent failed response", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(
+      async (input) =>
+        new Response("{}", {
+          status: 502,
+          headers: {
+            "x-request-id": String(input).includes("/first")
+              ? "first-request-id"
+              : "second-request-id",
+          },
+        }),
+    );
+
+    const results = await Promise.allSettled([request("/first"), request("/second")]);
+
+    expect(results[0]).toMatchObject({
+      status: "rejected",
+      reason: expect.objectContaining({ requestId: "first-request-id" }),
+    });
+    expect(results[1]).toMatchObject({
+      status: "rejected",
+      reason: expect.objectContaining({ requestId: "second-request-id" }),
+    });
+  });
+
+  it("omits malformed IDs and falls back to the next safe response identity", async () => {
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ request_id: "buyer@example.test" }), {
+          status: 422,
+          headers: {
+            "x-request-id": "invalid request id",
+            "x-correlation-id": "safe-correlation-id",
+          },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ request_id: "malformed id" }), { status: 422 }),
+      );
+
+    await expect(request("/invalid-id")).rejects.toMatchObject({
+      requestId: "safe-correlation-id",
+    });
+    await expect(request("/missing-id")).rejects.toMatchObject({ requestId: null });
+  });
+
   it("forces multipart POST without adding a JSON content type", async () => {
     const body = new FormData();
     body.set("message", "hello");
@@ -313,12 +371,24 @@ describe("shared API failure diagnostics", () => {
     vi.stubGlobal("window", { location: { href: "" } });
     const fetchMock = vi
       .spyOn(globalThis, "fetch")
-      .mockResolvedValue(new Response("Unauthorized", { status: 401 }));
+      .mockResolvedValueOnce(
+        new Response("Unauthorized", {
+          status: 401,
+          headers: { "x-request-id": "refresh-attempt-id" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response("Unauthorized", {
+          status: 401,
+          headers: { "x-correlation-id": "terminal-attempt-id" },
+        }),
+      );
 
     await expect(request("/private/orders")).rejects.toMatchObject({
       name: "RequestError",
       status: 401,
       message: "Unauthorized",
+      requestId: "terminal-attempt-id",
     });
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -326,6 +396,39 @@ describe("shared API failure diagnostics", () => {
     expect(tokenMocks.clearAccessToken).toHaveBeenCalledOnce();
     expect(tokenMocks.signOut).toHaveBeenCalledOnce();
     expect(window.location.href).toBe("/");
+    expect(
+      getFeedbackDiagnosticsSnapshot("/", "not_available").events.at(-1)?.request?.requestId,
+    ).toBe("terminal-attempt-id");
+  });
+
+  it("retains support-session response identity without changing session cleanup", async () => {
+    supportMocks.isSupportSession.mockReturnValue(true);
+    vi.stubGlobal("window", {
+      location: { href: "", origin: "https://app.example.test", pathname: "/" },
+    });
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("Unauthorized", {
+        status: 401,
+        headers: { "x-request-id": "support-request-id" },
+      }),
+    );
+
+    await expect(request("/support/orders")).rejects.toMatchObject({
+      name: "RequestError",
+      status: 401,
+      message: "Support session ended",
+      requestId: "support-request-id",
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ credentials: "omit" }),
+    );
+    expect(supportMocks.expireSupportSession).toHaveBeenCalledOnce();
+    expect(queryMocks.resetSessionQueryCache).toHaveBeenCalledOnce();
+    expect(tokenMocks.clearAccessToken).not.toHaveBeenCalled();
+    expect(tokenMocks.signOut).not.toHaveBeenCalled();
+    expect(window.location.href).toBe("");
   });
 
   it("suppresses terminal unauthorized session cleanup when requested", async () => {
