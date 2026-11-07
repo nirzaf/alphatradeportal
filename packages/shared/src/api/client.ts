@@ -6,52 +6,21 @@ import { API_BASE_URL } from "./base-url";
 import { recordApiFailure } from "../diagnostics/clientDiagnostics";
 import { persistActiveNotificationIntent } from "../auth/notification-intent";
 import { beginUpdateWrite } from "../pwa/update-registry";
+import { RequestError } from "./request-error";
+export { RequestError, type RequestFieldError } from "./request-error";
 
-export type RequestFieldError = { field: string; message?: string; code?: string; row?: number };
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 
-export class RequestError extends Error {
-  get fieldErrors(): RequestFieldError[] {
-    const values = this.details?.errors;
-    if (!Array.isArray(values)) return [];
-    return values.filter(
-      (value): value is RequestFieldError =>
-        typeof value === "object" && value !== null && typeof value.field === "string",
-    );
-  }
-
-  readonly status: number;
-  readonly code: string | null;
-  readonly details: Record<string, unknown> | null;
-  readonly kind: "network" | "unauthorized" | "validation" | "server";
-  readonly requestId: string | null;
-
-  constructor(
-    message: string,
-    status = 0,
-    code: string | null = null,
-    details: Record<string, unknown> | null = null,
-    requestId: string | null = null,
-  ) {
-    super(message);
-    this.name = "RequestError";
-    this.status = status;
-    this.code = code;
-    this.details = details;
-    this.requestId = requestId;
-    this.kind =
-      status === 401
-        ? "unauthorized"
-        : status >= 500
-          ? "server"
-          : status >= 400
-            ? "validation"
-            : "network";
-  }
+function responseRequestId(response: Response): string | null {
+  return response.headers.get("x-request-id") ?? response.headers.get("x-correlation-id");
 }
 
 async function parseError(response: Response, fallback: string) {
-  const body = await response.json().catch(() => ({}));
-  const nestedDetail = typeof body.detail === "object" && body.detail !== null ? body.detail : null;
+  const decodedBody: unknown = await response.json().catch(() => null);
+  const body = isRecord(decodedBody) ? decodedBody : {};
+  const nestedDetail = isRecord(body.detail) ? body.detail : null;
   const message = typeof body.message === "string" ? body.message : null;
   const nestedMessage = typeof nestedDetail?.message === "string" ? nestedDetail.message : null;
   const detail = typeof body.detail === "string" ? body.detail : null;
@@ -64,11 +33,9 @@ async function parseError(response: Response, fallback: string) {
         : typeof body.detail === "string" && /^[A-Z][A-Z0-9_]+$/.test(body.detail)
           ? body.detail
           : null;
-  const data = typeof body.data === "object" && body.data !== null ? body.data : null;
+  const data = isRecord(body.data) ? body.data : null;
   const requestId =
-    typeof body.request_id === "string"
-      ? body.request_id
-      : (response.headers.get("x-request-id") ?? response.headers.get("x-correlation-id"));
+    typeof body.request_id === "string" ? body.request_id : responseRequestId(response);
   const errors = Array.isArray(body.errors)
     ? body.errors
     : Array.isArray(data?.errors)
@@ -132,9 +99,16 @@ async function consumeResponse<T>(
     const value = await consume();
     updateWork?.complete();
     return value;
-  } catch (error) {
+  } catch (cause) {
     updateWork?.outcomeUnknown();
-    throw error;
+    if (!updateWork && isAbortError(cause)) throw cause;
+    throw new RequestError(
+      "The server response could not be read.",
+      response.status,
+      "RESPONSE_UNREADABLE",
+      null,
+      responseRequestId(response),
+    );
   }
 }
 
@@ -364,9 +338,8 @@ export async function requestFormData<T>(
     { fallbackMessage: "Upload failed", method: "POST", body },
     retried,
   );
-  return consumeResponse(
-    executed.response,
-    executed.updateWork,
-    async () => (await executed.response.json()) as T,
-  );
+  return consumeResponse(executed.response, executed.updateWork, async () => {
+    if (executed.response.status === 204 || executed.response.status === 205) return undefined as T;
+    return (await executed.response.json()) as T;
+  });
 }

@@ -6,6 +6,7 @@ const tokenMocks = vi.hoisted(() => ({
   signOut: vi.fn(),
 }));
 const queryMocks = vi.hoisted(() => ({ resetSessionQueryCache: vi.fn() }));
+const updateMocks = vi.hoisted(() => ({ complete: vi.fn(), outcomeUnknown: vi.fn() }));
 
 vi.mock("../src/auth/token-manager", () => ({
   getAccessToken: tokenMocks.getAccessToken,
@@ -17,6 +18,9 @@ vi.mock("../src/auth/auth-client", () => ({
 vi.mock("../src/query/session-cache", () => ({
   resetSessionQueryCache: queryMocks.resetSessionQueryCache,
 }));
+vi.mock("../src/pwa/update-registry", () => ({
+  beginUpdateWrite: vi.fn(async () => updateMocks),
+}));
 
 import {
   RequestError,
@@ -25,6 +29,8 @@ import {
   requestFormData,
   requestStream,
 } from "../src/api/client";
+import { RequestError as PublicRequestError } from "../src/api";
+import { RequestError as LeafRequestError } from "../src/api/request-error";
 
 describe("shared API failure diagnostics", () => {
   beforeEach(() => {
@@ -33,6 +39,8 @@ describe("shared API failure diagnostics", () => {
     tokenMocks.clearAccessToken.mockReset();
     tokenMocks.signOut.mockReset().mockResolvedValue(undefined);
     queryMocks.resetSessionQueryCache.mockReset().mockResolvedValue(undefined);
+    updateMocks.complete.mockReset();
+    updateMocks.outcomeUnknown.mockReset();
   });
 
   afterEach(() => {
@@ -106,6 +114,104 @@ describe("shared API failure diagnostics", () => {
     await expect(
       request<void>("/notifications/stock-alerts/1", { method: "DELETE" }),
     ).resolves.toBeUndefined();
+  });
+
+  it.each([204, 205])("accepts an empty successful multipart %s response", async (status) => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status }));
+    await expect(requestFormData<void>("/feedback", new FormData())).resolves.toBeUndefined();
+  });
+
+  it.each([204, 205])("accepts an empty successful file %s response", async (status) => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status }));
+    const file = await requestFile("/reports/export");
+    expect(file.blob.size).toBe(0);
+    expect(file.filename).toBeNull();
+  });
+
+  it("keeps RequestError as the same constructor from the dependency-free leaf", () => {
+    expect(RequestError).toBe(LeafRequestError);
+    expect(PublicRequestError).toBe(LeafRequestError);
+  });
+
+  it.each(["json", "file", "multipart"] as const)(
+    "normalizes non-object HTTP error bodies for the %s transport",
+    async (transport) => {
+      const call = () => {
+        if (transport === "file") return requestFile("/feedback/1/attachment/1");
+        if (transport === "multipart") return requestFormData("/feedback", new FormData());
+        return request("/feedback", { method: "POST" });
+      };
+      const cases = [
+        { body: "null", status: 422 },
+        { body: "17", status: 422 },
+        { body: "[]", status: 422 },
+        { body: "", status: 422 },
+        { body: "not-json", status: 422 },
+        { body: "<html>gateway error</html>", status: 502 },
+      ];
+
+      for (const { body, status } of cases) {
+        vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+          new Response(body, { status, headers: { "x-request-id": "failed-request" } }),
+        );
+        await expect(call()).rejects.toMatchObject({
+          name: "RequestError",
+          status,
+          requestId: "failed-request",
+          message:
+            transport === "file"
+              ? "File request failed"
+              : transport === "multipart"
+                ? "Upload failed"
+                : "Request failed",
+        });
+      }
+    },
+  );
+
+  it("normalizes unreadable successful JSON and multipart responses with request identity", async () => {
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response("not-json", { status: 200, headers: { "x-request-id": "read-request" } }),
+      )
+      .mockResolvedValueOnce(
+        new Response("not-json", {
+          status: 200,
+          headers: { "x-correlation-id": "write-request" },
+        }),
+      );
+
+    await expect(request("/catalog")).rejects.toMatchObject({
+      name: "RequestError",
+      status: 200,
+      code: "RESPONSE_UNREADABLE",
+      requestId: "read-request",
+      message: "The server response could not be read.",
+    });
+    await expect(requestFormData("/feedback", new FormData())).rejects.toMatchObject({
+      name: "RequestError",
+      status: 200,
+      code: "RESPONSE_UNREADABLE",
+      requestId: "write-request",
+    });
+    expect(updateMocks.outcomeUnknown).toHaveBeenCalledOnce();
+  });
+
+  it("normalizes unreadable successful file responses without exposing decoder text", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("file", { status: 200, headers: { "x-request-id": "file-request" } }),
+    );
+    vi.spyOn(Response.prototype, "blob").mockRejectedValueOnce(
+      new TypeError("private decoder detail"),
+    );
+
+    await expect(requestFile("/reports/export")).rejects.toMatchObject({
+      name: "RequestError",
+      status: 200,
+      code: "RESPONSE_UNREADABLE",
+      requestId: "file-request",
+      message: "The server response could not be read.",
+    });
   });
 
   it("forces multipart POST without adding a JSON content type", async () => {

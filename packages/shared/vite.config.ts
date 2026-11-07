@@ -28,6 +28,7 @@ export default defineConfig({
         "src/pwa/**/*.tsx",
         "src/utils/categoryHierarchy.ts",
         "src/api/client.ts",
+        "src/api/request-error.ts",
         "src/api/auth.ts",
         "src/api/catalog.ts",
         "src/api/analytics.ts",
