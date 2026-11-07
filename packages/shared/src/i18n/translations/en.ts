@@ -544,7 +544,7 @@ export const en = {
     "On hand {onHand}; reserved {reserved}; non-sellable {nonSellable}; available {available}.",
   sellingUnitCorrectionReasonLabel: "Correction reason",
   sellingUnitCorrectionReasonHint:
-    "Explain why the saved selling unit was entered incorrectly (10–500 characters).",
+    "Explain why the saved selling unit was entered incorrectly (10–500 characters; spaces between words are allowed).",
   sellingUnitCorrectionConfirmation:
     "I confirm these stock quantities and current prices/offers already represent the proposed selling unit. This correction changes metadata only; it does not convert quantities or amounts.",
   sellingUnitCorrectionSave: "Confirm correction",
