@@ -15,6 +15,7 @@ export class RequestError extends Error {
   readonly details: Record<string, unknown> | null;
   readonly kind: "network" | "unauthorized" | "validation" | "server";
   readonly requestId: string | null;
+  readonly retryAfterSeconds: number | null;
 
   constructor(
     message: string,
@@ -22,6 +23,7 @@ export class RequestError extends Error {
     code: string | null = null,
     details: Record<string, unknown> | null = null,
     requestId: string | null = null,
+    retryAfterSeconds: number | null = null,
   ) {
     super(message);
     this.name = "RequestError";
@@ -29,6 +31,7 @@ export class RequestError extends Error {
     this.code = code;
     this.details = details;
     this.requestId = requestId;
+    this.retryAfterSeconds = retryAfterSeconds;
     this.kind =
       status === 401
         ? "unauthorized"
