@@ -14,6 +14,22 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 const REQUEST_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{7,63}$/;
+const MAX_RETRY_AFTER_SECONDS = 24 * 60 * 60;
+const IMF_FIXDATE_RE =
+  /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d{2}:\d{2}:\d{2} GMT$/;
+const RFC850_DATE_RE =
+  /^(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), \d{2}-(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)-\d{2} \d{2}:\d{2}:\d{2} GMT$/;
+const ASCTIME_DATE_RE =
+  /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)(?: {2}\d| \d{2}) \d{2}:\d{2}:\d{2} \d{4}$/;
+const LONG_WEEKDAYS: Record<string, string> = {
+  Sun: "Sunday",
+  Mon: "Monday",
+  Tue: "Tuesday",
+  Wed: "Wednesday",
+  Thu: "Thursday",
+  Fri: "Friday",
+  Sat: "Saturday",
+};
 
 function safeRequestId(value: string | null | undefined): string | null {
   const candidate = value?.trim() ?? "";
@@ -25,6 +41,52 @@ function responseRequestId(response: Response): string | null {
     safeRequestId(response.headers.get("x-request-id")) ??
     safeRequestId(response.headers.get("x-correlation-id"))
   );
+}
+
+function parseHttpDate(value: string): number | null {
+  const format = IMF_FIXDATE_RE.test(value)
+    ? "imf"
+    : RFC850_DATE_RE.test(value)
+      ? "rfc850"
+      : ASCTIME_DATE_RE.test(value)
+        ? "asctime"
+        : null;
+  if (!format) return null;
+
+  const timestamp = Date.parse(format === "asctime" ? `${value} GMT` : value);
+  if (!Number.isFinite(timestamp)) return null;
+  const parsed = new Date(timestamp).toUTCString();
+  if (format === "imf") return parsed === value ? timestamp : null;
+
+  const match = parsed.match(/^(\w{3}), (\d{2}) (\w{3}) (\d{4}) (\d{2}:\d{2}:\d{2}) GMT$/);
+  if (!match) return null;
+  const [, shortWeekday, day, month, year, time] = match;
+  if (!shortWeekday || !day || !month || !year || !time) return null;
+  if (format === "rfc850") {
+    const longWeekday = LONG_WEEKDAYS[shortWeekday];
+    if (!longWeekday) return null;
+    return `${longWeekday}, ${day}-${month}-${year.slice(-2)} ${time} GMT` === value
+      ? timestamp
+      : null;
+  }
+
+  const asctimeDay = day.padStart(2, " ");
+  return `${shortWeekday} ${month} ${asctimeDay} ${time} ${year}` === value ? timestamp : null;
+}
+
+function responseRetryAfterSeconds(response: Response): number | null {
+  const value = response.headers.get("retry-after")?.trim() ?? "";
+  let seconds: number;
+  if (/^\d+$/.test(value)) {
+    seconds = Number(value);
+  } else {
+    const retryAt = parseHttpDate(value);
+    if (retryAt === null) return null;
+    const now = Date.now();
+    if (retryAt < now) return null;
+    seconds = Math.ceil((retryAt - now) / 1000);
+  }
+  return Number.isSafeInteger(seconds) && seconds <= MAX_RETRY_AFTER_SECONDS ? seconds : null;
 }
 
 async function parseError(response: Response, fallback: string) {
@@ -54,7 +116,14 @@ async function parseError(response: Response, fallback: string) {
         ? nestedDetail.errors
         : null;
   const details = errors ? { ...(nestedDetail ?? data ?? {}), errors } : (nestedDetail ?? data);
-  return new RequestError(displayMessage, response.status, code, details, requestId);
+  return new RequestError(
+    displayMessage,
+    response.status,
+    code,
+    details,
+    requestId,
+    responseRetryAfterSeconds(response),
+  );
 }
 
 export function isAbortError(cause: unknown, signal?: AbortSignal | null): boolean {
@@ -217,7 +286,14 @@ async function executeRequest(
     updateWork?.complete();
     expireSupportSession();
     await resetSessionQueryCache();
-    throw new RequestError("Support session ended", 401, null, null, responseRequestId(response));
+    throw new RequestError(
+      "Support session ended",
+      401,
+      null,
+      null,
+      responseRequestId(response),
+      responseRetryAfterSeconds(response),
+    );
   }
   if (response.status === 401 && !retried && !noAutomaticRetry) {
     updateWork?.complete();
@@ -241,7 +317,14 @@ async function executeRequest(
       await authClient.signOut().catch(() => undefined);
       window.location.href = "/";
     }
-    throw new RequestError("Unauthorized", 401, null, null, requestId);
+    throw new RequestError(
+      "Unauthorized",
+      401,
+      null,
+      null,
+      requestId,
+      responseRetryAfterSeconds(response),
+    );
   }
   if (response.status === 403 && path !== "/users/me/access")
     window.dispatchEvent(new Event("atc:access-denied"));

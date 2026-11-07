@@ -53,6 +53,7 @@ describe("shared API failure diagnostics", () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
@@ -143,6 +144,92 @@ describe("shared API failure diagnostics", () => {
   it("keeps RequestError as the same constructor from the dependency-free leaf", () => {
     expect(RequestError).toBe(LeafRequestError);
     expect(PublicRequestError).toBe(LeafRequestError);
+    expect(new RequestError("legacy constructor").retryAfterSeconds).toBeNull();
+  });
+
+  it.each([
+    ["0", 0],
+    ["120", 120],
+    ["86400", 86400],
+  ])("retains a valid Retry-After delay of %s seconds", async (header, seconds) => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("{}", { status: 429, headers: { "Retry-After": header } }),
+    );
+
+    await expect(request("/throttled")).rejects.toMatchObject({
+      status: 429,
+      retryAfterSeconds: seconds,
+    });
+  });
+
+  it.each([
+    ["Wed, 21 Oct 2015 07:28:00 GMT", 60],
+    ["Wednesday, 21-Oct-15 07:28:00 GMT", 60],
+    ["Wed Oct 21 07:28:00 2015", 60],
+  ])("converts HTTP date Retry-After %s using the current clock", async (header, seconds) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("Wed, 21 Oct 2015 07:27:00.500 GMT"));
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("{}", { status: 429, headers: { "Retry-After": header } }),
+    );
+
+    await expect(request("/throttled")).rejects.toMatchObject({
+      status: 429,
+      retryAfterSeconds: seconds,
+    });
+  });
+
+  it.each(["-1", "1.5", "Infinity", "86401", "9".repeat(400), "tomorrow", "2015-10-21T07:28:00Z"])(
+    "omits invalid Retry-After metadata for %s",
+    async (header) => {
+      vi.spyOn(globalThis, "fetch").mockResolvedValue(
+        new Response("{}", { status: 429, headers: { "Retry-After": header } }),
+      );
+
+      await expect(request("/throttled")).rejects.toMatchObject({
+        status: 429,
+        retryAfterSeconds: null,
+      });
+    },
+  );
+
+  it.each([
+    ["Wed, 21 Oct 2015 07:26:59 GMT", "past HTTP date"],
+    ["not-a-date", "malformed date"],
+    ["Fri, 32 Feb 2027 07:28:00 GMT", "unparseable calendar date"],
+    ["Fri, 30 Feb 2027 07:28:00 GMT", "invalid calendar date"],
+  ])("omits Retry-After for a %s", async (header) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("Wed, 21 Oct 2015 07:27:00 GMT"));
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("{}", { status: 429, headers: { "Retry-After": header } }),
+    );
+
+    await expect(request("/throttled")).rejects.toMatchObject({
+      status: 429,
+      retryAfterSeconds: null,
+    });
+  });
+
+  it("omits Retry-After metadata when the response has no header", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 429 }));
+
+    await expect(request("/throttled")).rejects.toMatchObject({
+      status: 429,
+      retryAfterSeconds: null,
+    });
+  });
+
+  it("does not automatically retry a throttled mutation", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response("{}", { status: 429, headers: { "Retry-After": "1" } }));
+
+    await expect(request("/orders", { method: "POST" })).rejects.toMatchObject({
+      status: 429,
+      retryAfterSeconds: 1,
+    });
+    expect(fetchMock).toHaveBeenCalledOnce();
   });
 
   it.each(["json", "file", "multipart"] as const)(
