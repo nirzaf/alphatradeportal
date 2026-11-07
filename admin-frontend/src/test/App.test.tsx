@@ -2026,6 +2026,23 @@ describe("admin application workflows", () => {
     });
     vi.mocked(correctSellingUnit)
       .mockRejectedValueOnce(
+        new RequestError(
+          "The reason is too short",
+          422,
+          "VALIDATION_ERROR",
+          {
+            errors: [
+              {
+                field: "reason",
+                message: "String should have at least 10 characters",
+                code: "string_too_short",
+              },
+            ],
+          },
+          "request-id",
+        ),
+      )
+      .mockRejectedValueOnce(
         new RequestError("Inventory changed", 409, "SELLING_UNIT_CORRECTION_INVENTORY_STALE"),
       )
       .mockResolvedValueOnce({
@@ -2075,23 +2092,46 @@ describe("admin application workflows", () => {
     );
 
     fireEvent.change(within(correctionDialog).getByRole("textbox", { name: "Correction reason" }), {
-      target: { value: "The actual selling unit was always a card of twelve." },
+      target: { value: "so" },
+    });
+    fireEvent.click(confirm);
+    expect(correctSellingUnit).not.toHaveBeenCalled();
+    expect(within(correctionDialog).getByRole("alert").textContent).toContain(
+      "Enter a reason of at least 10 characters.",
+    );
+
+    fireEvent.change(within(correctionDialog).getByRole("textbox", { name: "Correction reason" }), {
+      target: { value: "  The actual selling unit was always a card of twelve.  " },
     });
     fireEvent.click(within(correctionDialog).getByRole("checkbox"));
     fireEvent.click(confirm);
 
     await waitFor(() => expect(correctSellingUnit).toHaveBeenCalledOnce());
     expect(within(correctionDialog).getByRole("alert").textContent).toContain(
+      "Enter a reason of at least 10 characters.",
+    );
+    expect(within(correctionDialog).getByRole("alert").textContent).not.toContain("request-id");
+    expect(
+      (
+        within(correctionDialog).getByRole("textbox", {
+          name: "Correction reason",
+        }) as HTMLTextAreaElement
+      ).value,
+    ).toBe("  The actual selling unit was always a card of twelve.  ");
+    await waitFor(() => expect((confirm as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(confirm);
+    await waitFor(() => expect(correctSellingUnit).toHaveBeenCalledTimes(2));
+    expect(within(correctionDialog).getByRole("alert").textContent).toContain(
       "Inventory changed while this dialog was open.",
     );
     const reasonInput = within(correctionDialog).getByRole("textbox", {
       name: "Correction reason",
     }) as HTMLTextAreaElement;
-    expect(reasonInput.value).toBe("The actual selling unit was always a card of twelve.");
+    expect(reasonInput.value).toBe("  The actual selling unit was always a card of twelve.  ");
     expect(screen.getByRole("button", { name: "Save changes" })).toBeTruthy();
     await waitFor(() => expect((confirm as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(confirm);
-    await waitFor(() => expect(correctSellingUnit).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(correctSellingUnit).toHaveBeenCalledTimes(3));
     expect(correctSellingUnit).toHaveBeenCalledWith(1, {
       expected_updated_at: product.updatedAt,
       expected_inventory_unit_version: 1,

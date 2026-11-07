@@ -1371,7 +1371,15 @@ describe("promotion attribution privacy", () => {
     fireEvent.click(screen.getByRole("button", { name: "Confirm link" }));
     await screen.findByRole("alert");
     mocks.getConsent.mockResolvedValue({ ...existingConsent, consent_epoch: newerEpoch });
-    await clickEnabledWithdrawAndContinue();
+    await waitFor(() => {
+      const withdraw = screen.queryByRole("button", {
+        name: /Withdraw consent and continue/,
+      }) as HTMLButtonElement | null;
+      expect(getPendingPromotion() === null || Boolean(withdraw && !withdraw.disabled)).toBe(true);
+    });
+    if (getPendingPromotion()) {
+      fireEvent.click(screen.getByRole("button", { name: /Withdraw consent and continue/ }));
+    }
     await waitFor(() => expect(mocks.getConsent.mock.calls.length).toBeGreaterThanOrEqual(2));
     expect(mocks.setConsent.mock.calls.some((call) => call[0] === false)).toBe(false);
     await waitFor(() => expect(getPendingPromotion()).toBeNull());

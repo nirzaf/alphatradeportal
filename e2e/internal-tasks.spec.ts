@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
 import { ADMIN_URL, API_URL, AUTH_URL, MAILPIT_URL, browserAdminSignIn } from "./helpers";
 
 function provisionTaskManager() {
@@ -93,29 +93,38 @@ test("@regression task_delegation_replays_and_preserves_conflicting_draft", asyn
   await page.getByLabel("Reason for this change").fill("Delegating synthetic task");
   let originalBody: Record<string, unknown> | undefined;
   let receipt: { id: string; operation_id: string } | undefined;
-  await page.route(
-    /\/api\/v1\/admin\/tasks$/,
-    async (route) => {
-      originalBody = route.request().postDataJSON();
-      const response = await route.fetch();
-      expect(response.status()).toBe(200);
-      receipt = await response.json();
-      await route.abort("failed");
-    },
-    { times: 1 },
-  );
+  const createTaskUrl = /\/api\/v1\/admin\/tasks$/;
+  const dropCreateResponse: (route: Route) => Promise<void> = async (route) => {
+    if (route.request().method() !== "POST") {
+      await route.continue();
+      return;
+    }
+    originalBody = route.request().postDataJSON();
+    const response = await route.fetch();
+    expect(response.status()).toBe(200);
+    receipt = await response.json();
+    await route.abort("failed");
+    await page.unroute(createTaskUrl, dropCreateResponse);
+  };
+  await page.route(createTaskUrl, dropCreateResponse);
   await page.getByRole("button", { name: "Create task" }).click();
   await expect(page.getByText(/result is not confirmed/i)).toBeVisible();
   let replayBody: Record<string, unknown> | undefined;
-  await page.route(
-    /\/api\/v1\/admin\/tasks$/,
-    async (route) => {
-      replayBody = route.request().postDataJSON();
+  const captureReplay: (route: Route) => Promise<void> = async (route) => {
+    if (route.request().method() !== "POST") {
       await route.continue();
-    },
-    { times: 1 },
+      return;
+    }
+    replayBody = route.request().postDataJSON();
+    await route.continue();
+    await page.unroute(createTaskUrl, captureReplay);
+  };
+  await page.route(createTaskUrl, captureReplay);
+  const replayRequest = page.waitForRequest(
+    (request) => request.method() === "POST" && createTaskUrl.test(request.url()),
   );
   await page.getByRole("button", { name: "Retry the same request" }).click();
+  expect((await replayRequest).postDataJSON()).toEqual(originalBody);
   await expect(page.getByText("Task saved.")).toBeVisible();
   expect(replayBody).toEqual(originalBody);
   expect(receipt?.operation_id).toBe(originalBody?.operation_id);
@@ -140,16 +149,17 @@ test("@regression task_delegation_replays_and_preserves_conflicting_draft", asyn
   await page.getByRole("button", { name: "Edit task" }).click();
   await page.getByLabel("Title", { exact: true }).fill("Keep this draft");
   await page.getByLabel("Reason for this change").fill("Editing synthetic task");
+  const changedTitle = `Changed elsewhere ${Date.now()}`;
   await taskCommand(page, `/admin/tasks/${receipt!.id}`, "PATCH", {
     expected_version: 1,
-    title: "Changed elsewhere",
+    title: changedTitle,
     reason: "Concurrent synthetic edit",
   });
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByText(/Your draft is preserved/)).toBeVisible();
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Keep this draft");
   await page.getByRole("button", { name: "Reload task and discard draft" }).click();
-  await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Changed elsewhere");
+  await expect(page.getByLabel("Title", { exact: true })).toHaveValue(changedTitle);
   await page.getByRole("button", { name: "Discard draft" }).click();
   await page.getByRole("button", { name: "Mark completed" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Confirm status change" }).click();
@@ -196,7 +206,7 @@ test("@regression task_delegation_replays_and_preserves_conflicting_draft", asyn
   await overdueFilter.click();
   await expect(page).toHaveURL(/taskOverdue=true/);
   await expect(page.getByRole("heading", { name: "Overdue tasks", exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: /Changed elsewhere/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: changedTitle })).toBeVisible();
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,

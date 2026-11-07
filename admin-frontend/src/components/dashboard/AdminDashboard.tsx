@@ -1487,7 +1487,8 @@ function AdminDashboardContent({
       sellingUnitCorrectionInFlight.current
     )
       return;
-    if (!sellingUnitCorrectionReason.trim()) {
+    const reason = sellingUnitCorrectionReason.trim();
+    if (Array.from(reason).length < 10) {
       setSellingUnitCorrectionError(t("sellingUnitCorrectionReasonRequired"));
       return;
     }
@@ -1514,7 +1515,7 @@ function AdminDashboardContent({
         offer_starts_at: current.offerStartsAt ?? null,
         offer_ends_at: current.offerEndsAt ?? null,
         confirmed_metadata_only: true,
-        reason: sellingUnitCorrectionReason.trim(),
+        reason,
       });
       queryClient.setQueryData(queryKeys.adminProduct(current.id), response.product);
       setEditingProduct((existing) =>
@@ -1534,7 +1535,16 @@ function AdminDashboardContent({
       setProductConflict(false);
       await Promise.allSettled([refreshCatalog(), onPortalRefresh()]);
     } catch (error) {
-      setSellingUnitCorrectionError(catalogErrorMessage(error, t("sellingUnitCorrectionFailed")));
+      const reasonTooShort =
+        error instanceof RequestError &&
+        error.fieldErrors.some(
+          ({ field, code }) => field === "reason" && code === "string_too_short",
+        );
+      setSellingUnitCorrectionError(
+        reasonTooShort
+          ? t("sellingUnitCorrectionReasonRequired")
+          : catalogErrorMessage(error, t("sellingUnitCorrectionFailed")),
+      );
     } finally {
       sellingUnitCorrectionInFlight.current = false;
       setSellingUnitCorrectionSaving(false);
