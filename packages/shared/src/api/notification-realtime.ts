@@ -251,11 +251,13 @@ export function startNotificationRealtime({
         refreshNotifications(true);
         if (hasConnectedBefore) refreshStockReads();
         hasConnectedBefore = true;
+        window.dispatchEvent(new Event("atc:app-update-state-check"));
         await consumeNotificationStream(
           response,
           controller.signal,
           refreshNotifications,
           refreshStockReads,
+          () => window.dispatchEvent(new Event("atc:app-update-requested")),
         );
         if (Date.now() - connectedAt >= STABLE_CONNECTION_MS) {
           backoffMs = RECONNECT_INITIAL_MS;

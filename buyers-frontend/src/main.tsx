@@ -36,7 +36,10 @@ void initializeSupportSession("buyer").then(() => {
                 <SupportSessionBoundary>
                   <PwaBoundary
                     enabled={import.meta.env.PROD && !import.meta.env.PWA_REMOVING}
+                    portal="buyer"
                     release={import.meta.env.VITE_RELEASE_SHA}
+                    buildId={import.meta.env.VITE_BUILD_ID}
+                    deploymentGeneration={import.meta.env.VITE_DEPLOYMENT_GENERATION}
                     publicOfflineContent={<PublicOfflineGuide />}
                   >
                     <LogoutNotice />

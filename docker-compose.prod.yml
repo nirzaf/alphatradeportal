@@ -115,6 +115,7 @@ services:
       ENVIRONMENT: ${ENVIRONMENT:-production}
       APP_VERSION: ${APP_VERSION:-1.0.0}
       RELEASE_SHA: ${RELEASE_SHA:-unknown}
+      DEPLOYMENT_GENERATION: ${DEPLOYMENT_GENERATION:-unknown}
       DEPLOYED_AT: ${DEPLOYED_AT:-unknown}
       AUTH_DATABASE_URL: postgres://alphatrade:${DB_PASSWORD:?DB_PASSWORD is required}@db:5432/alphatrade
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET is required}
@@ -419,6 +420,7 @@ services:
         VITE_API_URL: ${VITE_API_URL:-/api}
         VITE_BASE_DOMAIN: ${BASE_DOMAIN:?BASE_DOMAIN is required}
         VITE_RELEASE_SHA: ${RELEASE_SHA:-unknown}
+        VITE_DEPLOYMENT_GENERATION: ${DEPLOYMENT_GENERATION:-unknown}
         VITE_APP_VERSION: ${APP_VERSION:-unknown}
         BASE_DOMAIN: ${BASE_DOMAIN:?BASE_DOMAIN is required}
     image: alphatrade-nginx:production

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { SubmitEvent } from "react";
-import { AsyncButton, Dialog, useLanguage } from "@alphatrade/shared";
+import { AsyncButton, Dialog, useLanguage, useUpdateBlocker } from "@alphatrade/shared";
 import type { Confirmation } from "@/api/superAdmin";
 
 export type PrivilegedAction = {
@@ -23,6 +23,7 @@ export function ReprocessImageEnhancementsDialog({
   const { t } = useLanguage();
   const [rawIds, setRawIds] = useState("");
   const [validationError, setValidationError] = useState("");
+  useUpdateBlocker(Boolean(rawIds.trim()), "volatile_work", "image_reprocessing");
 
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -123,6 +124,11 @@ export function ConfirmationDialog({
   const [confirmation, setConfirmation] = useState("");
   const [versionReview, setVersionReview] = useState(false);
   const [reviewed, setReviewed] = useState(true);
+  useUpdateBlocker(
+    Boolean(reason.trim() || confirmation.trim()),
+    "volatile_work",
+    "super_admin_action",
+  );
   useEffect(() => {
     if (conflict) {
       setVersionReview(true);

@@ -9,6 +9,7 @@ import {
   sellingUnitLabel,
   ResponsiveTable,
   useLanguage,
+  useUpdateBlocker,
 } from "@alphatrade/shared";
 import { getCatalogProduct } from "@alphatrade/shared/api";
 import { createClaim, getReorderPreview, uploadClaimAttachment } from "@/api/buyerFeatures";
@@ -58,6 +59,23 @@ export default function BuyerOrders({
   const [claimSaving, setClaimSaving] = useState(false);
   const [claimMessage, setClaimMessage] = useState("");
   const claimRequest = useRef<{ fingerprint: string; key: string } | null>(null);
+  useUpdateBlocker(
+    reorderOrder !== null && reorderMode === "replace",
+    "volatile_work",
+    "buyer_reorder",
+  );
+  useUpdateBlocker(
+    Boolean(
+      claimSaving ||
+      claimItemId !== null ||
+      claimReason !== "damaged" ||
+      claimQuantity !== 1 ||
+      claimNotes.trim() ||
+      claimFiles.length,
+    ),
+    "volatile_work",
+    "buyer_claim",
+  );
   const reorderQuery = useQuery({
     queryKey: queryKeys.buyerReorder(reorderOrder ?? ""),
     enabled: Boolean(reorderOrder),

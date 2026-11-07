@@ -33,6 +33,7 @@ export default defineConfig({
         "src/api/analytics.ts",
         "src/api/feedback.ts",
         "src/api/notifications.ts",
+        "src/api/app-updates.ts",
         "src/api/notification-destinations.ts",
         "src/api/notification-stream.ts",
         "src/api/notification-realtime.ts",

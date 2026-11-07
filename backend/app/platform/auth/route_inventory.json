@@ -14,6 +14,18 @@
     "permissions": [],
     "endpoint": "app.platform.http.health.health_ready"
   },
+  "GET /api/v1/app-updates/state": {
+    "kind": "self",
+    "permissions": [],
+    "support_forbidden": true,
+    "endpoint": "app.modules.app_updates.router.get_update_state"
+  },
+  "POST /api/v1/app-updates/request": {
+    "kind": "self",
+    "permissions": [],
+    "support_forbidden": true,
+    "endpoint": "app.modules.app_updates.router.request_update"
+  },
   "GET /api/v1/system/logs/{correlation_id}": {
     "kind": "fixed_super_admin",
     "permissions": [],

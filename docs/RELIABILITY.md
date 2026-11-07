@@ -7,7 +7,7 @@ triage guide ([Debugging](./DEBUGGING.md)).
 
 > **Status:** Current implemented guarantees and known gaps
 > **Last code audit:** 2026-09-03
-> **Backend migration head:** `075_meta_facebook_publishing`
+> **Backend migration head:** `076_coordinated_pwa_updates`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Diagnosis:** [Debugging guide](./DEBUGGING.md)
 
@@ -181,7 +181,7 @@ The migration graph must have one head:
 PYTHONPATH=backend python3 scripts/migration_head.py
 ```
 
-The current repository head is `075_meta_facebook_publishing`; this command output does not establish the live database revision.
+The current repository head is `076_coordinated_pwa_updates`; this command output does not establish the live database revision.
 
 Product price-unit checks admit legacy `each`, `10pc`, `12pc`, `24pc`, `40pc`,
 `60pc` and configurable `pcs`, `card`, `case`, `box`, `bottle`, `pack`,

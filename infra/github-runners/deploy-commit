@@ -8,6 +8,8 @@ deploy_known_hosts_path="${DEPLOY_KNOWN_HOSTS_PATH:-/run/secrets/known_hosts}"
 test -f "$deploy_key_path"
 test -f "$deploy_known_hosts_path"
 : "${DEPLOY_BASE_DOMAIN:?DEPLOY_BASE_DOMAIN is required}"
+: "${DEPLOYMENT_GENERATION:?DEPLOYMENT_GENERATION is required}"
+[[ "$DEPLOYMENT_GENERATION" =~ ^[A-Za-z0-9._-]{1,96}$ ]]
 
 remote_host="${DEPLOY_HOST:-host.docker.internal}"
 remote_user="${DEPLOY_USER:-root}"
@@ -24,13 +26,14 @@ git archive --format=tar.gz --output="$archive" "$release_sha"
 archive_hash="$(sha256sum "$archive" | cut -d' ' -f1)"
 scp "${remote_opts[@]}" "$archive" "$remote_user@$remote_host:$remote_archive"
 ssh "${remote_opts[@]}" "$remote_user@$remote_host" bash -s -- \
-  "$release_sha" "$archive_hash" "$DEPLOY_BASE_DOMAIN" "$remote_archive" <<'REMOTE_DEPLOY'
+  "$release_sha" "$archive_hash" "$DEPLOY_BASE_DOMAIN" "$remote_archive" "$DEPLOYMENT_GENERATION" <<'REMOTE_DEPLOY'
 set -euo pipefail
 
 release_sha="$1"
 archive_hash="$2"
 base_domain="$3"
 remote_archive="$4"
+deployment_generation="$5"
 umask 077
 # The explicit recovery operator and ordinary CD share this host lock. A
 # recovery fence must not race another release rebuilding/restarting writers.
@@ -220,6 +223,7 @@ wait_for_grafana_health() {
 wait_for_release_health() {
   local expected_sha="$1"
   local activation_epoch="$2"
+  local expected_generation="${3:-}"
   local deadline=$((SECONDS + 90))
   local stable_samples=0
   local readiness_payload heartbeat_count
@@ -232,8 +236,10 @@ import json
 import sys
 
 payload = json.load(sys.stdin)
-raise SystemExit(0 if payload.get("release") == sys.argv[1] else 1)
-' "$expected_sha" \
+raise SystemExit(0 if payload.get("release") == sys.argv[1] and
+                 (not sys.argv[2] or payload.get("deployment_generation") == sys.argv[2])
+                 else 1)
+' "$expected_sha" "$expected_generation" \
       && service_is_stable app true \
       && service_is_stable auth-service true \
       && service_is_stable grafana \
@@ -295,7 +301,7 @@ write_retained_schema_override() {
 # finish() calls this inside `||`, where bash ignores `set -e`, so every step
 # must fail explicitly or a failed rollback would be reported as restored.
 restore_previous_release() {
-  local schema_revision schema_plan schema_decision
+  local schema_revision schema_plan schema_decision rollback_generation rollback_app_version
   local retained_override="$stage_dir/rollback-retained-schema.compose.yml"
   local up_args=(--profile observability up -d --no-build --force-recreate)
   echo "Deployment failed after activation; restoring previous release" >&2
@@ -304,13 +310,19 @@ restore_previous_release() {
     --exclude='nginx/ssl/' --exclude='nginx/acme/' --exclude='nginx/cache/' \
     --exclude='nginx/letsencrypt/' --exclude='db-data/' --exclude='rustfs-data/' \
     "$rollback_dir/" "$app_dir/" || return 1
+  rollback_sha="$(awk -F= '$1 == "RELEASE_SHA" { print $2; exit }' "$app_dir/.release.env")"
+  rollback_generation="rollback-$(printf '%s' "$deployment_generation" | sha256sum | cut -c1-16)-$(date -u +%s)"
+  rollback_app_version="$(awk -F= '$1 == "APP_VERSION" { print $2; exit }' "$app_dir/.release.env")"
+  printf 'APP_VERSION=%s\nRELEASE_SHA=%s\nDEPLOYMENT_GENERATION=%s\nDEPLOYED_AT=%s\n' \
+    "${rollback_app_version:-1.0.0}" "$rollback_sha" "$rollback_generation" \
+    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$app_dir/.release.env"
+  chmod 644 "$app_dir/.release.env"
   compose build || return 1
   if [ -n "$grafana_backup_file" ]; then
     compose --profile observability stop grafana || return 1
     bash "$stage_dir/scripts/grafana-volume-recovery.sh" \
       restore "$grafana_volume_name" "$grafana_backup_file" || return 1
   fi
-  rollback_sha="$(awk -F= '$1 == "RELEASE_SHA" { print $2; exit }' "$app_dir/.release.env")"
   # A release that migrated forward leaves a revision the previous source's
   # Alembic cannot locate, so its migrate service would fail and hold back
   # every dependent service. Automatic releases only add migrations declared
@@ -336,7 +348,8 @@ restore_previous_release() {
   fi
   rollback_activation_epoch="$(date -u +%s)"
   compose "${up_args[@]}" || return 1
-  wait_for_release_health "$rollback_sha" "$rollback_activation_epoch" || return 1
+  wait_for_release_health "$rollback_sha" "$rollback_activation_epoch" \
+    "$rollback_generation" || return 1
   echo "Previous release restored with worker stability and fresh heartbeats confirmed" >&2
 }
 
@@ -373,9 +386,10 @@ mkdir -p "$stage_dir"
 tar -xzf "$remote_archive" -C "$stage_dir"
 python3 "$stage_dir/scripts/validate_prod_env.py" "$app_dir/.env"
 export RELEASE_SHA="$release_sha"
+export DEPLOYMENT_GENERATION="$deployment_generation"
 export DEPLOYED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-printf 'APP_VERSION=%s\nRELEASE_SHA=%s\nDEPLOYED_AT=%s\n' \
-  "${APP_VERSION:-1.0.0}" "$RELEASE_SHA" "$DEPLOYED_AT" > "$stage_dir/.release.env"
+printf 'APP_VERSION=%s\nRELEASE_SHA=%s\nDEPLOYMENT_GENERATION=%s\nDEPLOYED_AT=%s\n' \
+  "${APP_VERSION:-1.0.0}" "$RELEASE_SHA" "$DEPLOYMENT_GENERATION" "$DEPLOYED_AT" > "$stage_dir/.release.env"
 chmod 644 "$stage_dir/.release.env"
 docker compose --env-file "$app_dir/.env" --env-file "$stage_dir/.release.env" \
   "${mirror_env_args[@]}" -p ckc \
@@ -488,7 +502,7 @@ printf '%s\n' "$release_sha" > "$app_dir/.deployed-commit"
 activation_epoch="$(date -u +%s)"
 compose --profile observability up -d --no-build --force-recreate
 grafana_stopped_by_deploy=false
-wait_for_release_health "$release_sha" "$activation_epoch"
+wait_for_release_health "$release_sha" "$activation_epoch" "$deployment_generation"
 deployment_mutated=false
 unlock_media_backup_after_activation
 if ! "$app_dir/scripts/create-release-recovery-point.sh" "$release_sha"; then

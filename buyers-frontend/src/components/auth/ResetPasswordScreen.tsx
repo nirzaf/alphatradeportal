@@ -6,6 +6,7 @@ import {
   LanguageSwitcher,
   PasswordField,
   useLanguage,
+  useUpdateBlocker,
 } from "@alphatrade/shared";
 
 export default function ResetPasswordScreen() {
@@ -16,6 +17,7 @@ export default function ResetPasswordScreen() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  useUpdateBlocker(Boolean(password || confirmation || saving), "volatile_work", "buyer_password");
 
   async function submit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();

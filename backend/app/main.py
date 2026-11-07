@@ -26,6 +26,7 @@ from app.modules.administration.public import get_values as admin_get_values
 from app.modules.administration.public import load_effective_access, lock_security_profile_rows
 from app.modules.analytics import promotion_router as promotion_analytics
 from app.modules.analytics import router as analytics
+from app.modules.app_updates import router as app_updates
 from app.modules.buyers import admin_router as buyers
 from app.modules.buyers import features_router as buyer_features
 from app.modules.buyers import onboarding_router as onboarding
@@ -186,6 +187,7 @@ app.include_router(pricing_router)
 app.include_router(buyer_pricing.router)
 app.include_router(buyer_price_category_router)
 app.include_router(health_router)
+app.include_router(app_updates)
 app.include_router(system_logs.router)
 app.include_router(business_content.router)
 app.include_router(facebook_publishing_router.router)

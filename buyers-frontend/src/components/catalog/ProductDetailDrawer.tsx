@@ -8,6 +8,7 @@ import {
   sellingUnitLabel,
   resolveLocalizedProductField,
   useLanguage,
+  useUpdateBlocker,
 } from "@alphatrade/shared";
 import { useCart } from "@/contexts/CartContext";
 import {
@@ -63,12 +64,21 @@ export default function ProductDetailDrawer({
   const [stockAlertError, setStockAlertError] = useState(false);
   const [stockAlertLoading, setStockAlertLoading] = useState(false);
   const [stockChannels, setStockChannels] = useState<StockAlert["channels"]>(["in_app"]);
+  const stockChannelsBaseline = useRef<StockAlert["channels"]>(["in_app"]);
+  useUpdateBlocker(
+    !stockAlertSaved &&
+      JSON.stringify([...stockChannels].sort()) !==
+        JSON.stringify([...stockChannelsBaseline.current].sort()),
+    "volatile_work",
+    "stock_alert",
+  );
   const stockGeneration = useRef(0);
   useEffect(() => {
     const generation = ++stockGeneration.current;
     setStockAlertSaved(false);
     setStockAlertError(false);
     setStockAlertSaving(false);
+    stockChannelsBaseline.current = ["in_app"];
     setStockChannels(["in_app"]);
     if (!buyerId) return;
     const controller = new AbortController();
@@ -78,7 +88,10 @@ export default function ProductDetailDrawer({
         if (generation !== stockGeneration.current) return;
         const alert = alerts.find((alert) => alert.productId === p.id && alert.active);
         setStockAlertSaved(Boolean(alert));
-        if (alert) setStockChannels(alert.channels);
+        if (alert) {
+          stockChannelsBaseline.current = alert.channels;
+          setStockChannels(alert.channels);
+        }
       })
       .catch(() => {
         if (!controller.signal.aborted && generation === stockGeneration.current)
@@ -123,7 +136,10 @@ export default function ProductDetailDrawer({
     setStockAlertError(false);
     try {
       if (stockAlertSaved) await removeStockAlert(p.id);
-      else await subscribeStockAlert(p.id, stockChannels);
+      else {
+        await subscribeStockAlert(p.id, stockChannels);
+        stockChannelsBaseline.current = stockChannels;
+      }
       if (generation === stockGeneration.current) setStockAlertSaved(!stockAlertSaved);
     } catch {
       if (generation === stockGeneration.current) setStockAlertError(true);

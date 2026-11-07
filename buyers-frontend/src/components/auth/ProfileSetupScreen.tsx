@@ -7,6 +7,7 @@ import {
   getProvinces,
   getDistrictsForProvince,
   getCitiesForDistrict,
+  useUpdateBlocker,
 } from "@alphatrade/shared";
 import { useAuth } from "@alphatrade/shared/auth";
 import type { User } from "@alphatrade/shared";
@@ -40,6 +41,11 @@ export default function ProfileSetupScreen({
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [switchingToSignIn, setSwitchingToSignIn] = useState(false);
+  useUpdateBlocker(
+    Boolean(saving || Object.values(form).some((value) => value.trim())),
+    "volatile_work",
+    "buyer_onboarding",
+  );
 
   const provinces = useMemo(() => getProvinces(), []);
   const districts = useMemo(() => getDistrictsForProvince(form.province), [form.province]);

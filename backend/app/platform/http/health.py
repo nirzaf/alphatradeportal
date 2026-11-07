@@ -29,6 +29,7 @@ def _service_metadata() -> dict[str, str]:
         "service": "backend",
         "version": settings.app_version,
         "release": settings.release_sha,
+        "deployment_generation": settings.deployment_generation,
         "deployed_at": settings.deployed_at,
     }
 

@@ -10,6 +10,7 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     app_version: str = "1.0.0"
     release_sha: str = "unknown"
+    deployment_generation: str = "unknown"
     deployed_at: str = "unknown"
     base_domain: str = "localhost"
     buyer_base_url: str = ""

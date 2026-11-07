@@ -32,6 +32,7 @@ from app.modules.analytics.models import (
     PromotionAttributionObservation,
     PromotionConsentWithdrawalFence,
 )
+from app.modules.app_updates.public import AppUpdateRequest
 from app.modules.buyers.models import BuyerNotificationPreference, DraftCart, SavedProduct, User
 from app.modules.catalog.customer_pricing_models import (
     BuyerPriceCategory,
@@ -115,6 +116,7 @@ from app.platform.storage.models import DerivedAssetCleanupJob
 __all__ = [
     "CatalogChangePlan",
     "CatalogChangePlanRow",
+    "AppUpdateRequest",
     "CustomerCategory",
     "CustomerPriceRule",
     "BuyerPriceCategory",

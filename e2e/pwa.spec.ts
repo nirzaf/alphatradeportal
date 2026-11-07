@@ -17,7 +17,7 @@ async function controlled(page: Page, origin: string) {
 async function change(page: Page, origin: string, version: string) {
   await page.request.post(`${origin}/__pwa-test/version?value=${version}`);
   await page.evaluate(async () => (await navigator.serviceWorker.ready).update());
-  await expect(page.getByRole("button", { name: "Refresh", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Update this app", exact: true })).toBeVisible();
 }
 for (const portal of portals) {
   const origin = `http://127.0.0.1:${portal.port}`;
@@ -114,6 +114,9 @@ for (const portal of portals) {
       await context.setOffline(true);
       await page.reload();
       await expect(page.getByRole("heading", { name: "Connection required" })).toBeVisible();
+      await page.getByRole("button", { name: "Retry connection" }).click();
+      await expect(page.getByRole("heading", { name: "Connection required" })).toBeVisible();
+      await expect(page.locator('[data-release="pwa-test-a"]')).toBeHidden();
       expect(
         await page.evaluate(async () =>
           fetch("/api/v1/pwa-probe", { method: "POST", body: "no replay" }).then(
@@ -139,21 +142,16 @@ for (const portal of portals) {
       await page.goto(origin + "/?category=STATIONARY");
       await expect(page.getByRole("heading", { name: "Connection required" })).toBeVisible();
       await context.setOffline(false);
+      await expect(page.getByRole("button", { name: "Retry connection" })).toBeEnabled();
       await expect(page.getByRole("heading", { name: "Connection required" })).toBeVisible();
       await page.getByRole("button", { name: "Retry connection" }).click();
       await expect(page.getByRole("heading", { name: "Connection required" })).toBeHidden();
       expect(await (await page.request.get(origin + "/__pwa-test/mutations")).text()).toBe("0");
     });
-    test("the compact top update notice is dismissible and preserves unfinished work", async ({
+    test("the compact update notice dismissal survives reload for the same target", async ({
       page,
     }) => {
       await controlled(page, origin);
-      await page.evaluate(() => {
-        const input = document.createElement("input");
-        input.setAttribute("aria-label", "PWA draft fixture");
-        document.querySelector("[data-release]")!.append(input);
-      });
-      await page.getByLabel("PWA draft fixture").fill("unfinished work");
       await change(page, origin, "b");
       await page.setViewportSize({ width: 360, height: 740 });
       const notice = page.getByRole("region", { name: "Update ready" });
@@ -164,35 +162,64 @@ for (const portal of portals) {
       await expect(page.getByRole("dialog")).toHaveCount(0);
       await page.getByRole("button", { name: "Close update notice" }).click();
       await expect(notice).toBeHidden();
-      await expect(page.getByLabel("PWA draft fixture")).toHaveValue("unfinished work");
+      await page.reload();
+      await expect(page.getByRole("region", { name: "Update ready" })).toHaveCount(0);
       await page.locator('aside[aria-label="App options"] summary').click();
-      await page.getByRole("button", { name: "Update ready", exact: true }).click();
-      await page.getByRole("button", { name: "Refresh", exact: true }).click();
-      await expect(page.getByText(/This page or another app window is still in use/)).toBeVisible();
-      await expect(page.locator('[data-release="pwa-test-a"]')).toBeVisible();
-      await expect(page.getByLabel("PWA draft fixture")).toHaveValue("unfinished work");
+      await expect(page.getByRole("button", { name: "Update ready", exact: true })).toBeVisible();
     });
-    test("other tabs defer activation; safe explicit upgrade and rollback work", async ({
+    test("two clean tabs update together and a rollback is a new deployment generation", async ({
       page,
       context,
     }) => {
       await controlled(page, origin);
       await page.evaluate(() => history.replaceState({}, "", "/?source=catalog"));
       const other = await context.newPage();
-      await other.goto(origin);
-      await expect(other.locator('[data-release="pwa-test-a"]')).toBeVisible();
+      await controlled(other, origin);
       await change(page, origin, "b");
-      await page.getByRole("button", { name: "Refresh", exact: true }).click();
-      await expect(page.getByText(/This page or another app window is still in use/)).toBeVisible();
-      await expect(other.locator('[data-release="pwa-test-a"]')).toBeVisible();
-      await other.close();
-      await page.getByRole("button", { name: "Refresh", exact: true }).click();
+      await page.getByRole("button", { name: "Update this app", exact: true }).click();
       await expect(page.locator('[data-release="pwa-test-b"]')).toBeVisible();
+      await expect(other.locator('[data-release="pwa-test-b"]')).toBeVisible();
       await expect.poll(() => page.evaluate(() => location.search)).toBe("?source=catalog");
-      await change(page, origin, "a");
-      await page.getByRole("button", { name: "Refresh", exact: true }).click();
+      await change(page, origin, "rollback");
+      await page.getByRole("button", { name: "Update this app", exact: true }).click();
       await expect(page.locator('[data-release="pwa-test-a"]')).toBeVisible();
+      await expect(page.locator('[data-deployment-generation="pwa-test-rollback"]')).toBeVisible();
+      await expect(other.locator('[data-release="pwa-test-a"]')).toBeVisible();
     });
+    if (portal.name === "Alpha Trade Centre") {
+      test("updates five clean tabs after one accepted local request", async ({
+        page,
+        context,
+      }) => {
+        await controlled(page, origin);
+        const tabs = [page];
+        for (let index = 1; index < 5; index += 1) {
+          const tab = await context.newPage();
+          await controlled(tab, origin);
+          tabs.push(tab);
+        }
+        await change(page, origin, "b");
+        await page.getByRole("button", { name: "Update this app", exact: true }).click();
+        for (const tab of tabs)
+          await expect(tab.locator('[data-release="pwa-test-b"]')).toBeVisible();
+      });
+      test("the deployed legacy activation message can bootstrap the new coordinator", async ({
+        page,
+      }) => {
+        await controlled(page, origin);
+        await change(page, origin, "b");
+        const navigation = page.waitForNavigation();
+        await page.evaluate(async () => {
+          const waiting = (await navigator.serviceWorker.ready).waiting!;
+          waiting.addEventListener("statechange", () => {
+            if (waiting.state === "activated") location.reload();
+          });
+          waiting.postMessage({ type: "SKIP_WAITING" });
+        });
+        await navigation;
+        await expect(page.locator('[data-release="pwa-test-b"]')).toBeVisible();
+      });
+    }
     test("install guidance and connection controls reflow and remain keyboard reachable", async ({
       page,
       context,
@@ -235,15 +262,19 @@ for (const portal of portals) {
       }
       await page.setViewportSize({ width: 360, height: 740 });
       await context.setOffline(true);
+      // WebKit's test engine does not consistently dispatch offline on network emulation.
+      await page.evaluate(() => window.dispatchEvent(new Event("offline")));
       await expect(page.getByRole("heading", { name: "Connection required" })).toBeVisible();
-      await expect(page.getByRole("button", { name: "Retry connection" })).toBeDisabled();
+      await expect(page.getByRole("button", { name: "Retry connection" })).toBeEnabled();
       await page.screenshot({ path: testInfo.outputPath("offline-mobile.png") });
       expect(errors).toEqual([]);
     });
     test("same-path emergency worker unregisters and clears caches", async ({ page }) => {
       await controlled(page, origin);
       await page.request.post(`${origin}/__pwa-test/version?value=remove`);
-      await page.evaluate(async () => (await navigator.serviceWorker.ready).update());
+      await page.evaluate(async () => {
+        await (await navigator.serviceWorker.ready).update().catch(() => {});
+      });
       await expect
         .poll(() =>
           page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length),

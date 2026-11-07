@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { authClient, useAuth } from "@alphatrade/shared/auth";
-import { AsyncButton, PasswordField, useLanguage } from "@alphatrade/shared";
+import { AsyncButton, PasswordField, useLanguage, useUpdateBlocker } from "@alphatrade/shared";
 import AdminAuthShell from "./AdminAuthShell";
 
 export default function LoginScreen() {
@@ -12,6 +12,7 @@ export default function LoginScreen() {
   const [error, setError] = useState("");
   const [resetSent, setResetSent] = useState(false);
   const [resetting, setResetting] = useState(false);
+  useUpdateBlocker(Boolean(email || password || code || resetting), "volatile_work", "admin_auth");
 
   async function submit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();

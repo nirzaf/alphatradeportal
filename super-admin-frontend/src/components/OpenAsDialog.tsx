@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AsyncButton, Dialog, resolvePortalUrl } from "@alphatrade/shared";
+import { AsyncButton, Dialog, resolvePortalUrl, useUpdateBlocker } from "@alphatrade/shared";
 import { startSupportSession, type SupportPortal } from "@alphatrade/shared/auth";
 import { useSuperAdminUsers } from "@/hooks/useSuperAdminData";
 import type { ManagedUser } from "@/api/superAdmin";
@@ -19,6 +19,7 @@ export default function OpenAsDialog({ targetRole, onClose, onStepUpRequired }: 
   const [selected, setSelected] = useState<ManagedUser | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  useUpdateBlocker(pending, "write_in_flight", "support_session_start");
   const portal: SupportPortal = targetRole === "buyer" ? "buyer" : "admin";
   const users = useSuperAdminUsers({ role: targetRole, search, page });
   const eligibleUsers = (users.data?.items ?? []).filter(

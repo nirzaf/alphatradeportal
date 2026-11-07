@@ -49,6 +49,7 @@ vi.mock("@alphatrade/shared", async () => {
           : template;
       },
     }),
+    useUpdateBlocker: () => undefined,
     localizeErrorCode: () => null,
   };
 });

@@ -16,6 +16,7 @@ import {
   Toast,
   useLanguage,
   useToast,
+  useUpdateBlocker,
 } from "@alphatrade/shared";
 import { getAccessTokenClaims, useAuth } from "@alphatrade/shared/auth";
 import {
@@ -107,6 +108,7 @@ function AppContent() {
   const navigate = useNavigate();
   const currentSection = readAdminQuery(new URLSearchParams(location.search)).section;
   const [businessContentDirty, setBusinessContentDirty] = useState(false);
+  useUpdateBlocker(businessContentDirty, "dirty_form", "admin");
   const dirtyRef = useRef(false);
   const updateDirty = useCallback((dirty: boolean) => {
     dirtyRef.current = dirty;

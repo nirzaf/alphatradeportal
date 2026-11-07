@@ -7,7 +7,7 @@ and does not own workflow triggers ([GitHub CI/CD operations](./GITHUB_CI_CD_OPE
 
 > **Status:** Current production release runbook
 > **Last code audit:** 2026-11-01
-> **Backend migration head:** `075_meta_facebook_publishing`
+> **Backend migration head:** `076_coordinated_pwa_updates`
 > **Documentation map:** [Documentation handbook](./README.md)
 
 This is the canonical release, verification, and rollback procedure for ALPHA
@@ -67,7 +67,7 @@ and [`validate_prod_env.py`](../scripts/validate_prod_env.py).
 
 ## Group 1 authorization cutover gate
 
-The local repository source head is `075_meta_facebook_publishing`; migration 073 prepares a disabled order-event outbox without a live sender or scheduled delivery, and migration 075 adds encrypted Meta Page credentials and publication receipts. Before this release, the API readiness response reported release `cc5ea9b3fc47c7c150619d30f8825c407ac78e02` with database and auth dependencies healthy; release evidence records migration 075 under Recovery Point `RP-20261104-221353`. Migrations 070–072 add task comments/reminders, Buyer order-update preferences, and recovery-controlled promotion approvals. The combined Group 1 candidate includes high-risk migrations 059–061 and 063, requires a verified Recovery Point, and rejects older role-only authorization behavior. The automatic release path must block newly staged high-risk revisions.
+The local repository source head is `076_coordinated_pwa_updates`; migration 073 prepares a disabled order-event outbox without a live sender or scheduled delivery, and migration 075 adds encrypted Meta Page credentials and publication receipts. Before this release, the API readiness response reported release `cc5ea9b3fc47c7c150619d30f8825c407ac78e02` with database and auth dependencies healthy; release evidence records migration 075 under Recovery Point `RP-20261104-221353`. Migrations 070–072 add task comments/reminders, Buyer order-update preferences, and recovery-controlled promotion approvals. The combined Group 1 candidate includes high-risk migrations 059–061 and 063, requires a verified Recovery Point, and rejects older role-only authorization behavior. The automatic release path must block newly staged high-risk revisions.
 This documentation update authorizes no production operation.
 
 Migration 069 independently adds opt-in staff low-stock alerts. It is
@@ -574,7 +574,7 @@ done
 ```
 
 The migration query must return the candidate's expected revision. The current
-source migration head is `075_meta_facebook_publishing`; verify the exact live
+source migration head is `076_coordinated_pwa_updates`; verify the exact live
 revision against the release candidate and never replay an already-applied
 migration.
 

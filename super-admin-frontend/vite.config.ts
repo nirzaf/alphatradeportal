@@ -3,18 +3,33 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import path from "path";
 import { VitePWA } from "vite-plugin-pwa";
+import { portalReleaseConfig, portalReleasePlugin } from "../packages/shared/src/pwa/vite-release";
+
+const portalRelease = portalReleaseConfig("super_admin");
 
 export default defineConfig({
-  define: { "import.meta.env.PWA_REMOVING": process.env.PWA_SELF_DESTROY === "true" },
+  define: {
+    "import.meta.env.PWA_REMOVING": process.env.PWA_SELF_DESTROY === "true",
+    __ATC_PWA_REMOVING__: process.env.PWA_SELF_DESTROY === "true",
+    __ATC_PORTAL__: JSON.stringify(portalRelease.portal),
+    __ATC_BUILD_ID__: JSON.stringify(portalRelease.buildId),
+    __ATC_RELEASE_SHA__: JSON.stringify(portalRelease.releaseSha),
+    __ATC_DEPLOYMENT_GENERATION__: JSON.stringify(portalRelease.deploymentGeneration),
+    "import.meta.env.VITE_BUILD_ID": JSON.stringify(portalRelease.buildId),
+    "import.meta.env.VITE_DEPLOYMENT_GENERATION": JSON.stringify(
+      portalRelease.deploymentGeneration,
+    ),
+  },
   plugins: [
     tailwindcss(),
     react(),
+    portalReleasePlugin(portalRelease),
     VitePWA({
-      strategies: "generateSW",
+      strategies: "injectManifest",
       registerType: "prompt",
       injectRegister: false,
-      // Same-path emergency decommission, exercised by the isolated PWA suite.
-      selfDestroying: process.env.PWA_SELF_DESTROY === "true",
+      srcDir: "../packages/shared/src/pwa",
+      filename: "sw.ts",
       includeAssets: [
         "pwa-192x192.png",
         "pwa-512x512.png",
@@ -43,20 +58,8 @@ export default defineConfig({
           },
         ],
       },
-      workbox: {
-        globPatterns: ["**/*.{js,css,html}"],
-        cleanupOutdatedCaches: true,
-        inlineWorkboxRuntime: true,
-        clientsClaim: false,
-        skipWaiting: false,
-        navigateFallback: "/index.html",
-        navigateFallbackDenylist: [
-          /^\/api(?:\/|\?|$)/,
-          /^\/invoices(?:\/|\?|$)/,
-          /^\/health(?:\/|\?|$)/,
-          /^\/\.well-known(?:\/|\?|$)/,
-        ],
-        runtimeCaching: [],
+      injectManifest: {
+        globPatterns: process.env.PWA_SELF_DESTROY === "true" ? [] : ["**/*.{js,css,html}"],
       },
     }),
   ],
@@ -65,6 +68,12 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
+          if (
+            id.includes("packages/shared/src/pwa/") ||
+            id.includes("packages/shared/src/i18n.tsx") ||
+            id.includes("packages/shared/src/i18n/notification-translations.ts")
+          )
+            return "shared-runtime";
           if (id.includes("packages/shared/src/i18n/translations/en.ts")) return "i18n-en";
           if (id.includes("packages/shared/src/i18n/translations/ta.ts")) return "i18n-ta";
           if (id.includes("packages/shared/src/i18n/translations/si.ts")) return "i18n-si";

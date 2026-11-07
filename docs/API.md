@@ -28,6 +28,24 @@ endpoint is intentionally retained at the canonical resource path
 `/api/v1/catalog/v2`, not as a global `/api/v2` boundary. The older offset
 `/api/v1/catalog` route is deprecated for compatibility.
 
+## Coordinated application updates
+
+`GET /api/v1/app-updates/state` returns the public release target for the
+authenticated user's current portal and that user's pending request for the
+target deployment generation. `POST /api/v1/app-updates/request` accepts only
+`{expectedDeploymentGeneration}` and records an idempotent self-scoped intent;
+the caller cannot select another user, portal, worker URL or release. Both
+routes require an active authenticated account and reject Super Admin support
+sessions. The response reports `requestRecorded`; it does not claim another
+session received or completed the update.
+
+After a new request is committed, connected same-account sessions receive the
+payload-free `app.update.requested` event over the authenticated notification
+stream. Clients refetch state after stream reconnect, focus and visibility
+changes, and through a bounded online poll, so the event is only a wake-up and
+not the durable source of truth. Each origin coordinates its own service worker;
+one portal's request does not update a different portal's service-worker scope.
+
 ## Viewing the docs
 
 ### Buyer-feature concurrency and confirmation contracts

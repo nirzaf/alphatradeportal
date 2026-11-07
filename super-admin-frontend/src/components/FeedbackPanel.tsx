@@ -20,6 +20,7 @@ import {
   localizeErrorCode,
   queryKeys,
   useLanguage,
+  useUpdateBlocker,
 } from "@alphatrade/shared";
 import { RequestError, isAbortError } from "@alphatrade/shared/api";
 import * as api from "@/api/superAdmin";
@@ -101,6 +102,7 @@ export default function FeedbackPanel({
     detail &&
     (draftStatus !== detail.status || draftInternalNotes !== (detail.internalNotes ?? "")),
   );
+  useUpdateBlocker(dirty, "dirty_form", "super_admin_feedback");
   const safeError = (cause: unknown, fallback: string) =>
     cause instanceof RequestError
       ? localizeErrorCode(language, cause.code, cause.requestId) || fallback
