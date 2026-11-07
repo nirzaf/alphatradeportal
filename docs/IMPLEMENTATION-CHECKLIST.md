@@ -1144,7 +1144,7 @@ Python 3.12 environment because the checkout's Python 3.11 virtualenv target is
 missing. `pnpm run check:phase` still fails its existing Pyright warning ratchet
 on 17 warnings in untouched files, with zero errors; no baseline was relaxed.
 After this evidence update, `pnpm run check:agent` passed, `pnpm run check:docs`
-passed for all 61 tracked Markdown files, `pnpm run format:check` passed, and
+passed, `pnpm run format:check` passed, and
 the four focused recovery suites passed 95 tests. The full `test:ci` result
 predates only this documentation refresh; production CI/release evidence must be
 collected for a new commit SHA.
