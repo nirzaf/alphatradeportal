@@ -161,6 +161,7 @@ services:
       ENVIRONMENT: ${ENVIRONMENT:-production}
       APP_VERSION: ${APP_VERSION:-1.0.0}
       RELEASE_SHA: ${RELEASE_SHA:-unknown}
+      DEPLOYMENT_GENERATION: ${DEPLOYMENT_GENERATION:-unknown}
       DEPLOYED_AT: ${DEPLOYED_AT:-unknown}
       BASE_DOMAIN: ${BASE_DOMAIN:?BASE_DOMAIN is required}
       BUYER_BASE_URL: https://${BASE_DOMAIN:?BASE_DOMAIN is required}

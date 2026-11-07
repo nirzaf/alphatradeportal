@@ -224,6 +224,7 @@ wait_for_release_health() {
   local expected_sha="$1"
   local activation_epoch="$2"
   local expected_generation="${3:-}"
+  local allow_legacy_generation="${4:-false}"
   local deadline=$((SECONDS + 90))
   local stable_samples=0
   local readiness_payload heartbeat_count
@@ -236,10 +237,14 @@ import json
 import sys
 
 payload = json.load(sys.stdin)
-raise SystemExit(0 if payload.get("release") == sys.argv[1] and
-                 (not sys.argv[2] or payload.get("deployment_generation") == sys.argv[2])
-                 else 1)
-' "$expected_sha" "$expected_generation" \
+actual_generation = payload.get("deployment_generation")
+generation_matches = (
+    not sys.argv[2]
+    or actual_generation == sys.argv[2]
+    or (sys.argv[3] == "true" and actual_generation in (None, "unknown"))
+)
+raise SystemExit(0 if payload.get("release") == sys.argv[1] and generation_matches else 1)
+' "$expected_sha" "$expected_generation" "$allow_legacy_generation" \
       && service_is_stable app true \
       && service_is_stable auth-service true \
       && service_is_stable grafana \
@@ -349,7 +354,7 @@ restore_previous_release() {
   rollback_activation_epoch="$(date -u +%s)"
   compose "${up_args[@]}" || return 1
   wait_for_release_health "$rollback_sha" "$rollback_activation_epoch" \
-    "$rollback_generation" || return 1
+    "$rollback_generation" true || return 1
   echo "Previous release restored with worker stability and fresh heartbeats confirmed" >&2
 }
 
