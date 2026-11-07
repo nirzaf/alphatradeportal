@@ -911,7 +911,10 @@ def test_production_release_is_staged_health_gated_and_rollback_capable():
         encoding="utf-8"
     )
     production = (REPOSITORY_ROOT / "docker-compose.prod.yml").read_text(encoding="utf-8")
+    app_service = re.search(r"(?ms)^  app:\n(.*?)(?=^  [a-zA-Z0-9_-]+:\n|\Z)", production)
 
+    assert app_service
+    assert "DEPLOYMENT_GENERATION: ${DEPLOYMENT_GENERATION:-unknown}" in app_service.group(1)
     staging_position = deployment.index("stage_dir=")
     build_position = deployment.index(
         "# Build the exact release before mutating the live source tree."

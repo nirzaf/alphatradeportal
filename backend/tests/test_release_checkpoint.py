@@ -16,8 +16,46 @@ def test_automatic_rollback_publishes_a_new_pwa_deployment_generation():
     )
     assert 'rollback_generation="rollback-' in deployment
     assert "DEPLOYMENT_GENERATION=%s" in deployment
-    assert '"$rollback_generation" || return 1' in deployment
-    assert 'wait_for_release_health "$rollback_sha" "$rollback_activation_epoch" \\' in deployment
+    assert '"$rollback_generation" true || return 1' in deployment
+
+
+@pytest.mark.parametrize(("allow_legacy_generation", "expected_exit"), [("true", 0), ("false", 1)])
+def test_release_health_allows_legacy_generation_only_during_rollback(
+    tmp_path, allow_legacy_generation, expected_exit
+):
+    deployment = (Path(__file__).parents[2] / "infra/github-runners/deploy-commit").read_text(
+        encoding="utf-8"
+    )
+    health_function = re.search(
+        r"^wait_for_release_health\(\) \{\n.*?^\}",
+        deployment,
+        re.MULTILINE | re.DOTALL,
+    )
+    assert health_function is not None
+    release_sha = "0123456789abcdef0123456789abcdef01234567"
+    harness = f'''set -eu
+base_domain=example.test
+service_is_stable() {{ :; }}
+compose() {{ printf "3\\n"; }}
+curl() {{
+  case "$*" in
+    *api/health/ready*) printf '{{"release":"{release_sha}"}}';;
+    *) printf 200;;
+  esac
+}}
+sleep() {{ if [ "$ALLOW_LEGACY_GENERATION" = false ]; then SECONDS=100; fi; }}
+{health_function.group(0)}
+wait_for_release_health "{release_sha}" 1 rollback-generation "$ALLOW_LEGACY_GENERATION"
+'''
+    result = subprocess.run(
+        ["bash", "-s"],
+        input=harness,
+        env={**os.environ, "ALLOW_LEGACY_GENERATION": allow_legacy_generation},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == expected_exit, result.stderr
 
 
 def test_deployment_waits_for_media_backup_and_releases_lock(tmp_path):
