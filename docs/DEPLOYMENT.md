@@ -1536,10 +1536,17 @@ scenario logs, and a separate reviewer record. The verifier records the exact
 report/review hashes once and requires the same evidence on resume. It checks the
 active supervised systemd unit before fencing. The candidate supervised commands
 are not installed or qualified for production and must not be used for activation.
-The current development VM has systemd and Docker, but Docker is 29.1.3/API 1.52;
-the offline database-recovery path requires 29.7.1/API 1.55. It has no running
-LXD/Incus service, QEMU, or systemd-nspawn. The shared VM and its unrelated Docker
-projects were not used for destructive rehearsal.
+The 6 November development-environment observation was Docker 29.1.3/API 1.52,
+with no running LXD/Incus service, QEMU, or systemd-nspawn. On 7 November, an
+isolated LXD project became available and a disposable Ubuntu 24.04 VM was used
+for limited synthetic host-capability checks using Docker 29.7.1/API
+1.55. Those checks exercised systemd child termination, synthetic PostgreSQL
+interruption/rollback and restore, Docker restart, guest reboot recovery, and the
+normal-CD prepared-plan/active-marker guard. They did not install or exercise the
+candidate inventory operator/systemd unit, the compatible fallback release, or
+the complete fifteen-scenario contract; they are not production qualification
+evidence. The shared VM's unrelated Docker projects and production VPS were not
+used for destructive rehearsal.
 
 ### Inventory qualification evidence contract
 

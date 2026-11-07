@@ -1,12 +1,107 @@
 # AlphaTradeCentre — Feature Requirements & Implementation Checklist
 
-Product scope and evidence register | Latest atomic-spec audit: 6 November 2026; earlier audits remain dated history
+Product scope and evidence register | Current codebase/release update: 7 November 2026; earlier audits remain dated history
 
 A checked requirement means the requested implementation is complete and its
 stated local verification scope has supporting code and executed evidence. It
 does not certify every acceptance variant, production deployment, physical device
 or browser engine. The latest status and verification record is immediately below;
 older audits and release records retain their original evidence scope.
+
+## Current codebase and release status — 7 November 2026
+
+**Source:** At audit start, the clean `main` worktree, `HEAD` and `origin/main`
+matched `0a2c2ad6f0a3f5201bb35be626d99416f657b3fc`; the repository migration
+head is `076_coordinated_pwa_updates`. This update supersedes the 6 November audit below
+for current source and release facts. It does not rewrite that audit's dated
+inventory, restore, privacy-review or acceptance observations.
+
+**Implementation update:** commit `61ae3e81fea4e5f150ce56133d52a95e07159b25`
+adds coordinated PWA updates across Buyer, Admin and Super Admin: release-bound
+identity, a compact dismissible update notice, authenticated user-and-portal
+update intent, notification-stream/REST discovery, worker readiness barriers,
+write quiescence and post-reload identity checks. Migration 076 adds the
+self-scoped update-intent table. Corrective commit
+`0a2c2ad6f0a3f5201bb35be626d99416f657b3fc` passes deployment generation into the
+API health response and allows legacy generation metadata only during automatic
+rollback health checks.
+
+| Verification           | Result                                                                                                                                                                                                                                                                              |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Local phase gate       | `pnpm run check:phase` passed; log: `/tmp/alphatrade-pending-20261107-check-phase.log`.                                                                                                                                                                                             |
+| Exact-SHA Release Gate | [Run 42339528203](https://github.com/nirzaf/alphatradeportal/actions/runs/42339528203) passed all four required jobs: coverage/changed-line gate, PostgreSQL integration, release quality/build and blocking Playwright. Candidate SHA: `0a2c2ad6f0a3f5201bb35be626d99416f657b3fc`. |
+| Production CD          | [Run 42343612760](https://github.com/nirzaf/alphatradeportal/actions/runs/42343612760), attempt 2, succeeded for the same SHA. Attempt 1 stopped before activation on a Docker Hub 502 while pulling a pinned image; the normal workflow retry succeeded.                           |
+| Live readiness         | Both `/api/health/ready` and `/api/v1/health/ready` returned `ready`, database/auth `ok`, release `0a2c2ad6f0a3f5201bb35be626d99416f657b3fc`, and deployment generation `42343612760-2` at verification. Buyer, www, Admin and Super Admin roots returned HTTP 200.                 |
+
+The successful Production CD release checkpoint recorded Recovery Point
+`RP-20261107-054859`, manifest SHA-256
+`e030e961d03b637ebc910bb54031937c2f1f23a160a0e847d50e04d2e956f7af`, and 8,518
+objects. Media-reference verification passed for 6,795 references / 3,293
+objects, and three Recovery Point metadata records were preserved. This is
+release-checkpoint evidence, not an independently restored production-origin
+archive. By this update the point was older than the operator's 90-minute
+qualification window, so it was not used as rehearsal or activation evidence.
+
+`pnpm run test:ci` exited 0; log: `/tmp/alphatrade-pending-20261107-test-ci.log`.
+Both PostgreSQL runs passed 1,608 tests (coverage run: 70.00% lines / 45.82%
+branches); auth-service unit and PostgreSQL suites passed 153 and 59 tests.
+Buyer/Admin/Super Admin/shared frontend suites passed 321/445/102/342 tests,
+the built-PWA suite passed 18, and blocking Playwright passed 222. One opt-in
+authenticated Buyer PWA Playwright case was skipped and is not counted as a
+pass. The aggregate reported one external Python deprecation warning. The
+separate `pnpm run check:phase` exited 0. Physical-device,
+assistive-technology and non-Chromium acceptance remain unverified.
+
+| Open scope                        | Current disposition and next completion evidence                                                                                                                                                                                                                                                                                                           |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| G3-07 / ATC-INV-01, -02, -05, -06 | Crossing and delivery code is implemented. Inventory activation, approved opening/location configuration, the complete 15-scenario host qualification, independent qualification and live-alert acceptance remain incomplete. No production inventory was read or changed in this update.                                                                  |
+| G5-05 / ATC-WH-02                 | The owner has no receiver and directed delivery to remain disabled. Keep the Super Admin setting preparatory; do not add or enable a production sender until a receiver and protocol are approved.                                                                                                                                                         |
+| G7-06 / ATC-PRV-02, -03           | First-party attribution is implemented. Production-derived isolated restore, independent privacy review and authenticated production acceptance remain open.                                                                                                                                                                                               |
+| G9-01 through G9-03               | Accountable-owner sign-offs, independent review, and physical-device/assistive-technology acceptance remain open.                                                                                                                                                                                                                                          |
+| G9-04 / ATC-QA-01                 | Exact-SHA hosted coverage, PostgreSQL, quality/build and blocking Playwright jobs passed. Additional acceptance variants are still outstanding; the older 6 November “rerunning” status is historical.                                                                                                                                                     |
+| G9-05 / ATC-REL-01, -02           | Ordinary deployment is complete and live-verified. Disposable tests now verify the normal-CD prepared-plan/active-marker guard and synthetic interruption/restart behavior. Full candidate-specific interruption/recovery qualification and inventory-controlled activation remain open; do not interpret the older “no release performed” row as current. |
+
+**Disposable host-capability rehearsal — 7 November 2026:** A separate LXD
+project hosted an Ubuntu 24.04 VM with systemd 255 and Docker 29.7.1 / API
+1.55. On synthetic PostgreSQL 18.4 data, a systemd service's control group
+terminated its child; stopping Docker during an uncommitted write caused the
+writer to exit and PostgreSQL rolled the transaction back; a custom-format dump
+restored with the expected row count; Docker restart and a full guest reboot
+restored the `unless-stopped` database container. A guard-only harness invoked
+the repository's actual `deploy-commit` script with a prepared plan and no active
+marker, then with a root-owned active marker: the first passed the guard barrier,
+the second exited 1 before deployment staging. These results are recorded in
+`/tmp/alphatrade-host-capability-rehearsal-20261107.txt` (SHA-256
+`b3f505a69213f77d49e5f797a862b4b75ddfd4624c11d6f789462f4cdeb4a406`). They are
+synthetic host-capability tests, not a qualification bundle: the exact inventory
+operator and its systemd template were not installed or exercised; compatible
+fallback restore, exact activation resume, unknown-writer rejection, operator
+lock contention, full service restoration/readiness and all fifteen ordered
+scenarios were not demonstrated. No independent review or production data was
+used.
+
+**Current disposition:** G8-04's coordinated update implementation is deployed.
+The exact-source release and live health checks do not qualify inventory opening
+or activation, independently restored production-origin data, independent privacy
+review, or every business acceptance scenario. The release Recovery Point above
+was not restored for this update and is stale for the operator's rehearsal
+freshness requirement. No inventory opening or webhook-delivery change was part
+of this release; webhook delivery remains disabled. The 6 November
+acceptance ledger below is the last recorded inventory/privacy/reviewer snapshot;
+those operational facts were not re-read for this documentation update.
+
+The checklist currently records **43 checked requirements out of 51, eight open
+parent requirements** (G3-07, G5-05, G7-06 and G9-01 through G9-05), plus six
+separately gated external subfeatures. The G8-04 application implementation and
+ordinary release are complete; physical-device acceptance remains separate.
+The Admin CSV export is implemented, while Excel/Google Sheets import and CSV
+re-save protection remain unverified acceptance variants.
+
+**Neon mirror:** schema alignment and publisher requalification remain unresolved
+or unverified. The earlier “paused pending DDL alignment” statement is a dated
+observation, not a current live-state check. Do not resume the publisher or
+describe it as healthy without a fresh read-only status check and the separately
+approved alignment/requalification procedure.
 
 **Earlier verified Group 1 snapshot (historical baseline):** existing `main`, baseline `fad70ddc`, application
 fingerprint `f28870ef9388`; final source `b22df2c67492` differs only by a post-CI
@@ -41,12 +136,15 @@ The earlier tree’s agent/docs gates passed after normalization; application ev
 scoped to the snapshots above. No commit or deployment was performed by that earlier documentation review.
 
 **Acceptance boundary:** prior release authorization is separate from verified execution.
-Production cutover, effective writer fencing, verified DB/media Recovery Point and
-enforcement-compatible rollback remain release gates; this documentation audit does
-not establish their current operational state. Physical devices and non-Chromium
-acceptance remain unverified. No deployment is authorized by this roadmap task.
+The PWA release above is confirmed for its exact source SHA and its CD checkpoint
+recorded a verified Recovery Point; neither establishes production cutover for
+inventory, independent restore qualification or enforcement-compatible rollback
+for high-risk operations.
+This documentation release does not include inventory activation, production
+inventory mutation or webhook delivery. Physical devices and non-Chromium
+acceptance remain unverified.
 
-## Latest atomic-spec audit — 6 November 2026
+## Historical atomic-spec audit — 6 November 2026
 
 **Scope:** the current `main` worktree is based on `109ed398720291f2ee234a6c9acfb565e3606a32`,
 matching `origin/main` at task start; source migration head is `075_meta_facebook_publishing`.
@@ -80,7 +178,7 @@ co-located `l4l` project was untouched, and no root-level screenshot files are p
 | ATC-REL-02 | blocked_operational | The required codeword and current production Recovery Point/fence/rollback evidence are absent. No production release action was performed.                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | ATC-DOC-01 | implemented         | API, OpenAPI/shared types, deployment, reliability, feature and checklist claims are updated and checked against executed evidence; documentation gate results are in the verification artifact.                                                                                                                                                                                                                                                                                                                                                                                     |
 
-### Current acceptance ledger
+### Acceptance ledger captured 6 November 2026
 
 | Scope                   | Nominated business contact                                                                                       | Independent reviewer                                                                            | Decision / next action                                                                                                                                             |
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -758,9 +856,10 @@ partially verified/external scenarios. This is not production deployment evidenc
 - [x] **Updates & data protection** — Handle service-worker updates and cache expiry, clear sensitive data when required, and test low-connectivity behavior. <!-- G8-04 -->
   - **Purpose:** Manage application updates and cached information safely.
   - **Objective:** Protect user data and maintain reliability.
-  - **Status: Verified locally (built Chromium fixtures)** — Inspected prompted registration and the static-cache allowlist; the current 16-case built PWA cohort covers three portals × five scenarios plus the Buyer public-guide case: manifest/static-cache/offline cold launch/no API mutation replay; dirty-form/Later update deferral; cross-tab deferral plus explicit upgrade/rollback; responsive keyboard/connection controls; and same-path worker removal/cache clearing. Physical install/device and non-Chromium acceptance remain unverified.
-  - **Evidence:** `packages/shared/src/pwa/PwaBoundary.tsx`; `packages/shared/src/pwa/registration.ts`; `e2e/pwa.spec.ts`; all three Vite PWA configs (`runtimeCaching: []`, cleanupOutdatedCaches and selfDestroying); the local 16/16 built-PWA run on 2026-11-02.
-  - **Interaction update (local, 2026-11-05):** A compact, dismissible top notice offers an explicit refresh that activates the waiting worker and reloads the current route without signing out. In-flight operations, unfinished form content, and other open app windows still defer activation. Focused shared-package and built-PWA checks cover the updated interaction.
+  - **Status: Implemented and released; device acceptance remains open** — The 18-case built-PWA suite passed on the release candidate, and the exact-SHA hosted Release Gate's blocking Playwright job passed. The earlier 16-case cohort result from 2026-11-02 is historical. Physical installation/device and non-Chromium acceptance remain unverified.
+  - **Evidence:** `packages/shared/src/pwa/PwaBoundary.tsx`; `registration.ts`; `release-identity.ts`; `sw.ts`; `update-registry.ts`; `useUpdateBlocker.ts`; `backend/app/modules/app_updates/router.py`; migration `076_coordinated_pwa_updates`; `backend/tests/test_app_updates.py`; `e2e/pwa.spec.ts`; all three portal Vite PWA configs (`runtimeCaching: []`, `cleanupOutdatedCaches` and `selfDestroying`). Release Gate: [run 42339528203](https://github.com/nirzaf/alphatradeportal/actions/runs/42339528203).
+  - **Coordinated update implementation (released 2026-11-07):** Each portal binds update state to its build, release SHA and deployment generation. A compact dismissible notice records authenticated intent for the current user and portal; connected sessions learn of it through the notification stream and bounded REST polling. A worker-owned readiness barrier, registered dirty-work blockers and write quiescence protect in-flight work; eligible pages reload once and verify the new controller and bundle identity. Static-only caching is unchanged.
+  - **Interaction update (local, 2026-11-05):** A compact, dismissible top notice offers an explicit refresh that activates the waiting worker and reloads the current route without signing out. In-flight operations, unfinished form content, and other open app windows still defer activation. The later coordinated update adds cross-session intent and release-identity checks.
 
 ## 9. Cross-Cutting Implementation & Release Checks
 
