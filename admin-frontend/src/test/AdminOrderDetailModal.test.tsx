@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LanguageProvider } from "@alphatrade/shared";
+import { RequestError } from "@alphatrade/shared/api";
 import AdminOrderDetailModal from "@/components/dashboard/AdminOrderDetailModal";
 
 const orderApi = vi.hoisted(() => ({
@@ -96,6 +97,48 @@ describe("admin order detail", () => {
       ),
     );
     expect(onMutated).toHaveBeenCalledOnce();
+  });
+
+  it("maps an array-row validation error to its quantity control and preserves the draft", async () => {
+    orderApi.getAdminOrder.mockResolvedValue(submittedOrder);
+    orderApi.alterOrder.mockRejectedValueOnce(
+      new RequestError("Internal validation detail must not be shown", 422, "VALIDATION_ERROR", {
+        errors: [
+          {
+            field: "items.0.quantity",
+            message: "Internal validation detail must not be shown",
+            code: "greater_than_equal",
+          },
+        ],
+      }),
+    );
+    render(
+      <LanguageProvider>
+        <AdminOrderDetailModal orderId={21} onClose={vi.fn()} onMutated={vi.fn()} />
+      </LanguageProvider>,
+    );
+
+    await screen.findByText("Ceylon Tea");
+    const quantity = screen.getByRole("spinbutton", { name: /Quantity Ceylon Tea/i });
+    fireEvent.change(quantity, { target: { value: "2" } });
+    fireEvent.click(screen.getByRole("button", { name: /apply modifications/i }));
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: /apply modifications/i })).getByRole("button", {
+        name: "Confirm",
+      }),
+    );
+
+    const summary = await screen.findByRole("alert");
+    expect(summary.textContent).toContain(
+      "The server rejected one or more order fields. Review the order details and try again.",
+    );
+    expect(summary.textContent).not.toContain("Internal validation detail");
+    expect(quantity.getAttribute("aria-invalid")).toBe("true");
+    expect(quantity.getAttribute("aria-describedby")).toBe("order-quantity-error-7");
+    expect(
+      screen.getByText("This quantity was rejected. Enter a valid amount for this item."),
+    ).toBeTruthy();
+    expect((quantity as HTMLInputElement).value).toBe("2");
   });
 
   it("keeps approval direct and confirms structured rejections", async () => {

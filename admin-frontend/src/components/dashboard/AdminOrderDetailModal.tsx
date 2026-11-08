@@ -21,6 +21,7 @@ import {
   useLanguage,
   type TranslationKey,
 } from "@alphatrade/shared";
+import { RequestError } from "@alphatrade/shared/api";
 import { AlertCircle, Check, Edit3, RotateCcw, Trash2, X } from "lucide-react";
 
 type Props = {
@@ -128,6 +129,10 @@ export default function AdminOrderDetailModal({
   );
   const [detail, setDetail] = useState<OrderDetail | null>(null);
   const [error, setError] = useState("");
+  const [lineFieldErrors, setLineFieldErrors] = useState<{
+    quantity: Record<number, string>;
+    fulfilled: Record<number, string>;
+  }>({ quantity: {}, fulfilled: {} });
   const [loadingDetail, setLoadingDetail] = useState(true);
   const [busy, setBusy] = useState(false);
   const detailRequestSequence = useRef(0);
@@ -171,6 +176,7 @@ export default function AdminOrderDetailModal({
         lastMutationStatus.current = null;
       }
       setDetail(data);
+      setLineFieldErrors({ quantity: {}, fulfilled: {} });
       setEditedQuantities(Object.fromEntries(data.items.map((item) => [item.id, item.quantity])));
       setFulfillment(
         Object.fromEntries(
@@ -204,6 +210,7 @@ export default function AdminOrderDetailModal({
     if (!access.can("orders.manage")) return;
     setBusy(true);
     setError("");
+    setLineFieldErrors({ quantity: {}, fulfilled: {} });
     try {
       const result = await action();
       if (result && typeof result === "object" && "status" in result) {
@@ -216,7 +223,19 @@ export default function AdminOrderDetailModal({
       await loadDetail();
       onMutated();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("unableLoad"));
+      if (err instanceof RequestError && err.fieldErrors.length) {
+        const quantity: Record<number, string> = {};
+        const fulfilled: Record<number, string> = {};
+        for (const fieldError of err.fieldErrors) {
+          const match = /^items\.(\d+)\.(quantity|fulfilled_quantity)$/.exec(fieldError.field);
+          const item = match ? detail?.items[Number(match[1])] : undefined;
+          if (!item || !match) continue;
+          if (match[2] === "quantity") quantity[item.id] = t("orderLineQuantityRejected");
+          else fulfilled[item.id] = t("orderLineQuantityRejected");
+        }
+        setLineFieldErrors({ quantity, fulfilled });
+        setError(t("orderFieldRejectionSummary"));
+      } else setError(err instanceof Error ? err.message : t("unableLoad"));
     } finally {
       setBusy(false);
     }
@@ -494,31 +513,54 @@ export default function AdminOrderDetailModal({
 
                         <td className="p-3 tabular-nums" data-label={t("quantity")}>
                           {modifiable ? (
-                            <div className="flex items-center gap-1">
-                              <input
-                                type="number"
-                                min={0}
-                                max={item.quantity}
-                                value={currentQty}
-                                disabled={busy}
-                                onChange={(e) => {
-                                  const val = Math.max(
-                                    0,
-                                    Math.min(item.quantity, +e.target.value || 0),
-                                  );
-                                  setEditedQuantities((prev) => ({ ...prev, [item.id]: val }));
-                                }}
-                                name={`quantity-${item.id}`}
-                                aria-label={`${t("quantity")} ${item.name ?? item.sku}`}
-                                className={`w-16 h-11 rounded-lg border px-2 text-xs text-center font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand transition ${
-                                  isRemoved
-                                    ? "border-red-300 bg-red-50 text-red-700"
-                                    : isReduced
-                                      ? "border-amber-300 bg-amber-50 text-amber-800"
-                                      : "border-slate-300 bg-white text-ink focus-visible:border-brand"
-                                }`}
-                              />
-                              <span className="text-[10px] text-slate-400">/ {item.quantity}</span>
+                            <div className="flex flex-col items-start gap-1">
+                              <div className="flex items-center gap-1">
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={item.quantity}
+                                  value={currentQty}
+                                  disabled={busy}
+                                  aria-invalid={Boolean(lineFieldErrors.quantity[item.id])}
+                                  aria-describedby={
+                                    lineFieldErrors.quantity[item.id]
+                                      ? `order-quantity-error-${item.id}`
+                                      : undefined
+                                  }
+                                  onChange={(e) => {
+                                    const val = Math.max(
+                                      0,
+                                      Math.min(item.quantity, +e.target.value || 0),
+                                    );
+                                    setEditedQuantities((prev) => ({ ...prev, [item.id]: val }));
+                                    setLineFieldErrors((prev) => {
+                                      const next = { ...prev.quantity };
+                                      delete next[item.id];
+                                      return { ...prev, quantity: next };
+                                    });
+                                  }}
+                                  name={`quantity-${item.id}`}
+                                  aria-label={`${t("quantity")} ${item.name ?? item.sku}`}
+                                  className={`w-16 h-11 rounded-lg border px-2 text-xs text-center font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand transition ${
+                                    isRemoved
+                                      ? "border-red-300 bg-red-50 text-red-700"
+                                      : isReduced
+                                        ? "border-amber-300 bg-amber-50 text-amber-800"
+                                        : "border-slate-300 bg-white text-ink focus-visible:border-brand"
+                                  }`}
+                                />
+                                <span className="text-[10px] text-slate-400">
+                                  / {item.quantity}
+                                </span>
+                              </div>
+                              {lineFieldErrors.quantity[item.id] && (
+                                <small
+                                  id={`order-quantity-error-${item.id}`}
+                                  className="text-xs text-red-700"
+                                >
+                                  {lineFieldErrors.quantity[item.id]}
+                                </small>
+                              )}
                             </div>
                           ) : (
                             <span className="font-bold">{formatNumber(item.quantity)}</span>
@@ -547,25 +589,46 @@ export default function AdminOrderDetailModal({
                         {fulfillmentVisible && (
                           <td className="p-3" data-label={t("fulfilled")}>
                             {fulfillmentEditable ? (
-                              <input
-                                type="number"
-                                min={0}
-                                max={currentQty}
-                                value={fulfillment[item.id] ?? currentQty}
-                                disabled={!fulfillmentEditable || busy}
-                                name={`fulfilled-${item.id}`}
-                                aria-label={`${t("fulfilled")} ${item.name ?? item.sku}`}
-                                onChange={(e) =>
-                                  setFulfillment((current) => ({
-                                    ...current,
-                                    [item.id]: Math.max(
-                                      0,
-                                      Math.min(currentQty, +e.target.value || 0),
-                                    ),
-                                  }))
-                                }
-                                className="w-16 h-11 rounded-lg border border-slate-300 bg-white px-2 text-xs text-center font-bold disabled:bg-slate-100 focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-                              />
+                              <div className="flex flex-col items-start gap-1">
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={currentQty}
+                                  value={fulfillment[item.id] ?? currentQty}
+                                  disabled={!fulfillmentEditable || busy}
+                                  aria-invalid={Boolean(lineFieldErrors.fulfilled[item.id])}
+                                  aria-describedby={
+                                    lineFieldErrors.fulfilled[item.id]
+                                      ? `order-fulfilled-error-${item.id}`
+                                      : undefined
+                                  }
+                                  name={`fulfilled-${item.id}`}
+                                  aria-label={`${t("fulfilled")} ${item.name ?? item.sku}`}
+                                  onChange={(e) => {
+                                    setFulfillment((current) => ({
+                                      ...current,
+                                      [item.id]: Math.max(
+                                        0,
+                                        Math.min(currentQty, +e.target.value || 0),
+                                      ),
+                                    }));
+                                    setLineFieldErrors((prev) => {
+                                      const next = { ...prev.fulfilled };
+                                      delete next[item.id];
+                                      return { ...prev, fulfilled: next };
+                                    });
+                                  }}
+                                  className="w-16 h-11 rounded-lg border border-slate-300 bg-white px-2 text-xs text-center font-bold disabled:bg-slate-100 focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                                />
+                                {lineFieldErrors.fulfilled[item.id] && (
+                                  <small
+                                    id={`order-fulfilled-error-${item.id}`}
+                                    className="text-xs text-red-700"
+                                  >
+                                    {lineFieldErrors.fulfilled[item.id]}
+                                  </small>
+                                )}
+                              </div>
                             ) : (
                               <span className="font-bold tabular-nums">
                                 {formatNumber(

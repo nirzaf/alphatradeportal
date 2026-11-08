@@ -517,6 +517,8 @@ export const si = {
   productCommercialDetails: "මිල, දීමනා සහ ඇණවුම් නීති",
   oldPriceLabel: "පෙර මිල (රු.)",
   catalogInvalidField: "මෙම අගය පරීක්ෂා කර නැවත උත්සාහ කරන්න.",
+  catalogFieldRejectionSummary:
+    "සේවාදායකය නිෂ්පාදන ක්ෂේත්‍ර එකක් හෝ කිහිපයක් ප්‍රතික්ෂේප කළේය. නිෂ්පාදන විස්තර පරීක්ෂා කර නැවත උත්සාහ කරන්න.",
   catalogOrderingInvalid:
     "අවසර දී ඇති පරාසය තුළ පූර්ණ සංඛ්‍යාවක් භාවිත කරන්න. උපරිමය අවමයට වඩා අඩු නොවිය යුතුය.",
   catalogReloadLatest: "නවතම දත්ත පූරණය කරන්න",
@@ -1477,6 +1479,10 @@ export const si = {
   allStatuses: "සියලු තත්ත්ව",
   loadMoreOrders: "තවත් ඇණවුම් පූරණය කරන්න",
   orderDetail: "ඇණවුම් විස්තරය",
+  orderFieldRejectionSummary:
+    "සේවාදායකය ඇණවුම් ක්ෂේත්‍ර එකක් හෝ කිහිපයක් ප්‍රතික්ෂේප කළේය. ඇණවුම් විස්තර පරීක්ෂා කර නැවත උත්සාහ කරන්න.",
+  orderLineQuantityRejected:
+    "මෙම ප්‍රමාණය ප්‍රතික්ෂේප විය. මෙම භාණ්ඩය සඳහා වලංගු ප්‍රමාණයක් ඇතුළත් කරන්න.",
   deliveryAddress: "බෙදාහැරීමේ ලිපිනය",
   poReference: "PO යොමු අංකය",
   paymentTerms: "ගෙවීම් කොන්දේසි",
