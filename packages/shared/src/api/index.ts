@@ -18,6 +18,11 @@ export {
   type SseEvent,
 } from "./notification-stream";
 export { API_BASE_URL, resolveApiBaseURL } from "./base-url";
+export {
+  resolveErrorPresentation,
+  type ErrorPresentation,
+  type ErrorPresentationContext,
+} from "./error-presentation";
 export * from "./app-updates";
 export * from "./auth";
 export * from "./portal";
