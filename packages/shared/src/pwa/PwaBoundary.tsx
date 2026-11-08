@@ -958,7 +958,7 @@ function EnabledPwaBoundary({
       {showNotice && !noticeDismissed && !blocked && (
         <section
           aria-label={t("pwaUpdateAvailable")}
-          className="fixed left-1/2 top-[calc(env(safe-area-inset-top,0px)+0.5rem)] z-50 flex max-w-[calc(100vw-1rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-1.5 rounded-full border border-slate-300 bg-white/95 py-1 pl-3 pr-1.5 text-slate-900 shadow-md backdrop-blur"
+          className="fixed right-[max(0.5rem,env(safe-area-inset-right,0px))] top-[calc(env(safe-area-inset-top,0px)+4.75rem)] z-50 flex max-w-[calc(100vw-1rem)] items-center justify-end gap-1 rounded-full border border-slate-300 bg-white/95 py-0.5 pl-2 pr-1 text-slate-900 shadow-md backdrop-blur"
         >
           <p className="sr-only" role="status" aria-live="polite">
             {t("pwaUpdateAvailable")}
@@ -986,7 +986,7 @@ function EnabledPwaBoundary({
           {(statusText || blockerText || remoteRequestFailed) && (
             <p
               id="pwa-update-status"
-              className="absolute left-1/2 top-[calc(100%+0.5rem)] w-max max-w-[calc(100vw-1rem)] -translate-x-1/2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-md"
+              className="absolute right-0 top-[calc(100%+0.5rem)] w-max max-w-[calc(100vw-1rem)] rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-md"
               role="status"
               aria-live="polite"
             >

@@ -335,7 +335,8 @@ describe("PWA safety boundary", () => {
     });
     mount(true, "");
     const notice = await screen.findByRole("region", { name: en.pwaUpdateAvailable });
-    expect(notice.className).toContain("top-[calc(");
+    expect(notice.className).toContain("right-[max(");
+    expect(notice.className).toContain("top-[calc(env(safe-area-inset-top,0px)+4.75rem)]");
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(postMessage).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: en.pwaLater }));
