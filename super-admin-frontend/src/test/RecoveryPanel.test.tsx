@@ -262,7 +262,9 @@ describe("Backup & Recovery panel", () => {
     recoveryPoints.mockResolvedValue({ items: [], totalCount: 0 });
     recoveryJobs.mockResolvedValue({ items: [], totalCount: 0 });
     const initialView = renderPanel(onStepUpRequired);
-    expect((await screen.findByRole("alert")).textContent).toContain("Elevation expired");
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Super Admin verification required",
+    );
     expect(onStepUpRequired).toHaveBeenCalledOnce();
     initialView.unmount();
 
@@ -288,7 +290,9 @@ describe("Backup & Recovery panel", () => {
       target: { value: "RUN VERIFY BACKUPS" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
-    expect((await screen.findByRole("alert")).textContent).toContain("operation failed");
+    expect((await screen.findAllByText(/Do not start it again/))[0].textContent).toContain(
+      "Do not start it again",
+    );
   });
 
   it("uses localized fallback copy for non-Error load failures", async () => {
@@ -299,5 +303,53 @@ describe("Backup & Recovery panel", () => {
     expect((await screen.findByRole("alert")).textContent).toContain(
       "Unable to load backup and recovery status.",
     );
+  });
+
+  it("blocks repeating a recovery action after an unconfirmed response", async () => {
+    recoverySummary.mockResolvedValue({ status: "healthy", checks: [], rpo: {}, rto: {} });
+    recoveryPoints.mockResolvedValue({ items: [], totalCount: 0 });
+    recoveryJobs.mockResolvedValue({ items: [], totalCount: 0 });
+    startRecoveryOperation.mockRejectedValueOnce(
+      new RequestError("private host detail", 503, "NEW_INTERNAL_CODE", null, "recovery-17"),
+    );
+    renderPanel();
+    fireEvent.click(await screen.findByRole("button", { name: "Verify backups" }));
+    fireEvent.change(screen.getByLabelText("Reason for this privileged action"), {
+      target: { value: "Check backup verification after interruption" },
+    });
+    fireEvent.change(screen.getByLabelText(/Type RUN VERIFY BACKUPS/), {
+      target: { value: "RUN VERIFY BACKUPS" },
+    });
+    const confirm = screen.getByRole("button", { name: "Confirm" });
+    fireEvent.click(confirm);
+    const status = (await screen.findAllByText(/Do not start it again/))[0];
+    expect(status).toBeTruthy();
+    expect((confirm as HTMLButtonElement).disabled).toBe(true);
+    expect(startRecoveryOperation).toHaveBeenCalledOnce();
+  });
+
+  it("reports an accepted recovery request when refreshing its status fails", async () => {
+    recoverySummary.mockResolvedValue({ status: "healthy", checks: [], rpo: {}, rto: {} });
+    recoveryPoints.mockResolvedValue({ items: [], totalCount: 0 });
+    recoveryJobs.mockResolvedValue({ items: [], totalCount: 0 });
+    startRecoveryOperation.mockResolvedValue({ jobId: "job-accepted", state: "queued" });
+    renderPanel();
+    fireEvent.click(await screen.findByRole("button", { name: "Verify backups" }));
+    fireEvent.change(screen.getByLabelText("Reason for this privileged action"), {
+      target: { value: "Check backup verification after interruption" },
+    });
+    fireEvent.change(screen.getByLabelText(/Type RUN VERIFY BACKUPS/), {
+      target: { value: "RUN VERIFY BACKUPS" },
+    });
+    recoverySummary.mockRejectedValueOnce(new RequestError("Refresh failed", 503));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    expect(
+      (
+        await screen.findByText(
+          /The recovery request was accepted, but its status could not be refreshed/,
+        )
+      ).textContent,
+    ).toContain("Refresh recovery jobs to check progress.");
+    expect(startRecoveryOperation).toHaveBeenCalledOnce();
   });
 });

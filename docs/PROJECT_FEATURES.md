@@ -1538,6 +1538,7 @@ accessibility evidence.
 | Buyer mobile catalog                                  | Below 640px, banners and breadcrumbs are hidden, controls use compact spacing and a non-sticky toolbar, filters/sort share a row, product cards use one column at 320px and two from 360px, with responsive wider grids; desktop layout and 44px targets remain          |
 | Buyer navigation and Saved recovery                   | Native destinations retain browser tab actions; favorite loading, empty, and failed states are distinct, with retry after lookup failure                                                                                                                                 |
 | Buyer checkout and Buy Again                          | Cart/product counts are explicit; exact retry stays in Buyer-scoped memory; Buy Again preloads before mutation, reports adjusted final quantities, and prevents duplicate application until its preview is refreshed                                                     |
+| Checkout and operational action feedback              | Unknown checkout keeps its support reference and exact retry identity; confirmed sales validation, Admin order reads/writes, and Super Admin recovery actions distinguish rejection, accepted work, refresh failure, and uncertain outcomes                              |
 | Buyer category-filter stability                       | Sidebar and compact chips share bounded in-memory navigation facets; category changes retain ordering through pending requests, changed filter scopes hide old counts until refreshed, missing values stay unknown, and visible selection does not scroll the document   |
 | Admin upload and Super Admin feedback save protection | Keyboard-operable upload selection; review drafts survive background refresh; saving disables review fields and blocks dismissal                                                                                                                                         |
 | Super Admin cockpit and support shell                 | Severity-first triage with five queue states; four scoped business metrics; five closed reporting detail disclosures; same-period refresh retains successful data; native filter-aware links; `cockpitQueue` detail/history; bounded rail and reachable support launcher |
@@ -2166,6 +2167,13 @@ Catalog robustness owns `backend/app/modules/catalog/validation.py`,
 security decisions are in [Catalog robustness](./CATALOG_ROBUSTNESS.md).
 
 ### 24.2 Feature → files
+
+Outcome-aware action feedback is shared through
+`packages/shared/src/api/error-presentation.ts`; Buyer checkout is presented in
+`buyers-frontend/src/components/catalog/CartDrawer.tsx`, Admin order actions in
+`admin-frontend/src/components/dashboard/AdminOrderDetailModal.tsx`, sales
+commands in `admin-frontend/src/hooks/useSalesData.ts`, and recovery operations
+in `super-admin-frontend/src/components/RecoveryPanel.tsx`.
 
 The Admin Marketing Hub is the existing `section=business-content` workspace.
 Its shell entry and access boundary are in

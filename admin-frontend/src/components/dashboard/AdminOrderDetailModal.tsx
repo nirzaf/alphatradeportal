@@ -22,6 +22,7 @@ import {
   type TranslationKey,
 } from "@alphatrade/shared";
 import { RequestError } from "@alphatrade/shared/api";
+import { resolveErrorPresentation } from "@alphatrade/shared/api";
 import { AlertCircle, Check, Edit3, RotateCcw, Trash2, X } from "lucide-react";
 
 type Props = {
@@ -167,14 +168,14 @@ export default function AdminOrderDetailModal({
     action: () => Promise<unknown>;
   } | null>(null);
 
-  const loadDetail = useCallback(async () => {
+  const loadDetail = useCallback(async (): Promise<boolean | null> => {
     const requestSequence = ++detailRequestSequence.current;
     setLoadingDetail(true);
     setUserActionError(false);
     try {
       setError("");
       const data = await getAdminOrder(orderId);
-      if (requestSequence !== detailRequestSequence.current) return;
+      if (requestSequence !== detailRequestSequence.current) return null;
       // A mutation response is authoritative for this dialog. A follow-up
       // read can briefly observe the previous transaction while the response
       // dependency is committing; do not regress the visible state in that
@@ -204,13 +205,21 @@ export default function AdminOrderDetailModal({
       setModifyCustomReason("");
       setRejectCustomReason("");
       setRejectLegacyReason("");
+      return true;
     } catch (err) {
-      if (requestSequence !== detailRequestSequence.current) return;
-      setError(err instanceof Error ? err.message : t("unableLoad"));
+      if (requestSequence !== detailRequestSequence.current) return null;
+      const presentation = resolveErrorPresentation(err, {
+        operation: "read",
+        language,
+        fallback: "orderDetailLoadFailed",
+      });
+      setError(presentation.message);
+      setErrorRequestId(presentation.requestId);
+      return false;
     } finally {
       if (requestSequence === detailRequestSequence.current) setLoadingDetail(false);
     }
-  }, [orderId, t]);
+  }, [language, orderId]);
 
   useEffect(() => {
     void loadDetail();
@@ -233,7 +242,8 @@ export default function AdminOrderDetailModal({
           setDetail((current) => (current ? { ...current, status: mutationStatus } : current));
         }
       }
-      await loadDetail();
+      const refreshed = await loadDetail();
+      if (refreshed === false) setError(t("orderActionCompletedRefreshFailed"));
       onMutated();
     } catch (err) {
       setErrorRequestId(err instanceof RequestError ? err.requestId : null);
@@ -250,7 +260,22 @@ export default function AdminOrderDetailModal({
         }
         setLineFieldErrors({ quantity, fulfilled });
         setError(t("orderFieldRejectionSummary"));
-      } else setError(err instanceof Error ? err.message : t("unableLoad"));
+      } else {
+        const confirmedRejection =
+          err instanceof RequestError &&
+          err.status >= 400 &&
+          err.status < 500 &&
+          err.status !== 408 &&
+          err.status !== 429;
+        const presentation = resolveErrorPresentation(err, {
+          operation: "write",
+          outcome: confirmedRejection ? "rejected" : "unknown",
+          language,
+          fallback: "orderActionRejected",
+          unknownOutcomeFallback: "orderActionOutcomeUnknown",
+        });
+        setError(presentation.message);
+      }
       setUserActionError(true);
       setUserActionErrorAttempt((attempt) => attempt + 1);
     } finally {

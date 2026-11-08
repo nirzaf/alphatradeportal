@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Archive, Clock, Database, RefreshCw, ShieldAlert, ShieldCheck } from "lucide-react";
 import { AsyncButton, Dialog, useLanguage } from "@alphatrade/shared";
-import { RequestError } from "@alphatrade/shared/api";
+import { RequestError, resolveErrorPresentation } from "@alphatrade/shared/api";
 import * as api from "@/api/superAdmin";
 import {
   useSuperAdminRecoveryJobs,
@@ -59,6 +59,17 @@ function translatedStatus(status: string, t: ReturnType<typeof useLanguage>["t"]
   return t("unknown");
 }
 
+function requiresStepUp(cause: unknown): boolean {
+  return (
+    cause instanceof RequestError &&
+    [
+      "SUPER_ADMIN_STEP_UP_REQUIRED",
+      "SUPER_ADMIN_ELEVATION_EXPIRED",
+      "SUPER_ADMIN_ELEVATION_REQUIRED",
+    ].includes(cause.code || "")
+  );
+}
+
 export default function RecoveryPanel({ onStepUpRequired }: Props) {
   const { t, formatDate } = useLanguage();
   const summaryQuery = useSuperAdminRecoverySummary();
@@ -74,12 +85,18 @@ export default function RecoveryPanel({ onStepUpRequired }: Props) {
   const [confirmation, setConfirmation] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [actionOutcomeUnknown, setActionOutcomeUnknown] = useState(false);
   const loading = summaryQuery.isFetching || pointsQuery.isFetching || jobsQuery.isFetching;
   const queryError = summaryQuery.error ?? pointsQuery.error ?? jobsQuery.error;
   const queryErrorMessage = queryError
-    ? queryError instanceof Error
-      ? queryError.message
-      : t("recoveryLoadFailed")
+    ? requiresStepUp(queryError)
+      ? t("superAdminElevationRequired")
+      : resolveErrorPresentation(queryError, {
+          operation: "read",
+          language: "en",
+          fallback: "recoveryLoadFailed",
+        }).message
     : "";
 
   const load = useCallback(async () => {
@@ -88,37 +105,36 @@ export default function RecoveryPanel({ onStepUpRequired }: Props) {
       const results = await Promise.all([refetchSummary(), refetchPoints(), refetchJobs()]);
       const failed = results.find((result) => result.error);
       if (failed?.error) throw failed.error;
+      return true;
     } catch (cause) {
-      if (
-        cause instanceof RequestError &&
-        [
-          "SUPER_ADMIN_STEP_UP_REQUIRED",
-          "SUPER_ADMIN_ELEVATION_EXPIRED",
-          "SUPER_ADMIN_ELEVATION_REQUIRED",
-        ].includes(cause.code || "")
-      )
+      const stepUpRequired = requiresStepUp(cause);
+      if (stepUpRequired) {
         onStepUpRequired();
-      setError(cause instanceof Error ? cause.message : t("recoveryLoadFailed"));
+        setError(t("superAdminElevationRequired"));
+      } else {
+        setError(
+          resolveErrorPresentation(cause, {
+            operation: "read",
+            language: "en",
+            fallback: "recoveryLoadFailed",
+          }).message,
+        );
+      }
+      return false;
     }
   }, [onStepUpRequired, refetchJobs, refetchPoints, refetchSummary, t]);
 
   useEffect(() => {
     const cause = queryError;
-    if (
-      cause instanceof RequestError &&
-      [
-        "SUPER_ADMIN_STEP_UP_REQUIRED",
-        "SUPER_ADMIN_ELEVATION_EXPIRED",
-        "SUPER_ADMIN_ELEVATION_REQUIRED",
-      ].includes(cause.code || "")
-    )
-      onStepUpRequired();
+    if (requiresStepUp(cause)) onStepUpRequired();
   }, [onStepUpRequired, queryError]);
 
   const openAction = (next: Action) => {
     setReason("");
     setConfirmation("");
     setError("");
+    setNotice("");
+    setActionOutcomeUnknown(false);
     setAction(next);
   };
   const expected = action?.confirmation ?? "";
@@ -139,18 +155,29 @@ export default function RecoveryPanel({ onStepUpRequired }: Props) {
       if (action.kind === "validate" && action.jobId)
         await api.validateRecoveryJob(action.jobId, input);
       setAction(null);
-      await load();
+      setNotice(
+        (await load())
+          ? t("recoveryOperationAccepted")
+          : t("recoveryOperationAcceptedRefreshFailed"),
+      );
     } catch (cause) {
-      if (
+      const stepUpRequired = requiresStepUp(cause);
+      if (stepUpRequired) onStepUpRequired();
+      const confirmedRejection =
         cause instanceof RequestError &&
-        [
-          "SUPER_ADMIN_STEP_UP_REQUIRED",
-          "SUPER_ADMIN_ELEVATION_EXPIRED",
-          "SUPER_ADMIN_ELEVATION_REQUIRED",
-        ].includes(cause.code || "")
-      )
-        onStepUpRequired();
-      setError(cause instanceof Error ? cause.message : t("recoveryOperationFailed"));
+        cause.status >= 400 &&
+        cause.status < 500 &&
+        cause.status !== 408 &&
+        cause.status !== 429;
+      const presentation = resolveErrorPresentation(cause, {
+        operation: "write",
+        outcome: confirmedRejection ? "rejected" : "unknown",
+        language: "en",
+        fallback: "recoveryOperationRejected",
+        unknownOutcomeFallback: "recoveryOperationUnknown",
+      });
+      setError(stepUpRequired ? t("superAdminElevationRequired") : presentation.message);
+      if (!confirmedRejection) setActionOutcomeUnknown(true);
     } finally {
       setPending(false);
     }
@@ -179,6 +206,14 @@ export default function RecoveryPanel({ onStepUpRequired }: Props) {
         >
           {error}
         </div>
+      )}
+      {notice && (
+        <p
+          className="rounded-lg border border-success/20 bg-success-soft px-4 py-3 text-sm text-success-text"
+          role="status"
+        >
+          {notice}
+        </p>
       )}
       {!error && queryErrorMessage && (
         <div
@@ -458,12 +493,17 @@ export default function RecoveryPanel({ onStepUpRequired }: Props) {
               <AsyncButton
                 type="button"
                 pending={pending}
-                disabled={!canConfirm}
+                disabled={!canConfirm || actionOutcomeUnknown}
                 onClick={() => void runAction()}
               >
                 {t("confirm")}
               </AsyncButton>
             </div>
+            {actionOutcomeUnknown && (
+              <p className="text-sm text-warning-text" role="status">
+                {t("recoveryOperationUnknown")}
+              </p>
+            )}
           </div>
         </Dialog>
       )}

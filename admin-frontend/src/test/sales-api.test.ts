@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 const transport = vi.hoisted(() => ({ request: vi.fn(), requestFile: vi.fn() }));
-vi.mock("@alphatrade/shared/api", () => transport);
+vi.mock("@alphatrade/shared/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@alphatrade/shared/api")>()),
+  ...transport,
+}));
 import {
   createTarget,
   exportSales,
@@ -11,7 +14,14 @@ import {
   reverseAdjustment,
 } from "@/api/sales";
 import { readSalesQuery } from "@/components/dashboard/sales/salesState";
+import { salesErrorKey } from "@/hooks/useSalesData";
+import { RequestError } from "@alphatrade/shared/api";
 describe("owning sales client", () => {
+  it("labels a server-side command validation rejection as a rejected request, not a bad filter", () => {
+    expect(salesErrorKey(new RequestError("private details", 422, "VALIDATION_ERROR"))).toBe(
+      "salesActionRejected",
+    );
+  });
   it("uses repeated status filters and signals without numeric conversion", () => {
     const signal = new AbortController().signal;
     const f = readSalesQuery(
