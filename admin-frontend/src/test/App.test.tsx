@@ -1754,6 +1754,50 @@ describe("admin application workflows", () => {
     expect(unload.defaultPrevented).toBe(true);
   });
 
+  it.each([
+    { label: "a root error", field: "" },
+    { label: "an unknown nested field", field: "localized.ta.internal_selector" },
+  ])("summarizes $label without exposing server paths or messages", async ({ field }) => {
+    window.history.replaceState(null, "", "/?section=catalog");
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+    fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
+    const name = await screen.findByLabelText("Product name");
+    await waitFor(() => expect(name.closest("fieldset")?.disabled).toBe(false));
+    fireEvent.change(name, { target: { value: "Preserved product draft" } });
+    vi.mocked(patchProduct).mockRejectedValueOnce(
+      new RequestError(
+        "SQL internal field path and secret must not appear",
+        422,
+        "VALIDATION_ERROR",
+        {
+          errors: [
+            {
+              field,
+              message: "SQL internal field path and secret must not appear",
+              code: "value_error",
+            },
+          ],
+        },
+        "safe-reference",
+      ),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(
+      await screen.findAllByText(
+        "The server rejected one or more product fields. Review the product details and try again.",
+      ),
+    ).not.toHaveLength(0);
+    expect(document.body.textContent).not.toContain("internal_selector");
+    expect(document.body.textContent).not.toContain("SQL internal field path and secret");
+    expect((name as HTMLInputElement).value).toBe("Preserved product draft");
+  });
+
   it("queues selected image enhancement only once during rapid repeated clicks", async () => {
     const imageAsset = {
       imageId: 11,

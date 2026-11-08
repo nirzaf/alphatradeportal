@@ -520,6 +520,8 @@ export const en = {
   productCommercialDetails: "Pricing, promotions and ordering",
   oldPriceLabel: "Previous price (Rs.)",
   catalogInvalidField: "Check this value and try again.",
+  catalogFieldRejectionSummary:
+    "The server rejected one or more product fields. Review the product details and try again.",
   catalogOrderingInvalid:
     "Use a whole number within the supported range. Maximum must not be below minimum order.",
   catalogReloadLatest: "Reload latest",
@@ -1488,6 +1490,9 @@ export const en = {
   allStatuses: "All statuses",
   loadMoreOrders: "Load more orders",
   orderDetail: "ORDER DETAIL",
+  orderFieldRejectionSummary:
+    "The server rejected one or more order fields. Review the order details and try again.",
+  orderLineQuantityRejected: "This quantity was rejected. Enter a valid amount for this item.",
   deliveryAddress: "Delivery address",
   poReference: "PO reference",
   paymentTerms: "Payment terms",

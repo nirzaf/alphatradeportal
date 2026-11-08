@@ -973,22 +973,26 @@ function AdminDashboardContent({
       queryClient.setQueryData(queryKeys.adminProduct(response.product.id), response.product);
       await Promise.allSettled([refreshCatalog(), onPortalRefresh()]);
     } catch (error) {
-      reportServerProductErrors(error);
-      setCatalogError(catalogErrorMessage(error, t("unableSaveProduct")));
+      const hasUnmappedFields = reportServerProductErrors(error);
+      setCatalogError(
+        hasUnmappedFields
+          ? t("catalogFieldRejectionSummary")
+          : catalogErrorMessage(error, t("unableSaveProduct")),
+      );
     } finally {
       productCreateInFlight.current = false;
       setProductSaving(false);
     }
   }
 
-  function reportServerProductErrors(error: unknown) {
-    if (!(error instanceof RequestError)) return;
+  function reportServerProductErrors(error: unknown): boolean {
+    if (!(error instanceof RequestError)) return false;
     const errors: ProductFormErrors = {};
+    let hasUnmappedFields = false;
     for (const entry of error.fieldErrors) {
-      const field =
-        entry.field === "image_urls" || entry.field === "staged_upload_ids"
-          ? "images"
-          : entry.field;
+      const field = /^(image_urls|staged_upload_ids)(?:\.\d+)?$/.test(entry.field)
+        ? "images"
+        : entry.field;
       if (
         /^(sku|name|description|category|additional_category_ids|pack|price|price_unit|pieces_per_unit|custom_unit_label|stock|old_price|offer_price|offer_starts_at|offer_ends_at|badge|minimum_order|order_increment|max_quantity|featured_rank|images|localized\.(en|ta|si)\.(name|description|pack))$/.test(
           field,
@@ -1017,7 +1021,7 @@ function AdminDashboardContent({
         else if (customLabelError) message = t("customSellingUnitNameRequired");
         else if (priceReviewError) message = t("priceUnitChangeWarning");
         errors[field as keyof ProductFormErrors] = message;
-      }
+      } else hasUnmappedFields = true;
     }
     if (!Object.keys(errors).length && error.code) {
       const field =
@@ -1037,6 +1041,7 @@ function AdminDashboardContent({
             : catalogErrorMessage(error, t("catalogInvalidField"));
     }
     if (Object.keys(errors).length) reportProductValidation(errors);
+    return hasUnmappedFields;
   }
 
   function validateProductForm(
@@ -1993,8 +1998,12 @@ function AdminDashboardContent({
         // automatically rebasing its timestamp would permit stale overwrites.
         void queryClient.invalidateQueries({ queryKey: queryKeys.adminProduct(editingProduct.id) });
       }
-      reportServerProductErrors(error);
-      setCatalogError(catalogErrorMessage(error, t("unableSaveProduct")));
+      const hasUnmappedFields = reportServerProductErrors(error);
+      setCatalogError(
+        hasUnmappedFields
+          ? t("catalogFieldRejectionSummary")
+          : catalogErrorMessage(error, t("unableSaveProduct")),
+      );
     } finally {
       productEditInFlight.current = false;
       setProductSaving(false);
@@ -2086,8 +2095,12 @@ function AdminDashboardContent({
       await refreshCatalog();
       await onPortalRefresh();
     } catch (error) {
-      reportServerProductErrors(error);
-      setCatalogError(catalogErrorMessage(error, t("unableSaveProduct")));
+      const hasUnmappedFields = reportServerProductErrors(error);
+      setCatalogError(
+        hasUnmappedFields
+          ? t("catalogFieldRejectionSummary")
+          : catalogErrorMessage(error, t("unableSaveProduct")),
+      );
     } finally {
       setProductStatusSaving(false);
     }
