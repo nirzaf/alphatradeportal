@@ -1,9 +1,68 @@
 import { createAuthClient } from "better-auth/react";
 import { jwtClient, phoneNumberClient, twoFactorClient } from "better-auth/client/plugins";
 import { API_BASE_URL } from "../api/base-url";
+import { RequestError } from "../api/request-error";
 import { resolveAuthBaseURL } from "./base-url";
 import { normalizeSriLankanMobile } from "./phone";
 import { assertNormalAuthSession } from "./support-session";
+
+const REQUEST_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{7,63}$/;
+const ERROR_CODE_RE = /^[A-Z][A-Z0-9_]{0,63}$/;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function safeRequestId(value: unknown): string | null {
+  return typeof value === "string" && REQUEST_ID_RE.test(value.trim()) ? value.trim() : null;
+}
+
+function responseRequestId(response: Response): string | null {
+  return (
+    safeRequestId(response.headers.get("x-request-id")) ??
+    safeRequestId(response.headers.get("x-correlation-id"))
+  );
+}
+
+function normalizeAuthError(
+  value: unknown,
+  fallbackMessage: string,
+  statusOverride?: number,
+  requestId: string | null = null,
+): RequestError {
+  const source = isRecord(value) ? value : {};
+  const nestedError = isRecord(source.error) ? source.error : null;
+  const candidateStatus = statusOverride ?? source.status;
+  const status =
+    typeof candidateStatus === "number" &&
+    Number.isInteger(candidateStatus) &&
+    candidateStatus >= 0 &&
+    candidateStatus <= 599
+      ? candidateStatus
+      : 0;
+  const code = [source.code, nestedError?.code, source.error].find(
+    (candidate): candidate is string =>
+      typeof candidate === "string" && ERROR_CODE_RE.test(candidate),
+  );
+  const message =
+    (typeof source.message === "string" && source.message) ||
+    (typeof nestedError?.message === "string" && nestedError.message) ||
+    (typeof source.error === "string" && !ERROR_CODE_RE.test(source.error) && source.error) ||
+    fallbackMessage;
+  const reference =
+    safeRequestId(source.request_id) ?? safeRequestId(source.requestId) ?? requestId;
+
+  if (status === 0) {
+    return new RequestError(
+      "Authentication service is unavailable",
+      0,
+      "AUTH_TRANSPORT_FAILED",
+      null,
+      reference,
+    );
+  }
+  return new RequestError(message, status, code ?? null, null, reference);
+}
 
 type AuthResponseMetadata = {
   path: string;
@@ -35,23 +94,48 @@ export const authClient = createAuthClient({
   plugins: [jwtClient(), twoFactorClient(), phoneNumberClient()],
 });
 
-async function authRequest<T>(path: string, body: Record<string, unknown>): Promise<T> {
-  assertNormalAuthSession();
-  const response = await fetch(`${resolveAuthBaseURL(API_BASE_URL)}${path}`, {
-    method: "POST",
-    credentials: "include",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
+type AuthClientFetchOptions = NonNullable<Parameters<typeof authClient.phoneNumber.sendOtp>[1]>;
+
+async function authClientRequest(
+  send: (fetchOptions: AuthClientFetchOptions) => Promise<{ error: unknown }>,
+  fallbackMessage: string,
+): Promise<void> {
+  let requestId: string | null = null;
+  const result = await send({
+    onResponse: ({ response }) => {
+      requestId = responseRequestId(response);
+    },
   });
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const error = new Error(
-      payload.error?.message || payload.error || payload.message || "Authentication request failed",
-    ) as Error & { status?: number; code?: string };
-    error.status = response.status;
-    error.code = payload.code || payload.error?.code || payload.error;
-    throw error;
+  if (result.error) throw normalizeAuthError(result.error, fallbackMessage, undefined, requestId);
+}
+
+async function authRequest<T>(
+  path: string,
+  body?: Record<string, unknown>,
+  fallbackMessage = "Authentication request failed",
+): Promise<T> {
+  assertNormalAuthSession();
+  let response: Response;
+  try {
+    response = await fetch(`${resolveAuthBaseURL(API_BASE_URL)}${path}`, {
+      method: "POST",
+      credentials: "include",
+      ...(body === undefined
+        ? {}
+        : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+    });
+  } catch (cause) {
+    if (cause instanceof Error && cause.name === "AbortError") throw cause;
+    throw normalizeAuthError(cause, fallbackMessage);
   }
+  const payload: unknown = await response.json().catch(() => ({}));
+  if (!response.ok)
+    throw normalizeAuthError(
+      payload,
+      fallbackMessage,
+      response.status,
+      responseRequestId(response),
+    );
   return payload as T;
 }
 
@@ -62,7 +146,8 @@ export function registerBuyer(input: {
   email?: string;
 }) {
   const phoneNumber = normalizeSriLankanMobile(input.phoneNumber);
-  if (!phoneNumber) throw new Error("INVALID_PHONE_NUMBER");
+  if (!phoneNumber)
+    throw normalizeAuthError({ code: "INVALID_PHONE_NUMBER" }, "INVALID_PHONE_NUMBER", 400);
   return authRequest<{ otpRequired: true; maskedPhoneNumber: string; expiresIn: number }>(
     "/buyer/register",
     {
@@ -75,9 +160,12 @@ export function registerBuyer(input: {
 
 export async function sendPhoneOtp(value: string): Promise<void> {
   const phoneNumber = normalizeSriLankanMobile(value);
-  if (!phoneNumber) throw new Error("INVALID_PHONE_NUMBER");
-  const result = await authClient.phoneNumber.sendOtp({ phoneNumber });
-  if (result.error) throw new Error(result.error.message || "OTP_SEND_FAILED");
+  if (!phoneNumber)
+    throw normalizeAuthError({ code: "INVALID_PHONE_NUMBER" }, "INVALID_PHONE_NUMBER", 400);
+  await authClientRequest(
+    (fetchOptions) => authClient.phoneNumber.sendOtp({ phoneNumber }, fetchOptions),
+    "OTP_SEND_FAILED",
+  );
 }
 
 export async function verifyPhoneOtp(
@@ -86,16 +174,23 @@ export async function verifyPhoneOtp(
   updatePhoneNumber = false,
 ): Promise<void> {
   const phoneNumber = normalizeSriLankanMobile(value);
-  if (!phoneNumber) throw new Error("INVALID_PHONE_NUMBER");
-  const result = await authClient.phoneNumber.verify({ phoneNumber, code, updatePhoneNumber });
-  if (result.error) throw new Error(result.error.message || "INVALID_OTP");
+  if (!phoneNumber)
+    throw normalizeAuthError({ code: "INVALID_PHONE_NUMBER" }, "INVALID_PHONE_NUMBER", 400);
+  await authClientRequest(
+    (fetchOptions) =>
+      authClient.phoneNumber.verify({ phoneNumber, code, updatePhoneNumber }, fetchOptions),
+    "INVALID_OTP",
+  );
 }
 
 export async function requestPhonePasswordReset(value: string): Promise<void> {
   const phoneNumber = normalizeSriLankanMobile(value);
-  if (!phoneNumber) throw new Error("INVALID_PHONE_NUMBER");
-  const result = await authClient.phoneNumber.requestPasswordReset({ phoneNumber });
-  if (result.error) throw new Error(result.error.message || "OTP_SEND_FAILED");
+  if (!phoneNumber)
+    throw normalizeAuthError({ code: "INVALID_PHONE_NUMBER" }, "INVALID_PHONE_NUMBER", 400);
+  await authClientRequest(
+    (fetchOptions) => authClient.phoneNumber.requestPasswordReset({ phoneNumber }, fetchOptions),
+    "OTP_SEND_FAILED",
+  );
 }
 
 export async function resetPasswordByPhone(
@@ -104,9 +199,13 @@ export async function resetPasswordByPhone(
   newPassword: string,
 ): Promise<void> {
   const phoneNumber = normalizeSriLankanMobile(value);
-  if (!phoneNumber) throw new Error("INVALID_PHONE_NUMBER");
-  const result = await authClient.phoneNumber.resetPassword({ phoneNumber, otp, newPassword });
-  if (result.error) throw new Error(result.error.message || "PASSWORD_RESET_FAILED");
+  if (!phoneNumber)
+    throw normalizeAuthError({ code: "INVALID_PHONE_NUMBER" }, "INVALID_PHONE_NUMBER", 400);
+  await authClientRequest(
+    (fetchOptions) =>
+      authClient.phoneNumber.resetPassword({ phoneNumber, otp, newPassword }, fetchOptions),
+    "PASSWORD_RESET_FAILED",
+  );
 }
 
 export function requestBuyerEmailVerification(
@@ -120,27 +219,11 @@ export function requestBuyerEmailVerification(
 }
 
 export async function requestSuperAdminOtp(): Promise<{ expiresIn: number }> {
-  assertNormalAuthSession();
-  const response = await fetch(`${resolveAuthBaseURL(API_BASE_URL)}/super-admin/request-otp`, {
-    method: "POST",
-    credentials: "include",
-  });
-  const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.error || "Unable to send verification code");
-  return body;
+  return authRequest("/super-admin/request-otp", undefined, "Unable to send verification code");
 }
 
 export async function verifySuperAdminOtp(code: string): Promise<{ elevatedUntil: number }> {
-  assertNormalAuthSession();
-  const response = await fetch(`${resolveAuthBaseURL(API_BASE_URL)}/super-admin/verify-otp`, {
-    method: "POST",
-    credentials: "include",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ code }),
-  });
-  const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.error || "Invalid verification code");
-  return body;
+  return authRequest("/super-admin/verify-otp", { code }, "Invalid verification code");
 }
 
 export async function completeStaffPassword(
@@ -151,24 +234,9 @@ export async function completeStaffPassword(
 }
 
 export async function requestAdminOtp(): Promise<{ expiresIn: number }> {
-  assertNormalAuthSession();
-  const response = await fetch(`${resolveAuthBaseURL(API_BASE_URL)}/admin/request-otp`, {
-    method: "POST",
-    credentials: "include",
-  });
-  const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.error || "Unable to send verification code");
-  return body;
+  return authRequest("/admin/request-otp", undefined, "Unable to send verification code");
 }
 
 export async function verifyAdminOtp(code: string): Promise<void> {
-  assertNormalAuthSession();
-  const response = await fetch(`${resolveAuthBaseURL(API_BASE_URL)}/admin/verify-otp`, {
-    method: "POST",
-    credentials: "include",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ code }),
-  });
-  const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.error || "Invalid verification code");
+  await authRequest("/admin/verify-otp", { code }, "Invalid verification code");
 }
