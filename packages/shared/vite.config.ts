@@ -29,6 +29,7 @@ export default defineConfig({
         "src/utils/categoryHierarchy.ts",
         "src/api/client.ts",
         "src/api/request-error.ts",
+        "src/api/error-presentation.ts",
         "src/api/auth.ts",
         "src/api/catalog.ts",
         "src/api/analytics.ts",
