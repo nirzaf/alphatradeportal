@@ -255,6 +255,13 @@ The release invariant is now:
 - `pnpm run check:compose` fails if the E2E command contains a runtime
   dependency installation.
 
+The root [`.dockerignore`](../.dockerignore) excludes host virtual environments,
+runner caches, coverage reports, and generated test artifacts from image build
+contexts. These are not image inputs; keep required source and tracked assets
+included. Recheck the E2E image build after changing these exclusions. On
+2026-11-08, the local E2E build context fell from 718 MB to 63.39 MB (about 91%);
+this is a local measurement, not a hosted-runner timing claim.
+
 When this failure signature appears, inspect the actual Dockerfile and Compose
 command first. Keep native compilation out of production images unless the
 service truly needs it and the toolchain/build is deliberately provisioned.
