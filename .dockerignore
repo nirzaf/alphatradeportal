@@ -1,5 +1,11 @@
 .git
 .next
+.venv
+.runner-cache
+.pytest_cache
+.test-artifacts
+test-artifacts
+**/coverage
 node_modules
 buyers-frontend/node_modules
 buyers-frontend/dist
