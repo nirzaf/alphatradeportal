@@ -414,7 +414,6 @@ export default function ProductFormFields({
             <small
               id="product-name-error"
               className="block text-xs font-semibold text-red-600 mt-1"
-              role="alert"
             >
               {localizedError("name")}
             </small>
@@ -441,7 +440,6 @@ export default function ProductFormFields({
           {localizedError("description") && (
             <small
               id="product-description-error"
-              role="alert"
               className="block text-xs font-semibold text-red-600"
             >
               {localizedError("description")}
@@ -467,9 +465,7 @@ export default function ProductFormFields({
             disabled={!access.can("catalog.write")}
           />
           {localizedError("pack") && (
-            <small id="product-localized-pack-error" role="alert">
-              {localizedError("pack")}
-            </small>
+            <small id="product-localized-pack-error">{localizedError("pack")}</small>
           )}
         </label>
       </div>
@@ -507,11 +503,7 @@ export default function ProductFormFields({
           </div>
         )}
         {selectedCategoryIsUnresolved && (
-          <p
-            id="product-category-warning"
-            role="alert"
-            className="text-xs leading-relaxed text-amber-800"
-          >
+          <p id="product-category-warning" className="text-xs leading-relaxed text-amber-800">
             {currentCategory
               ? t("categoryHierarchyUnavailable", { category: value.category })
               : t("categoryMissingHint", { category: value.category })}
@@ -825,11 +817,7 @@ export default function ProductFormFields({
             disabled={!access.can("catalog.write")}
           />
           {errors.additional_category_ids && (
-            <p
-              id="additional-categories-error"
-              role="alert"
-              className="text-xs font-semibold text-red-600"
-            >
+            <p id="additional-categories-error" className="text-xs font-semibold text-red-600">
               {errors.additional_category_ids}
             </p>
           )}
@@ -968,7 +956,6 @@ export default function ProductFormFields({
           {errors.price_unit && (
             <small
               id="product-price-unit-error"
-              role="alert"
               className="block text-xs font-semibold text-red-600"
             >
               {errors.price_unit}
@@ -1006,11 +993,7 @@ export default function ProductFormFields({
                 disabled={!canChangeField("pieces_per_unit")}
               />
               {errors.pieces_per_unit && (
-                <small
-                  id="pieces-per-unit-error"
-                  role="alert"
-                  className="block text-xs text-red-600"
-                >
+                <small id="pieces-per-unit-error" className="block text-xs text-red-600">
                   {errors.pieces_per_unit}
                 </small>
               )}
@@ -1032,11 +1015,7 @@ export default function ProductFormFields({
                   disabled={!canChangeField("custom_unit_label")}
                 />
                 {errors.custom_unit_label && (
-                  <small
-                    id="custom-unit-name-error"
-                    role="alert"
-                    className="block text-xs text-red-600"
-                  >
+                  <small id="custom-unit-name-error" className="block text-xs text-red-600">
                     {errors.custom_unit_label}
                   </small>
                 )}
@@ -1127,7 +1106,6 @@ export default function ProductFormFields({
             {errors.low_stock_threshold && (
               <small
                 id="product-low-stock-threshold-error"
-                role="alert"
                 className="block font-semibold text-red-600"
               >
                 {errors.low_stock_threshold}
@@ -1168,7 +1146,7 @@ export default function ProductFormFields({
                 disabled={!canChangeField(field)}
               />
               {errors[field] && (
-                <small id={`product-${field}-error`} role="alert" className="block text-red-600">
+                <small id={`product-${field}-error`} className="block text-red-600">
                   {errors[field]}
                 </small>
               )}
@@ -1233,7 +1211,6 @@ export default function ProductFormFields({
               {errors[field] && (
                 <small
                   id={`product-${field}-error`}
-                  role="alert"
                   className="block text-xs font-semibold text-red-600"
                 >
                   {errors[field]}
@@ -1274,9 +1251,7 @@ export default function ProductFormFields({
         </div>
         <small className="block text-[11px] text-slate-500 mb-3">{t("productImagesHint")}</small>
         {errors.images && (
-          <small className="block text-xs font-semibold text-red-600 mb-3" role="alert">
-            {errors.images}
-          </small>
+          <small className="block text-xs font-semibold text-red-600 mb-3">{errors.images}</small>
         )}
 
         <div className="flex flex-wrap items-center gap-2.5 mb-3">

@@ -2218,6 +2218,7 @@ export const si = {
   viewFullImage: "සම්පූර්ණ පින්තූරය බලන්න",
   copyImageUrl: "පින්තූර සබැඳිය පිටපත් කරන්න",
   copiedToClipboard: "ක්ලිප්බෝඩ් එකට පිටපත් විය",
+  copyRequestReference: "සහාය යොමුව පිටපත් කරන්න",
   usedInProducts: "භාණ්ඩ {count} ක භාවිත වේ",
   applyEnhancement: "වැඩිදියුණු කිරීම යොදන්න",
   revertEnhancement: "වැඩිදියුණු කිරීම ඉවත් කරන්න",

@@ -1745,6 +1745,20 @@ describe("admin application workflows", () => {
     expect((translated as HTMLInputElement).value).toBe("தேநீர்");
     expect(translated.getAttribute("aria-invalid")).toBe("true");
     await waitFor(() => expect(document.activeElement).toBe(translated));
+    const errorSummary = screen.getByRole("region", {
+      name: "Unable to save product. Check the fields and try again.",
+    });
+    expect(errorSummary.textContent).toContain("field-id");
+    const originalClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Copy support reference" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("field-id"));
+    if (originalClipboard) Object.defineProperty(navigator, "clipboard", originalClipboard);
+    else Reflect.deleteProperty(navigator, "clipboard");
     expect(patchProduct).toHaveBeenCalledWith(
       1,
       expect.objectContaining({ price: "19.99", old_price: "20.00" }),

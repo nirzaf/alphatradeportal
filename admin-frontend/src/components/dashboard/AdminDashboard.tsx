@@ -462,6 +462,8 @@ function AdminDashboardContent({
   const [actionError, setActionError] = useState("");
   const [buyerCleanupPending, setBuyerCleanupPending] = useState(false);
   const [catalogError, setCatalogError] = useState("");
+  const [productEditorRequestId, setProductEditorRequestId] = useState<string | null>(null);
+  const [productReferenceCopied, setProductReferenceCopied] = useState(false);
   // Success feedback (for example a generated SKU). Kept apart from catalogError
   // so it never renders in the error alert channel.
   const [productNotice, setProductNotice] = useState("");
@@ -685,7 +687,7 @@ function AdminDashboardContent({
     setPickerTarget(null);
   }
 
-  function catalogErrorMessage(error: unknown, fallback: string) {
+  function catalogErrorMessage(error: unknown, fallback: string, includeRequestReference = true) {
     if (error instanceof RequestError) {
       const localizedByCode: Record<string, string> = {
         CATEGORY_ALREADY_EXISTS: t("categoryAlreadyExists"),
@@ -735,12 +737,26 @@ function AdminDashboardContent({
       };
       if (error.status === 0) return t("catalogSaveUncertain");
       if (error.code && localizedByCode[error.code])
-        return `${localizedByCode[error.code]}${error.requestId ? ` (${error.requestId})` : ""}`;
-      const localizedStableError = localizeErrorCode(language, error.code, error.requestId);
+        return `${localizedByCode[error.code]}${includeRequestReference && error.requestId ? ` (${error.requestId})` : ""}`;
+      const localizedStableError = localizeErrorCode(
+        language,
+        error.code,
+        includeRequestReference ? error.requestId : null,
+      );
       if (localizedStableError) return localizedStableError;
-      return t("errorGeneric", { requestId: error.requestId || "—" });
+      return includeRequestReference
+        ? t("errorGeneric", { requestId: error.requestId || "—" })
+        : fallback;
     }
     return error instanceof Error ? error.message : fallback;
+  }
+
+  function copyProductRequestReference() {
+    if (!productEditorRequestId) return;
+    void navigator.clipboard
+      .writeText(productEditorRequestId)
+      .then(() => setProductReferenceCopied(true))
+      .catch(() => setProductReferenceCopied(false));
   }
 
   function updateQuery(updates: Record<string, AdminQueryUpdate>) {
@@ -940,6 +956,8 @@ function AdminDashboardContent({
     reportProductValidation(errors);
     if (Object.keys(errors).length || skuAvailable === false) return;
     productCreateInFlight.current = true;
+    setProductEditorRequestId(null);
+    setProductReferenceCopied(false);
     setProductSaving(true);
     try {
       setCatalogError("");
@@ -973,11 +991,13 @@ function AdminDashboardContent({
       queryClient.setQueryData(queryKeys.adminProduct(response.product.id), response.product);
       await Promise.allSettled([refreshCatalog(), onPortalRefresh()]);
     } catch (error) {
+      setProductEditorRequestId(error instanceof RequestError ? error.requestId : null);
+      setProductReferenceCopied(false);
       const hasUnmappedFields = reportServerProductErrors(error);
       setCatalogError(
         hasUnmappedFields
           ? t("catalogFieldRejectionSummary")
-          : catalogErrorMessage(error, t("unableSaveProduct")),
+          : catalogErrorMessage(error, t("unableSaveProduct"), false),
       );
     } finally {
       productCreateInFlight.current = false;
@@ -1926,6 +1946,8 @@ function AdminDashboardContent({
     reportProductValidation(errors);
     if (Object.keys(errors).length) return;
     productEditInFlight.current = true;
+    setProductEditorRequestId(null);
+    setProductReferenceCopied(false);
     setProductSaving(true);
     try {
       setCatalogError("");
@@ -1992,6 +2014,8 @@ function AdminDashboardContent({
         updateQuery({ productId: productIdToReopen });
       }
     } catch (error) {
+      setProductEditorRequestId(error instanceof RequestError ? error.requestId : null);
+      setProductReferenceCopied(false);
       if (error instanceof RequestError && error.code === "PRODUCT_EDIT_CONFLICT") {
         setProductConflict(true);
         // Refresh the cache for reopening. Keep the draft's original version;
@@ -2002,7 +2026,7 @@ function AdminDashboardContent({
       setCatalogError(
         hasUnmappedFields
           ? t("catalogFieldRejectionSummary")
-          : catalogErrorMessage(error, t("unableSaveProduct")),
+          : catalogErrorMessage(error, t("unableSaveProduct"), false),
       );
     } finally {
       productEditInFlight.current = false;
@@ -2746,6 +2770,8 @@ function AdminDashboardContent({
                 onAddProduct={() => {
                   dialogGeneration.current += 1;
                   setCatalogError("");
+                  setProductEditorRequestId(null);
+                  setProductReferenceCopied(false);
                   setProductFormErrors({});
                   setProductValidationAttempt(0);
                   setStagedUploads([]);
@@ -2791,10 +2817,26 @@ function AdminDashboardContent({
                     <form onSubmit={handleAddProduct} className="space-y-6">
                       {productEditorError && (
                         <div
-                          className="p-3 rounded-xl border border-red-200 bg-red-50 text-red-700 text-xs"
-                          role="alert"
+                          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700 [overflow-wrap:anywhere]"
+                          role={Object.values(productFormErrors).some(Boolean) ? "region" : "alert"}
+                          aria-label={productEditorError}
                         >
-                          {productEditorError}
+                          <span>{productEditorError}</span>
+                          {productEditorRequestId && (
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span>{productEditorRequestId}</span>
+                              <button
+                                type="button"
+                                className="min-h-11 underline"
+                                onClick={copyProductRequestReference}
+                              >
+                                {t("copyRequestReference")}
+                              </button>
+                              {productReferenceCopied && (
+                                <span role="status">{t("copiedToClipboard")}</span>
+                              )}
+                            </div>
+                          )}
                         </div>
                       )}
                       {productNotice && (
@@ -2942,10 +2984,26 @@ function AdminDashboardContent({
                     <form onSubmit={handleSaveEditProduct} className="space-y-6">
                       {(productEditorError || productDetailError) && (
                         <div
-                          className="p-3 rounded-xl border border-red-200 bg-red-50 text-red-700 text-xs"
-                          role="alert"
+                          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700 [overflow-wrap:anywhere]"
+                          role={Object.values(productFormErrors).some(Boolean) ? "region" : "alert"}
+                          aria-label={productEditorError || productDetailError}
                         >
-                          {productEditorError || productDetailError}
+                          <span>{productEditorError || productDetailError}</span>
+                          {productEditorRequestId && productEditorError && (
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span>{productEditorRequestId}</span>
+                              <button
+                                type="button"
+                                className="min-h-11 underline"
+                                onClick={copyProductRequestReference}
+                              >
+                                {t("copyRequestReference")}
+                              </button>
+                              {productReferenceCopied && (
+                                <span role="status">{t("copiedToClipboard")}</span>
+                              )}
+                            </div>
+                          )}
                         </div>
                       )}
                       {productConflict && (

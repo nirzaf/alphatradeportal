@@ -2226,6 +2226,7 @@ export const en = {
   viewFullImage: "View full image",
   copyImageUrl: "Copy image link",
   copiedToClipboard: "Copied to clipboard",
+  copyRequestReference: "Copy support reference",
   usedInProducts: "Used in {count} product(s)",
   applyEnhancement: "Apply enhancement",
   revertEnhancement: "Revert enhancement",
