@@ -63,7 +63,7 @@ export function salesErrorKey(error: unknown): TranslationKey {
     if (error.status === 409) return "salesConflict";
     if (error.status === 413) return "salesExportLarge";
     if (error.status === 401 || error.status === 403) return "accessForbidden";
-    if (error.status === 422) return "salesInvalidFilter";
+    if (error.status === 422) return "salesActionRejected";
   }
   return "salesUnknownOutcome";
 }

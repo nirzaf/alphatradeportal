@@ -1330,13 +1330,18 @@ describe("buyer catalog and cart", () => {
   });
 
   it.each([
-    { code: "INSUFFICIENT_STOCK", expected: /not enough stock/i },
-    { code: "UNKNOWN_FAILURE", expected: /Try again.*Reference: checkout-ref-123/i },
+    { code: "INSUFFICIENT_STOCK", status: 409, expected: /not enough stock/i },
+    { code: "UNKNOWN_FAILURE", status: 409, expected: /Try again.*Reference: checkout-ref-123/i },
+    {
+      code: "UNRECOGNIZED_FAILURE",
+      status: 503,
+      expected: /Order status is not confirmed.*Reference: checkout-ref-123/i,
+    },
   ])(
     "shows recoverable checkout error $code inside the review dialog",
-    async ({ code, expected }) => {
+    async ({ code, status, expected }) => {
       vi.mocked(submitOrder).mockRejectedValueOnce(
-        new RequestError("internal server detail", 409, code, null, "checkout-ref-123"),
+        new RequestError("internal server detail", status, code, null, "checkout-ref-123"),
       );
       const onClose = vi.fn();
       const showToast = vi.fn();
@@ -1367,8 +1372,11 @@ describe("buyer catalog and cart", () => {
       expect(onClose).not.toHaveBeenCalled();
       expect(showToast).not.toHaveBeenCalled();
       expect(
-        (screen.getByRole("button", { name: /Confirm and submit order/i }) as HTMLButtonElement)
-          .disabled,
+        (
+          screen.getByRole("button", {
+            name: status >= 500 ? /Retry same order/i : /Confirm and submit order/i,
+          }) as HTMLButtonElement
+        ).disabled,
       ).toBe(false);
     },
   );

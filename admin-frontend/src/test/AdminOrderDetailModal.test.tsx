@@ -165,7 +165,9 @@ describe("admin order detail", () => {
   it("keeps a post-action background refresh failure polite and unfocused", async () => {
     orderApi.getAdminOrder
       .mockResolvedValueOnce(submittedOrder)
-      .mockRejectedValueOnce(new RequestError("Read failed", 503, "SERVICE_UNAVAILABLE"));
+      .mockRejectedValueOnce(
+        new RequestError("Read failed", 503, "SERVICE_UNAVAILABLE", null, "order-read-17"),
+      );
     orderApi.approveOrder.mockResolvedValue(undefined);
     render(
       <LanguageProvider>
@@ -175,9 +177,45 @@ describe("admin order detail", () => {
 
     await screen.findByText("Ceylon Tea");
     fireEvent.click(screen.getByRole("button", { name: /^Approve$/i }));
-    const notice = await screen.findByRole("status", { name: "Read failed" });
-    expect(notice.textContent).toContain("Read failed");
+    const notice = await screen.findByRole("status", {
+      name: /order update succeeded/i,
+    });
+    expect(notice.textContent).toContain("The order update succeeded");
+    expect(notice.textContent).toContain("order-read-17");
+    expect(notice.textContent).not.toContain("Read failed");
     expect(document.activeElement).not.toBe(notice);
+  });
+
+  it("separates an unconfirmed order write from a confirmed validation rejection", async () => {
+    orderApi.getAdminOrder.mockResolvedValue(submittedOrder);
+    orderApi.approveOrder
+      .mockRejectedValueOnce(
+        new RequestError("private server detail", 503, "NEW_INTERNAL_CODE", null, "order-write-9"),
+      )
+      .mockRejectedValueOnce(
+        new RequestError(
+          "private validation detail",
+          422,
+          "VALIDATION_ERROR",
+          null,
+          "order-write-10",
+        ),
+      );
+    render(
+      <LanguageProvider>
+        <AdminOrderDetailModal orderId={21} onClose={vi.fn()} onMutated={vi.fn()} />
+      </LanguageProvider>,
+    );
+    await screen.findByText("Ceylon Tea");
+    fireEvent.click(screen.getByRole("button", { name: /^Approve$/i }));
+    const uncertain = await screen.findByRole("region", { name: /status is not confirmed/i });
+    expect(uncertain.textContent).toContain("order-write-9");
+    expect(uncertain.textContent).not.toContain("private server detail");
+
+    fireEvent.click(screen.getByRole("button", { name: /^Approve$/i }));
+    const rejected = await screen.findByRole("region", { name: /update was rejected/i });
+    expect(rejected.textContent).toContain("order-write-10");
+    expect(rejected.textContent).not.toContain("private validation detail");
   });
 
   it("keeps approval direct and confirms structured rejections", async () => {

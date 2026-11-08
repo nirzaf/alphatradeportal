@@ -276,21 +276,23 @@ export default function CartDrawer({
         cause instanceof RequestError
           ? localizeErrorCode(language, cause.code, cause.requestId)
           : null;
-      setOrderError(
-        localized ||
-          (cause instanceof RequestError && cause.requestId
-            ? t("orderFailedWithReference", { requestId: cause.requestId })
-            : t("orderFailed")),
-      );
       const outcomeMayBeUnknown =
         !(cause instanceof RequestError) ||
         cause.status === 0 ||
         cause.status >= 500 ||
         cause.status === 408 ||
         cause.status === 429;
-      if (outcomeMayBeUnknown) {
-        setOrderError(t("orderOutcomeUnknown"));
-      } else {
+      setOrderError(
+        localized ||
+          (outcomeMayBeUnknown
+            ? cause instanceof RequestError && cause.requestId
+              ? t("orderOutcomeUnknownWithReference", { requestId: cause.requestId })
+              : t("orderOutcomeUnknown")
+            : cause instanceof RequestError && cause.requestId
+              ? t("orderFailedWithReference", { requestId: cause.requestId })
+              : t("orderFailed")),
+      );
+      if (!outcomeMayBeUnknown) {
         setPendingSubmission(null);
         setCheckoutLocked(false);
       }

@@ -1017,6 +1017,15 @@ export const en = {
   submitOrder: "Submit order",
   orderSubmitted: "Order #{id} submitted successfully!",
   orderOutcomeUnknown: "Order status unknown. Retry this same order.",
+  orderOutcomeUnknownWithReference:
+    "Order status is not confirmed. Retry this same order. Reference: {requestId}",
+  orderDetailLoadFailed:
+    "Order details could not be refreshed. Reopen the order and check its status.",
+  orderActionCompletedRefreshFailed:
+    "The order update succeeded, but its details could not be refreshed. Reopen the order to verify its current status.",
+  orderActionRejected: "The order update was rejected. Review the order and try again.",
+  orderActionOutcomeUnknown:
+    "The order update status is not confirmed. Reopen the order and check its status before trying again.",
   retryExactOrder: "Retry same order",
   viewOrder: "View order",
   orderFailed: "Failed to submit order. Please try again.",
@@ -1595,6 +1604,14 @@ export const en = {
     "This starts a fixed, audited host operation. It does not expose backup files or accept shell commands.",
   recoveryLoadFailed: "Unable to load backup and recovery status.",
   recoveryOperationFailed: "The recovery operation could not be started.",
+  recoveryOperationAccepted:
+    "The recovery request was accepted. Check the recovery jobs for its status.",
+  recoveryOperationAcceptedRefreshFailed:
+    "The recovery request was accepted, but its status could not be refreshed. Refresh recovery jobs to check progress.",
+  recoveryOperationRejected:
+    "The recovery request was rejected. Review the details before trying again.",
+  recoveryOperationUnknown:
+    "The recovery request status is not confirmed. Do not start it again until you refresh and check recovery jobs.",
   syncRecentMedia: "Sync recent media",
   fullMediaReconcile: "Full media reconcile",
   verifyBackups: "Verify backups",
@@ -2439,6 +2456,7 @@ export const en = {
   salesReason: "Reason (10–500 characters)",
   salesVersion: "Version",
   salesConflict: "The record changed. Reload and review before submitting again.",
+  salesActionRejected: "The sales request was rejected. Review the entered values and try again.",
   salesUnknownOutcome:
     "Outcome is unconfirmed. Refresh history before retrying the same operation; do not create a replacement.",
   salesClosed: "Closed period: goals cannot be amended.",
