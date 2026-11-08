@@ -2311,6 +2311,7 @@ export const ta = {
   viewFullImage: "முழுப் படத்தைப் பார்க்கவும்",
   copyImageUrl: "பட இணைப்பை நகலெடு",
   copiedToClipboard: "கிளிப்போர்டுக்கு நகலெடுக்கப்பட்டது",
+  copyRequestReference: "ஆதரவு குறிப்பை நகலெடு",
   usedInProducts: "{count} தயாரிப்புகளில் பயன்படுத்தப்படுகிறது",
   applyEnhancement: "மேம்பாட்டைப் பயன்படுத்து",
   revertEnhancement: "மேம்பாட்டைத் திரும்பப்பெறு",

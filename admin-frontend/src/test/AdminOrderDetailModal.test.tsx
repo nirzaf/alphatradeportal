@@ -102,15 +102,21 @@ describe("admin order detail", () => {
   it("maps an array-row validation error to its quantity control and preserves the draft", async () => {
     orderApi.getAdminOrder.mockResolvedValue(submittedOrder);
     orderApi.alterOrder.mockRejectedValueOnce(
-      new RequestError("Internal validation detail must not be shown", 422, "VALIDATION_ERROR", {
-        errors: [
-          {
-            field: "items.0.quantity",
-            message: "Internal validation detail must not be shown",
-            code: "greater_than_equal",
-          },
-        ],
-      }),
+      new RequestError(
+        "Internal validation detail must not be shown",
+        422,
+        "VALIDATION_ERROR",
+        {
+          errors: [
+            {
+              field: "items.0.quantity",
+              message: "Internal validation detail must not be shown",
+              code: "greater_than_equal",
+            },
+          ],
+        },
+        "support-reference-42",
+      ),
     );
     render(
       <LanguageProvider>
@@ -128,7 +134,9 @@ describe("admin order detail", () => {
       }),
     );
 
-    const summary = await screen.findByRole("alert");
+    const summary = await screen.findByRole("region", {
+      name: "The server rejected one or more order fields. Review the order details and try again.",
+    });
     expect(summary.textContent).toContain(
       "The server rejected one or more order fields. Review the order details and try again.",
     );
@@ -139,6 +147,37 @@ describe("admin order detail", () => {
       screen.getByText("This quantity was rejected. Enter a valid amount for this item."),
     ).toBeTruthy();
     expect((quantity as HTMLInputElement).value).toBe("2");
+    await waitFor(() => expect(document.activeElement).toBe(summary));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(summary.textContent).toContain("support-reference-42");
+    const originalClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Copy support reference" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("support-reference-42"));
+    if (originalClipboard) Object.defineProperty(navigator, "clipboard", originalClipboard);
+    else Reflect.deleteProperty(navigator, "clipboard");
+  });
+
+  it("keeps a post-action background refresh failure polite and unfocused", async () => {
+    orderApi.getAdminOrder
+      .mockResolvedValueOnce(submittedOrder)
+      .mockRejectedValueOnce(new RequestError("Read failed", 503, "SERVICE_UNAVAILABLE"));
+    orderApi.approveOrder.mockResolvedValue(undefined);
+    render(
+      <LanguageProvider>
+        <AdminOrderDetailModal orderId={21} onClose={vi.fn()} onMutated={vi.fn()} />
+      </LanguageProvider>,
+    );
+
+    await screen.findByText("Ceylon Tea");
+    fireEvent.click(screen.getByRole("button", { name: /^Approve$/i }));
+    const notice = await screen.findByRole("status", { name: "Read failed" });
+    expect(notice.textContent).toContain("Read failed");
+    expect(document.activeElement).not.toBe(notice);
   });
 
   it("keeps approval direct and confirms structured rejections", async () => {

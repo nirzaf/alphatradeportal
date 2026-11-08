@@ -352,7 +352,46 @@ describe("ProductFormFields localization tabs", () => {
     const search = screen.getByRole("searchbox", { name: "Search categories" });
     expect(search.getAttribute("aria-describedby")).toBe("additional-categories-error");
     expect(screen.getAllByText(error)).toHaveLength(1);
-    expect(screen.getByRole("alert").id).toBe("additional-categories-error");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText(error).id).toBe("additional-categories-error");
+  });
+
+  it("associates multiple field errors and focuses one field without multiple alerts", async () => {
+    const view = renderFields(baseValue, {
+      name: "Enter a product name.",
+      pack: "Enter a pack size.",
+    });
+    view.rerender(
+      <LanguageProvider fixedLanguage="en">
+        <ProductFormFields
+          value={baseValue}
+          categories={categories}
+          errors={{ name: "Enter a product name.", pack: "Enter a pack size." }}
+          validationAttempt={1}
+          skuEditable={false}
+          imageUploading={false}
+          pendingPreviews={[]}
+          onFieldChange={vi.fn()}
+          onPriceUnitChange={vi.fn()}
+          onAdditionalCategoriesChange={vi.fn()}
+          onImageUpload={vi.fn()}
+          onRemoveImage={vi.fn()}
+        />
+      </LanguageProvider>,
+    );
+
+    const name = screen.getByRole("textbox", {
+      name: /Product name Enter a product name/,
+    }) as HTMLInputElement;
+    const pack = screen.getByRole("textbox", {
+      name: /Pack size Enter a pack size/,
+    }) as HTMLInputElement;
+    await waitFor(() => expect(document.activeElement).toBe(name));
+    expect(name.getAttribute("aria-invalid")).toBe("true");
+    expect(name.getAttribute("aria-describedby")).toBe("product-name-error");
+    expect(pack.getAttribute("aria-invalid")).toBe("true");
+    expect(pack.getAttribute("aria-describedby")).toBe("product-localized-pack-error");
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("offers the configurable localized selling units and emits supported selections", () => {

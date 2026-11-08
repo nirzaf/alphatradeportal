@@ -133,10 +133,19 @@ export default function AdminOrderDetailModal({
     quantity: Record<number, string>;
     fulfilled: Record<number, string>;
   }>({ quantity: {}, fulfilled: {} });
+  const [errorRequestId, setErrorRequestId] = useState<string | null>(null);
+  const [referenceCopied, setReferenceCopied] = useState(false);
+  const [userActionErrorAttempt, setUserActionErrorAttempt] = useState(0);
+  const [userActionError, setUserActionError] = useState(false);
+  const errorSummaryRef = useRef<HTMLDivElement>(null);
   const [loadingDetail, setLoadingDetail] = useState(true);
   const [busy, setBusy] = useState(false);
   const detailRequestSequence = useRef(0);
   const lastMutationStatus = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (userActionErrorAttempt > 0) errorSummaryRef.current?.focus();
+  }, [userActionErrorAttempt]);
 
   // Line item modifications state
   const [editedQuantities, setEditedQuantities] = useState<Record<number, number>>({});
@@ -161,6 +170,7 @@ export default function AdminOrderDetailModal({
   const loadDetail = useCallback(async () => {
     const requestSequence = ++detailRequestSequence.current;
     setLoadingDetail(true);
+    setUserActionError(false);
     try {
       setError("");
       const data = await getAdminOrder(orderId);
@@ -210,6 +220,9 @@ export default function AdminOrderDetailModal({
     if (!access.can("orders.manage")) return;
     setBusy(true);
     setError("");
+    setUserActionError(false);
+    setErrorRequestId(null);
+    setReferenceCopied(false);
     setLineFieldErrors({ quantity: {}, fulfilled: {} });
     try {
       const result = await action();
@@ -223,6 +236,8 @@ export default function AdminOrderDetailModal({
       await loadDetail();
       onMutated();
     } catch (err) {
+      setErrorRequestId(err instanceof RequestError ? err.requestId : null);
+      setReferenceCopied(false);
       if (err instanceof RequestError && err.fieldErrors.length) {
         const quantity: Record<number, string> = {};
         const fulfilled: Record<number, string> = {};
@@ -236,6 +251,8 @@ export default function AdminOrderDetailModal({
         setLineFieldErrors({ quantity, fulfilled });
         setError(t("orderFieldRejectionSummary"));
       } else setError(err instanceof Error ? err.message : t("unableLoad"));
+      setUserActionError(true);
+      setUserActionErrorAttempt((attempt) => attempt + 1);
     } finally {
       setBusy(false);
     }
@@ -349,10 +366,32 @@ export default function AdminOrderDetailModal({
           )}
           {error && (
             <div
-              className="p-3 rounded-xl border border-red-200 bg-red-50 text-red-700 text-xs"
-              role="alert"
+              ref={errorSummaryRef}
+              tabIndex={-1}
+              aria-label={error}
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700 [overflow-wrap:anywhere] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+              role={userActionError ? "region" : "status"}
+              aria-live={userActionError ? undefined : "polite"}
             >
-              {error}
+              <span>{error}</span>
+              {errorRequestId && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span>{errorRequestId}</span>
+                  <button
+                    type="button"
+                    className="min-h-11 underline"
+                    onClick={() => {
+                      void navigator.clipboard
+                        .writeText(errorRequestId)
+                        .then(() => setReferenceCopied(true))
+                        .catch(() => setReferenceCopied(false));
+                    }}
+                  >
+                    {t("copyRequestReference")}
+                  </button>
+                  {referenceCopied && <span role="status">{t("copiedToClipboard")}</span>}
+                </div>
+              )}
             </div>
           )}
 
