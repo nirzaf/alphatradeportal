@@ -517,6 +517,7 @@ export const si = {
   productCommercialDetails: "මිල, දීමනා සහ ඇණවුම් නීති",
   oldPriceLabel: "පෙර මිල (රු.)",
   catalogInvalidField: "මෙම අගය පරීක්ෂා කර නැවත උත්සාහ කරන්න.",
+  catalogTextTooLong: "{field} අක්ෂර {maximum} කට වඩා වැඩි නොවිය යුතුය.",
   catalogFieldRejectionSummary:
     "සේවාදායකය නිෂ්පාදන ක්ෂේත්‍ර එකක් හෝ කිහිපයක් ප්‍රතික්ෂේප කළේය. නිෂ්පාදන විස්තර පරීක්ෂා කර නැවත උත්සාහ කරන්න.",
   catalogOrderingInvalid:

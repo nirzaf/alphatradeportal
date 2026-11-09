@@ -537,6 +537,7 @@ export const ta = {
   productCommercialDetails: "விலை, சலுகைகள் மற்றும் ஆர்டர் விதிகள்",
   oldPriceLabel: "முந்தைய விலை (ரூ.)",
   catalogInvalidField: "இந்த மதிப்பைச் சரிபார்த்து மீண்டும் முயலவும்.",
+  catalogTextTooLong: "{field} {maximum} எழுத்துகளுக்கு மிகாமல் இருக்க வேண்டும்.",
   catalogFieldRejectionSummary:
     "சேவையகம் ஒன்று அல்லது அதற்கு மேற்பட்ட தயாரிப்பு புலங்களை நிராகரித்தது. தயாரிப்பு விவரங்களைச் சரிபார்த்து மீண்டும் முயலவும்.",
   catalogOrderingInvalid:

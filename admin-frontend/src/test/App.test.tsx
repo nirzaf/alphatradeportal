@@ -1189,9 +1189,169 @@ describe("admin application workflows", () => {
     });
     fireEvent.submit(form);
 
-    expect(await screen.findByText("Check this value and try again.")).toBeTruthy();
+    expect(await screen.findByText("SKU must be at most 60 characters.")).toBeTruthy();
     expect(skuInput.getAttribute("aria-invalid")).toBe("true");
     expect(upsertProduct).not.toHaveBeenCalled();
+  });
+
+  it("accepts backend-matching text limits, including Unicode code points", async () => {
+    window.history.replaceState(null, "", "/?section=catalog");
+    const sku = "S".repeat(60);
+    const name = "N".repeat(180);
+    const description = "D".repeat(10000);
+    const pack = "P".repeat(120);
+    const badge = "B".repeat(40);
+    const localizedName = "த".repeat(180);
+    const localizedDescription = "😀".repeat(10000);
+    const localizedPack = "ப".repeat(120);
+    vi.mocked(upsertProduct).mockResolvedValueOnce({
+      ok: true,
+      product: {
+        id: 2,
+        sku,
+        name,
+        category: "Beverages",
+        pack,
+        priceUnit: "each" as const,
+        price: 125,
+        stock: 0,
+        images: [],
+        active: true,
+        imageAssets: [],
+      },
+    });
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click((await screen.findAllByRole("button", { name: "Add product" }))[0]);
+    const form = (await screen.findByLabelText(/SKU/)).closest("form")!;
+    fireEvent.change(form.querySelector('[name="sku"]')!, { target: { value: sku } });
+    fireEvent.change(form.querySelector('[name="product-name"]')!, { target: { value: name } });
+    fireEvent.change(form.querySelector('[name="product-description"]')!, {
+      target: { value: description },
+    });
+    fireEvent.change(form.querySelector('[name="pack"]')!, { target: { value: pack } });
+    fireEvent.change(form.querySelector('[name="badge"]')!, { target: { value: badge } });
+    fireEvent.change(screen.getByLabelText(/Main category/), {
+      target: { value: "Beverages" },
+    });
+    fireEvent.change(screen.getByRole("spinbutton", { name: /Price/ }), {
+      target: { value: "125" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "தமிழ்" }));
+    fireEvent.change(form.querySelector('[name="product-name"]')!, {
+      target: { value: localizedName },
+    });
+    fireEvent.change(form.querySelector('[name="product-description"]')!, {
+      target: { value: localizedDescription },
+    });
+    fireEvent.change(form.querySelector('[name="localized-pack"]')!, {
+      target: { value: localizedPack },
+    });
+    fireEvent.submit(form);
+
+    await waitFor(() => expect(upsertProduct).toHaveBeenCalledOnce());
+    expect(upsertProduct).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sku,
+        name,
+        description,
+        pack,
+        badge,
+        localized: {
+          ta: { name: localizedName, description: localizedDescription, pack: localizedPack },
+        },
+      }),
+    );
+  });
+
+  it.each([
+    { label: "Product name", control: "product-name", maximum: 180 },
+    { label: "Product description", control: "product-description", maximum: 10000 },
+    { label: "Pack size", control: "pack", maximum: 120 },
+    { label: "Badge", control: "badge", maximum: 40 },
+    { label: "Product name", control: "product-name", maximum: 180, locale: "தமிழ்" },
+    {
+      label: "Product description",
+      control: "product-description",
+      maximum: 10000,
+      locale: "தமிழ்",
+    },
+    { label: "Pack size", control: "localized-pack", maximum: 120, locale: "தமிழ்" },
+  ])("identifies the $label limit before sending an overlong value", async (testCase) => {
+    window.history.replaceState(null, "", "/?section=catalog");
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click((await screen.findAllByRole("button", { name: "Add product" }))[0]);
+    const form = (await screen.findByLabelText(/SKU/)).closest("form")!;
+    fireEvent.change(form.querySelector('[name="sku"]')!, { target: { value: "TEXT-LIMIT-QA" } });
+    fireEvent.change(form.querySelector('[name="product-name"]')!, {
+      target: { value: "Fresh Tea" },
+    });
+    fireEvent.change(screen.getByLabelText(/Main category/), {
+      target: { value: "Beverages" },
+    });
+    fireEvent.change(screen.getByRole("spinbutton", { name: /Price/ }), {
+      target: { value: "125" },
+    });
+    if (testCase.locale) {
+      fireEvent.click(screen.getByRole("button", { name: testCase.locale }));
+    }
+    const overlong = "X".repeat(testCase.maximum + 1);
+    const control = form.querySelector(`[name="${testCase.control}"]`)!;
+    fireEvent.change(control, { target: { value: overlong } });
+    fireEvent.submit(form);
+
+    expect(
+      await screen.findAllByText(
+        `${testCase.label} must be at most ${testCase.maximum} characters.`,
+      ),
+    ).not.toHaveLength(0);
+    expect((control as HTMLInputElement | HTMLTextAreaElement).value).toBe(overlong);
+    expect(upsertProduct).not.toHaveBeenCalled();
+  });
+
+  it("keeps duplicate SKU feedback distinct from the length constraint", async () => {
+    window.history.replaceState(null, "", "/?section=catalog");
+    vi.mocked(upsertProduct).mockRejectedValueOnce(
+      new RequestError("SKU_ALREADY_EXISTS", 409, "SKU_ALREADY_EXISTS", {
+        errors: [{ field: "sku", code: "SKU_ALREADY_EXISTS" }],
+      }),
+    );
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click((await screen.findAllByRole("button", { name: "Add product" }))[0]);
+    const form = (await screen.findByLabelText(/SKU/)).closest("form")!;
+    fireEvent.change(form.querySelector('[name="sku"]')!, { target: { value: "TEA" } });
+    fireEvent.change(form.querySelector('[name="product-name"]')!, {
+      target: { value: "Fresh Tea" },
+    });
+    fireEvent.change(screen.getByLabelText(/Main category/), {
+      target: { value: "Beverages" },
+    });
+    fireEvent.change(screen.getByRole("spinbutton", { name: /Price/ }), {
+      target: { value: "125" },
+    });
+    fireEvent.submit(form);
+
+    await screen.findByText("This SKU already belongs to another product.", {
+      selector: "#product-sku-error",
+    });
+    expect(document.getElementById("product-sku-error")?.textContent).toBe(
+      "This SKU already belongs to another product.",
+    );
+    expect(screen.queryByText("SKU must be at most 60 characters.")).toBeNull();
   });
 
   it("prevents duplicate product creation while the first save is pending", async () => {
@@ -1744,6 +1904,7 @@ describe("admin application workflows", () => {
     const translated = screen.getByRole("textbox", { name: /^Product name/ });
     expect((translated as HTMLInputElement).value).toBe("தேநீர்");
     expect(translated.getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByText("Product name must be at most 180 characters.")).toBeTruthy();
     await waitFor(() => expect(document.activeElement).toBe(translated));
     const errorSummary = screen.getByRole("region", {
       name: "Unable to save product. Check the fields and try again.",
