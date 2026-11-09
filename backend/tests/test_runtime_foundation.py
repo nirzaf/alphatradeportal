@@ -977,7 +977,7 @@ def test_ci_cleanup_preserves_reusable_cache_and_scopes_maintenance():
     assert "docker system prune" not in scheduled
 
 
-def test_release_workflows_keep_blocking_gates_parallel_and_quarantine_separate():
+def test_release_workflows_keep_all_blocking_gates_and_quarantine_separate():
     fast_ci = (REPOSITORY_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     release_gate = (REPOSITORY_ROOT / ".github" / "workflows" / "release-gate.yml").read_text(
         encoding="utf-8"
@@ -991,10 +991,9 @@ def test_release_workflows_keep_blocking_gates_parallel_and_quarantine_separate(
     assert "pull_request:" not in release_gate
     for job in ("quality:", "coverage:", "integration:", "blocking-e2e:"):
         assert job in release_gate
-    assert release_gate.count("continue-on-error: true") == 3
+    assert release_gate.count("continue-on-error: true") == 2
     for test_command in (
         "pnpm run test:coverage",
-        "pnpm run test:integration",
         "pnpm run test:e2e:blocking",
     ):
         command_start = release_gate.index(f"run: {test_command}")
@@ -1003,7 +1002,7 @@ def test_release_workflows_keep_blocking_gates_parallel_and_quarantine_separate(
         if next_step >= 0:
             step_block = release_gate[command_start:next_step]
         assert "continue-on-error" not in step_block
-    assert release_gate.count("COMPOSE_PROJECT_NAME: alphatrade-ci-") == 3
+    assert release_gate.count("COMPOSE_PROJECT_NAME: alphatrade-ci-") == 2
     assert 'TEST_INTEGRATION_COVERAGE: "true"' in release_gate
     assert "--label com.alphatrade.ci.lock=true" in release_gate
     assert 'scripts/cleanup-ci-run.sh "$COMPOSE_PROJECT_NAME"' in release_gate
@@ -1014,8 +1013,17 @@ def test_release_workflows_keep_blocking_gates_parallel_and_quarantine_separate(
     assert "test-db" in coverage_runner and "test-migrate" in coverage_runner
     assert "test-auth-migrate" in coverage_runner and "test-integration" in coverage_runner
     assert 'docker cp "$container_name:/tmp/backend-integration-coverage.xml"' in coverage_runner
+    assert 'docker cp "$container_name:/tmp/backend-integration-junit.xml"' in coverage_runner
     assert "run: pnpm run test:coverage" in release_gate
-    assert "run: pnpm run test:integration" in release_gate
+    integration_job = release_gate.split("  integration:\n", 1)[1].split("\n  blocking-e2e:", 1)[0]
+    assert "needs: coverage" in integration_job
+    assert "actions/download-artifact@v6" in integration_job
+    assert "scripts/verify-integration-evidence.py" in integration_job
+    assert (
+        "release-integration-evidence-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}"
+        in release_gate
+    )
+    assert "run: pnpm run test:integration" not in release_gate
     assert "run: pnpm run test:e2e:blocking" in release_gate
     assert "workflow_dispatch:" in quarantine
     assert "schedule:" in quarantine
