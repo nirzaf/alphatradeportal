@@ -520,6 +520,7 @@ export const en = {
   productCommercialDetails: "Pricing, promotions and ordering",
   oldPriceLabel: "Previous price (Rs.)",
   catalogInvalidField: "Check this value and try again.",
+  catalogTextTooLong: "{field} must be at most {maximum} characters.",
   catalogFieldRejectionSummary:
     "The server rejected one or more product fields. Review the product details and try again.",
   catalogOrderingInvalid:

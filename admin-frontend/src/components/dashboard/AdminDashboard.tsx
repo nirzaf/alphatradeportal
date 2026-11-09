@@ -143,6 +143,18 @@ const LEGACY_FIXED_PIECES: Partial<Record<PriceUnit, number>> = {
   "60pc": 60,
 };
 
+const PRODUCT_TEXT_LIMITS = {
+  sku: { label: "sku", maximum: 60, trim: true },
+  name: { label: "productName", maximum: 180, trim: true },
+  description: { label: "productDescription", maximum: 10000, trim: true },
+  pack: { label: "packSize", maximum: 120, trim: true },
+  badge: { label: "badge", maximum: 40, trim: false },
+} as const;
+
+function productTextLength(value: string, trim: boolean) {
+  return Array.from(trim ? value.trim() : value).length;
+}
+
 function storedPiecesPerUnit(product: Pick<AdminProductDetail, "priceUnit" | "piecesPerUnit">) {
   return product.piecesPerUnit ?? LEGACY_FIXED_PIECES[product.priceUnit] ?? 1;
 }
@@ -1019,6 +1031,20 @@ function AdminDashboardContent({
         )
       ) {
         let message = t("catalogInvalidField");
+        if (field === "sku" && entry.code === "SKU_ALREADY_EXISTS") {
+          message = t("skuAlreadyExists");
+        } else if (entry.code === "string_too_long") {
+          const textField = field.startsWith("localized.")
+            ? field.slice(field.lastIndexOf(".") + 1)
+            : field;
+          const constraint = PRODUCT_TEXT_LIMITS[textField as keyof typeof PRODUCT_TEXT_LIMITS];
+          if (constraint) {
+            message = t("catalogTextTooLong", {
+              field: t(constraint.label),
+              maximum: constraint.maximum,
+            });
+          }
+        }
         const countError = [
           "SELLING_UNIT_COUNT_REQUIRED",
           "INVALID_PIECES_PER_UNIT",
@@ -1071,7 +1097,6 @@ function AdminDashboardContent({
     const errors: ProductFormErrors = {};
     // Blank SKUs are generated only when creating; edits must retain a SKU.
     if (!form.sku.trim() && requireSku) errors.sku = t("skuRequired");
-    else if (form.sku.trim().length > 60) errors.sku = t("catalogInvalidField");
     if (!form.name.trim()) errors.name = t("productNameRequired");
     if (!form.category.trim()) errors.category = t("categoryRequired");
     const lowStockThreshold = form.low_stock_threshold?.trim();
@@ -1153,23 +1178,27 @@ function AdminDashboardContent({
     }
     if (form.max_quantity?.trim() && Number(form.max_quantity) < Number(form.minimum_order || 1))
       errors.max_quantity = t("catalogOrderingInvalid");
-    for (const [field, maximum] of [
-      ["sku", 60],
-      ["name", 180],
-      ["description", 10000],
-      ["pack", 120],
-      ["badge", 40],
-    ] as const) {
-      if ((form[field]?.length ?? 0) > maximum) errors[field] = t("catalogInvalidField");
+    for (const field of Object.keys(PRODUCT_TEXT_LIMITS) as Array<
+      keyof typeof PRODUCT_TEXT_LIMITS
+    >) {
+      const constraint = PRODUCT_TEXT_LIMITS[field];
+      if (productTextLength(form[field] ?? "", constraint.trim) > constraint.maximum) {
+        errors[field] = t("catalogTextTooLong", {
+          field: t(constraint.label),
+          maximum: constraint.maximum,
+        });
+      }
     }
     for (const locale of ["en", "ta", "si"] as const) {
-      for (const [field, maximum] of [
-        ["name", 180],
-        ["description", 10000],
-        ["pack", 120],
-      ] as const) {
-        if ((form.localized?.[locale]?.[field]?.length ?? 0) > maximum)
-          errors[`localized.${locale}.${field}`] = t("catalogInvalidField");
+      for (const field of ["name", "description", "pack"] as const) {
+        const value = form.localized?.[locale]?.[field] ?? "";
+        const constraint = PRODUCT_TEXT_LIMITS[field];
+        if (productTextLength(value, constraint.trim) > constraint.maximum) {
+          errors[`localized.${locale}.${field}`] = t("catalogTextTooLong", {
+            field: t(constraint.label),
+            maximum: constraint.maximum,
+          });
+        }
       }
     }
     return errors;
