@@ -495,6 +495,7 @@ export const en = {
   categoryHasChildren: "Move or delete child categories before deleting this subcategory.",
   categoryHasProducts:
     "This subcategory has products assigned. Reassign those products before deleting it.",
+  categoryHasActiveProducts: "Move or deactivate active products before disabling this category.",
   categoryDeleteSubcategoryOnly: "Only subcategories can be deleted.",
   pagination: "Pagination",
   paginationPrevious: "Previous",

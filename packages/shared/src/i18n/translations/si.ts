@@ -495,6 +495,8 @@ export const si = {
   categoryDeleteWarning: "නිෂ්පාදන කිසිවක් පවරා නොමැති නම් මෙම උප කාණ්ඩය ස්ථිරව මැකේ.",
   categoryHasChildren: "මෙම උප කාණ්ඩය මැකීමට පෙර එහි පහළ කාණ්ඩ ගෙනයන්න හෝ මකන්න.",
   categoryHasProducts: "මෙම උප කාණ්ඩයට නිෂ්පාදන පවරා ඇත. මැකීමට පෙර ඒවා වෙනත් කාණ්ඩයකට මාරු කරන්න.",
+  categoryHasActiveProducts:
+    "මෙම කාණ්ඩය අක්‍රිය කිරීමට පෙර සක්‍රිය නිෂ්පාදන වෙනත් කාණ්ඩයකට මාරු කරන්න හෝ අක්‍රිය කරන්න.",
   categoryDeleteSubcategoryOnly: "උප කාණ්ඩ පමණක් මැකිය හැක.",
   pagination: "පිටු සංචාලනය",
   paginationPrevious: "පෙර",
