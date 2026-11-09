@@ -2644,6 +2644,118 @@ describe("admin application workflows", () => {
     );
   });
 
+  it("blocks stocked selling-unit corrections until inventory readiness is confirmed", async () => {
+    const product = {
+      id: 1,
+      sku: "LEGACY-100",
+      name: "Legacy stock product",
+      category: "Beverages",
+      pack: "case",
+      priceUnit: "each" as const,
+      piecesPerUnit: 1,
+      price: 100,
+      stock: 100,
+      onHandStock: 100,
+      reservedStock: 0,
+      nonSellableStock: 0,
+      inventoryInitialized: false,
+      inventoryUnitVersion: 1,
+      images: [],
+      active: true,
+      updatedAt: "2026-10-20T07:00:00Z",
+    };
+    vi.mocked(getProductDetail).mockResolvedValue(product);
+    vi.mocked(listAdminProducts).mockResolvedValue({
+      items: [product],
+      page: 1,
+      limit: 10,
+      totalCount: 1,
+      nextPage: null,
+    });
+    window.history.replaceState(null, "", "/?section=catalog");
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+    fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
+    await screen.findByRole("heading", { name: product.name });
+    fireEvent.change(screen.getByRole("combobox", { name: "Price unit" }), {
+      target: { value: "card" },
+    });
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Pieces per selling unit" }), {
+      target: { value: "12" },
+    });
+    expect(
+      screen.getByText(
+        "This product has legacy stock without a reviewed inventory opening. Complete and review its inventory opening before correcting the selling unit.",
+      ),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(screen.queryByRole("dialog", { name: /Correct selling unit/ })).toBeNull();
+    expect(correctSellingUnit).not.toHaveBeenCalled();
+    expect(patchProduct).not.toHaveBeenCalled();
+  });
+
+  it("keeps a stocked selling-unit correction blocked when inventory readiness cannot be loaded", async () => {
+    const product = {
+      id: 1,
+      sku: "LEGACY-UNKNOWN",
+      name: "Legacy stock product",
+      category: "Beverages",
+      pack: "case",
+      priceUnit: "each" as const,
+      piecesPerUnit: 1,
+      price: 100,
+      stock: 100,
+      images: [],
+      active: true,
+      updatedAt: "2026-10-20T07:00:00Z",
+    };
+    vi.mocked(getProductDetail).mockRejectedValue(new Error("details unavailable"));
+    vi.mocked(listAdminProducts).mockResolvedValue({
+      items: [product],
+      page: 1,
+      limit: 10,
+      totalCount: 1,
+      nextPage: null,
+    });
+    window.history.replaceState(null, "", "/?section=catalog");
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+    fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
+    await screen.findByRole("heading", { name: product.name });
+    fireEvent.change(screen.getByRole("combobox", { name: "Price unit" }), {
+      target: { value: "card" },
+    });
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Pieces per selling unit" }), {
+      target: { value: "12" },
+    });
+
+    const readinessNotice = screen
+      .getAllByRole("status")
+      .find((element) =>
+        element.textContent?.includes("Inventory readiness could not be verified."),
+      );
+    expect(readinessNotice).toBeTruthy();
+    expect(
+      (screen.getByRole("button", { name: "Correct selling unit" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(
+      screen
+        .getAllByRole("alert")
+        .some((element) =>
+          element.textContent?.includes("Inventory readiness could not be verified."),
+        ),
+    ).toBe(true);
+    expect(correctSellingUnit).not.toHaveBeenCalled();
+    expect(patchProduct).not.toHaveBeenCalled();
+  });
+
   it("routes Save Changes through the confirmed stocked selling-unit correction and preserves other edits", async () => {
     const product = {
       id: 1,

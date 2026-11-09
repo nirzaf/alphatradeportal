@@ -580,6 +580,12 @@ export const en = {
     "Inventory changed while this dialog was open. Refresh the product and review its current quantities before correcting it.",
   sellingUnitCorrectionLedgerUnverified:
     "Inventory is not initialized or its ledger does not reconcile. Resolve inventory first.",
+  sellingUnitCorrectionNotInitialized:
+    "This product has legacy stock without a reviewed inventory opening. Complete and review its inventory opening before correcting the selling unit.",
+  sellingUnitCorrectionReadinessUnknown:
+    "Inventory readiness could not be verified. Refresh the product details before correcting the selling unit.",
+  sellingUnitCorrectionInitializedNotice:
+    "Inventory is initialized; final safety checks will run when you confirm.",
   sellingUnitCorrectionStockNotFree:
     "Only free, sellable stock can use this correction. Resolve reserved or non-sellable stock first.",
   sellingUnitCorrectionUseAction:

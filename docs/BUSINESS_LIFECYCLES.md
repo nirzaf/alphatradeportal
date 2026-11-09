@@ -569,6 +569,9 @@ The command changes only the unit tuple and increments its version once; quantit
 prices, offers, immutable movements, invoices, and historical order-line bases remain
 unchanged. Completed history alone does not block correction. Physical-return
 authorization still rejects an unknown or mismatched historical order-line basis.
+Uninitialized legacy stock is denied with `SELLING_UNIT_CORRECTION_NOT_INITIALIZED`;
+initialized-ledger reconciliation failure retains the distinct
+`SELLING_UNIT_CORRECTION_LEDGER_UNVERIFIED` denial.
 No schema change or historical quantity conversion is part of this command.
 
 T016 aligns sellable reads with the same on-hand − reserved − non-sellable quantity

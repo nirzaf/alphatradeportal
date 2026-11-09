@@ -25,8 +25,8 @@ def _blocked(code: str) -> HTTPException:
 
 async def assert_selling_unit_correction_safe(db: AsyncSession, product: Product) -> None:
     """Permit only reconciled, free stock with no current obligations."""
-    if not product.inventory_initialized:
-        raise _blocked("SELLING_UNIT_CORRECTION_LEDGER_UNVERIFIED")
+    if product.inventory_initialized is not True:
+        raise _blocked("SELLING_UNIT_CORRECTION_NOT_INITIALIZED")
     try:
         await assert_inventory_totals(db, [product.id])
     except HTTPException as error:

@@ -111,7 +111,7 @@ async def test_selling_unit_correction_fails_closed_before_uninitialized_invento
     with pytest.raises(HTTPException) as error:
         await assert_selling_unit_correction_safe(cast(AsyncSession, None), cast(Product, product))
     assert error.value.status_code == 409
-    assert error.value.detail == {"code": "SELLING_UNIT_CORRECTION_LEDGER_UNVERIFIED"}
+    assert error.value.detail == {"code": "SELLING_UNIT_CORRECTION_NOT_INITIALIZED"}
 
 
 def test_update_models_preserve_omitted_unit_and_clear_custom_label_on_unit_change():
