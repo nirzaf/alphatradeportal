@@ -353,6 +353,12 @@ Approval never marks email verified. See [Business lifecycles](./BUSINESS_LIFECY
 | Lifecycle                     | `active` boolean; draft/discontinued states                                                                                      | Partial                                                                                                                                                                                                                                                                                                                                                                             |
 | Audit                         | created_at; created_by, updated_by, version                                                                                      | Partial                                                                                                                                                                                                                                                                                                                                                                             |
 
+The Admin product editor distinguishes malformed money, non-positive regular
+or offer prices, allowed zero previous prices, offers not below regular price,
+incomplete dates, invalid offer chronology, and previous-price conflicts.
+Offer date feedback uses the editor's Asia/Colombo time convention; the API
+remains authoritative. See [Scheduled product offers](./SCHEDULED_PRODUCT_OFFERS.md).
+
 **Quantity and pricing basis (Implemented — enforced at order submission):** One product SKU has
 one sellable basis. `each` means one item; legacy `Npc` tokens keep their encoded counts; `pcs`,
 `card`, `case`, `box`, `bottle`, `pack`, `bundle`, and `custom` use the stored `pieces_per_unit`

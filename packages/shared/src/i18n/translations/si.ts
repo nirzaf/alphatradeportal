@@ -299,6 +299,22 @@ export const si = {
   removeScheduledOffer: "කාලසටහන්ගත දීමනාව ඉවත් කරන්න",
   scheduledOfferInvalid:
     "අඩු ධන දීමනා මිලක් සහ අනාගතයේ අවසන් වන වලංගු ආරම්භක/අවසන් කාලයක් ඇතුළත් කරන්න.",
+  moneyFormatInvalid: "දශම ලකුණට පෙර ඉලක්කම් 12ක් සහ පසුව ඉලක්කම් 2ක් දක්වා ඇතුළත් කරන්න.",
+  offerPriceRequired: "කාලසටහන්ගත දීමනා මිල ඇතුළත් කරන්න.",
+  offerPricePositiveRequired: "කාලසටහන්ගත දීමනා මිල ශුන්‍යයට වඩා වැඩි විය යුතුය.",
+  offerPriceBelowRegular: "කාලසටහන්ගත දීමනා මිල සාමාන්‍ය මිලට වඩා අඩු විය යුතුය.",
+  offerPricePositiveAndBelowRegular:
+    "කාලසටහන්ගත දීමනා මිල ශුන්‍යයට වඩා වැඩි සහ සාමාන්‍ය මිලට වඩා අඩු විය යුතුය.",
+  offerFieldsIncomplete:
+    "දීමනා මිල, ආරම්භය සහ අවසානය ඇතුළත් කරන්න; නැතහොත් ඉවත් කිරීමට තුනම හිස් කරන්න.",
+  offerStartRequired: "දීමනාව ආරම්භ වන වේලාව ශ්‍රී ලංකා වේලාවෙන් (Asia/Colombo) ඇතුළත් කරන්න.",
+  offerEndRequired: "දීමනාව අවසන් වන වේලාව ශ්‍රී ලංකා වේලාවෙන් (Asia/Colombo) ඇතුළත් කරන්න.",
+  offerDateInvalidColombo:
+    "වලංගු දීමනා දිනය සහ වේලාව ශ්‍රී ලංකා වේලාවෙන් (Asia/Colombo) ඇතුළත් කරන්න.",
+  offerEndAfterStartColombo:
+    "දීමනාව අවසන් විය යුත්තේ එය ආරම්භ වූ පසුවය (ශ්‍රී ලංකා වේලාව, Asia/Colombo).",
+  offerEndFutureColombo:
+    "වෙනස් කළ දීමනාවක අවසානය අනාගතයේ තිබිය යුතුය (ශ්‍රී ලංකා වේලාව, Asia/Colombo).",
   offerLegacyConflict: "කාලසටහන්ගත දීමනාවක් එකතු කිරීමට පෙර පෙර මිල හිස් කරන්න.",
   checkoutPriceChanged:
     "මිලක් හෝ මිල ඒකකයක් වෙනස් වී ඇත. යාවත්කාලීන අයිතම මිල සමාලෝචනය කර නැවත තහවුරු කරන්න.",
@@ -492,6 +508,8 @@ export const si = {
   categoryRequired: "සක්‍රීය ප්‍රවර්ගයක් තෝරන්න.",
   packSizeRequired: "පැකේජ ප්‍රමාණය අවශ්‍යයි.",
   positivePriceRequired: "ශුන්‍යයට වඩා වැඩි මිලක් ඇතුළත් කරන්න.",
+  pricePositiveRequired: "සාමාන්‍ය මිල ශුන්‍යයට වඩා වැඩි විය යුතුය.",
+  previousPriceNonNegative: "පෙර මිල ශුන්‍යය හෝ ඊට වැඩි විය යුතුය.",
   validStockRequired: "ශුන්‍ය හෝ ඊට වැඩි වලංගු තොග ප්‍රමාණයක් ඇතුළත් කරන්න.",
   skuAlreadyExists: "මෙම SKU අංකය දැනටමත් වෙනත් නිෂ්පාදනයකට අයත්.",
   skuAvailable: "SKU අංකය භාවිත කළ හැක.",

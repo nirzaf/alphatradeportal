@@ -24,6 +24,15 @@ Dates are aware UTC; the Admin/Catalog Staff editor always interprets local
 input as Asia/Colombo (UTC+05:30). Start is inclusive and end exclusive.
 Future amounts are never returned to Buyers. Archive retains the schedule.
 
+The Admin editor validates amounts to at most 12 integer digits and 2 decimal
+places. Regular and scheduled offer prices must be positive; the optional
+previous price may be zero. A scheduled offer must be below the regular price,
+cannot coexist with a previous price, and requires both dates. The end must
+follow the start and, for a changed schedule, remain in the future. Saving an
+unchanged stored offer preserves compatibility, including an expired schedule.
+Validation messages identify the affected amount or date and describe date
+rules in Asia/Colombo time; server validation remains authoritative.
+
 Buyer listings, details, portal, filters, sort, facets and checkout share the
 same pricing policy. Server boundary hints refresh catalog/detail/favourites
 and reset URL pagination. Cart review refreshes every line, sends expected
