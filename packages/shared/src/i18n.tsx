@@ -158,9 +158,13 @@ export function localizeErrorCode(
   code: string | null | undefined,
   requestId?: string | null,
 ): string | null {
-  const key = code ? ERROR_TRANSLATION_KEYS[code] : undefined;
+  const key = errorCodeTranslationKey(code);
   if (!key) return null;
   return translate(language, key, { requestId: requestId || "—" });
+}
+
+export function errorCodeTranslationKey(code: string | null | undefined): TranslationKey | null {
+  return code ? (ERROR_TRANSLATION_KEYS[code] ?? null) : null;
 }
 
 export function formatCurrencyForLanguage(language: Language, value: number): string {

@@ -2,7 +2,13 @@ import { useState } from "react";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BrowserRouter, useSearchParams } from "react-router-dom";
-import { LanguageProvider, QueryProvider, type Language, type Product } from "@alphatrade/shared";
+import {
+  LanguageProvider,
+  QueryProvider,
+  useLanguage,
+  type Language,
+  type Product,
+} from "@alphatrade/shared";
 import CatalogView from "@/components/catalog/CatalogView";
 import CartDrawer from "@/components/catalog/CartDrawer";
 import { CartProvider, useCart } from "@/contexts/CartContext";
@@ -1327,6 +1333,44 @@ describe("buyer catalog and cart", () => {
     );
     expect(showToast).not.toHaveBeenCalled();
     expect(within(screen.getAllByRole("dialog").at(-1)!).getByText("Ceylon Tea")).toBeTruthy();
+  });
+
+  it("relocalizes a checkout outcome error without retrying the submission", async () => {
+    vi.mocked(submitOrder).mockRejectedValueOnce(
+      new RequestError("private detail", 503, "UNKNOWN_FAILURE", null, "checkout-ref-123"),
+    );
+    function FailureHarness() {
+      const cart = useCart();
+      const { setLanguage } = useLanguage();
+      return (
+        <>
+          <button onClick={() => setLanguage("ta")}>Switch to Tamil</button>
+          <button onClick={() => setLanguage("en")}>Switch to English</button>
+          <button onClick={() => cart.add(1)}>Seed cart</button>
+          <CartDrawer products={products} onClose={vi.fn()} showToast={vi.fn()} />
+        </>
+      );
+    }
+
+    render(<FailureHarness />, { wrapper: Providers });
+    fireEvent.click(screen.getByRole("button", { name: "Seed cart" }));
+    fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
+    await waitFor(() =>
+      expect(
+        (screen.getByRole("button", { name: /Confirm and submit order/i }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(false),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Confirm and submit order/i }));
+    const alert = await screen.findByRole("alert");
+    const englishMessage = alert.textContent;
+    fireEvent.click(screen.getByRole("button", { name: "Switch to Tamil" }));
+
+    await waitFor(() => expect(alert.textContent).not.toBe(englishMessage));
+    expect(alert.textContent).toContain("checkout-ref-123");
+    expect(submitOrder).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Switch to English" }));
+    await waitFor(() => expect(alert.textContent).toBe(englishMessage));
   });
 
   it.each([

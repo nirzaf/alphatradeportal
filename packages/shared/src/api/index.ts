@@ -22,6 +22,7 @@ export {
   resolveErrorPresentation,
   type ErrorPresentation,
   type ErrorPresentationContext,
+  type ErrorTranslation,
 } from "./error-presentation";
 export * from "./app-updates";
 export * from "./auth";

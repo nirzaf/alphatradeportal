@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { LanguageProvider } from "@alphatrade/shared";
+import { LanguageProvider, useLanguage } from "@alphatrade/shared";
 import { RequestError } from "@alphatrade/shared/api";
 import AdminOrderDetailModal from "@/components/dashboard/AdminOrderDetailModal";
 
@@ -216,6 +216,38 @@ describe("admin order detail", () => {
     const rejected = await screen.findByRole("region", { name: /update was rejected/i });
     expect(rejected.textContent).toContain("order-write-10");
     expect(rejected.textContent).not.toContain("private validation detail");
+  });
+
+  it("relocalizes an order outcome error without repeating the failed request", async () => {
+    orderApi.getAdminOrder.mockResolvedValue(submittedOrder);
+    orderApi.approveOrder.mockRejectedValueOnce(
+      new RequestError("private detail", 503, "NEW_INTERNAL_CODE", null, "order-write-11"),
+    );
+    function LanguageHarness() {
+      const { setLanguage } = useLanguage();
+      return (
+        <>
+          <button onClick={() => setLanguage("ta")}>Switch to Tamil</button>
+          <AdminOrderDetailModal orderId={21} onClose={vi.fn()} onMutated={vi.fn()} />
+        </>
+      );
+    }
+    render(
+      <LanguageProvider>
+        <LanguageHarness />
+      </LanguageProvider>,
+    );
+
+    await screen.findByText("Ceylon Tea");
+    fireEvent.click(screen.getByRole("button", { name: /^Approve$/i }));
+    const summary = await screen.findByRole("region", { name: /status is not confirmed/i });
+    const englishMessage = summary.textContent;
+    fireEvent.click(screen.getByRole("button", { name: "Switch to Tamil" }));
+
+    await waitFor(() => expect(summary.textContent).not.toBe(englishMessage));
+    expect(summary.textContent).toContain("order-write-11");
+    expect(orderApi.approveOrder).toHaveBeenCalledTimes(1);
+    expect(orderApi.getAdminOrder).toHaveBeenCalledTimes(1);
   });
 
   it("keeps approval direct and confirms structured rejections", async () => {
