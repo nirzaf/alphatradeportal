@@ -110,7 +110,7 @@ auto-generated: {sku}" notice uses a `role="status"` success state, not the erro
 The generated SKU stays visible read-only in the Add dialog until the dialog closes, and the
 form then resets to `sku: ""`. Editing an existing product makes SKU editable and required;
 the debounced uniqueness check excludes that product's own ID and the PATCH database constraint
-remains authoritative.
+remains authoritative. The editor explains the 60-character SKU limit and keeps a duplicate-SKU conflict distinct from a length error; the API contract is unchanged and the entered value remains available for correction.
 
 ### AC7 — Contract, docs, and i18n
 
