@@ -1044,6 +1044,17 @@ function AdminDashboardContent({
               maximum: constraint.maximum,
             });
           }
+        } else if (
+          ["price", "old_price", "offer_price"].includes(field) &&
+          ["decimal_max_digits", "decimal_max_places"].includes(entry.code ?? "")
+        ) {
+          message = t("moneyFormatInvalid");
+        } else if (field === "price" && entry.code === "greater_than") {
+          message = t("pricePositiveRequired");
+        } else if (field === "old_price" && entry.code === "greater_than_equal") {
+          message = t("previousPriceNonNegative");
+        } else if (field === "offer_price" && entry.code === "greater_than") {
+          message = t("offerPricePositiveRequired");
         }
         const countError = [
           "SELLING_UNIT_COUNT_REQUIRED",
@@ -1060,7 +1071,13 @@ function AdminDashboardContent({
           "SELLING_UNIT_PRICE_REVIEW_REQUIRED",
           "SELLING_UNIT_OFFER_REVIEW_REQUIRED",
         ].includes(entry.code ?? "");
-        if (entry.code?.startsWith("OFFER_")) message = t("scheduledOfferInvalid");
+        if (entry.code === "OFFER_INVALID_PRICE") message = t("offerPricePositiveAndBelowRegular");
+        else if (entry.code === "OFFER_FIELDS_INCOMPLETE") message = t("offerFieldsIncomplete");
+        else if (entry.code === "OFFER_LEGACY_CONFLICT") message = t("offerLegacyConflict");
+        else if (entry.code === "OFFER_INVALID_WINDOW") message = t("offerEndAfterStartColombo");
+        else if (entry.code === "OFFER_END_IN_PAST") message = t("offerEndFutureColombo");
+        else if (entry.code === "OFFER_TZ_REQUIRED") message = t("offerDateInvalidColombo");
+        else if (entry.code?.startsWith("OFFER_")) message = t("scheduledOfferInvalid");
         else if (entry.code === "STOCK_BELOW_RESERVED") message = t("catalogStockReserved");
         else if (entry.code === "PRICE_UNIT_RESERVED_STOCK") message = t("priceUnitReservedStock");
         else if (countError) message = t("piecesPerSellingUnitRequired");
@@ -1129,31 +1146,36 @@ function AdminDashboardContent({
         }
       }
     }
-    const moneyValid = (value: string) => /^\d{1,12}(?:\.\d{1,2})?$/.test(value.trim());
-    if (!moneyValid(form.price) || Number(form.price) <= 0)
-      errors.price = t("positivePriceRequired");
-    if (form.old_price?.trim() && (!moneyValid(form.old_price) || Number(form.old_price) < 0))
-      errors.old_price = t("positivePriceRequired");
+    const moneyValid = (value: string) => /^-?\d{1,12}(?:\.\d{1,2})?$/.test(value.trim());
+    if (!moneyValid(form.price)) errors.price = t("moneyFormatInvalid");
+    else if (Number(form.price) <= 0) errors.price = t("pricePositiveRequired");
+    if (form.old_price?.trim()) {
+      if (!moneyValid(form.old_price)) errors.old_price = t("moneyFormatInvalid");
+      else if (Number(form.old_price) < 0) errors.old_price = t("previousPriceNonNegative");
+    }
     if (form.offer_price || form.offer_starts_at || form.offer_ends_at) {
       const start = colomboInputToUtc(form.offer_starts_at ?? "");
       const end = colomboInputToUtc(form.offer_ends_at ?? "");
-      if (
-        !form.offer_price ||
-        !moneyValid(form.offer_price) ||
-        Number(form.offer_price) <= 0 ||
-        Number(form.offer_price) >= Number(form.price)
-      )
-        errors.offer_price = t("scheduledOfferInvalid");
+      if (!form.offer_price?.trim()) errors.offer_price = t("offerPriceRequired");
+      else if (!moneyValid(form.offer_price)) errors.offer_price = t("moneyFormatInvalid");
+      else if (Number(form.offer_price) <= 0) errors.offer_price = t("offerPricePositiveRequired");
+      else if (Number(form.offer_price) >= Number(form.price))
+        errors.offer_price = t("offerPriceBelowRegular");
       if (form.old_price?.trim()) errors.old_price = t("offerLegacyConflict");
-      if (!start) errors.offer_starts_at = t("scheduledOfferInvalid");
+      if (!form.offer_starts_at?.trim()) errors.offer_starts_at = t("offerStartRequired");
+      else if (!start) errors.offer_starts_at = t("offerDateInvalidColombo");
       const stored = editingProduct;
       const unchanged =
         stored &&
         form.offer_starts_at === utcToColomboInput(stored.offerStartsAt) &&
         form.offer_ends_at === utcToColomboInput(stored.offerEndsAt) &&
         form.offer_price === String(stored.offerPrice);
-      if (!end || (!unchanged && ((start && end <= start) || Date.parse(end) <= Date.now())))
-        errors.offer_ends_at = t("scheduledOfferInvalid");
+      if (!form.offer_ends_at?.trim()) errors.offer_ends_at = t("offerEndRequired");
+      else if (!end) errors.offer_ends_at = t("offerDateInvalidColombo");
+      else if (!unchanged && start && end <= start)
+        errors.offer_ends_at = t("offerEndAfterStartColombo");
+      else if (!unchanged && Date.parse(end) <= Date.now())
+        errors.offer_ends_at = t("offerEndFutureColombo");
     }
     for (const [field, fallback, minimum] of [
       ["stock", "0", 0],

@@ -997,6 +997,101 @@ describe("admin application workflows", () => {
     expect(screen.getAllByText("(Optional)").length).toBeGreaterThanOrEqual(1);
   });
 
+  it("explains price and schedule failures while allowing a zero previous price", async () => {
+    window.history.replaceState(null, "", "/?section=catalog");
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+    fireEvent.click((await screen.findAllByRole("button", { name: "Add product" }))[0]);
+    const form = screen.getAllByRole("button", { name: "Add product" }).at(-1)!.closest("form")!;
+    fireEvent.change(screen.getByLabelText(/Product name/), { target: { value: "Fresh Tea" } });
+    fireEvent.change(screen.getByLabelText(/Main category/), { target: { value: "Beverages" } });
+    fireEvent.change(screen.getByRole("spinbutton", { name: /Price/ }), {
+      target: { value: "10" },
+    });
+    fireEvent.change(screen.getByLabelText(/Previous price/), { target: { value: "0" } });
+    fireEvent.change(screen.getByLabelText("Scheduled offer price"), {
+      target: { value: "12" },
+    });
+    fireEvent.change(screen.getByLabelText("Offer starts"), {
+      target: { value: "2030-01-02T10:00" },
+    });
+    fireEvent.change(screen.getByLabelText("Offer ends"), {
+      target: { value: "2030-01-02T09:00" },
+    });
+    fireEvent.submit(form);
+
+    expect(
+      await screen.findByText("Scheduled offer price must be lower than the regular price."),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("Offer end must be after its start (Sri Lanka time, Asia/Colombo)."),
+    ).toBeTruthy();
+    expect(screen.queryByText("Previous price must be zero or more.")).toBeNull();
+    expect(screen.queryByText("Enter a price greater than zero.")).toBeNull();
+    expect(upsertProduct).not.toHaveBeenCalled();
+  });
+
+  it("distinguishes malformed money from a non-positive regular price", async () => {
+    window.history.replaceState(null, "", "/?section=catalog");
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+    fireEvent.click((await screen.findAllByRole("button", { name: "Add product" }))[0]);
+    fireEvent.change(screen.getByLabelText(/Product name/), { target: { value: "Fresh Tea" } });
+    fireEvent.change(screen.getByLabelText(/Main category/), { target: { value: "Beverages" } });
+    fireEvent.change(screen.getByRole("spinbutton", { name: /Price/ }), {
+      target: { value: "0" },
+    });
+    fireEvent.change(screen.getByLabelText(/Previous price/), { target: { value: "-1" } });
+    const form = screen.getAllByRole("button", { name: "Add product" }).at(-1)!.closest("form")!;
+    fireEvent.submit(form);
+    expect(await screen.findByText("Regular price must be greater than zero.")).toBeTruthy();
+    expect(screen.getByText("Previous price must be zero or more.")).toBeTruthy();
+
+    fireEvent.change(screen.getByRole("spinbutton", { name: /Price/ }), {
+      target: { value: "10.123" },
+    });
+    fireEvent.submit(form);
+    expect(
+      await screen.findByText("Use up to 12 digits before and 2 digits after the decimal point."),
+    ).toBeTruthy();
+    expect(upsertProduct).not.toHaveBeenCalled();
+  });
+
+  it("explains a zero offer price and identifies both required offer dates", async () => {
+    window.history.replaceState(null, "", "/?section=catalog");
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+    fireEvent.click((await screen.findAllByRole("button", { name: "Add product" }))[0]);
+    fireEvent.change(screen.getByLabelText(/Product name/), { target: { value: "Fresh Tea" } });
+    fireEvent.change(screen.getByLabelText(/Main category/), { target: { value: "Beverages" } });
+    fireEvent.change(screen.getByRole("spinbutton", { name: /Price/ }), {
+      target: { value: "10" },
+    });
+    fireEvent.change(screen.getByLabelText("Scheduled offer price"), { target: { value: "0" } });
+    fireEvent.submit(
+      screen.getAllByRole("button", { name: "Add product" }).at(-1)!.closest("form")!,
+    );
+    expect(
+      await screen.findByText("Scheduled offer price must be greater than zero."),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("Enter when the offer starts (Sri Lanka time, Asia/Colombo)."),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("Enter when the offer ends (Sri Lanka time, Asia/Colombo)."),
+    ).toBeTruthy();
+    expect(upsertProduct).not.toHaveBeenCalled();
+  });
+
   it("allows a new Pieces selling unit to use a configurable count", async () => {
     window.history.replaceState(null, "", "/?section=catalog");
     render(
@@ -1352,6 +1447,103 @@ describe("admin application workflows", () => {
       "This SKU already belongs to another product.",
     );
     expect(screen.queryByText("SKU must be at most 60 characters.")).toBeNull();
+  });
+
+  it.each([
+    { field: "price", code: "decimal_max_digits", message: "money format" },
+    { field: "price", code: "greater_than", message: "regular price" },
+    { field: "old_price", code: "greater_than_equal", message: "previous price" },
+    { field: "offer_price", code: "greater_than", message: "offer price" },
+  ])("maps server $field/$code validation to the matching guidance", async (testCase) => {
+    window.history.replaceState(null, "", "/?section=catalog");
+    vi.mocked(upsertProduct).mockRejectedValueOnce(
+      new RequestError("invalid amount", 422, "VALIDATION_ERROR", {
+        errors: [{ field: testCase.field, code: testCase.code }],
+      }),
+    );
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click((await screen.findAllByRole("button", { name: "Add product" }))[0]);
+    const form = (await screen.findByLabelText(/SKU/)).closest("form")!;
+    fireEvent.change(form.querySelector('[name="product-name"]')!, {
+      target: { value: "Fresh Tea" },
+    });
+    fireEvent.change(screen.getByLabelText(/Main category/), {
+      target: { value: "Beverages" },
+    });
+    fireEvent.change(screen.getByRole("spinbutton", { name: /Price/ }), {
+      target: { value: "10" },
+    });
+    if (testCase.field === "old_price")
+      fireEvent.change(screen.getByLabelText(/Previous price/), { target: { value: "0" } });
+    if (testCase.field === "offer_price") {
+      fireEvent.change(screen.getByLabelText("Scheduled offer price"), { target: { value: "8" } });
+      fireEvent.change(screen.getByLabelText("Offer starts"), {
+        target: { value: "2030-01-01T10:00" },
+      });
+      fireEvent.change(screen.getByLabelText("Offer ends"), {
+        target: { value: "2030-01-02T10:00" },
+      });
+    }
+    fireEvent.submit(form);
+
+    const guidanceByMessage = {
+      "money format": "Use up to 12 digits before and 2 digits after the decimal point.",
+      "regular price": "Regular price must be greater than zero.",
+      "previous price": "Previous price must be zero or more.",
+      "offer price": "Scheduled offer price must be greater than zero.",
+    } as const;
+    const guidance = guidanceByMessage[testCase.message as keyof typeof guidanceByMessage];
+    expect(
+      await screen.findByText(guidance, { selector: `#product-${testCase.field}-error` }),
+    ).toBeTruthy();
+  });
+
+  it("explains an invalid schedule start and an already-past changed offer end", async () => {
+    window.history.replaceState(null, "", "/?section=catalog");
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+    fireEvent.click((await screen.findAllByRole("button", { name: "Add product" }))[0]);
+    const form = screen.getAllByRole("button", { name: "Add product" }).at(-1)!.closest("form")!;
+    fireEvent.change(screen.getByLabelText(/Product name/), { target: { value: "Fresh Tea" } });
+    fireEvent.change(screen.getByLabelText(/Main category/), { target: { value: "Beverages" } });
+    fireEvent.change(screen.getByRole("spinbutton", { name: /Price/ }), {
+      target: { value: "10" },
+    });
+    fireEvent.change(screen.getByLabelText("Scheduled offer price"), { target: { value: "8" } });
+    fireEvent.change(screen.getByLabelText("Offer starts"), {
+      target: { value: "2030-01-01T10:00:30" },
+    });
+    fireEvent.change(screen.getByLabelText("Offer ends"), {
+      target: { value: "2030-01-02T10:00" },
+    });
+    fireEvent.submit(form);
+    expect(
+      await screen.findByText(
+        "Enter a valid offer date and time in Sri Lanka time (Asia/Colombo).",
+      ),
+    ).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("Offer starts"), {
+      target: { value: "2020-01-01T10:00" },
+    });
+    fireEvent.change(screen.getByLabelText("Offer ends"), {
+      target: { value: "2020-01-02T10:00" },
+    });
+    fireEvent.submit(form);
+    expect(
+      await screen.findByText(
+        "For a changed offer, its end must be in the future (Sri Lanka time, Asia/Colombo).",
+      ),
+    ).toBeTruthy();
+    expect(upsertProduct).not.toHaveBeenCalled();
   });
 
   it("prevents duplicate product creation while the first save is pending", async () => {

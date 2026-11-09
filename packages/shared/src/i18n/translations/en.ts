@@ -301,6 +301,20 @@ export const en = {
   removeScheduledOffer: "Remove scheduled offer",
   scheduledOfferInvalid:
     "Enter a lower positive offer price and a valid start/end period ending in the future.",
+  moneyFormatInvalid: "Use up to 12 digits before and 2 digits after the decimal point.",
+  offerPriceRequired: "Enter the scheduled offer price.",
+  offerPricePositiveRequired: "Scheduled offer price must be greater than zero.",
+  offerPriceBelowRegular: "Scheduled offer price must be lower than the regular price.",
+  offerPricePositiveAndBelowRegular:
+    "Scheduled offer price must be greater than zero and lower than the regular price.",
+  offerFieldsIncomplete:
+    "Enter the offer price, start and end, or clear all three fields to remove it.",
+  offerStartRequired: "Enter when the offer starts (Sri Lanka time, Asia/Colombo).",
+  offerEndRequired: "Enter when the offer ends (Sri Lanka time, Asia/Colombo).",
+  offerDateInvalidColombo: "Enter a valid offer date and time in Sri Lanka time (Asia/Colombo).",
+  offerEndAfterStartColombo: "Offer end must be after its start (Sri Lanka time, Asia/Colombo).",
+  offerEndFutureColombo:
+    "For a changed offer, its end must be in the future (Sri Lanka time, Asia/Colombo).",
   offerLegacyConflict: "Clear the previous price before adding a scheduled offer.",
   checkoutPriceChanged:
     "A price or price unit changed. Review the updated line prices and confirm again.",
@@ -494,6 +508,8 @@ export const en = {
   categoryRequired: "Select an active category.",
   packSizeRequired: "Pack size is required.",
   positivePriceRequired: "Enter a price greater than zero.",
+  pricePositiveRequired: "Regular price must be greater than zero.",
+  previousPriceNonNegative: "Previous price must be zero or more.",
   validStockRequired: "Enter a whole stock quantity of zero or more.",
   skuAlreadyExists: "This SKU already belongs to another product.",
   skuAvailable: "SKU is available.",
