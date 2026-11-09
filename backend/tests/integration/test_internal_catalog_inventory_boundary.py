@@ -369,6 +369,49 @@ async def test_price_only_edit_remains_allowed_with_nonzero_inventory(
         assert after[key] == before[key]
 
 
+async def test_uninitialized_legacy_stock_has_distinct_correction_denial(
+    api_client, ready_checkout, staff_headers
+):
+    from app.platform.database.database import engine
+    from sqlalchemy import text
+
+    sku = f"LEGACY-UNIT-{uuid4().hex[:8]}"
+    async with engine.begin() as db:
+        product = await db.scalar(
+            text(
+                "INSERT INTO products(sku,name,category,description,pack,price,price_unit,pieces_per_unit,stock,reserved_stock,order_increment,minimum_order,featured_rank,active,inventory_initialized) VALUES(:sku,'Legacy stock','GENERAL HOUSEHOLDS','','',100,'each',1,100,0,1,1,100,true,false) RETURNING id"
+            ),
+            {"sku": sku},
+        )
+    current = await existing(api_client, product, staff_headers["admin"])
+    response = await api_client.post(
+        f"{BASE}/{product}/selling-unit-correction",
+        headers=staff_headers["admin"],
+        json=correction_payload(current),
+    )
+    assert response.status_code == 409, response.text
+    assert response.json()["code"] == "SELLING_UNIT_CORRECTION_NOT_INITIALIZED"
+    async with engine.connect() as db:
+        assert (
+            await db.scalar(text("SELECT stock FROM products WHERE id=:id"), {"id": product}) == 100
+        )
+        assert (
+            await db.scalar(
+                text("SELECT inventory_unit_version FROM products WHERE id=:id"), {"id": product}
+            )
+            == 1
+        )
+        assert (
+            await db.scalar(
+                text(
+                    "SELECT count(*) FROM audit_events WHERE target_id=:sku AND event_type='product_selling_unit_corrected'"
+                ),
+                {"sku": current["sku"]},
+            )
+            == 0
+        )
+
+
 async def test_explicit_unit_correction_preserves_free_stock_and_completed_history(
     api_client, ready_checkout, staff_headers
 ):

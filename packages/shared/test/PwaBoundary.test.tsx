@@ -103,6 +103,11 @@ function waitingWorker() {
   });
   return worker;
 }
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => (resolve = done));
+  return { promise, resolve };
+}
 async function sendWorkerMessage(data: unknown) {
   const channel = new MessageChannel();
   const response = new Promise<unknown>((resolve) => {
@@ -286,6 +291,153 @@ it("marks a different server release target as a mismatch without requesting it"
   await waitFor(() => expect(details.textContent).toContain(en.pwaUpdateMismatch));
   expect(worker.postMessage).not.toHaveBeenCalled();
   expect(state.requestAppUpdate).not.toHaveBeenCalled();
+});
+
+it("clears an API/manifest mismatch after a fresh exact identity match without reloading", async () => {
+  waitingWorker();
+  state.user = { id: 9 };
+  mount();
+  await screen.findByRole("button", { name: en.pwaUpdateNow });
+  state.getAppUpdateState.mockResolvedValueOnce({
+    target: { ...state.workerIdentity, deploymentGeneration: "different-generation" },
+    request: null,
+  });
+  act(() => window.dispatchEvent(new Event("atc:app-update-state-check")));
+  const details = screen
+    .getByRole("complementary", { name: en.pwaAppOptions })
+    .querySelector("details")!;
+  fireEvent.click(details.querySelector("summary")!);
+  await waitFor(() => expect(details.textContent).toContain(en.pwaUpdateMismatch));
+  state.getAppUpdateState.mockResolvedValue({ target: state.workerIdentity, request: null });
+  act(() => window.dispatchEvent(new Event("atc:app-update-state-check")));
+  await waitFor(() => expect(details.textContent).not.toContain(en.pwaUpdateMismatch));
+  expect(state.reload).not.toHaveBeenCalled();
+  expect(state.requestAppUpdate).not.toHaveBeenCalled();
+});
+
+it("clears a stale mismatch when the running bundle already matches the release manifest", async () => {
+  waitingWorker();
+  state.user = { id: 9 };
+  state.serviceWorker = Object.assign(new EventTarget(), {
+    controller: { postMessage: vi.fn() },
+  });
+  Object.defineProperty(navigator, "serviceWorker", {
+    configurable: true,
+    value: state.serviceWorker,
+  });
+  const releaseProps = {
+    portal: "buyer" as const,
+    buildId: state.workerIdentity.buildId,
+    release: state.workerIdentity.releaseSha,
+    deploymentGeneration: state.workerIdentity.deploymentGeneration,
+  };
+  mount(true, "preserved", undefined, releaseProps);
+  const details = screen
+    .getByRole("complementary", { name: en.pwaAppOptions })
+    .querySelector("details")!;
+  state.getAppUpdateState.mockResolvedValueOnce({
+    target: { ...state.workerIdentity, deploymentGeneration: "different-generation" },
+    request: null,
+  });
+  act(() => window.dispatchEvent(new Event("atc:app-update-state-check")));
+  fireEvent.click(details.querySelector("summary")!);
+  await waitFor(() => expect(details.textContent).toContain(en.pwaUpdateMismatch));
+
+  state.getAppUpdateState.mockResolvedValue({ target: state.workerIdentity, request: null });
+  act(() => window.dispatchEvent(new Event("atc:app-update-state-check")));
+  await waitFor(() => expect(details.textContent).not.toContain(en.pwaUpdateMismatch));
+  expect(state.reload).not.toHaveBeenCalled();
+  expect(
+    localStorage.getItem("atc:pwa:pending:buyer%3Abuyer%3Atest-sha%3Atest-generation"),
+  ).toBeNull();
+});
+
+it("resumes a server-requested update after an API/manifest mismatch converges", async () => {
+  const worker = waitingWorker();
+  state.user = { id: 9 };
+  mount();
+  await screen.findByRole("button", { name: en.pwaUpdateNow });
+  state.getAppUpdateState.mockResolvedValueOnce({
+    target: { ...state.workerIdentity, deploymentGeneration: "different-generation" },
+    request: null,
+  });
+  act(() => window.dispatchEvent(new Event("atc:app-update-state-check")));
+  const details = screen
+    .getByRole("complementary", { name: en.pwaAppOptions })
+    .querySelector("details")!;
+  fireEvent.click(details.querySelector("summary")!);
+  await waitFor(() => expect(details.textContent).toContain(en.pwaUpdateMismatch));
+
+  state.getAppUpdateState.mockResolvedValue({
+    target: state.workerIdentity,
+    request: { deploymentGeneration: state.workerIdentity.deploymentGeneration },
+  });
+  act(() => window.dispatchEvent(new Event("atc:app-update-state-check")));
+  await waitFor(() => expect(worker.postMessage).toHaveBeenCalled());
+  expect(details.textContent).not.toContain(en.pwaUpdateMismatch);
+});
+
+it("does not clear a worker mismatch when API and manifest identities agree", async () => {
+  const worker = waitingWorker();
+  state.user = { id: 9 };
+  state.getAppUpdateState.mockResolvedValue({ target: state.workerIdentity, request: null });
+  mount();
+  await screen.findByRole("button", { name: en.pwaUpdateNow });
+  fireEvent.click(screen.getByRole("button", { name: en.pwaUpdateNow }));
+  await waitFor(() => expect(worker.postMessage).toHaveBeenCalled());
+  act(() =>
+    state.serviceWorker?.dispatchEvent(
+      new MessageEvent("message", {
+        data: { type: "UPDATE_RELEASE_MISMATCH" },
+      }),
+    ),
+  );
+  const details = screen
+    .getByRole("complementary", { name: en.pwaAppOptions })
+    .querySelector("details")!;
+  fireEvent.click(details.querySelector("summary")!);
+  await waitFor(() => expect(details.textContent).toContain(en.pwaUpdateMismatch));
+  act(() => window.dispatchEvent(new Event("atc:app-update-state-check")));
+  await waitFor(() => expect(details.textContent).toContain(en.pwaUpdateMismatch));
+  expect(worker.postMessage).toHaveBeenCalledOnce();
+});
+
+it("ignores an older API identity response that arrives after a newer matching response", async () => {
+  waitingWorker();
+  state.user = { id: 9 };
+  mount();
+  await screen.findByRole("button", { name: en.pwaUpdateNow });
+  type ApiState = {
+    target: {
+      portal: string;
+      buildId: string;
+      releaseSha: string;
+      deploymentGeneration: string;
+      protocolVersion: number;
+    };
+    request: null;
+  };
+  const stale = deferred<ApiState>();
+  const fresh = deferred<ApiState>();
+  state.getAppUpdateState
+    .mockImplementationOnce(() => stale.promise)
+    .mockImplementationOnce(() => fresh.promise);
+  act(() => {
+    window.dispatchEvent(new Event("atc:app-update-state-check"));
+    window.dispatchEvent(new Event("atc:app-update-state-check"));
+  });
+  await act(async () => fresh.resolve({ target: state.workerIdentity, request: null }));
+  await act(async () =>
+    stale.resolve({
+      target: { ...state.workerIdentity, deploymentGeneration: "stale-generation" },
+      request: null,
+    }),
+  );
+  const details = screen
+    .getByRole("complementary", { name: en.pwaAppOptions })
+    .querySelector("details")!;
+  fireEvent.click(details.querySelector("summary")!);
+  expect(details.textContent).not.toContain(en.pwaUpdateMismatch);
 });
 describe("PWA safety boundary", () => {
   it("keeps the ordinary site usable when registration is unsupported or rejected", async () => {

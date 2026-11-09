@@ -179,6 +179,11 @@ function EnabledPwaBoundary({
   );
   const connectionRef = useRef<HTMLElement>(null);
   const activeOperation = useRef<string | null>(null);
+  const mismatchSource = useRef<"api_manifest" | "waiting_worker" | "controller" | "worker" | null>(
+    null,
+  );
+  const manifestRequestSequence = useRef(0);
+  const remoteRequestSequence = useRef(0);
   const automaticAttempted = useRef<string | null>(null);
   const reloadInitiated = useRef<string | null>(null);
   const previousBlockerCount = useRef(localBlockers.length);
@@ -193,6 +198,7 @@ function EnabledPwaBoundary({
     authReadState,
     mutationCount,
     client,
+    userId: user?.id,
   });
   latest.current = {
     bundleIdentity,
@@ -203,6 +209,7 @@ function EnabledPwaBoundary({
     authReadState,
     mutationCount,
     client,
+    userId: user?.id,
   };
 
   const currentBlockers = useCallback(() => {
@@ -227,6 +234,7 @@ function EnabledPwaBoundary({
   }, [authReadState, client, loading, localBlockers, mutationCount, online]);
 
   const loadReleaseManifest = useCallback(async () => {
+    const sequence = ++manifestRequestSequence.current;
     try {
       const response = await fetch("/app-release.json", {
         cache: "no-store",
@@ -235,9 +243,10 @@ function EnabledPwaBoundary({
       if (!response.ok) throw new Error("RELEASE_MANIFEST_UNAVAILABLE");
       const identity = toReleaseIdentity(await response.json());
       if (!identity || identity.portal !== portal) throw new Error("RELEASE_MANIFEST_INVALID");
+      if (sequence !== manifestRequestSequence.current) return;
       setTarget((current) => (current && sameRelease(current, identity) ? current : identity));
     } catch {
-      setTarget(null);
+      if (sequence === manifestRequestSequence.current) setTarget(null);
     }
   }, [portal]);
 
@@ -262,6 +271,7 @@ function EnabledPwaBoundary({
       const key = targetKey(currentTarget);
       if (activeOperation.current || !waiting || !waitingIdentity) return;
       if (!sameRelease(waitingIdentity, currentTarget)) {
+        mismatchSource.current = "waiting_worker";
         setStatus("mismatch");
         return;
       }
@@ -299,27 +309,60 @@ function EnabledPwaBoundary({
 
   const checkRemoteRequest = useCallback(async () => {
     if (!user?.id || supportSession || !target || !navigator.onLine) return;
+    const sequence = ++remoteRequestSequence.current;
+    const checkedTarget = target;
+    const checkedUserId = user.id;
     try {
       const state = await getAppUpdateState();
+      if (
+        sequence !== remoteRequestSequence.current ||
+        latest.current.userId !== checkedUserId ||
+        !latest.current.target ||
+        !sameRelease(latest.current.target, checkedTarget)
+      )
+        return;
       const apiTarget = identityFromApi(state.target);
-      if (!sameRelease(apiTarget, target)) {
+      if (!sameRelease(apiTarget, checkedTarget)) {
+        if (mismatchSource.current === null || mismatchSource.current === "api_manifest")
+          mismatchSource.current = "api_manifest";
         setStatus("mismatch");
         return;
       }
+      if (mismatchSource.current === "api_manifest") {
+        mismatchSource.current = null;
+        if (sameRelease(bundleIdentity, checkedTarget)) {
+          safeStorageSet(localStorage, storageKey("pending", checkedTarget), null);
+          setLocalPending(false);
+          setStatus("idle");
+        } else if (
+          localPending ||
+          state.request?.deploymentGeneration === checkedTarget.deploymentGeneration
+        ) {
+          setStatus("requested");
+          if (state.request?.deploymentGeneration === checkedTarget.deploymentGeneration) {
+            safeStorageSet(localStorage, storageKey("pending", checkedTarget), "1");
+            setLocalPending(true);
+          }
+          automaticAttempted.current = null;
+          beginUpdate(checkedTarget);
+        } else {
+          setStatus("idle");
+        }
+      }
       if (
-        state.request?.deploymentGeneration === target.deploymentGeneration &&
-        !sameRelease(bundleIdentity, target)
+        state.request?.deploymentGeneration === checkedTarget.deploymentGeneration &&
+        !sameRelease(bundleIdentity, checkedTarget)
       ) {
-        safeStorageSet(localStorage, storageKey("pending", target), "1");
+        safeStorageSet(localStorage, storageKey("pending", checkedTarget), "1");
         setLocalPending(true);
         setStatus("requested");
         automaticAttempted.current = null;
-        beginUpdate(target);
+        beginUpdate(checkedTarget);
       }
     } catch {
       // REST polling is a recovery path; a local update can still proceed if it fails.
     }
-  }, [beginUpdate, bundleIdentity, supportSession, target, user?.id]);
+  }, [beginUpdate, bundleIdentity, localPending, supportSession, target, user?.id]);
 
   const verifyAndReload = useCallback(async (expected: ReleaseIdentity) => {
     const controller = navigator.serviceWorker?.controller;
@@ -329,6 +372,7 @@ function EnabledPwaBoundary({
     }
     const controllerIdentity = await readWorkerRelease(controller);
     if (!controllerIdentity || !sameRelease(controllerIdentity, expected)) {
+      mismatchSource.current = "controller";
       setStatus("mismatch");
       return;
     }
@@ -500,6 +544,7 @@ function EnabledPwaBoundary({
       }
       if (message.type === "UPDATE_RELEASE_MISMATCH") {
         activeOperation.current = null;
+        mismatchSource.current = "worker";
         setStatus("mismatch");
         return;
       }
