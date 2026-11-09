@@ -19,10 +19,10 @@ verified in GitHub and on the runner host.
 
 ## Runner separation
 
-| Runner     | Exact labels                        | Purpose                                                                                                    | Production capability                                                   |
-| ---------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| CI         | `self-hosted,linux,alphatrade-ci`   | Fast PR checks plus parallel Release Gate quality, coverage, PostgreSQL integration, and blocking E2E jobs | Release-gate execution only                                             |
-| Production | `self-hosted,linux,alphatrade-prod` | Deployment of one successful Release Gate push SHA                                                         | Root SSH deployment through read-only-mounted key and known-hosts files |
+| Runner     | Exact labels                        | Purpose                                                                                                  | Production capability                                                   |
+| ---------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| CI         | `self-hosted,linux,alphatrade-ci`   | Fast PR checks plus required Release Gate quality, coverage, integration-evidence, and blocking E2E jobs | Release-gate execution only                                             |
+| Production | `self-hosted,linux,alphatrade-prod` | Deployment of one successful Release Gate push SHA                                                       | Root SSH deployment through read-only-mounted key and known-hosts files |
 
 The production key file is mounted read-only inside the runner container. The
 credential itself is not read-only: it authorizes root-level deployment on the
@@ -188,16 +188,20 @@ pnpm run test:operational
 ```
 
 The source-controlled `Release Gate` workflow runs on pushes to `main` and
-manual dispatch. Its quality/build, coverage, PostgreSQL integration, and
-blocking Playwright E2E jobs run independently on isolated Compose project
-names, then the workflow succeeds only when every blocking job succeeds.
+manual dispatch. Its quality/build, coverage, PostgreSQL integration evidence,
+and blocking Playwright E2E jobs are all required. Coverage executes the backend
+and auth PostgreSQL cohorts once; the integration job validates the coverage
+job's same-run exact-SHA JUnit and Cobertura evidence. Docker-backed jobs use
+isolated Compose project names, and every blocking check must succeed.
 Production CD still waits for the successful push-triggered workflow. Browser
 E2E is also the documented local pre-release check; the local command is
 `pnpm run test:e2e:blocking`.
 
 The coverage job runs backend integration coverage on its Compose service
-network and copies the measured report back with `docker cp`; it does not depend
-on a host-published database port. Auth coverage uses
+network and copies the measured coverage and JUnit reports back with `docker cp`;
+it does not depend on a host-published database port. The integration evidence
+job validates source SHA, checksums, passing tests, and measured coverage without
+starting a second database suite. Auth coverage uses
 `scripts/run-auth-coverage.sh` with its own disposable project and DB/migration
 services, and retrieves reports the same way. Report roots are validated and
 rebased without rewriting measured hits; failures remain blocking. Cleanup is

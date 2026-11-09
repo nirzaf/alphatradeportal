@@ -54,7 +54,7 @@ job uses a GitHub-hosted runner.
 | Workflow file                                                               | `name:`                        | Trigger                                                                  | Runner                                                   | Release role                                                                  |
 | --------------------------------------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------ | -------------------------------------------------------- | ----------------------------------------------------------------------------- |
 | [`ci.yml`](../.github/workflows/ci.yml)                                     | `CI`                           | `pull_request` → `main`; `workflow_dispatch`                             | `alphatrade-ci`                                          | Fast PR gate: `Repository checks` then `Navigation regression gate`           |
-| [`release-gate.yml`](../.github/workflows/release-gate.yml)                 | `Release Gate`                 | `push` → `main`; `workflow_dispatch`                                     | `alphatrade-ci`                                          | Blocking quality, coverage, integration, and blocking-e2e jobs                |
+| [`release-gate.yml`](../.github/workflows/release-gate.yml)                 | `Release Gate`                 | `push` → `main`; `workflow_dispatch`                                     | `alphatrade-ci`                                          | Blocking quality, coverage, integration-evidence, and blocking-e2e jobs       |
 | [`cd.yml`](../.github/workflows/cd.yml)                                     | `Production CD`                | `workflow_run` on `Release Gate`; `workflow_dispatch` with `release_sha` | `alphatrade-prod`                                        | Exact-SHA staged production deployment                                        |
 | [`quarantine.yml`](../.github/workflows/quarantine.yml)                     | `Quarantine E2E`               | `schedule` 02:17 UTC; `workflow_dispatch`                                | `alphatrade-ci`                                          | Warn-only quarantined Playwright; cannot authorize deployment                 |
 | [`navigation-stability.yml`](../.github/workflows/navigation-stability.yml) | `Navigation Stability`         | `schedule` 02:17 UTC; `workflow_dispatch`                                | `alphatrade-ci`                                          | Cross-browser navigation stability signal; cannot authorize deployment        |
@@ -67,7 +67,7 @@ a branch tip selected later and does not promote prebuilt CI images.
 
 ```text
 push to main
-  -> successful parallel Release Gate jobs on alphatrade-ci
+  -> all required Release Gate checks pass on alphatrade-ci
   -> completed Release Gate workflow_run
   -> Production CD on alphatrade-prod
   -> fetch and verify workflow_run.head_sha
@@ -79,16 +79,19 @@ Pull-request CI never deploys. The runner trust boundary is documented separatel
 
 ## Gate ownership
 
-| Layer                                     | What it proves                                                                                                                              | What it does not prove                                                                              |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| Fast GitHub CI                            | Pull-request unit tests/typechecks, docs/API contract, builds, Compose configuration, and the `@navigation` Playwright regression suite     | Docker-backed coverage, PostgreSQL integration, blocking browser E2E, restore drill, live providers |
-| `Release Gate` / local `pnpm run test:ci` | Push-to-main documentation, API contract, build, coverage, PostgreSQL integration, and blocking Playwright E2E in independent blocking jobs | Production state and restore drill                                                                  |
-| Local `pnpm run test:operational`         | Isolated PostgreSQL dump/restore and current migration head; test RustFS/reference checks when Docker is available                          | Production backup, Neon, SharePoint credentials, provider recovery                                  |
-| Production CD                             | Exact-source validation, staged build, activation, migration/startup, and bounded health gates                                              | Automatic database backup/downgrade, worker progress, complete business smoke test                  |
+| Layer                                     | What it proves                                                                                                                          | What it does not prove                                                                              |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Fast GitHub CI                            | Pull-request unit tests/typechecks, docs/API contract, builds, Compose configuration, and the `@navigation` Playwright regression suite | Docker-backed coverage, PostgreSQL integration, blocking browser E2E, restore drill, live providers |
+| `Release Gate` / local `pnpm run test:ci` | Push-to-main documentation, API contract, build, coverage, PostgreSQL integration, and blocking Playwright E2E in blocking jobs         | Production state and restore drill                                                                  |
+| Local `pnpm run test:operational`         | Isolated PostgreSQL dump/restore and current migration head; test RustFS/reference checks when Docker is available                      | Production backup, Neon, SharePoint credentials, provider recovery                                  |
+| Production CD                             | Exact-source validation, staged build, activation, migration/startup, and bounded health gates                                          | Automatic database backup/downgrade, worker progress, complete business smoke test                  |
 
-The coverage job runs backend integration coverage on its Compose service
-network and retrieves the measured report with `docker cp`, avoiding dependence
-on host-published database ports. Auth coverage uses
+The coverage job runs the complete backend and auth PostgreSQL integration
+cohorts while collecting coverage. Backend tests run on the Compose service
+network and retrieve measured coverage and JUnit reports with `docker cp`,
+avoiding dependence on host-published database ports. The required integration
+job then validates the same-run artifact's source SHA, checksums, passing test
+report, and measured coverage before the Release Gate can succeed. Auth coverage uses
 `scripts/run-auth-coverage.sh` with its own disposable project and existing
 DB/migration services, then validates reports for host source/diff checks. The
 80% changed-line policy and package floors remain unchanged; local `test:auth`
@@ -131,9 +134,11 @@ The fast workflow runs two jobs on `[self-hosted, linux, alphatrade-ci]`:
   on Chromium with `failOnFlakyTests`, so a pass on retry still fails.
 
 Coverage, PostgreSQL integration, and blocking E2E run in the separate Release
-Gate workflow on pushes to `main`; quality/build, coverage, integration, and E2E
-are separate blocking jobs and all must succeed before the workflow can trigger
-CD. Quarantine E2E runs from `quarantine.yml` on a schedule or manual dispatch
+Gate workflow on pushes to `main`. The backend and auth PostgreSQL tests execute
+once inside coverage; the separately required integration job verifies their
+same-run, exact-SHA evidence. Quality/build, coverage, integration evidence,
+and E2E must all succeed before the workflow can trigger CD. Quarantine E2E runs
+from `quarantine.yml` on a schedule or manual dispatch
 and is warn-only. Cross-browser navigation stability runs from
 `navigation-stability.yml` daily at 02:17 UTC and is also not a Release Gate
 job. The operational restore drill is manual and cannot
@@ -147,22 +152,33 @@ formatter installation.
 
 ## Release Gate parallelism
 
-The blocking Release Gate contains four independent jobs:
+The blocking Release Gate contains four mandatory jobs:
 
 - `quality`: documentation, localization, API contract, and typechecks via
   `pnpm run check:phase`, followed by all repository builds via `pnpm run build`;
-- `coverage`: package floors and changed-line coverage;
-- `integration`: disposable PostgreSQL migration and integration tests; and
+- `coverage`: package floors, changed-line coverage, and the backend/auth
+  PostgreSQL integration cohorts;
+- `integration`: same-run exact-SHA validation of the JUnit and Cobertura
+  reports produced by `coverage`; and
 - `blocking-e2e`: the non-quarantined Playwright suite.
+
+The integration tests used to run twice: once with coverage and again in the
+standalone integration job. In [run 42509931596](https://github.com/nirzaf/alphatradeportal/actions/runs/42509931596),
+both backend executions reported 1,608 passing tests. The coverage job's auth
+suite passed 153 tests, including the two integration files (59 tests) also
+invoked by the standalone job. The standalone job now validates checksum-bound
+evidence from the coverage job, preserving its required status check while
+removing the duplicate database execution. Local `pnpm run test:ci` retains its
+full verification sequence.
 
 Every Docker-backed job uses a unique Compose project name and a workload
 sentinel. Teardown removes only that project's resources and deliberately
 leaves reusable images and BuildKit layers for the dedicated daemon's bounded
-daily maintenance. A failed job still fails the Release Gate, so parallelism
-does not weaken release enforcement. Coverage, integration, and Playwright test
-steps remain strict; their evidence uploads are best-effort because a GitHub
-Actions artifact quota or transient artifact-service failure must not turn a
-passing test into a failed release. Incident evidence uploads keep their
+daily maintenance. A failed job still fails the Release Gate. Coverage tests,
+integration-evidence validation, and Playwright tests remain strict.
+Failure-diagnostic uploads are best-effort, while the
+successful integration-evidence upload is required because the separate
+integration status check validates it. Incident evidence uploads keep their
 separate strict contract because those artifacts are part of the incident
 workflow's privacy and recovery handoff.
 
@@ -172,6 +188,37 @@ and one dedicated Docker-in-Docker daemon. Do not scale it with Compose
 replicas or shared workspaces. Any additional executor needs a separate
 workspace, registration lifecycle, and isolated Docker daemon (or proven
 equivalent namespacing), plus CPU, memory, disk, and cleanup-capacity checks.
+
+### Measured Release Gate baseline — 2026-11-08
+
+GitHub job timestamps for five consecutive successful exact-SHA runs show a
+50m24s median from the first job start to the final job completion (range
+49m49s–50m59s). Each job ran on the same runner, `7ec52ec07d27`; the four
+blocking jobs did not overlap. The first job started 2–3 seconds after run
+creation, so runner execution capacity—not initial workflow queueing—was the
+measured bottleneck.
+
+| Job                                                         | Five-run median | Observed range |
+| ----------------------------------------------------------- | --------------: | -------------: |
+| Coverage, including backend PostgreSQL integration coverage |          20m02s |  19m46s–21m04s |
+| Standalone PostgreSQL integration                           |          15m29s |  14m56s–15m42s |
+| Release quality and build                                   |           3m27s |    3m25s–3m35s |
+| Blocking Playwright                                         |          11m05s |  10m40s–12m04s |
+
+Runs: [42509931596](https://github.com/nirzaf/alphatradeportal/actions/runs/42509931596),
+[42500488953](https://github.com/nirzaf/alphatradeportal/actions/runs/42500488953),
+[42488818694](https://github.com/nirzaf/alphatradeportal/actions/runs/42488818694),
+[42473688322](https://github.com/nirzaf/alphatradeportal/actions/runs/42473688322),
+and [42463834457](https://github.com/nirzaf/alphatradeportal/actions/runs/42463834457).
+
+The latest pre-optimization sample, [run 42564739549](https://github.com/nirzaf/alphatradeportal/actions/runs/42564739549),
+took 52m28s from first job start to final job completion: PostgreSQL integration
+16m11s, coverage 20m36s, quality/build 3m36s, and blocking Playwright 11m59s.
+Removing the repeated integration execution is expected to save approximately
+the historical standalone-job median of 15m29s; a hosted run using the optimized
+workflow must confirm the actual result. The remaining runner-capacity
+opportunity requires a second isolated executor with its own workspace and
+Docker daemon; no such CI runner is registered currently.
 
 ## Agent feedback and quality policy
 

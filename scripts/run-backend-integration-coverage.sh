@@ -15,6 +15,8 @@ compose=(docker compose -p "$project_name" -f "$repo_dir/docker-compose.test.yml
 export TEST_DB_PORT="${TEST_DB_PORT:-0}"
 mkdir -p "$artifact_dir" "$(dirname "$report_path")"
 rm -f "$report_path"
+junit_report="$artifact_dir/backend-integration-junit.xml"
+rm -f "$junit_report"
 
 cleanup() {
   result=$?
@@ -47,8 +49,10 @@ fi
     --cov=app \
     --cov-branch \
     --cov-report=xml:/tmp/backend-integration-coverage.xml \
+    --junitxml=/tmp/backend-integration-junit.xml \
     backend/tests/integration
 docker cp "$container_name:/tmp/backend-integration-coverage.xml" "$report_path"
+docker cp "$container_name:/tmp/backend-integration-junit.xml" "$junit_report"
 
 python3 - "$report_path" "$repo_dir/backend" <<'PY'
 import sys

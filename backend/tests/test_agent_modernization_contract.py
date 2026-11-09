@@ -45,22 +45,32 @@ def test_blocking_e2e_retries_are_explicit_and_flakes_are_failures():
         assert f"{variable}:" in compose
 
 
-def test_ci_artifacts_are_failure_only_and_short_lived():
+def test_ci_diagnostic_artifacts_are_failure_only_and_integration_proof_is_required():
     for relative_path in (".github/workflows/release-gate.yml", ".github/workflows/quarantine.yml"):
         workflow = read(relative_path)
         assert "if: failure()" in workflow
         assert "retention-days: 3" in workflow
 
     release_gate = read(".github/workflows/release-gate.yml")
-    for marker in (
-        "Upload coverage artifacts",
-        "Upload integration artifacts",
-        "Upload blocking artifacts",
-    ):
+    for marker in ("Upload coverage artifacts", "Upload blocking artifacts"):
         section_start = release_gate.index(marker)
         next_step = release_gate.find("\n      - name:", section_start)
         section = release_gate[section_start : next_step if next_step >= 0 else None]
+        assert "if: failure()" in section
+        assert "continue-on-error: true" in section
+        assert "retention-days: 3" in section
         assert "if: always()" not in section
+
+    evidence_start = release_gate.index("Upload PostgreSQL integration evidence")
+    evidence_end = release_gate.find("\n      - name:", evidence_start)
+    evidence_step = release_gate[evidence_start : evidence_end if evidence_end >= 0 else None]
+    assert "if: success()" in evidence_step
+    assert "continue-on-error: true" not in evidence_step
+    assert (
+        "release-integration-evidence-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}"
+        in evidence_step
+    )
+    assert "retention-days: 3" in evidence_step
 
 
 def test_quality_warning_baseline_is_checked_by_the_phase_gate():

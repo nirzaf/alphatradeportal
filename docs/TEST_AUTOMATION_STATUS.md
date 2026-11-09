@@ -212,16 +212,16 @@ message composer during dependency upgrades; it does not establish SMTP delivery
 or provider availability. The isolated browser journeys use Mailpit for delivery
 and OTP retrieval.
 
-| Gate                        | Command/workflow                                                                | Purpose                                                                                                                                        |
-| --------------------------- | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| Fast CI                     | `CI` pull-request workflow (`Repository checks` + `Navigation regression gate`) | Unit tests, typechecks, builds, docs, API contract, Compose validation, and the `@navigation` Playwright suite                                 |
-| Navigation regression       | `pnpm run test:e2e:navigation` in CI; `pnpm run test:navigation` locally        | Static AST gate, gate tooling tests, shared navigation unit tests, and the `@navigation` browser suite                                         |
-| Migration release safety    | `pnpm run check:migrations` and `pnpm run test:migration-safety`                | Deterministic migration-head and reversibility safety checks                                                                                   |
-| Agent phase quality         | `pnpm run check:phase` in CI and Release Gate                                   | Prettier, central ESLint, Ruff, gradual Pyright, all workspace typechecks, docs, API contract, and i18n                                        |
-| Self-hosted release         | GitHub `Release Gate` push-to-main workflow                                     | Parallel documentation/build, coverage, disposable PostgreSQL integration (including Auth OTP race/rollback), and blocking Playwright E2E jobs |
-| Comprehensive local release | `pnpm run test:ci`                                                              | Documentation, build, coverage, disposable PostgreSQL integration (including Auth OTP race/rollback), and blocking Playwright E2E              |
-| Changed-line coverage       | `pnpm run test:coverage`                                                        | Per-service floors plus 80% changed executable-line coverage                                                                                   |
-| Browser smoke/regression    | `pnpm run test:e2e:blocking`                                                    | Isolated Chromium journeys excluding quarantine-tagged tests                                                                                   |
+| Gate                        | Command/workflow                                                                | Purpose                                                                                                                                                                    |
+| --------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Fast CI                     | `CI` pull-request workflow (`Repository checks` + `Navigation regression gate`) | Unit tests, typechecks, builds, docs, API contract, Compose validation, and the `@navigation` Playwright suite                                                             |
+| Navigation regression       | `pnpm run test:e2e:navigation` in CI; `pnpm run test:navigation` locally        | Static AST gate, gate tooling tests, shared navigation unit tests, and the `@navigation` browser suite                                                                     |
+| Migration release safety    | `pnpm run check:migrations` and `pnpm run test:migration-safety`                | Deterministic migration-head and reversibility safety checks                                                                                                               |
+| Agent phase quality         | `pnpm run check:phase` in CI and Release Gate                                   | Prettier, central ESLint, Ruff, gradual Pyright, all workspace typechecks, docs, API contract, and i18n                                                                    |
+| Self-hosted release         | GitHub `Release Gate` push-to-main workflow                                     | Documentation/build, coverage with disposable PostgreSQL integration (including Auth OTP race/rollback), integration-evidence validation, and blocking Playwright E2E jobs |
+| Comprehensive local release | `pnpm run test:ci`                                                              | Documentation, build, coverage, disposable PostgreSQL integration (including Auth OTP race/rollback), and blocking Playwright E2E                                          |
+| Changed-line coverage       | `pnpm run test:coverage`                                                        | Per-service floors plus 80% changed executable-line coverage                                                                                                               |
+| Browser smoke/regression    | `pnpm run test:e2e:blocking`                                                    | Isolated Chromium journeys excluding quarantine-tagged tests                                                                                                               |
 
 Production CD consumes only a successful GitHub `Release Gate` workflow for the
 exact `main` push SHA. All blocking jobs must pass; the repository still requires branch protection to mark
@@ -426,10 +426,14 @@ successful release-gate baseline is recorded.
 When `TEST_DATABASE_URL` is supplied, `scripts/run-coverage.sh` migrates that
 isolated database and appends PostgreSQL integration results to backend unit
 coverage. The Release Gate sets `TEST_INTEGRATION_COVERAGE=true`; its helper runs
-the integration test image on the Compose service network, copies the measured
-Cobertura report back with `docker cp`, and includes it in the 80% diff check.
-This avoids depending on host-published ports with the separate CI Docker
-daemon. The standalone integration job still runs independently.
+the backend integration test image on the Compose service network, copies
+measured Cobertura and JUnit reports back with `docker cp`, and includes
+coverage in the 80% diff check. Auth coverage runs its PostgreSQL integration
+cases in the same coverage job. The required standalone integration status
+check validates same-run exact-SHA checksums, passing JUnit results, and
+measured coverage; it does not repeat the database suites. This avoids
+host-published ports with the separate CI Docker daemon. Local
+`pnpm run test:ci` retains its full verification sequence.
 
 ### Auth PostgreSQL coverage execution contract
 
