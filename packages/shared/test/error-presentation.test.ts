@@ -26,6 +26,7 @@ describe("resolveErrorPresentation", () => {
     expect(result).toEqual({
       message: localizeErrorCode(language, "PRICE_CHANGED", "price-ref-123456"),
       requestId: "price-ref-123456",
+      translation: { key: "errorPriceChanged", values: { requestId: "price-ref-123456" } },
     });
     expect(error.kind).toBe("validation");
   });
@@ -127,6 +128,7 @@ describe("resolveErrorPresentation", () => {
     expect(result).toEqual({
       message: translate("en", "orderOutcomeUnknown", { requestId: "outcome-ref-12345" }),
       requestId: "outcome-ref-12345",
+      translation: { key: "orderOutcomeUnknown", values: { requestId: "outcome-ref-12345" } },
     });
     expect(result.message).not.toContain("provider token");
   });
@@ -142,7 +144,11 @@ describe("resolveErrorPresentation", () => {
       fallback,
     });
 
-    expect(result).toEqual({ message: translate(language, fallback), requestId: null });
+    expect(result).toEqual({
+      message: translate(language, fallback),
+      requestId: null,
+      translation: { key: fallback, values: { requestId: "—" } },
+    });
     expect(result.message).not.toContain("SQL password");
   });
 });

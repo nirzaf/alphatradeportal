@@ -22,7 +22,7 @@ import {
   type TranslationKey,
 } from "@alphatrade/shared";
 import { RequestError } from "@alphatrade/shared/api";
-import { resolveErrorPresentation } from "@alphatrade/shared/api";
+import { resolveErrorPresentation, type ErrorTranslation } from "@alphatrade/shared/api";
 import { AlertCircle, Check, Edit3, RotateCcw, Trash2, X } from "lucide-react";
 
 type Props = {
@@ -73,6 +73,8 @@ export default function AdminOrderDetailModal({
   onDirtyChange,
 }: Props) {
   const { t, language, formatCurrency, formatNumber, formatDate } = useLanguage();
+  const languageRef = useRef(language);
+  languageRef.current = language;
   const access = useEffectiveAccess();
   const dirtyParts = useRef({
     attribution: false,
@@ -129,10 +131,10 @@ export default function AdminOrderDetailModal({
     [onDirtyChange],
   );
   const [detail, setDetail] = useState<OrderDetail | null>(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<string | ErrorTranslation>("");
   const [lineFieldErrors, setLineFieldErrors] = useState<{
-    quantity: Record<number, string>;
-    fulfilled: Record<number, string>;
+    quantity: Record<number, TranslationKey>;
+    fulfilled: Record<number, TranslationKey>;
   }>({ quantity: {}, fulfilled: {} });
   const [errorRequestId, setErrorRequestId] = useState<string | null>(null);
   const [referenceCopied, setReferenceCopied] = useState(false);
@@ -210,16 +212,16 @@ export default function AdminOrderDetailModal({
       if (requestSequence !== detailRequestSequence.current) return null;
       const presentation = resolveErrorPresentation(err, {
         operation: "read",
-        language,
+        language: languageRef.current,
         fallback: "orderDetailLoadFailed",
       });
-      setError(presentation.message);
+      setError(presentation.translation);
       setErrorRequestId(presentation.requestId);
       return false;
     } finally {
       if (requestSequence === detailRequestSequence.current) setLoadingDetail(false);
     }
-  }, [language, orderId]);
+  }, [orderId]);
 
   useEffect(() => {
     void loadDetail();
@@ -243,23 +245,23 @@ export default function AdminOrderDetailModal({
         }
       }
       const refreshed = await loadDetail();
-      if (refreshed === false) setError(t("orderActionCompletedRefreshFailed"));
+      if (refreshed === false) setError({ key: "orderActionCompletedRefreshFailed", values: {} });
       onMutated();
     } catch (err) {
       setErrorRequestId(err instanceof RequestError ? err.requestId : null);
       setReferenceCopied(false);
       if (err instanceof RequestError && err.fieldErrors.length) {
-        const quantity: Record<number, string> = {};
-        const fulfilled: Record<number, string> = {};
+        const quantity: Record<number, TranslationKey> = {};
+        const fulfilled: Record<number, TranslationKey> = {};
         for (const fieldError of err.fieldErrors) {
           const match = /^items\.(\d+)\.(quantity|fulfilled_quantity)$/.exec(fieldError.field);
           const item = match ? detail?.items[Number(match[1])] : undefined;
           if (!item || !match) continue;
-          if (match[2] === "quantity") quantity[item.id] = t("orderLineQuantityRejected");
-          else fulfilled[item.id] = t("orderLineQuantityRejected");
+          if (match[2] === "quantity") quantity[item.id] = "orderLineQuantityRejected";
+          else fulfilled[item.id] = "orderLineQuantityRejected";
         }
         setLineFieldErrors({ quantity, fulfilled });
-        setError(t("orderFieldRejectionSummary"));
+        setError({ key: "orderFieldRejectionSummary", values: {} });
       } else {
         const confirmedRejection =
           err instanceof RequestError &&
@@ -274,7 +276,7 @@ export default function AdminOrderDetailModal({
           fallback: "orderActionRejected",
           unknownOutcomeFallback: "orderActionOutcomeUnknown",
         });
-        setError(presentation.message);
+        setError(presentation.translation);
       }
       setUserActionError(true);
       setUserActionErrorAttempt((attempt) => attempt + 1);
@@ -322,6 +324,8 @@ export default function AdminOrderDetailModal({
     return { total, items, removedCount, reducedCount };
   }, [detail, editedQuantities]);
 
+  const errorText = typeof error === "string" ? error : t(error.key, error.values);
+
   if (!detail) {
     return (
       <Dialog kicker={t("orderDetail")} title="…" closeLabel={t("close")} onClose={onClose}>
@@ -330,7 +334,7 @@ export default function AdminOrderDetailModal({
           role={error ? "alert" : "status"}
           aria-live="polite"
         >
-          {error || t("loadingOrders")}
+          {errorText || t("loadingOrders")}
         </div>
       </Dialog>
     );
@@ -393,12 +397,12 @@ export default function AdminOrderDetailModal({
             <div
               ref={errorSummaryRef}
               tabIndex={-1}
-              aria-label={error}
+              aria-label={errorText}
               className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700 [overflow-wrap:anywhere] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
               role={userActionError ? "region" : "status"}
               aria-live={userActionError ? undefined : "polite"}
             >
-              <span>{error}</span>
+              <span>{errorText}</span>
               {errorRequestId && (
                 <div className="flex flex-wrap items-center gap-2">
                   <span>{errorRequestId}</span>
@@ -622,7 +626,7 @@ export default function AdminOrderDetailModal({
                                   id={`order-quantity-error-${item.id}`}
                                   className="text-xs text-red-700"
                                 >
-                                  {lineFieldErrors.quantity[item.id]}
+                                  {t(lineFieldErrors.quantity[item.id])}
                                 </small>
                               )}
                             </div>
@@ -689,7 +693,7 @@ export default function AdminOrderDetailModal({
                                     id={`order-fulfilled-error-${item.id}`}
                                     className="text-xs text-red-700"
                                   >
-                                    {lineFieldErrors.fulfilled[item.id]}
+                                    {t(lineFieldErrors.fulfilled[item.id])}
                                   </small>
                                 )}
                               </div>

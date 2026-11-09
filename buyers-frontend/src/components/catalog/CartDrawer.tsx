@@ -2,12 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { queryKeys } from "@alphatrade/shared";
 import type { PriceUnit, Product, User } from "@alphatrade/shared";
-import {
-  localizeErrorCode,
-  sellingUnitLabel,
-  resolveLocalizedProductField,
-  useLanguage,
-} from "@alphatrade/shared";
+import { sellingUnitLabel, resolveLocalizedProductField, useLanguage } from "@alphatrade/shared";
 import { useCart } from "@/contexts/CartContext";
 import { ChevronRight, Minus, Plus, ShoppingCart, Trash2 } from "lucide-react";
 import { submitOrder } from "@/api/orders";
@@ -20,7 +15,12 @@ import {
   useAsyncAction,
   useUpdateBlocker,
 } from "@alphatrade/shared";
-import { getCatalogProduct, RequestError } from "@alphatrade/shared/api";
+import {
+  getCatalogProduct,
+  RequestError,
+  resolveErrorPresentation,
+  type ErrorTranslation,
+} from "@alphatrade/shared/api";
 
 type Props = {
   products: Product[];
@@ -103,7 +103,7 @@ export default function CartDrawer({
   useEffect(() => {
     if (pendingSubmission) setReviewOpen(true);
   }, [pendingSubmission]);
-  const [orderError, setOrderError] = useState("");
+  const [orderError, setOrderError] = useState<string | ErrorTranslation>("");
   const [removalProduct, setRemovalProduct] = useState<Product | null>(null);
   const [quantityDrafts, setQuantityDrafts] = useState<Record<number, string>>({});
   useUpdateBlocker(
@@ -272,26 +272,23 @@ export default function CartDrawer({
         await refreshQuote(true, cause.requestId);
         return;
       }
-      const localized =
-        cause instanceof RequestError
-          ? localizeErrorCode(language, cause.code, cause.requestId)
-          : null;
       const outcomeMayBeUnknown =
         !(cause instanceof RequestError) ||
         cause.status === 0 ||
         cause.status >= 500 ||
         cause.status === 408 ||
         cause.status === 429;
-      setOrderError(
-        localized ||
-          (outcomeMayBeUnknown
-            ? cause instanceof RequestError && cause.requestId
-              ? t("orderOutcomeUnknownWithReference", { requestId: cause.requestId })
-              : t("orderOutcomeUnknown")
-            : cause instanceof RequestError && cause.requestId
-              ? t("orderFailedWithReference", { requestId: cause.requestId })
-              : t("orderFailed")),
-      );
+      const hasRequestId = cause instanceof RequestError && Boolean(cause.requestId);
+      const presentation = resolveErrorPresentation(cause, {
+        operation: "write",
+        outcome: outcomeMayBeUnknown ? "unknown" : "rejected",
+        language,
+        fallback: hasRequestId ? "orderFailedWithReference" : "orderFailed",
+        unknownOutcomeFallback: hasRequestId
+          ? "orderOutcomeUnknownWithReference"
+          : "orderOutcomeUnknown",
+      });
+      setOrderError(presentation.translation);
       if (!outcomeMayBeUnknown) {
         setPendingSubmission(null);
         setCheckoutLocked(false);
@@ -885,7 +882,7 @@ export default function CartDrawer({
                 role="alert"
                 aria-live="assertive"
               >
-                {orderError}
+                {typeof orderError === "string" ? orderError : t(orderError.key, orderError.values)}
               </p>
             )}
             <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
