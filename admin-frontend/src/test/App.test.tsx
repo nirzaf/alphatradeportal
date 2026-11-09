@@ -22,6 +22,7 @@ import {
   reviewImageEnhancements,
   upsertProduct,
   updateProductStatus,
+  updateCategory,
   uploadProductImages,
 } from "@/api/catalog";
 
@@ -2098,6 +2099,37 @@ describe("admin application workflows", () => {
         "This subcategory has products assigned. Reassign those products before deleting it.",
       ),
     ).toBeTruthy();
+  });
+
+  it("explains why a category with active products cannot be disabled", async () => {
+    vi.mocked(updateCategory).mockRejectedValue(
+      new RequestError("Category has active products", 409, "CATEGORY_HAS_ACTIVE_PRODUCTS"),
+    );
+    window.history.replaceState(null, "", "/?section=catalog");
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Manage categories" }));
+    const manager = await screen.findByRole("dialog", { name: "Manage categories" });
+    fireEvent.click(within(manager).getByRole("button", { name: "Disable" }));
+    const confirmation = await screen.findByRole("dialog", { name: "Disable: Beverages" });
+    fireEvent.click(within(confirmation).getByRole("button", { name: "Disable" }));
+
+    expect((await within(confirmation).findByRole("alert")).textContent).toContain(
+      "Move or deactivate active products before disabling this category.",
+    );
+    expect(within(confirmation).queryByText("CATEGORY_HAS_ACTIVE_PRODUCTS")).toBeNull();
+    fireEvent.click(within(confirmation).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog", { name: "Disable: Beverages" })).toBeNull();
+    fireEvent.click(within(manager).getByRole("button", { name: "Disable" }));
+    const reopenedConfirmation = await screen.findByRole("dialog", {
+      name: "Disable: Beverages",
+    });
+    fireEvent.click(within(reopenedConfirmation).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog", { name: "Disable: Beverages" })).toBeNull();
   });
 
   it("rejects oversized uploads at the image field before calling the API", async () => {

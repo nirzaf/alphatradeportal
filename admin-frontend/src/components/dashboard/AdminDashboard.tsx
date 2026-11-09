@@ -517,6 +517,7 @@ function AdminDashboardContent({
   const [productStatusReason, setProductStatusReason] = useState("");
   const [productStatusSaving, setProductStatusSaving] = useState(false);
   const [categoryToggleRequest, setCategoryToggleRequest] = useState<ProductCategory | null>(null);
+  const [categoryToggleError, setCategoryToggleError] = useState("");
   const [productFormDirty, setProductFormDirty] = useState(false);
   const productFormDirtyRef = useRef(false);
   const hasUnsavedProductDraft =
@@ -732,6 +733,7 @@ function AdminDashboardContent({
         CATEGORY_PARENT_NOT_FOUND: t("categoryRequired"),
         CATEGORY_HAS_CHILDREN: t("categoryHasChildren"),
         CATEGORY_HAS_PRODUCTS: t("categoryHasProducts"),
+        CATEGORY_HAS_ACTIVE_PRODUCTS: t("categoryHasActiveProducts"),
         CATEGORY_NOT_SUBCATEGORY: t("categoryDeleteSubcategoryOnly"),
         PRODUCT_EDIT_CONFLICT: t("productEditConflict"),
         EXPECTED_UPDATED_AT_REQUIRED: t("catalogRefreshRequired"),
@@ -2294,6 +2296,7 @@ function AdminDashboardContent({
   async function toggleCategory(category: ProductCategory) {
     if (!access.can("categories.write")) return;
     if (categoryActionId !== null) return;
+    setCategoryToggleError("");
     setCategoryToggleRequest(category);
   }
 
@@ -2301,13 +2304,14 @@ function AdminDashboardContent({
     if (!access.can("categories.write")) return;
     const category = categoryToggleRequest;
     if (!category || categoryActionId !== null) return;
+    setCategoryToggleError("");
     setCategoryActionId(category.id);
     try {
       await updateCategory(category.id, { active: !category.active });
       await refreshCategories();
       setCategoryToggleRequest(null);
     } catch (error) {
-      setCatalogError(catalogErrorMessage(error, t("unableSaveCategory")));
+      setCategoryToggleError(catalogErrorMessage(error, t("unableSaveCategory")));
     } finally {
       setCategoryActionId(null);
     }
@@ -3673,17 +3677,28 @@ function AdminDashboardContent({
             title={`${categoryToggleRequest.active ? t("disable") : t("reactivate")}: ${categoryToggleRequest.name}`}
             closeLabel={t("close")}
             onClose={() => {
-              if (categoryActionId === null) setCategoryToggleRequest(null);
+              if (categoryActionId === null) {
+                setCategoryToggleRequest(null);
+                setCategoryToggleError("");
+              }
             }}
           >
             <div className="space-y-4">
               <p className="text-xs text-slate-600">{t("statusChangeWarning")}</p>
+              {categoryToggleError && (
+                <p role="alert" className="text-sm text-red-700">
+                  {categoryToggleError}
+                </p>
+              )}
               <div className="flex items-center justify-end gap-2.5">
                 <button
                   type="button"
                   className="min-h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                   disabled={categoryActionId !== null}
-                  onClick={() => setCategoryToggleRequest(null)}
+                  onClick={() => {
+                    setCategoryToggleRequest(null);
+                    setCategoryToggleError("");
+                  }}
                 >
                   {t("cancel")}
                 </button>
