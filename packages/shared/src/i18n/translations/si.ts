@@ -535,6 +535,7 @@ export const si = {
   productCommercialDetails: "මිල, දීමනා සහ ඇණවුම් නීති",
   oldPriceLabel: "පෙර මිල (රු.)",
   catalogInvalidField: "මෙම අගය පරීක්ෂා කර නැවත උත්සාහ කරන්න.",
+  catalogIntegerRange: "{minimum} සිට {maximum} දක්වා පූර්ණ සංඛ්‍යාවක් ඇතුළත් කරන්න.",
   catalogTextTooLong: "{field} අක්ෂර {maximum} කට වඩා වැඩි නොවිය යුතුය.",
   catalogFieldRejectionSummary:
     "සේවාදායකය නිෂ්පාදන ක්ෂේත්‍ර එකක් හෝ කිහිපයක් ප්‍රතික්ෂේප කළේය. නිෂ්පාදන විස්තර පරීක්ෂා කර නැවත උත්සාහ කරන්න.",
@@ -861,6 +862,12 @@ export const si = {
   customSellingUnitName: "ඒකකයේ නම",
   piecesPerSellingUnitRequired: "ධන පූර්ණ සංඛ්‍යාවක් ඇතුළත් කරන්න.",
   customSellingUnitNameRequired: "අක්ෂර 40ක් දක්වා ඒකකයේ නම ඇතුළත් කරන්න.",
+  customSellingUnitNameInvalid:
+    "ඉදිරි හෝ පසු හිස්තැන් නොමැති මුද්‍රණය කළ හැකි අක්ෂර 1–40ක් භාවිත කරන්න.",
+  customSellingUnitLabelNotAllowed:
+    "වෙනත් / අභිරුචි ඒකකය තෝරාගත් විට පමණක් ඒකක නමක් ඇතුළත් කළ හැකිය.",
+  sellingUnitFixedCountMismatch:
+    "මෙම ඒකකයට නියමිත කෑලි ගණනක් ඇත. එම ගණන භාවිත කරන්න, නැතහොත් අභිරුචි ගණනක් සඳහා කෑලි ඒකකය තෝරන්න.",
   sellingUnitPricePreview: "මිල පදනම: {price} / {unit}",
   priceUnitHelp: "ඇතුළත් කරන මිල තෝරාගත් විකිණුම් ඒකකයක් සඳහාය. පැකේජ විස්තරය වෙනම පවතී.",
   priceUnitChangeWarning:

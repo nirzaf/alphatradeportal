@@ -536,6 +536,7 @@ export const en = {
   productCommercialDetails: "Pricing, promotions and ordering",
   oldPriceLabel: "Previous price (Rs.)",
   catalogInvalidField: "Check this value and try again.",
+  catalogIntegerRange: "Enter a whole number from {minimum} to {maximum}.",
   catalogTextTooLong: "{field} must be at most {maximum} characters.",
   catalogFieldRejectionSummary:
     "The server rejected one or more product fields. Review the product details and try again.",
@@ -860,6 +861,10 @@ export const en = {
   customSellingUnitName: "Unit name",
   piecesPerSellingUnitRequired: "Enter a positive whole number of pieces.",
   customSellingUnitNameRequired: "Enter a unit name up to 40 characters.",
+  customSellingUnitNameInvalid: "Use 1–40 printable characters with no leading or trailing spaces.",
+  customSellingUnitLabelNotAllowed: "A unit name is allowed only for Other / custom.",
+  sellingUnitFixedCountMismatch:
+    "This unit has a fixed piece count. Use that count or select Pieces to enter a custom count.",
   sellingUnitPricePreview: "Price basis: {price} / {unit}",
   priceUnitHelp:
     "The entered price is for one selected selling unit. Pack description stays separate.",

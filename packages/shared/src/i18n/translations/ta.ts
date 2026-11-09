@@ -555,6 +555,7 @@ export const ta = {
   productCommercialDetails: "விலை, சலுகைகள் மற்றும் ஆர்டர் விதிகள்",
   oldPriceLabel: "முந்தைய விலை (ரூ.)",
   catalogInvalidField: "இந்த மதிப்பைச் சரிபார்த்து மீண்டும் முயலவும்.",
+  catalogIntegerRange: "{minimum} முதல் {maximum} வரை உள்ள முழு எண்ணை உள்ளிடவும்.",
   catalogTextTooLong: "{field} {maximum} எழுத்துகளுக்கு மிகாமல் இருக்க வேண்டும்.",
   catalogFieldRejectionSummary:
     "சேவையகம் ஒன்று அல்லது அதற்கு மேற்பட்ட தயாரிப்பு புலங்களை நிராகரித்தது. தயாரிப்பு விவரங்களைச் சரிபார்த்து மீண்டும் முயலவும்.",
@@ -895,6 +896,12 @@ export const ta = {
   customSellingUnitName: "அலகின் பெயர்",
   piecesPerSellingUnitRequired: "நேர்மறையான முழு எண்ணை உள்ளிடவும்.",
   customSellingUnitNameRequired: "40 எழுத்துகளுக்குள் அலகின் பெயரை உள்ளிடவும்.",
+  customSellingUnitNameInvalid:
+    "முன் அல்லது பின் இடைவெளியில்லாமல் 1–40 அச்சிடக்கூடிய எழுத்துகளைப் பயன்படுத்தவும்.",
+  customSellingUnitLabelNotAllowed:
+    "மற்றவை / தனிப்பயன் அலகைத் தேர்ந்தெடுத்தால் மட்டுமே அலகின் பெயரை உள்ளிடலாம்.",
+  sellingUnitFixedCountMismatch:
+    "இந்த அலகிற்கு நிர்ணயிக்கப்பட்ட துண்டு எண்ணிக்கை உள்ளது. அந்த எண்ணிக்கையைப் பயன்படுத்தவும் அல்லது தனிப்பயன் எண்ணிக்கைக்கு துண்டுகள் அலகைத் தேர்ந்தெடுக்கவும்.",
   sellingUnitPricePreview: "விலை அடிப்படை: {price} / {unit}",
   priceUnitHelp: "உள்ளிடும் விலை தேர்ந்தெடுத்த விற்பனை அலகு ஒன்றுக்கானது. பொதி விளக்கம் தனியாகும்.",
   priceUnitChangeWarning:

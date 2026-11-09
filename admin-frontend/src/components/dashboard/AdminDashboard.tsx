@@ -142,6 +142,7 @@ const LEGACY_FIXED_PIECES: Partial<Record<PriceUnit, number>> = {
   "40pc": 40,
   "60pc": 60,
 };
+const PRODUCT_INTEGER_MAX = 2147483647;
 
 const PRODUCT_TEXT_LIMITS = {
   sku: { label: "sku", maximum: 60, trim: true },
@@ -296,6 +297,11 @@ function AdminDashboardContent({
   user,
 }: Props) {
   const { t, language, formatCurrency, formatNumber, formatDateTime } = useLanguage();
+  const productIntegerRangeMessage = (minimum: number) =>
+    t("catalogIntegerRange", {
+      minimum: formatNumber(minimum),
+      maximum: formatNumber(PRODUCT_INTEGER_MAX),
+    });
   const navigate = useNavigate();
   const location = useLocation();
   const queryState = useMemo(
@@ -1005,7 +1011,7 @@ function AdminDashboardContent({
     } catch (error) {
       setProductEditorRequestId(error instanceof RequestError ? error.requestId : null);
       setProductReferenceCopied(false);
-      const hasUnmappedFields = reportServerProductErrors(error);
+      const hasUnmappedFields = reportServerProductErrors(error, newProduct);
       setCatalogError(
         hasUnmappedFields
           ? t("catalogFieldRejectionSummary")
@@ -1017,16 +1023,22 @@ function AdminDashboardContent({
     }
   }
 
-  function reportServerProductErrors(error: unknown): boolean {
+  function reportServerProductErrors(
+    error: unknown,
+    form?: Pick<ProductFormState, "price_unit" | "pieces_per_unit" | "custom_unit_label">,
+  ): boolean {
     if (!(error instanceof RequestError)) return false;
     const errors: ProductFormErrors = {};
     let hasUnmappedFields = false;
     for (const entry of error.fieldErrors) {
-      const field = /^(image_urls|staged_upload_ids)(?:\.\d+)?$/.test(entry.field)
-        ? "images"
-        : entry.field;
+      const field =
+        entry.code === "SELLING_UNIT_COUNT_MISMATCH" && form?.price_unit === "each"
+          ? "price_unit"
+          : /^(image_urls|staged_upload_ids)(?:\.\d+)?$/.test(entry.field)
+            ? "images"
+            : entry.field;
       if (
-        /^(sku|name|description|category|additional_category_ids|pack|price|price_unit|pieces_per_unit|custom_unit_label|stock|old_price|offer_price|offer_starts_at|offer_ends_at|badge|minimum_order|order_increment|max_quantity|featured_rank|images|localized\.(en|ta|si)\.(name|description|pack))$/.test(
+        /^(sku|name|description|category|additional_category_ids|pack|price|price_unit|pieces_per_unit|custom_unit_label|stock|low_stock_threshold|old_price|offer_price|offer_starts_at|offer_ends_at|badge|minimum_order|order_increment|max_quantity|featured_rank|images|localized\.(en|ta|si)\.(name|description|pack))$/.test(
           field,
         )
       ) {
@@ -1055,6 +1067,31 @@ function AdminDashboardContent({
           message = t("previousPriceNonNegative");
         } else if (field === "offer_price" && entry.code === "greater_than") {
           message = t("offerPricePositiveRequired");
+        } else if (entry.code === "MAX_BELOW_MINIMUM") {
+          message = t("catalogOrderingInvalid");
+        } else if (
+          [
+            "stock",
+            "minimum_order",
+            "order_increment",
+            "max_quantity",
+            "featured_rank",
+            "low_stock_threshold",
+            "pieces_per_unit",
+          ].includes(field) &&
+          [
+            "int_parsing",
+            "int_type",
+            "int_from_float",
+            "greater_than",
+            "greater_than_equal",
+            "less_than",
+            "less_than_equal",
+          ].includes(entry.code ?? "")
+        ) {
+          message = productIntegerRangeMessage(
+            ["stock", "featured_rank", "low_stock_threshold"].includes(field) ? 0 : 1,
+          );
         }
         const countError = [
           "SELLING_UNIT_COUNT_REQUIRED",
@@ -1080,8 +1117,16 @@ function AdminDashboardContent({
         else if (entry.code?.startsWith("OFFER_")) message = t("scheduledOfferInvalid");
         else if (entry.code === "STOCK_BELOW_RESERVED") message = t("catalogStockReserved");
         else if (entry.code === "PRICE_UNIT_RESERVED_STOCK") message = t("priceUnitReservedStock");
-        else if (countError) message = t("piecesPerSellingUnitRequired");
-        else if (customLabelError) message = t("customSellingUnitNameRequired");
+        else if (entry.code === "SELLING_UNIT_COUNT_MISMATCH")
+          message = t("sellingUnitFixedCountMismatch");
+        else if (countError) message = productIntegerRangeMessage(1);
+        else if (entry.code === "CUSTOM_UNIT_LABEL_REQUIRED")
+          message = t("customSellingUnitNameRequired");
+        else if (entry.code === "INVALID_CUSTOM_UNIT_LABEL")
+          message = t("customSellingUnitNameInvalid");
+        else if (entry.code === "CUSTOM_UNIT_LABEL_NOT_ALLOWED")
+          message = t("customSellingUnitLabelNotAllowed");
+        else if (customLabelError) message = t("customSellingUnitNameInvalid");
         else if (priceReviewError) message = t("priceUnitChangeWarning");
         errors[field as keyof ProductFormErrors] = message;
       } else hasUnmappedFields = true;
@@ -1121,28 +1166,37 @@ function AdminDashboardContent({
       lowStockThreshold &&
       (!/^\d+$/.test(lowStockThreshold) ||
         !Number.isSafeInteger(Number(lowStockThreshold)) ||
-        Number(lowStockThreshold) > 2147483647)
+        Number(lowStockThreshold) > PRODUCT_INTEGER_MAX)
     ) {
-      errors.low_stock_threshold = t("catalogInvalidField");
+      errors.low_stock_threshold = productIntegerRangeMessage(0);
     }
     if (!isPriceUnit(form.price_unit)) errors.price_unit = t("catalogInvalidField");
     if (form.price_unit !== "each") {
       if (
         !/^\d+$/.test(form.pieces_per_unit) ||
         Number(form.pieces_per_unit) < 1 ||
-        Number(form.pieces_per_unit) > 2147483647
+        Number(form.pieces_per_unit) > PRODUCT_INTEGER_MAX
       ) {
-        errors.pieces_per_unit = t("piecesPerSellingUnitRequired");
+        errors.pieces_per_unit = productIntegerRangeMessage(1);
+      }
+      const fixedPieceCount = LEGACY_FIXED_PIECES[form.price_unit];
+      if (
+        !errors.pieces_per_unit &&
+        fixedPieceCount !== undefined &&
+        Number(form.pieces_per_unit) !== fixedPieceCount
+      ) {
+        errors.pieces_per_unit = t("sellingUnitFixedCountMismatch");
       }
       if (form.price_unit === "custom") {
         const unitName = form.custom_unit_label.trim();
-        if (
-          !unitName ||
+        if (!unitName) {
+          errors.custom_unit_label = t("customSellingUnitNameRequired");
+        } else if (
           unitName !== form.custom_unit_label ||
           unitName.length > 40 ||
           /\p{C}/u.test(unitName)
         ) {
-          errors.custom_unit_label = t("customSellingUnitNameRequired");
+          errors.custom_unit_label = t("customSellingUnitNameInvalid");
         }
       }
     }
@@ -1191,12 +1245,12 @@ function AdminDashboardContent({
         field !== "stock" &&
         field !== "max_quantity"
       ) {
-        errors[field] = t("catalogInvalidField");
+        errors[field] = productIntegerRangeMessage(minimum);
         continue;
       }
       if (!value && field === "max_quantity") continue;
-      if (!/^\d+$/.test(value) || Number(value) < minimum || Number(value) > 2147483647)
-        errors[field] = t("catalogInvalidField");
+      if (!/^\d+$/.test(value) || Number(value) < minimum || Number(value) > PRODUCT_INTEGER_MAX)
+        errors[field] = productIntegerRangeMessage(minimum);
     }
     if (form.max_quantity?.trim() && Number(form.max_quantity) < Number(form.minimum_order || 1))
       errors.max_quantity = t("catalogOrderingInvalid");
@@ -2073,7 +2127,7 @@ function AdminDashboardContent({
         // automatically rebasing its timestamp would permit stale overwrites.
         void queryClient.invalidateQueries({ queryKey: queryKeys.adminProduct(editingProduct.id) });
       }
-      const hasUnmappedFields = reportServerProductErrors(error);
+      const hasUnmappedFields = reportServerProductErrors(error, editingProduct);
       setCatalogError(
         hasUnmappedFields
           ? t("catalogFieldRejectionSummary")
