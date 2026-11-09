@@ -570,6 +570,7 @@ export const en = {
   sellingUnitCorrectionSave: "Confirm correction",
   sellingUnitCorrectionSaving: "Correcting…",
   sellingUnitCorrectionReasonRequired: "Enter a reason of at least 10 characters.",
+  sellingUnitCorrectionReasonTooLong: "The reason must be no more than 500 characters.",
   sellingUnitCorrectionConfirmationRequired: "Confirm that this is a metadata-only correction.",
   sellingUnitCorrectionFailed:
     "The selling unit could not be corrected. Review the product and try again.",
@@ -579,7 +580,7 @@ export const en = {
   sellingUnitCorrectionInventoryStale:
     "Inventory changed while this dialog was open. Refresh the product and review its current quantities before correcting it.",
   sellingUnitCorrectionLedgerUnverified:
-    "Inventory is not initialized or its ledger does not reconcile. Resolve inventory first.",
+    "The initialized inventory ledger does not reconcile with the product totals. Review inventory before correcting the selling unit.",
   sellingUnitCorrectionNotInitialized:
     "This product has legacy stock without a reviewed inventory opening. Complete and review its inventory opening before correcting the selling unit.",
   sellingUnitCorrectionReadinessUnknown:

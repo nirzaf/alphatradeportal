@@ -2808,6 +2808,23 @@ describe("admin application workflows", () => {
         ),
       )
       .mockRejectedValueOnce(
+        new RequestError(
+          "The reason is too long",
+          422,
+          "VALIDATION_ERROR",
+          {
+            errors: [
+              {
+                field: "reason",
+                message: "String should have at most 500 characters",
+                code: "string_too_long",
+              },
+            ],
+          },
+          "request-id",
+        ),
+      )
+      .mockRejectedValueOnce(
         new RequestError("Inventory changed", 409, "SELLING_UNIT_CORRECTION_INVENTORY_STALE"),
       )
       .mockResolvedValueOnce({
@@ -2855,19 +2872,21 @@ describe("admin application workflows", () => {
     expect(within(correctionDialog).getByRole("alert").textContent).toContain(
       "Enter a reason of at least 10 characters.",
     );
-
-    fireEvent.change(within(correctionDialog).getByRole("textbox", { name: "Correction reason" }), {
-      target: { value: "so" },
-    });
-    fireEvent.click(confirm);
-    expect(correctSellingUnit).not.toHaveBeenCalled();
-    expect(within(correctionDialog).getByRole("alert").textContent).toContain(
-      "Enter a reason of at least 10 characters.",
+    const reasonInput = within(correctionDialog).getByRole("textbox", {
+      name: "Correction reason",
+    }) as HTMLTextAreaElement;
+    expect(reasonInput.getAttribute("aria-invalid")).toBe("true");
+    expect(reasonInput.getAttribute("aria-describedby")).toContain(
+      "selling-unit-correction-reason-error",
     );
 
-    fireEvent.change(within(correctionDialog).getByRole("textbox", { name: "Correction reason" }), {
-      target: { value: "  The actual selling unit was always a card of twelve.  " },
-    });
+    for (const invalidReason of ["x", "so", "123456789", "x".repeat(501)]) {
+      fireEvent.change(reasonInput, { target: { value: invalidReason } });
+      fireEvent.click(confirm);
+      expect(correctSellingUnit).not.toHaveBeenCalled();
+    }
+
+    fireEvent.change(reasonInput, { target: { value: "x".repeat(500) } });
     fireEvent.click(within(correctionDialog).getByRole("checkbox"));
     fireEvent.click(confirm);
 
@@ -2882,21 +2901,28 @@ describe("admin application workflows", () => {
           name: "Correction reason",
         }) as HTMLTextAreaElement
       ).value,
-    ).toBe("  The actual selling unit was always a card of twelve.  ");
+    ).toBe("x".repeat(500));
     await waitFor(() => expect((confirm as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(confirm);
     await waitFor(() => expect(correctSellingUnit).toHaveBeenCalledTimes(2));
     expect(within(correctionDialog).getByRole("alert").textContent).toContain(
+      "The reason must be no more than 500 characters.",
+    );
+    fireEvent.change(reasonInput, {
+      target: { value: "  The actual selling unit was always a card of twelve.  " },
+    });
+    await waitFor(() => expect(reasonInput.getAttribute("aria-invalid")).toBe("false"));
+    await waitFor(() => expect((confirm as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(confirm);
+    await waitFor(() => expect(correctSellingUnit).toHaveBeenCalledTimes(3));
+    expect(within(correctionDialog).getByRole("alert").textContent).toContain(
       "Inventory changed while this dialog was open.",
     );
-    const reasonInput = within(correctionDialog).getByRole("textbox", {
-      name: "Correction reason",
-    }) as HTMLTextAreaElement;
     expect(reasonInput.value).toBe("  The actual selling unit was always a card of twelve.  ");
     expect(screen.getByRole("button", { name: "Save changes" })).toBeTruthy();
     await waitFor(() => expect((confirm as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(confirm);
-    await waitFor(() => expect(correctSellingUnit).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(correctSellingUnit).toHaveBeenCalledTimes(4));
     expect(correctSellingUnit).toHaveBeenCalledWith(1, {
       expected_updated_at: product.updatedAt,
       expected_inventory_unit_version: 1,

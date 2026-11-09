@@ -439,6 +439,41 @@ it("ignores an older API identity response that arrives after a newer matching r
   fireEvent.click(details.querySelector("summary")!);
   expect(details.textContent).not.toContain(en.pwaUpdateMismatch);
 });
+
+it("does not roll the release target back when an older manifest fetch completes last", async () => {
+  const olderManifest = deferred<Response>();
+  const newerManifest = deferred<Response>();
+  const newerTarget = { ...state.workerIdentity, deploymentGeneration: "new-generation" };
+  const fetchManifest = vi
+    .fn()
+    .mockImplementationOnce(() => olderManifest.promise)
+    .mockImplementationOnce(() => newerManifest.promise)
+    .mockImplementation(async () => ({ ok: true, json: async () => newerTarget }) as Response);
+  vi.stubGlobal("fetch", fetchManifest);
+  state.user = { id: 9 };
+  waitingWorker();
+  mount();
+  await waitFor(() => expect(fetchManifest).toHaveBeenCalledTimes(1));
+  act(() => window.dispatchEvent(new Event("online")));
+  await waitFor(() => expect(fetchManifest.mock.calls.length).toBeGreaterThanOrEqual(2));
+
+  await act(async () =>
+    newerManifest.resolve({ ok: true, json: async () => newerTarget } as Response),
+  );
+  await act(async () =>
+    olderManifest.resolve({ ok: true, json: async () => state.workerIdentity } as Response),
+  );
+  state.getAppUpdateState.mockResolvedValue({ target: state.workerIdentity, request: null });
+  act(() => window.dispatchEvent(new Event("atc:app-update-state-check")));
+
+  const details = screen
+    .getByRole("complementary", { name: en.pwaAppOptions })
+    .querySelector("details")!;
+  fireEvent.click(details.querySelector("summary")!);
+  await waitFor(() => expect(details.textContent).toContain(en.pwaUpdateMismatch));
+  expect(state.requestAppUpdate).not.toHaveBeenCalled();
+});
+
 describe("PWA safety boundary", () => {
   it("keeps the ordinary site usable when registration is unsupported or rejected", async () => {
     state.register.mockReturnValue(Promise.reject(new Error("blocked")));

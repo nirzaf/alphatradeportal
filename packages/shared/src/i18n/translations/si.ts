@@ -569,6 +569,7 @@ export const si = {
   sellingUnitCorrectionSave: "නිවැරදි කිරීම තහවුරු කරන්න",
   sellingUnitCorrectionSaving: "නිවැරදි කරමින්…",
   sellingUnitCorrectionReasonRequired: "අවම වශයෙන් අක්ෂර 10ක හේතුවක් ඇතුළත් කරන්න.",
+  sellingUnitCorrectionReasonTooLong: "හේතුව අක්ෂර 500කට වඩා දිගු නොවිය යුතුය.",
   sellingUnitCorrectionConfirmationRequired: "මෙය විස්තර පමණක් නිවැරදි කිරීමක් බව තහවුරු කරන්න.",
   sellingUnitCorrectionFailed:
     "විකුණුම් ඒකකය නිවැරදි කළ නොහැකි විය. නිෂ්පාදනය පරීක්ෂා කර නැවත උත්සාහ කරන්න.",
@@ -578,7 +579,7 @@ export const si = {
   sellingUnitCorrectionInventoryStale:
     "මෙම සංවාදය විවෘතව තිබියදී තොගය වෙනස් වී ඇත. නිවැරදි කිරීමට පෙර නිෂ්පාදනය යාවත්කාලීන කර වත්මන් ප්‍රමාණ පරීක්ෂා කරන්න.",
   sellingUnitCorrectionLedgerUnverified:
-    "තොගය ආරම්භ කර නැත හෝ එහි ලෙජරය නොගැළපේ. පළමුව තොග ගැටලුව විසඳන්න.",
+    "ආරම්භ කළ තොග ලෙජරය නිෂ්පාදන එකතුව සමඟ නොගැළපේ. විකුණුම් ඒකකය නිවැරදි කිරීමට පෙර තොගය පරීක්ෂා කරන්න.",
   sellingUnitCorrectionNotInitialized:
     "මෙම නිෂ්පාදනයේ සමාලෝචිත ආරම්භක තොග සටහනක් නොමැති පැරණි තොග ඇත. විකුණුම් ඒකකය නිවැරදි කිරීමට පෙර තොග ආරම්භය සම්පූර්ණ කර සමාලෝචනය කරන්න.",
   sellingUnitCorrectionReadinessUnknown:

@@ -590,6 +590,7 @@ export const ta = {
   sellingUnitCorrectionSave: "சரிசெய்தலை உறுதிப்படுத்து",
   sellingUnitCorrectionSaving: "சரிசெய்கிறது…",
   sellingUnitCorrectionReasonRequired: "குறைந்தது 10 எழுத்துகள் கொண்ட காரணத்தை உள்ளிடவும்.",
+  sellingUnitCorrectionReasonTooLong: "காரணம் 500 எழுத்துகளுக்கு மிகாமல் இருக்க வேண்டும்.",
   sellingUnitCorrectionConfirmationRequired:
     "இது விவரத்தை மட்டும் சரிசெய்வது என உறுதிப்படுத்தவும்.",
   sellingUnitCorrectionFailed:
@@ -600,7 +601,7 @@ export const ta = {
   sellingUnitCorrectionInventoryStale:
     "இந்த உரையாடல் திறந்திருந்தபோது கையிருப்பு மாறியுள்ளது. சரிசெய்வதற்கு முன் பொருளைப் புதுப்பித்து தற்போதைய அளவுகளைச் சரிபார்க்கவும்.",
   sellingUnitCorrectionLedgerUnverified:
-    "கையிருப்பு தொடங்கப்படவில்லை அல்லது அதன் பதிவுகள் பொருந்தவில்லை. முதலில் கையிருப்பைச் சரிசெய்யவும்.",
+    "தொடங்கப்பட்ட கையிருப்பு பதிவேடு பொருள் மொத்தங்களுடன் பொருந்தவில்லை. விற்பனை அலகைச் சரிசெய்வதற்கு முன் கையிருப்பைச் சரிபார்க்கவும்.",
   sellingUnitCorrectionNotInitialized:
     "இந்தப் பொருளில் மதிப்பாய்வு செய்யப்படாத தொடக்கப் பதிவின் பழைய கையிருப்பு உள்ளது. விற்பனை அலகைச் சரிசெய்வதற்கு முன் கையிருப்பு தொடக்கத்தை முடித்து மதிப்பாய்வு செய்யவும்.",
   sellingUnitCorrectionReadinessUnknown:
