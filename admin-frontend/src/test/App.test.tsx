@@ -61,6 +61,7 @@ const authState = vi.hoisted(() => ({
   role: "admin",
   mfaEnabled: true,
   withoutInventoryAdjust: false,
+  withLowStockAlertManage: false,
 }));
 const logout = vi.fn();
 const refetch = vi.fn();
@@ -362,6 +363,7 @@ describe("admin application workflows", () => {
     authState.role = "admin";
     authState.mfaEnabled = true;
     authState.withoutInventoryAdjust = false;
+    authState.withLowStockAlertManage = false;
     cleanup();
     vi.clearAllMocks();
     const storage = new Map<string, string>();
@@ -1454,6 +1456,9 @@ describe("admin application workflows", () => {
     { field: "price", code: "greater_than", message: "regular price" },
     { field: "old_price", code: "greater_than_equal", message: "previous price" },
     { field: "offer_price", code: "greater_than", message: "offer price" },
+    { field: "stock", code: "int_from_float", message: "stock range" },
+    { field: "minimum_order", code: "greater_than_equal", message: "integer range" },
+    { field: "max_quantity", code: "MAX_BELOW_MINIMUM", message: "ordering" },
   ])("maps server $field/$code validation to the matching guidance", async (testCase) => {
     window.history.replaceState(null, "", "/?section=catalog");
     vi.mocked(upsertProduct).mockRejectedValueOnce(
@@ -1496,6 +1501,10 @@ describe("admin application workflows", () => {
       "regular price": "Regular price must be greater than zero.",
       "previous price": "Previous price must be zero or more.",
       "offer price": "Scheduled offer price must be greater than zero.",
+      "stock range": "Enter a whole number from 0 to 2,147,483,647.",
+      "integer range": "Enter a whole number from 1 to 2,147,483,647.",
+      ordering:
+        "Use a whole number within the supported range. Maximum must not be below minimum order.",
     } as const;
     const guidance = guidanceByMessage[testCase.message as keyof typeof guidanceByMessage];
     expect(
@@ -1750,6 +1759,239 @@ describe("admin application workflows", () => {
     );
 
     expect(await screen.findByText("Only JPEG, PNG, WebP, or AVIF allowed")).toBeTruthy();
+  });
+
+  it.each([
+    { field: "stock", value: "1.5", minimum: "0", errorId: "product-stock-error" },
+    { field: "minimum_order", value: "0", minimum: "1", errorId: "product-minimum_order-error" },
+    {
+      field: "order_increment",
+      value: "-1",
+      minimum: "1",
+      errorId: "product-order_increment-error",
+    },
+    {
+      field: "max_quantity",
+      value: "2147483648",
+      minimum: "1",
+      errorId: "product-max_quantity-error",
+    },
+    { field: "featured_rank", value: "1.5", minimum: "0", errorId: "product-featured_rank-error" },
+    { field: "pieces_per_unit", value: "0", minimum: "1", errorId: "pieces-per-unit-error" },
+  ])(
+    "explains the permitted numeric range for $field",
+    async ({ field, value, minimum, errorId }) => {
+      window.history.replaceState(null, "", "/?section=catalog");
+      render(
+        <LanguageProvider>
+          <App />
+        </LanguageProvider>,
+      );
+
+      fireEvent.click((await screen.findAllByRole("button", { name: "Add product" }))[0]);
+      const form = (await screen.findByLabelText(/SKU/)).closest("form")!;
+      fireEvent.change(form.querySelector('[name="product-name"]')!, {
+        target: { value: "Fresh Tea" },
+      });
+      fireEvent.change(screen.getByLabelText(/Main category/), { target: { value: "Beverages" } });
+      fireEvent.change(screen.getByRole("spinbutton", { name: /Price/ }), {
+        target: { value: "10" },
+      });
+      if (field === "pieces_per_unit") {
+        fireEvent.change(form.querySelector('[name="price_unit"]')!, { target: { value: "pcs" } });
+      }
+      fireEvent.change(form.querySelector(`[name="${field}"]`)!, { target: { value } });
+      fireEvent.submit(form);
+
+      expect(
+        await screen.findByText(`Enter a whole number from ${minimum} to 2,147,483,647.`, {
+          selector: `#${errorId}`,
+        }),
+      ).toBeTruthy();
+      expect(upsertProduct).not.toHaveBeenCalled();
+    },
+  );
+
+  it("explains the low-stock threshold range in the authorized edit form", async () => {
+    authState.withLowStockAlertManage = true;
+    window.history.replaceState(null, "", "/?section=catalog");
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
+    const dialog = await screen.findByRole("dialog");
+    await waitFor(() =>
+      expect((within(dialog).getByLabelText("Product name") as HTMLInputElement).disabled).toBe(
+        false,
+      ),
+    );
+    fireEvent.change(within(dialog).getByLabelText(/Low stock threshold/), {
+      target: { value: "-1" },
+    });
+    fireEvent.submit(dialog.querySelector("form")!);
+
+    expect(
+      await within(dialog).findByText("Enter a whole number from 0 to 2,147,483,647.", {
+        selector: "#product-low-stock-threshold-error",
+      }),
+    ).toBeTruthy();
+    expect(patchProduct).not.toHaveBeenCalled();
+
+    vi.mocked(patchProduct).mockRejectedValueOnce(
+      new RequestError("Invalid threshold", 422, "VALIDATION_ERROR", {
+        errors: [{ field: "low_stock_threshold", code: "int_type" }],
+      }),
+    );
+    fireEvent.change(within(dialog).getByLabelText(/Low stock threshold/), {
+      target: { value: "5" },
+    });
+    fireEvent.submit(dialog.querySelector("form")!);
+
+    expect(
+      await within(dialog).findByText("Enter a whole number from 0 to 2,147,483,647.", {
+        selector: "#product-low-stock-threshold-error",
+      }),
+    ).toBeTruthy();
+    expect(patchProduct).toHaveBeenCalledWith(
+      1,
+      expect.objectContaining({ low_stock_threshold: 5 }),
+    );
+  });
+
+  it("keeps optional blank stock and maximum values valid while requiring minimum order", async () => {
+    window.history.replaceState(null, "", "/?section=catalog");
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click((await screen.findAllByRole("button", { name: "Add product" }))[0]);
+    const form = (await screen.findByLabelText(/SKU/)).closest("form")!;
+    fireEvent.change(form.querySelector('[name="product-name"]')!, {
+      target: { value: "Fresh Tea" },
+    });
+    fireEvent.change(screen.getByLabelText(/Main category/), { target: { value: "Beverages" } });
+    fireEvent.change(screen.getByRole("spinbutton", { name: /Price/ }), {
+      target: { value: "10" },
+    });
+    fireEvent.change(form.querySelector('[name="minimum_order"]')!, { target: { value: "" } });
+    fireEvent.submit(form);
+
+    expect(
+      await screen.findByText("Enter a whole number from 1 to 2,147,483,647.", {
+        selector: "#product-minimum_order-error",
+      }),
+    ).toBeTruthy();
+    expect(upsertProduct).not.toHaveBeenCalled();
+
+    vi.mocked(upsertProduct).mockRejectedValueOnce(
+      new RequestError("Request rejected after server validation", 422, "VALIDATION_ERROR"),
+    );
+    fireEvent.change(form.querySelector('[name="minimum_order"]')!, { target: { value: "1" } });
+    fireEvent.submit(form);
+    await waitFor(() => expect(upsertProduct).toHaveBeenCalledOnce());
+    expect(upsertProduct).toHaveBeenCalledWith(
+      expect.objectContaining({ stock: 0, minimum_order: 1, max_quantity: null }),
+    );
+  });
+
+  it("explains when maximum quantity is below minimum order", async () => {
+    window.history.replaceState(null, "", "/?section=catalog");
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+    fireEvent.click((await screen.findAllByRole("button", { name: "Add product" }))[0]);
+    const form = (await screen.findByLabelText(/SKU/)).closest("form")!;
+    fireEvent.change(form.querySelector('[name="product-name"]')!, {
+      target: { value: "Fresh Tea" },
+    });
+    fireEvent.change(screen.getByLabelText(/Main category/), { target: { value: "Beverages" } });
+    fireEvent.change(screen.getByRole("spinbutton", { name: /Price/ }), {
+      target: { value: "10" },
+    });
+    fireEvent.change(form.querySelector('[name="minimum_order"]')!, { target: { value: "5" } });
+    fireEvent.change(form.querySelector('[name="max_quantity"]')!, { target: { value: "4" } });
+    fireEvent.submit(form);
+
+    expect(
+      await screen.findByText(
+        "Use a whole number within the supported range. Maximum must not be below minimum order.",
+        { selector: "#product-max_quantity-error" },
+      ),
+    ).toBeTruthy();
+    expect(upsertProduct).not.toHaveBeenCalled();
+  });
+
+  it("distinguishes fixed selling-unit counts from custom-unit label errors", async () => {
+    window.history.replaceState(null, "", "/?section=catalog");
+    vi.mocked(upsertProduct).mockRejectedValueOnce(
+      new RequestError("Invalid fixed count", 422, "VALIDATION_ERROR", {
+        errors: [{ field: "pieces_per_unit", code: "SELLING_UNIT_COUNT_MISMATCH" }],
+      }),
+    );
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+    fireEvent.click((await screen.findAllByRole("button", { name: "Add product" }))[0]);
+    const form = (await screen.findByLabelText(/SKU/)).closest("form")!;
+    fireEvent.change(form.querySelector('[name="product-name"]')!, {
+      target: { value: "Fresh Tea" },
+    });
+    fireEvent.change(screen.getByLabelText(/Main category/), { target: { value: "Beverages" } });
+    fireEvent.change(screen.getByRole("spinbutton", { name: /Price/ }), {
+      target: { value: "10" },
+    });
+    fireEvent.submit(form);
+
+    expect(
+      await screen.findByText(
+        "This unit has a fixed piece count. Use that count or select Pieces to enter a custom count.",
+        { selector: "#product-price-unit-error" },
+      ),
+    ).toBeTruthy();
+
+    cleanup();
+    vi.mocked(upsertProduct)
+      .mockReset()
+      .mockRejectedValueOnce(
+        new RequestError("Invalid custom label", 422, "VALIDATION_ERROR", {
+          errors: [{ field: "custom_unit_label", code: "INVALID_CUSTOM_UNIT_LABEL" }],
+        }),
+      );
+    window.history.replaceState(null, "", "/?section=catalog");
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+    fireEvent.click((await screen.findAllByRole("button", { name: "Add product" }))[0]);
+    const customForm = (await screen.findByLabelText(/SKU/)).closest("form")!;
+    fireEvent.change(customForm.querySelector('[name="product-name"]')!, {
+      target: { value: "Fresh Tea" },
+    });
+    fireEvent.change(screen.getByLabelText(/Main category/), { target: { value: "Beverages" } });
+    fireEvent.change(screen.getByRole("spinbutton", { name: /Price/ }), {
+      target: { value: "10" },
+    });
+    fireEvent.change(customForm.querySelector('[name="price_unit"]')!, {
+      target: { value: "custom" },
+    });
+    fireEvent.change(screen.getByLabelText("Unit name"), { target: { value: "Tea unit" } });
+    fireEvent.submit(customForm);
+
+    expect(
+      await screen.findByText("Use 1–40 printable characters with no leading or trailing spaces.", {
+        selector: "#custom-unit-name-error",
+      }),
+    ).toBeTruthy();
   });
 
   it("explains duplicate category errors and preserves the name for correction", async () => {
@@ -2795,10 +3037,13 @@ vi.mock("../../../packages/shared/src/hooks/useEffectiveAccess", async () => {
     useEffectiveAccess: () => {
       const permissions =
         authState.role === "catalog_staff" ? baselineCatalogPermissions : baselineAdminPermissions;
+      const withLowStockAlertManage = authState.withLowStockAlertManage
+        ? [...permissions, "inventory.alerts.manage"]
+        : permissions;
       return accessFixture(
         authState.withoutInventoryAdjust
-          ? permissions.filter((permission) => permission !== "inventory.adjust")
-          : permissions,
+          ? withLowStockAlertManage.filter((permission) => permission !== "inventory.adjust")
+          : withLowStockAlertManage,
       );
     },
   };
