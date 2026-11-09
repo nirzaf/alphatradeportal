@@ -114,6 +114,41 @@ async def test_selling_unit_correction_fails_closed_before_uninitialized_invento
     assert error.value.detail == {"code": "SELLING_UNIT_CORRECTION_NOT_INITIALIZED"}
 
 
+@pytest.mark.asyncio
+async def test_selling_unit_correction_classifies_only_inventory_http_failures(monkeypatch):
+    from types import SimpleNamespace
+    from typing import cast
+    from unittest.mock import AsyncMock
+
+    import app.composition as composition
+    from app.modules.catalog.models import Product
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    product = SimpleNamespace(id=1, inventory_initialized=True)
+    monkeypatch.setattr(
+        composition,
+        "assert_inventory_totals",
+        AsyncMock(side_effect=HTTPException(409, detail={"code": "INVENTORY_CONSERVATION_FAILED"})),
+    )
+    with pytest.raises(HTTPException) as error:
+        await composition.assert_selling_unit_correction_safe(
+            cast(AsyncSession, None), cast(Product, product)
+        )
+    assert error.value.status_code == 409
+    assert error.value.detail == {"code": "SELLING_UNIT_CORRECTION_LEDGER_UNVERIFIED"}
+
+    operational_error = RuntimeError("database unavailable")
+    monkeypatch.setattr(
+        composition,
+        "assert_inventory_totals",
+        AsyncMock(side_effect=operational_error),
+    )
+    with pytest.raises(RuntimeError, match="database unavailable"):
+        await composition.assert_selling_unit_correction_safe(
+            cast(AsyncSession, None), cast(Product, product)
+        )
+
+
 def test_update_models_preserve_omitted_unit_and_clear_custom_label_on_unit_change():
     replacement = ProductReplace.model_validate(
         {

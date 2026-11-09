@@ -407,6 +407,8 @@ function AdminDashboardContent({
   const [sellingUnitCorrectionReason, setSellingUnitCorrectionReason] = useState("");
   const [sellingUnitCorrectionConfirmed, setSellingUnitCorrectionConfirmed] = useState(false);
   const [sellingUnitCorrectionError, setSellingUnitCorrectionError] = useState("");
+  const [sellingUnitCorrectionReasonError, setSellingUnitCorrectionReasonError] = useState("");
+  const sellingUnitCorrectionReasonRef = useRef<HTMLTextAreaElement>(null);
   const [sellingUnitCorrectionSaving, setSellingUnitCorrectionSaving] = useState(false);
   const sellingUnitCorrectionInFlight = useRef(false);
   const [productSaving, setProductSaving] = useState(false);
@@ -1588,6 +1590,7 @@ function AdminDashboardContent({
     setSellingUnitCorrectionReason("");
     setSellingUnitCorrectionConfirmed(false);
     setSellingUnitCorrectionError("");
+    setSellingUnitCorrectionReasonError("");
     originalSellingUnit.current = {
       priceUnit: product.priceUnit,
       piecesPerUnit: storedPiecesPerUnit(product),
@@ -1637,8 +1640,14 @@ function AdminDashboardContent({
     )
       return;
     const reason = sellingUnitCorrectionReason.trim();
-    if (Array.from(reason).length < 10) {
-      setSellingUnitCorrectionError(t("sellingUnitCorrectionReasonRequired"));
+    const reasonLength = Array.from(reason).length;
+    if (reasonLength < 10 || reasonLength > 500) {
+      setSellingUnitCorrectionReasonError(
+        reasonLength < 10
+          ? t("sellingUnitCorrectionReasonRequired")
+          : t("sellingUnitCorrectionReasonTooLong"),
+      );
+      sellingUnitCorrectionReasonRef.current?.focus();
       return;
     }
     if (!sellingUnitCorrectionConfirmed) {
@@ -1648,6 +1657,7 @@ function AdminDashboardContent({
     sellingUnitCorrectionInFlight.current = true;
     setSellingUnitCorrectionSaving(true);
     setSellingUnitCorrectionError("");
+    setSellingUnitCorrectionReasonError("");
     try {
       const response = await correctSellingUnit(current.id, {
         expected_updated_at: current.updatedAt,
@@ -1681,19 +1691,23 @@ function AdminDashboardContent({
       setSellingUnitCorrectionOpen(false);
       setSellingUnitCorrectionReason("");
       setSellingUnitCorrectionConfirmed(false);
+      setSellingUnitCorrectionReasonError("");
       setProductConflict(false);
       await Promise.allSettled([refreshCatalog(), onPortalRefresh()]);
     } catch (error) {
-      const reasonTooShort =
-        error instanceof RequestError &&
-        error.fieldErrors.some(
-          ({ field, code }) => field === "reason" && code === "string_too_short",
-        );
-      setSellingUnitCorrectionError(
-        reasonTooShort
-          ? t("sellingUnitCorrectionReasonRequired")
-          : catalogErrorMessage(error, t("sellingUnitCorrectionFailed")),
-      );
+      const reasonFieldError =
+        error instanceof RequestError
+          ? error.fieldErrors.find(({ field }) => field === "reason")
+          : undefined;
+      if (reasonFieldError?.code === "string_too_short") {
+        setSellingUnitCorrectionReasonError(t("sellingUnitCorrectionReasonRequired"));
+        sellingUnitCorrectionReasonRef.current?.focus();
+      } else if (reasonFieldError?.code === "string_too_long") {
+        setSellingUnitCorrectionReasonError(t("sellingUnitCorrectionReasonTooLong"));
+        sellingUnitCorrectionReasonRef.current?.focus();
+      } else {
+        setSellingUnitCorrectionError(catalogErrorMessage(error, t("sellingUnitCorrectionFailed")));
+      }
     } finally {
       sellingUnitCorrectionInFlight.current = false;
       setSellingUnitCorrectionSaving(false);
@@ -2072,6 +2086,7 @@ function AdminDashboardContent({
     ) {
       setCatalogError("");
       setSellingUnitCorrectionError("");
+      setSellingUnitCorrectionReasonError("");
       setSellingUnitCorrectionOpen(true);
       return;
     }
@@ -3351,6 +3366,7 @@ function AdminDashboardContent({
                               setSellingUnitCorrectionReason("");
                               setSellingUnitCorrectionConfirmed(false);
                               setSellingUnitCorrectionError("");
+                              setSellingUnitCorrectionReasonError("");
                               setSellingUnitCorrectionOpen(true);
                             }}
                           >
@@ -3495,20 +3511,35 @@ function AdminDashboardContent({
                         <label className="block space-y-1.5 font-semibold text-slate-700">
                           <span>{t("sellingUnitCorrectionReasonLabel")}</span>
                           <textarea
+                            ref={sellingUnitCorrectionReasonRef}
                             aria-label={t("sellingUnitCorrectionReasonLabel")}
                             value={sellingUnitCorrectionReason}
                             maxLength={500}
+                            aria-invalid={Boolean(sellingUnitCorrectionReasonError)}
+                            aria-describedby={`selling-unit-correction-reason-hint${sellingUnitCorrectionReasonError ? " selling-unit-correction-reason-error" : ""}`}
                             rows={3}
                             onChange={(event) => {
                               setSellingUnitCorrectionReason(event.target.value);
-                              setSellingUnitCorrectionError("");
+                              setSellingUnitCorrectionReasonError("");
                             }}
                             disabled={sellingUnitCorrectionSaving}
                             className="w-full rounded-xl border border-slate-300 px-3 py-2 font-normal"
                           />
-                          <small className="block font-normal text-slate-500">
+                          <small
+                            id="selling-unit-correction-reason-hint"
+                            className="block font-normal text-slate-500"
+                          >
                             {t("sellingUnitCorrectionReasonHint")}
                           </small>
+                          {sellingUnitCorrectionReasonError && (
+                            <small
+                              id="selling-unit-correction-reason-error"
+                              role="alert"
+                              className="block font-normal text-red-700"
+                            >
+                              {sellingUnitCorrectionReasonError}
+                            </small>
+                          )}
                         </label>
                         <label className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-amber-950">
                           <input

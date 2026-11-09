@@ -1460,6 +1460,9 @@ returns 409 `SELLING_UNIT_CORRECTION_INVENTORY_STALE`. The handler locks the pro
 reconciles the initialized ledger, and rejects reserved/quarantined/picked stock,
 active obligations and active customer price rules. It preserves all stock and
 historical order/movement snapshots and increments the unit version once.
+An uninitialized or unknown inventory ledger returns 409
+`SELLING_UNIT_CORRECTION_NOT_INITIALIZED`; an initialized ledger that fails its
+conservation check returns 409 `SELLING_UNIT_CORRECTION_LEDGER_UNVERIFIED`.
 
 Sellable stock reads (T016, locally staged): while inventory is enabled, catalog
 positive-stock filters/facets, product availability, saved draft normalization,
