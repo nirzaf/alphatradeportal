@@ -144,6 +144,128 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+it.each([
+  ["missing", null, "importFileRequired"],
+  [
+    "oversized",
+    new File([new Uint8Array(8 * 1024 * 1024 + 1)], "products.csv"),
+    "importFileTooLarge",
+  ],
+  ["unsupported", new File(["data"], "products.json"), "importFileUnsupported"],
+] as const)("explains a %s file problem and retains a selected file", (_case, file, key) => {
+  setup();
+  const input = screen.getByLabelText("CSV or Excel file") as HTMLInputElement;
+  if (file) fireEvent.change(input, { target: { files: [file] } });
+  fireEvent.click(screen.getByRole("button", { name: "Review preview" }));
+  expect(screen.getByRole("alert").textContent).toBe(translate("en", key));
+  expect(mocks.preview).not.toHaveBeenCalled();
+  if (file) expect(input.files?.[0]?.name).toBe(file.name);
+});
+
+const invalidMappings: {
+  name: string;
+  rows: [string, string][];
+  field: string;
+  key: TranslationKey;
+}[] = [
+  {
+    name: "missing source",
+    rows: [["", "sku"]],
+    field: "File column header 1",
+    key: "importMappingSourceRequired",
+  },
+  {
+    name: "missing target",
+    rows: [["SKU", ""]],
+    field: "Product field 1",
+    key: "importMappingTargetRequired",
+  },
+  {
+    name: "duplicate source",
+    rows: [
+      ["SKU", "sku"],
+      ["SKU", "name"],
+    ],
+    field: "File column header 1",
+    key: "importMappingSourceDuplicate",
+  },
+  {
+    name: "duplicate target",
+    rows: [
+      ["SKU", "sku"],
+      ["Name", "sku"],
+    ],
+    field: "Product field 1",
+    key: "importMappingTargetDuplicate",
+  },
+  {
+    name: "NFKC and case equivalent source",
+    rows: [
+      ["SKU", "sku"],
+      ["ｓｋｕ", "name"],
+    ],
+    field: "File column header 2",
+    key: "importMappingSourceDuplicate",
+  },
+];
+
+it.each(invalidMappings)(
+  "highlights the $name mapping and retains the file and choices",
+  ({ rows, field, key }) => {
+    setup();
+    const fileInput = screen.getByLabelText("CSV or Excel file") as HTMLInputElement;
+    const file = new File(["SKU,Name\nATC-1,Tea"], "products.csv", { type: "text/csv" });
+    fireEvent.change(fileInput, { target: { files: [file] } });
+    rows.forEach(([source, target], index) => {
+      if (index > 0) fireEvent.click(screen.getByRole("button", { name: "Add mapped column" }));
+      fireEvent.change(screen.getByLabelText(`File column header ${index + 1}`), {
+        target: { value: source },
+      });
+      fireEvent.change(screen.getByLabelText(`Product field ${index + 1}`), {
+        target: { value: target },
+      });
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Review preview" }));
+    const affectedField = screen.getByLabelText(field);
+    expect(affectedField.getAttribute("aria-invalid")).toBe("true");
+    expect(
+      document.getElementById(affectedField.getAttribute("aria-describedby")!)?.textContent,
+    ).toBe(translate("en", key));
+    expect(screen.getByRole("alert").textContent).toBe(translate("en", "importMappingInvalid"));
+    expect(fileInput.files?.[0]?.name).toBe(file.name);
+    expect(mocks.preview).not.toHaveBeenCalled();
+  },
+);
+
+it("clears corrected mapping feedback and previews the retained choices", async () => {
+  setup();
+  const fileInput = screen.getByLabelText("CSV or Excel file") as HTMLInputElement;
+  const file = new File(["SKU\nATC-1"], "products.csv", { type: "text/csv" });
+  fireEvent.change(fileInput, { target: { files: [file] } });
+  fireEvent.change(screen.getByLabelText("Product field 1"), { target: { value: "sku" } });
+  fireEvent.click(screen.getByRole("button", { name: "Review preview" }));
+  expect(await screen.findByText(translate("en", "importMappingSourceRequired"))).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("File column header 1"), { target: { value: "SKU" } });
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(fileInput.files?.[0]?.name).toBe(file.name);
+  fireEvent.click(screen.getByRole("button", { name: "Review preview" }));
+  await screen.findByRole("heading", { name: "Review import" });
+  expect(mocks.preview).toHaveBeenCalledOnce();
+  expect(mocks.preview.mock.calls[0][1].mapping).toEqual({ SKU: "sku" });
+});
+
+it("renders imported cell values as text, never as markup", async () => {
+  const unsafeText = '<img src=x onerror="alert(1)">';
+  mocks.preview.mockResolvedValueOnce({
+    ...plan,
+    rows: [{ ...plan.rows[0], diff_json: { name: { before: "", after: unsafeText } } }],
+  });
+  const { container } = setup();
+  await preview();
+  expect(container.querySelector("img")).toBeNull();
+  expect(container.textContent).toContain(unsafeText);
+});
+
 const previewErrors: [string, TranslationKey, number][] = [
   ["IMPORT_MAPPING_INVALID", "importPreviewMappingInvalid", 422],
   ["IMPORT_ENCODING_INVALID", "importEncodingInvalid", 422],

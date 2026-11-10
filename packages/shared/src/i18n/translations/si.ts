@@ -2690,6 +2690,9 @@ export const si = {
   importFile: "CSV හෝ Excel ගොනුව",
   importFileHint: "උපරිමය 8 MiB. ගොනුවේ ඇති ආකාරයටම ශීර්ෂ ඇතුළත් කරන්න.",
   importFileInvalid: "8 MiB නොඉක්මවන CSV හෝ XLSX ගොනුවක් තෝරන්න.",
+  importFileRequired: "ඉදිරියට යාමට CSV හෝ XLSX ගොනුවක් තෝරන්න.",
+  importFileTooLarge: "මෙම ගොනුව 8 MiB ඉක්මවයි. කුඩා ගොනුවක් තෝරන්න.",
+  importFileUnsupported: "මෙම ගොනු වර්ගයට සහාය නොදක්වයි. .csv හෝ .xlsx ගොනුවක් තෝරන්න.",
   importMode: "ආනයන ක්‍රමය",
   importModeUpsert: "සාදන්න හෝ යාවත්කාලීන කරන්න",
   importModeCreate: "සාදන්න පමණි",
@@ -2728,7 +2731,12 @@ export const si = {
   importHash: "සැලැස්මේ හැෂ් අගය: {hash}",
   importWarnings:
     "පවතින තොග නිවැරදි කිරීමට තොග අනුමැතිය අවශ්‍යයි. පින්තූර සඳහා පවතින මාධ්‍ය පාලන භාවිත කරන්න.",
-  importMappingInvalid: "පෙරදසුනට පෙර අද්විතීය ශීර්ෂ සහ ක්ෂේත්‍ර ඇතුළත් කරන්න.",
+  importMappingInvalid: "පෙරදසුනට පෙර සලකුණු කළ මූලාශ්‍ර ශීර්ෂ සහ නිෂ්පාදන ක්ෂේත්‍ර නිවැරදි කරන්න.",
+  importMappingSourceRequired: "මූලාශ්‍ර තීරු ශීර්ෂයක් ඇතුළත් කරන්න.",
+  importMappingTargetRequired: "නිෂ්පාදන ක්ෂේත්‍රයක් තෝරන්න.",
+  importMappingSourceDuplicate:
+    "කේස් සහ සමාන Unicode ආකාර නොසලකා මෙම මූලාශ්‍ර ශීර්ෂය වෙනත් සිතියමක් සමඟ නැවත ඇත.",
+  importMappingTargetDuplicate: "මෙම නිෂ්පාදන ක්ෂේත්‍රය සිතියම්ගත කර ඇත්තේ එක් වරකට වඩාය.",
   importPreviewMappingInvalid:
     "සම්බන්ධ කළ ශීර්ෂ ගොනුවට ගැළපේද සහ අවම වශයෙන් දත්ත පේළියක් තිබේද බලන්න. සම්බන්ධ කිරීම පරීක්ෂා කර නැවත උත්සාහ කරන්න.",
   importEncodingInvalid: "CSV ගොනුව UTF-8 ලෙස සුරකින්න. ඉන්පසු එය නැවත තෝරා උත්සාහ කරන්න.",

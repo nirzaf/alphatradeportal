@@ -32,9 +32,16 @@ const fields = [
 ] as const satisfies readonly (readonly [string, TranslationKey])[];
 
 type Mapping = { id: number; source: string; target: string; blank: "keep" | "clear" };
+type MappingErrors = { source: TranslationKey | null; target: TranslationKey | null };
 type Props = { open: boolean; onClose: () => void; onComplete: () => void };
 
 const initialMapping = (): Mapping[] => [{ id: 1, source: "", target: "", blank: "keep" }];
+const maxFileSize = 8 * 1024 * 1024;
+const fileErrorKeys: TranslationKey[] = [
+  "importFileRequired",
+  "importFileTooLarge",
+  "importFileUnsupported",
+];
 const actionLabels: Record<ChangePlan["rows"][number]["action"], TranslationKey> = {
   create: "importActionCreate",
   update: "importActionUpdate",
@@ -84,6 +91,40 @@ function previewErrorLabel(code: string | null): TranslationKey {
   }
 }
 
+function validateMappings(mapping: Mapping[]): Map<number, MappingErrors> {
+  const sourceCounts = new Map<string, number>();
+  const targetCounts = new Map<string, number>();
+  for (const item of mapping) {
+    const source = item.source.trim();
+    if (source) {
+      const normalized = source.normalize("NFKC").toLowerCase();
+      sourceCounts.set(normalized, (sourceCounts.get(normalized) ?? 0) + 1);
+    }
+    if (item.target) targetCounts.set(item.target, (targetCounts.get(item.target) ?? 0) + 1);
+  }
+  return new Map(
+    mapping.map((item): [number, MappingErrors] => {
+      const source = item.source.trim();
+      const normalized = source.normalize("NFKC").toLowerCase();
+      return [
+        item.id,
+        {
+          source: !source
+            ? "importMappingSourceRequired"
+            : (sourceCounts.get(normalized) ?? 0) > 1
+              ? "importMappingSourceDuplicate"
+              : null,
+          target: !item.target
+            ? "importMappingTargetRequired"
+            : (targetCounts.get(item.target) ?? 0) > 1
+              ? "importMappingTargetDuplicate"
+              : null,
+        },
+      ];
+    }),
+  );
+}
+
 function displayValue(value: unknown): string {
   if (value === null || value === undefined) return "—";
   return typeof value === "object" ? JSON.stringify(value) : String(value);
@@ -115,7 +156,9 @@ export default function CatalogImportDialog({ open, onClose, onComplete }: Props
   const [delimiter, setDelimiter] = useState<ImportOptions["delimiter"]>("comma");
   const [sheet, setSheet] = useState("");
   const [confirmed, setConfirmed] = useState(false);
+  const [mappingValidationVisible, setMappingValidationVisible] = useState(false);
   const messageRef = useRef<HTMLParagraphElement>(null);
+  const mappingErrors = validateMappings(mapping);
   useEffect(() => {
     if (open && saved.message) messageRef.current?.focus();
   }, [open, saved.message]);
@@ -126,32 +169,38 @@ export default function CatalogImportDialog({ open, onClose, onComplete }: Props
     setDelimiter("comma");
     setSheet("");
     setConfirmed(false);
+    setMappingValidationVisible(false);
   }, [scope]);
   useEffect(() => {
     if (access.state === "denied" || (access.state === "ready" && !canUse)) {
       setFile(null);
       setConfirmed(false);
+      setMappingValidationVisible(false);
     }
   }, [access.state, canUse]);
 
   async function preview() {
     if (busyRef.current || savedRef.current.pending) return;
-    if (!file || file.size > 8 * 1024 * 1024 || !/\.(csv|xlsx)$/i.test(file.name)) {
-      persist({ ...savedRef.current, message: "importFileInvalid" });
+    const fileError: TranslationKey | null = !file
+      ? "importFileRequired"
+      : file.size > maxFileSize
+        ? "importFileTooLarge"
+        : !/\.(csv|xlsx)$/i.test(file.name)
+          ? "importFileUnsupported"
+          : null;
+    if (fileError) {
+      setMappingValidationVisible(false);
+      persist({ ...savedRef.current, message: fileError });
       return;
     }
-    const sources = mapping.map((item) => item.source.trim());
-    const targets = mapping.map((item) => item.target);
-    if (
-      sources.some((value) => !value) ||
-      targets.some((value) => !value) ||
-      new Set(sources.map((value) => value.normalize("NFKC").toLowerCase())).size !==
-        sources.length ||
-      new Set(targets).size !== targets.length
-    ) {
+    const selectedFile = file;
+    if (!selectedFile) return;
+    if ([...mappingErrors.values()].some((errors) => errors.source || errors.target)) {
+      setMappingValidationVisible(true);
       persist({ ...savedRef.current, message: "importMappingInvalid" });
       return;
     }
+    setMappingValidationVisible(false);
     const options: ImportOptions = {
       mode,
       delimiter,
@@ -161,7 +210,7 @@ export default function CatalogImportDialog({ open, onClose, onComplete }: Props
     };
     const controller = beginRequest();
     try {
-      const plan = await previewCatalogImport(file, options, controller.signal);
+      const plan = await previewCatalogImport(selectedFile, options, controller.signal);
       if (!current(controller)) return;
       setConfirmed(false);
       persist({ ...emptyPlan(), plan });
@@ -181,7 +230,22 @@ export default function CatalogImportDialog({ open, onClose, onComplete }: Props
   function newPreview() {
     if (busyRef.current || savedRef.current.pending) return;
     setConfirmed(false);
+    setMappingValidationVisible(false);
     persist(emptyPlan());
+  }
+
+  function updateMapping(id: number, changes: Partial<Mapping>) {
+    setMapping((old) => old.map((entry) => (entry.id === id ? { ...entry, ...changes } : entry)));
+    if (savedRef.current.message === "importMappingInvalid") {
+      persist({ ...savedRef.current, message: null });
+    }
+  }
+
+  function selectFile(nextFile: File | null) {
+    setFile(nextFile);
+    if (savedRef.current.message && fileErrorKeys.includes(savedRef.current.message)) {
+      persist({ ...savedRef.current, message: null });
+    }
   }
 
   if (!open || loadedScope !== scope) return null;
@@ -235,7 +299,7 @@ export default function CatalogImportDialog({ open, onClose, onComplete }: Props
                 className={control}
                 type="file"
                 accept=".csv,.xlsx"
-                onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+                onChange={(event) => selectFile(event.target.files?.[0] ?? null)}
               />
             </label>
             <p>{t("importFileHint")}</p>
@@ -283,80 +347,97 @@ export default function CatalogImportDialog({ open, onClose, onComplete }: Props
             <fieldset className="space-y-3">
               <legend className="font-semibold">{t("importMapping")}</legend>
               <p>{t("importMappingHelp")}</p>
-              {mapping.map((item, index) => (
-                <div
-                  key={item.id}
-                  className="grid gap-2 rounded-xl border border-slate-200 p-3 sm:grid-cols-2"
-                >
-                  <label className="space-y-1">
-                    <span>
-                      {t("importSourceHeader")} {index + 1}
-                    </span>
-                    <input
-                      className={control}
-                      value={item.source}
-                      maxLength={10000}
-                      onChange={(event) =>
-                        setMapping((old) =>
-                          old.map((entry) =>
-                            entry.id === item.id ? { ...entry, source: event.target.value } : entry,
-                          ),
-                        )
-                      }
-                    />
-                  </label>
-                  <label className="space-y-1">
-                    <span>
-                      {t("importTarget")} {index + 1}
-                    </span>
-                    <select
-                      className={control}
-                      value={item.target}
-                      onChange={(event) =>
-                        setMapping((old) =>
-                          old.map((entry) =>
-                            entry.id === item.id ? { ...entry, target: event.target.value } : entry,
-                          ),
-                        )
-                      }
-                    >
-                      <option value="">{t("importTargetOption")}</option>
-                      {fields.map(([value, label]) => (
-                        <option key={value} value={value}>
-                          {t(label)}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="space-y-1">
-                    <span>{t("importBlank")}</span>
-                    <select
-                      className={control}
-                      value={item.blank}
-                      onChange={(event) =>
-                        setMapping((old) =>
-                          old.map((entry) =>
-                            entry.id === item.id
-                              ? { ...entry, blank: event.target.value as Mapping["blank"] }
-                              : entry,
-                          ),
-                        )
-                      }
-                    >
-                      <option value="keep">{t("importKeep")}</option>
-                      <option value="clear">{t("importClear")}</option>
-                    </select>
-                  </label>
-                  <button
-                    className={button}
-                    type="button"
-                    disabled={mapping.length === 1}
-                    onClick={() => setMapping((old) => old.filter((entry) => entry.id !== item.id))}
+              {mapping.map((item, index) => {
+                const errors = mappingValidationVisible ? mappingErrors.get(item.id) : null;
+                const sourceErrorId = `import-source-error-${item.id}`;
+                const targetErrorId = `import-target-error-${item.id}`;
+                return (
+                  <div
+                    key={item.id}
+                    className="grid gap-2 rounded-xl border border-slate-200 p-3 sm:grid-cols-2"
                   >
-                    {t("importRemoveMapping")} {index + 1}
-                  </button>
-                </div>
-              ))}
+                    <div className="space-y-1">
+                      <label className="space-y-1">
+                        <span>
+                          {t("importSourceHeader")} {index + 1}
+                        </span>
+                        <input
+                          className={control}
+                          value={item.source}
+                          maxLength={10000}
+                          aria-invalid={errors?.source ? true : undefined}
+                          aria-describedby={errors?.source ? sourceErrorId : undefined}
+                          onChange={(event) =>
+                            updateMapping(item.id, { source: event.target.value })
+                          }
+                        />
+                      </label>
+                      {errors?.source && (
+                        <p id={sourceErrorId} className="text-xs text-red-800">
+                          {t(errors.source)}
+                        </p>
+                      )}
+                    </div>
+                    <div className="space-y-1">
+                      <label className="space-y-1">
+                        <span>
+                          {t("importTarget")} {index + 1}
+                        </span>
+                        <select
+                          className={control}
+                          value={item.target}
+                          aria-invalid={errors?.target ? true : undefined}
+                          aria-describedby={errors?.target ? targetErrorId : undefined}
+                          onChange={(event) =>
+                            updateMapping(item.id, { target: event.target.value })
+                          }
+                        >
+                          <option value="">{t("importTargetOption")}</option>
+                          {fields.map(([value, label]) => (
+                            <option key={value} value={value}>
+                              {t(label)}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      {errors?.target && (
+                        <p id={targetErrorId} className="text-xs text-red-800">
+                          {t(errors.target)}
+                        </p>
+                      )}
+                    </div>
+                    <label className="space-y-1">
+                      <span>{t("importBlank")}</span>
+                      <select
+                        className={control}
+                        value={item.blank}
+                        onChange={(event) =>
+                          setMapping((old) =>
+                            old.map((entry) =>
+                              entry.id === item.id
+                                ? { ...entry, blank: event.target.value as Mapping["blank"] }
+                                : entry,
+                            ),
+                          )
+                        }
+                      >
+                        <option value="keep">{t("importKeep")}</option>
+                        <option value="clear">{t("importClear")}</option>
+                      </select>
+                    </label>
+                    <button
+                      className={button}
+                      type="button"
+                      disabled={mapping.length === 1}
+                      onClick={() =>
+                        setMapping((old) => old.filter((entry) => entry.id !== item.id))
+                      }
+                    >
+                      {t("importRemoveMapping")} {index + 1}
+                    </button>
+                  </div>
+                );
+              })}
               <button
                 className={button}
                 type="button"
