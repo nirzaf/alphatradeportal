@@ -2292,6 +2292,23 @@ export const en = {
   uploadFirstMedia: "Upload your first image or capture from camera",
   mediaUploadSuccess: "Media uploaded successfully",
   mediaDeleteSuccess: "Media deleted successfully",
+  mediaDeleteSuccessCount: "Deleted {count} media asset(s).",
+  mediaDeletePartialSummary:
+    "Deleted {deleted} item(s). {failed} item(s) remain selected for review.",
+  mediaDeleteAssetLabel: "Media item {id}",
+  mediaDeleteAssetInUse:
+    "This media is used by catalog items. Remove its catalog references before deleting it.",
+  mediaDeleteAssetUnavailable:
+    "This media item is no longer available. Refresh the library and review the selection.",
+  mediaDeleteAssetFailed: "This item could not be deleted. It remains selected for review.",
+  mediaDeleteOutcomeUnknown:
+    "The deletion result is unconfirmed. Refresh and check whether this item is still in the library before trying again.",
+  mediaDeleteStillPresent:
+    "This item is still in the library after refresh. Review it, then confirm deletion again if you still want to remove it.",
+  mediaDeleteNoPendingItems:
+    "No selected media items remain to delete. Review the results, then close this dialog.",
+  mediaDeleteReviewResults: "Refresh and check deletion results",
+  mediaDeleteOperation: "Media deletion",
   mediaDetailsSaved: "Media details saved successfully.",
   mediaDetailsSaveFailed: "Unable to save media details. Please try again.",
   enhanceWithAI: "Enhance with AI",

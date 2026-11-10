@@ -17,6 +17,7 @@ import { RequestError } from "@alphatrade/shared/api";
 import {
   deleteMediaAsset,
   enhanceMediaAsset,
+  getMediaAsset,
   reviewMediaEnhancement,
   syncCatalogMedia,
   updateMediaAsset,
@@ -47,6 +48,48 @@ import {
 } from "lucide-react";
 
 type MediaSort = "newest" | "oldest" | "name" | "size";
+type MediaDeleteFailure = {
+  id: number;
+  kind: "inUse" | "unavailable" | "access" | "failed" | "unknown" | "stillPresent";
+  requestId: string | null;
+};
+
+function mediaDeleteFailure(cause: unknown, id: number): MediaDeleteFailure {
+  if (cause instanceof RequestError) {
+    const kind =
+      cause.status === 403
+        ? "access"
+        : cause.status === 404
+          ? "unavailable"
+          : cause.status === 409 && cause.code === "MEDIA_ASSET_IN_USE"
+            ? "inUse"
+            : cause.status === 0 ||
+                cause.status === 408 ||
+                cause.status === 429 ||
+                cause.status >= 500
+              ? "unknown"
+              : "failed";
+    return { id, kind, requestId: cause.requestId };
+  }
+  return { id, kind: "unknown", requestId: null };
+}
+
+function mediaDeleteFailureKey(kind: MediaDeleteFailure["kind"]): TranslationKey {
+  switch (kind) {
+    case "inUse":
+      return "mediaDeleteAssetInUse";
+    case "unavailable":
+      return "mediaDeleteAssetUnavailable";
+    case "access":
+      return "mediaAccessChanged";
+    case "stillPresent":
+      return "mediaDeleteStillPresent";
+    case "unknown":
+      return "mediaDeleteOutcomeUnknown";
+    default:
+      return "mediaDeleteAssetFailed";
+  }
+}
 
 function mediaErrorKey(
   cause: unknown,
@@ -168,7 +211,11 @@ export default function MediaSection({
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [pendingDeletionIds, setPendingDeletionIds] = useState<number[] | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [deleteError, setDeleteError] = useState("");
+  const [deleteFailures, setDeleteFailures] = useState<MediaDeleteFailure[]>([]);
+  const [deleteReviewIds, setDeleteReviewIds] = useState<number[]>([]);
+  const [deleteCompletedCount, setDeleteCompletedCount] = useState(0);
+  const [deleteRefreshError, setDeleteRefreshError] = useState("");
+  const [isReviewingDelete, setIsReviewingDelete] = useState(false);
 
   // Enhancement state for inspector
   const [isEnhancing, setIsEnhancing] = useState(false);
@@ -423,29 +470,137 @@ export default function MediaSection({
   }
 
   function requestDelete(ids: number[]) {
-    if (!ids.length || isDeleting) return;
-    setDeleteError("");
+    if (!ids.length || isDeleting || isReviewingDelete) return;
+    setError("");
+    setDeleteFailures((current) =>
+      current.filter((failure) => deleteReviewIds.includes(failure.id) && ids.includes(failure.id)),
+    );
+    setDeleteReviewIds((current) => current.filter((id) => ids.includes(id)));
+    setDeleteCompletedCount(0);
+    setDeleteRefreshError("");
     setPendingDeletionIds(ids);
   }
 
   async function handleConfirmDelete() {
     if (!access.can("media.write")) return;
     const ids = pendingDeletionIds;
-    if (!ids?.length || isDeleting) return;
+    if (!ids?.length || isDeleting || deleteReviewIds.length > 0) return;
     setIsDeleting(true);
-    setDeleteError("");
+    setDeleteRefreshError("");
     try {
-      await Promise.all(ids.map((id) => deleteMediaAsset(id)));
-      if (selectedAsset && ids.includes(selectedAsset.id)) {
-        setSelectedAsset(null);
+      const outcomes = await Promise.allSettled(
+        ids.map(async (id) => {
+          const result = await deleteMediaAsset(id);
+          return result.ok === true && result.id === id
+            ? { id, deleted: true }
+            : { id, deleted: false };
+        }),
+      );
+      const deletedIds: number[] = [];
+      const failures: MediaDeleteFailure[] = [];
+      let refreshError = "";
+      outcomes.forEach((outcome, index) => {
+        const id = ids[index];
+        if (outcome.status === "fulfilled" && outcome.value.deleted) deletedIds.push(id);
+        else if (outcome.status === "fulfilled")
+          failures.push({ id, kind: "unknown", requestId: null });
+        else failures.push(mediaDeleteFailure(outcome.reason, id));
+      });
+
+      if (deletedIds.length) {
+        if (selectedAsset && deletedIds.includes(selectedAsset.id)) handleCloseInspector();
+        setSelectedIds((current) => current.filter((id) => !deletedIds.includes(id)));
+        queryClient.setQueriesData<MediaListResponse>(
+          { queryKey: ["admin", "media-list"] },
+          (current) =>
+            current
+              ? {
+                  ...current,
+                  totalCount: Math.max(0, current.totalCount - deletedIds.length),
+                  items: current.items.filter((item) => !deletedIds.includes(item.id)),
+                }
+              : current,
+        );
+        setDeleteCompletedCount((count) => count + deletedIds.length);
+        try {
+          await refreshAssets(page, true);
+        } catch {
+          refreshError = t("mediaConfirmedRefreshFailed", {
+            operation: t("mediaDeleteOperation"),
+          });
+          setDeleteRefreshError(refreshError);
+        }
       }
-      setSelectedIds((curr) => curr.filter((id) => !ids.includes(id)));
-      await refreshAssets(page);
-      setPendingDeletionIds(null);
-    } catch (err) {
-      setDeleteError(err instanceof Error ? err.message : t("generalError"));
+      setDeleteFailures(failures);
+      setDeleteReviewIds(
+        failures.filter((failure) => failure.kind === "unknown").map(({ id }) => id),
+      );
+      if (failures.length) {
+        const unavailableIds = failures
+          .filter((failure) => failure.kind === "unavailable")
+          .map(({ id }) => id);
+        if (unavailableIds.length) {
+          setSelectedIds((current) => current.filter((id) => !unavailableIds.includes(id)));
+          if (selectedAsset && unavailableIds.includes(selectedAsset.id)) handleCloseInspector();
+        }
+        setPendingDeletionIds(
+          failures.filter((failure) => failure.kind !== "unavailable").map(({ id }) => id),
+        );
+      } else {
+        setPendingDeletionIds(null);
+        if (refreshError) setError(refreshError);
+        if (deletedIds.length)
+          showToast(
+            t("mediaDeleteSuccessCount", { count: deleteCompletedCount + deletedIds.length }),
+          );
+      }
     } finally {
       setIsDeleting(false);
+    }
+  }
+
+  async function handleReviewDeleteOutcomes() {
+    if (!deleteReviewIds.length || isReviewingDelete) return;
+    setIsReviewingDelete(true);
+    setDeleteRefreshError("");
+    const reviewIds = deleteReviewIds;
+    try {
+      const outcomes = await Promise.allSettled(reviewIds.map((id) => getMediaAsset(id)));
+      const resolved: MediaDeleteFailure[] = [];
+      const absentIds: number[] = [];
+      outcomes.forEach((outcome, index) => {
+        const id = reviewIds[index];
+        if (outcome.status === "fulfilled")
+          resolved.push({ id, kind: "stillPresent", requestId: null });
+        else {
+          const failure = mediaDeleteFailure(outcome.reason, id);
+          if (failure.kind === "unavailable") {
+            absentIds.push(id);
+            resolved.push(failure);
+          } else resolved.push(failure);
+        }
+      });
+      setDeleteFailures((current) => [
+        ...current.filter((failure) => !reviewIds.includes(failure.id)),
+        ...resolved,
+      ]);
+      setDeleteReviewIds(
+        resolved.filter((failure) => failure.kind === "unknown").map(({ id }) => id),
+      );
+      if (absentIds.length) {
+        setSelectedIds((current) => current.filter((id) => !absentIds.includes(id)));
+        if (selectedAsset && absentIds.includes(selectedAsset.id)) handleCloseInspector();
+        setPendingDeletionIds(
+          (current) => current?.filter((id) => !absentIds.includes(id)) ?? null,
+        );
+      }
+      try {
+        await refreshAssets(page, true);
+      } catch {
+        setDeleteRefreshError(t("mediaLoadFailed"));
+      }
+    } finally {
+      setIsReviewingDelete(false);
     }
   }
 
@@ -1420,7 +1575,7 @@ export default function MediaSection({
           kicker={t("mediaGallery")}
           title={t("deleteMedia")}
           closeLabel={t("close")}
-          onClose={() => !isDeleting && setPendingDeletionIds(null)}
+          onClose={() => !isDeleting && !isReviewingDelete && setPendingDeletionIds(null)}
           overlayClassName="z-[60]"
           className="z-[61]"
         >
@@ -1431,21 +1586,68 @@ export default function MediaSection({
               void handleConfirmDelete();
             }}
           >
-            <p className="text-sm leading-6 text-slate-600">
-              {t("deleteMediaConfirm", { count: pendingDeletionIds.length })}
-            </p>
-            {deleteError && (
+            {pendingDeletionIds.length > 0 ? (
+              <p className="text-sm leading-6 text-slate-600">
+                {t("deleteMediaConfirm", { count: pendingDeletionIds.length })}
+              </p>
+            ) : (
+              <p className="text-sm leading-6 text-slate-600" role="status">
+                {t("mediaDeleteNoPendingItems")}
+              </p>
+            )}
+            {deleteCompletedCount > 0 && deleteFailures.length > 0 && (
               <p
+                className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-semibold text-emerald-800"
+                role="status"
+              >
+                {t("mediaDeletePartialSummary", {
+                  deleted: deleteCompletedCount,
+                  failed: deleteFailures.length,
+                })}
+              </p>
+            )}
+            {deleteFailures.length > 0 && (
+              <div
                 className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-700"
                 role="alert"
               >
-                {deleteError}
+                <ul className="list-disc space-y-2 pl-5">
+                  {deleteFailures.map((failure) => (
+                    <li key={failure.id}>
+                      {t("mediaDeleteAssetLabel", { id: failure.id })}:{" "}
+                      {t(mediaDeleteFailureKey(failure.kind))}
+                      {failure.requestId && (
+                        <span className="block break-all font-normal">
+                          {t("errorReference")}: {failure.requestId}
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {deleteRefreshError && (
+              <p
+                className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-semibold text-amber-900"
+                role="alert"
+              >
+                {deleteRefreshError}
               </p>
+            )}
+            {deleteReviewIds.length > 0 && (
+              <button
+                type="button"
+                disabled={isReviewingDelete}
+                onClick={() => void handleReviewDeleteOutcomes()}
+                className="min-h-11 rounded-xl border border-brand/30 bg-white px-4 text-xs font-bold text-brand-dark hover:bg-brand-soft/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-60"
+              >
+                {isReviewingDelete ? t("loading") : t("mediaDeleteReviewResults")}
+              </button>
             )}
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <button
                 type="button"
-                disabled={isDeleting}
+                disabled={isDeleting || isReviewingDelete}
                 onClick={() => setPendingDeletionIds(null)}
                 className="min-h-11 rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
               >
@@ -1453,7 +1655,10 @@ export default function MediaSection({
               </button>
               <AsyncButton
                 type="submit"
-                pending={isDeleting}
+                disabled={
+                  isReviewingDelete || pendingDeletionIds.length === 0 || deleteReviewIds.length > 0
+                }
+                pending={isDeleting || isReviewingDelete}
                 pendingLabel={t("deleting")}
                 className="min-h-11 rounded-xl bg-red-600 text-xs font-extrabold text-white hover:bg-red-700 focus-visible:ring-red-600"
               >
