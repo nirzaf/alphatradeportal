@@ -640,6 +640,12 @@ export const en = {
   welcomeBack: "Welcome back",
   signInContinue: "Sign in to continue to your workspace.",
   businessEmail: "Business email",
+  businessEmailRequired: "Enter your business email address first.",
+  emailOrMobileRequired: "Enter your email or mobile number first.",
+  authServiceUnavailable:
+    "We couldn't reach the sign-in service. Check your connection and try again.",
+  passwordResetRequestFailed:
+    "We couldn't submit the password reset request. Check your connection and try again.",
   password: "Password",
   currentPassword: "Current password",
   showPassword: "Show password",

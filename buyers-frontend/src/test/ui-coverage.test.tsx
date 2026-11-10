@@ -26,10 +26,12 @@ const authMocks = vi.hoisted(() => ({
   verifyPhoneOtp: vi.fn().mockResolvedValue(undefined),
   refreshUser: vi.fn(),
   logout: vi.fn().mockResolvedValue(undefined),
+  resetPassword: vi.fn(),
 }));
 
 vi.mock("@alphatrade/shared/auth", () => ({
-  authClient: { resetPassword: vi.fn() },
+  authClient: { resetPassword: authMocks.resetPassword },
+  isAuthServiceUnavailable: (cause: unknown) => cause instanceof TypeError,
   PASSWORD_MAX_LENGTH: 20,
   PASSWORD_MIN_LENGTH: 8,
   sendPhoneOtp: authMocks.sendPhoneOtp,
@@ -592,6 +594,36 @@ describe("buyer UI release coverage", () => {
       </LanguageProvider>,
     );
     expect(screen.getByRole("link", { name: /Back to sign in/i })).toBeTruthy();
+  });
+
+  it("keeps Buyer reset errors safe and distinguishes an unreachable auth service", async () => {
+    window.history.replaceState({}, "", "/reset-password?token=reset-token");
+    authMocks.resetPassword.mockResolvedValueOnce({ error: { message: "Private reset details" } });
+    render(
+      <LanguageProvider>
+        <ResetPasswordScreen />
+      </LanguageProvider>,
+    );
+    fireEvent.change(screen.getByLabelText("New password"), {
+      target: { value: "NewPassword12!" },
+    });
+    fireEvent.change(screen.getByLabelText("Confirm password"), {
+      target: { value: "NewPassword12!" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Update password" }));
+    expect((await screen.findByRole("alert")).textContent).toBeTruthy();
+    expect(screen.queryByText("Private reset details")).toBeNull();
+
+    await waitFor(() =>
+      expect(
+        (screen.getByRole("button", { name: "Update password" }) as HTMLButtonElement).disabled,
+      ).toBe(false),
+    );
+    authMocks.resetPassword.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    fireEvent.click(screen.getByRole("button", { name: "Update password" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "We couldn't reach the sign-in service",
+    );
   });
 
   it("renders safe promotional banner states and the admin redirect sign-out action", () => {

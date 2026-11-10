@@ -10,11 +10,13 @@ const authMocks = vi.hoisted(() => ({
   verifyTwoFactor: vi.fn(),
   twoFactorRequired: false,
   loading: false,
+  isAuthServiceUnavailable: (cause: unknown) => cause instanceof TypeError,
 }));
 
 vi.mock("@alphatrade/shared/auth", () => ({
   PASSWORD_MAX_LENGTH: 20,
   PASSWORD_MIN_LENGTH: 8,
+  isAuthServiceUnavailable: authMocks.isAuthServiceUnavailable,
   authClient: {
     requestPasswordReset: authMocks.requestPasswordReset,
     resetPassword: authMocks.resetPassword,
@@ -41,6 +43,8 @@ vi.mock("@alphatrade/shared", async () => {
     }) => React.createElement("button", props, children),
     BrandLogo: () => React.createElement("span", null, "logo"),
     LanguageSwitcher: () => React.createElement("span", null, "language"),
+    localizeErrorCode: (_language: string, code: string) =>
+      code === "INVALID_CREDENTIALS" ? "localizedInvalidCredentials" : null,
     PasswordField: ({
       label,
       ...props
@@ -78,7 +82,58 @@ describe("admin password recovery", () => {
     await waitFor(() =>
       expect(authMocks.login).toHaveBeenCalledWith("admin@example.com", "wrong-password"),
     );
-    expect((await screen.findByRole("alert")).textContent).toContain("Unable to sign in");
+    expect((await screen.findByRole("alert")).textContent).toBe("invalidCredentials");
+  });
+
+  it("asks for the reset email and uses generic outage-safe messages", async () => {
+    render(<LoginScreen />);
+    fireEvent.click(screen.getByRole("button", { name: "forgotPassword" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("businessEmailRequired");
+    expect(document.activeElement).toBe(screen.getByLabelText("businessEmail"));
+    expect(authMocks.requestPasswordReset).not.toHaveBeenCalled();
+
+    authMocks.login.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    fireEvent.change(screen.getByLabelText("businessEmail"), {
+      target: { value: "admin@example.test" },
+    });
+    fireEvent.change(screen.getByLabelText("password"), { target: { value: "bad" } });
+    fireEvent.click(screen.getByRole("button", { name: "signInToPortal" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("authServiceUnavailable");
+
+    await waitFor(() =>
+      expect(
+        (screen.getByRole("button", { name: "signInToPortal" }) as HTMLButtonElement).disabled,
+      ).toBe(false),
+    );
+    authMocks.requestPasswordReset.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    fireEvent.click(screen.getByRole("button", { name: "forgotPassword" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("authServiceUnavailable");
+  });
+
+  it("reports reset-link responses safely and distinguishes a reset service outage", async () => {
+    window.history.replaceState({}, "", "/reset-password?token=reset-token");
+    authMocks.resetPassword.mockResolvedValueOnce({
+      error: { message: "Private provider reset details" },
+    });
+    render(<ResetPasswordScreen />);
+    fireEvent.change(screen.getByLabelText("newPassword"), {
+      target: { value: "NewPassword12!" },
+    });
+    fireEvent.change(screen.getByLabelText("confirmPassword"), {
+      target: { value: "NewPassword12!" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "updatePassword" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("resetLinkInvalid");
+    expect(screen.queryByText("Private provider reset details")).toBeNull();
+
+    await waitFor(() =>
+      expect(
+        (screen.getByRole("button", { name: "updatePassword" }) as HTMLButtonElement).disabled,
+      ).toBe(false),
+    );
+    authMocks.resetPassword.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    fireEvent.click(screen.getByRole("button", { name: "updatePassword" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("authServiceUnavailable");
   });
 
   it("validates the authenticator challenge with a six-digit code", async () => {
@@ -112,6 +167,20 @@ describe("admin password recovery", () => {
       }),
     );
     expect(await screen.findByText("passwordResetSentNotice")).toBeTruthy();
+  });
+
+  it("does not expose account lookup details when a reset request fails", async () => {
+    authMocks.requestPasswordReset.mockResolvedValue({
+      data: null,
+      error: { message: "No account exists for this email" },
+    });
+    render(<LoginScreen />);
+    fireEvent.change(screen.getByLabelText("businessEmail"), {
+      target: { value: "unknown@example.test" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "forgotPassword" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("passwordResetRequestFailed");
+    expect(screen.queryByText("No account exists for this email")).toBeNull();
   });
 
   it("consumes the email token and sets a new password", async () => {

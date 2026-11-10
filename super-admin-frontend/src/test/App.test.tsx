@@ -44,6 +44,7 @@ const { logout, login, requestPasswordReset, resetPassword } = vi.hoisted(() => 
   requestPasswordReset: vi.fn(),
   resetPassword: vi.fn(),
 }));
+const authState = vi.hoisted(() => ({ user: null as null | Record<string, unknown> }));
 const notificationState = vi.hoisted(() => ({ unreadCount: undefined as number | undefined }));
 
 vi.mock("@alphatrade/shared", async (importOriginal) => {
@@ -69,17 +70,12 @@ vi.mock("@alphatrade/shared/auth", () => ({
   useAuth: () => ({
     loading: false,
     authReadState: "ready",
-    user: {
-      id: 6,
-      email: "superadmin@e2e.test",
-      name: "Super Admin",
-      role: "super_admin",
-      status: "active",
-    },
+    user: authState.user,
     logout,
     login,
   }),
   authClient: { requestPasswordReset, resetPassword },
+  isAuthServiceUnavailable: (cause: unknown) => cause instanceof TypeError,
   getAccessTokenClaims: () => ({
     super_admin_elevated: true,
     super_admin_elevated_until: Math.floor(Date.now() / 1000) + 900,
@@ -418,11 +414,58 @@ describe("super-admin portal", () => {
     vi.stubGlobal("AbortController", controller.constructor);
     vi.stubGlobal("AbortSignal", controller.signal.constructor);
     vi.clearAllMocks();
+    authState.user = {
+      id: 6,
+      email: "superadmin@e2e.test",
+      name: "Super Admin",
+      role: "super_admin",
+      status: "active",
+    };
     notificationState.unreadCount = undefined;
     window.localStorage.clear();
     window.history.replaceState(null, "", "/?section=overview");
   });
   afterEach(() => cleanup());
+
+  it("keeps Super Admin credential feedback generic and reset validation actionable", async () => {
+    authState.user = null;
+    login.mockRejectedValueOnce(new Error("INVALID_CREDENTIALS"));
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <App />
+      </LanguageProvider>,
+    );
+    fireEvent.change(screen.getByLabelText("Business email"), {
+      target: { value: "superadmin@example.test" },
+    });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "wrong-password" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "email, mobile number, or password is incorrect",
+    );
+    expect(screen.queryByText("INVALID_CREDENTIALS")).toBeNull();
+
+    fireEvent.change(screen.getByLabelText("Business email"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Forgot password?" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Enter your business email address first",
+    );
+    expect(document.activeElement).toBe(screen.getByLabelText("Business email"));
+    expect(requestPasswordReset).not.toHaveBeenCalled();
+
+    requestPasswordReset.mockResolvedValueOnce({
+      data: null,
+      error: { message: "No account exists for this email" },
+    });
+    fireEvent.change(screen.getByLabelText("Business email"), {
+      target: { value: "unknown@example.test" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Forgot password?" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "We couldn't submit the password reset request",
+    );
+    expect(screen.queryByText("No account exists for this email")).toBeNull();
+  });
 
   it("loads each operational workspace", async () => {
     render(
@@ -1219,6 +1262,27 @@ describe("super-admin portal", () => {
         newPassword: "NewStrongPassword12!",
         token: "test-token",
       }),
+    );
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("shows safe Super Admin reset feedback when auth is unavailable", async () => {
+    window.history.replaceState(null, "", "/reset-password?token=test-token");
+    resetPassword.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <App />
+      </LanguageProvider>,
+    );
+    fireEvent.change(screen.getByLabelText("New password"), {
+      target: { value: "NewStrongPassword12!" },
+    });
+    fireEvent.change(screen.getByLabelText("Confirm password"), {
+      target: { value: "NewStrongPassword12!" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Update password" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "We couldn't reach the sign-in service",
     );
     window.history.replaceState(null, "", "/");
   });

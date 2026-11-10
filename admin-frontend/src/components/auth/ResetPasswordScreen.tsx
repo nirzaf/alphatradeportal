@@ -1,5 +1,10 @@
 import { useState } from "react";
-import { authClient, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@alphatrade/shared/auth";
+import {
+  authClient,
+  isAuthServiceUnavailable,
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
+} from "@alphatrade/shared/auth";
 import { AsyncButton, PasswordField, useLanguage, useUpdateBlocker } from "@alphatrade/shared";
 import AdminAuthShell from "./AdminAuthShell";
 
@@ -27,10 +32,10 @@ export default function ResetPasswordScreen() {
     setSaving(true);
     try {
       const result = await authClient.resetPassword({ newPassword: password, token });
-      if (result.error) setError(result.error.message || t("resetLinkInvalid"));
+      if (result.error) setError(t("resetLinkInvalid"));
       else setMessage(t("passwordChangedSuccess"));
-    } catch {
-      setError(t("resetLinkInvalid"));
+    } catch (cause) {
+      setError(t(isAuthServiceUnavailable(cause) ? "authServiceUnavailable" : "resetLinkInvalid"));
     } finally {
       setSaving(false);
     }

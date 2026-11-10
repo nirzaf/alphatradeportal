@@ -66,6 +66,7 @@ import type { NotificationDestination } from "@alphatrade/shared/api";
 import {
   authClient,
   getAccessTokenClaims,
+  isAuthServiceUnavailable,
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
   useAuth,
@@ -238,7 +239,7 @@ function AppContent() {
 }
 
 function LoginScreen() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { login } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -248,7 +249,11 @@ function LoginScreen() {
   useUpdateBlocker(Boolean(email || password || working), "volatile_work", "super_admin_auth");
 
   const requestReset = async () => {
-    if (!email.trim()) return setError(t("businessEmail"));
+    if (!email.trim()) {
+      setError(t("businessEmailRequired"));
+      document.getElementById("super-admin-email")?.focus();
+      return;
+    }
     setWorking(true);
     setError("");
     try {
@@ -256,10 +261,14 @@ function LoginScreen() {
         email: email.trim().toLowerCase(),
         redirectTo: `${window.location.origin}/reset-password`,
       });
-      if (result.error) throw new Error(result.error.message);
+      if (result.error) throw new Error("PASSWORD_RESET_REQUEST_FAILED");
       setResetSent(true);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t("otpSendFailed"));
+      setError(
+        t(
+          isAuthServiceUnavailable(cause) ? "authServiceUnavailable" : "passwordResetRequestFailed",
+        ),
+      );
     } finally {
       setWorking(false);
     }
@@ -316,7 +325,17 @@ function LoginScreen() {
               try {
                 await login(email, password);
               } catch (cause) {
-                setError(cause instanceof Error ? cause.message : t("invalidCredentials"));
+                const code =
+                  (cause as { code?: string })?.code ??
+                  (cause instanceof Error ? cause.message : "");
+                setError(
+                  localizeErrorCode(language, code) ??
+                    t(
+                      isAuthServiceUnavailable(cause)
+                        ? "authServiceUnavailable"
+                        : "invalidCredentials",
+                    ),
+                );
               } finally {
                 setWorking(false);
               }
@@ -325,6 +344,7 @@ function LoginScreen() {
             <label className="block text-sm font-bold text-ink">
               {t("businessEmail")}
               <input
+                id="super-admin-email"
                 name="email"
                 type="email"
                 autoComplete="email"
@@ -465,10 +485,14 @@ function ResetPasswordScreen() {
                   newPassword: password,
                   token,
                 });
-                if (result.error) throw new Error(result.error.message);
+                if (result.error) throw new Error("RESET_LINK_INVALID");
                 setMessage(t("passwordChangedSuccess"));
-              } catch {
-                setError(t("resetLinkInvalid"));
+              } catch (cause) {
+                setError(
+                  t(
+                    isAuthServiceUnavailable(cause) ? "authServiceUnavailable" : "resetLinkInvalid",
+                  ),
+                );
               } finally {
                 setSaving(false);
               }

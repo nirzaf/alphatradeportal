@@ -51,6 +51,7 @@ export default defineConfig({
         "src/portal-urls.ts",
         "src/auth/index.ts",
         "src/auth/auth-client.ts",
+        "src/auth/auth-feedback.ts",
         "src/auth/base-url.ts",
         "src/auth/token-manager.ts",
         "src/auth/support-session.ts",

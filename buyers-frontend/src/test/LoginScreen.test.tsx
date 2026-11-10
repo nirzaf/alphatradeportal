@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import LoginScreen from "../components/auth/LoginScreen";
 
@@ -22,12 +22,14 @@ const authMocks = vi.hoisted(() => {
     PhoneVerificationRequiredError,
     SessionEstablishmentError,
     login: vi.fn(),
+    requestPasswordReset: vi.fn(),
     refreshUser: vi.fn(),
     registerBuyer: vi.fn(),
     sendPhoneOtp: vi.fn(),
     verifyPhoneOtp: vi.fn(),
     requestPhonePasswordReset: vi.fn(),
     resetPasswordByPhone: vi.fn(),
+    isAuthServiceUnavailable: (cause: unknown) => cause instanceof TypeError,
   };
 });
 
@@ -55,7 +57,7 @@ vi.mock("@alphatrade/shared", async () => {
 });
 
 vi.mock("@alphatrade/shared/auth", () => ({
-  authClient: { requestPasswordReset: vi.fn() },
+  authClient: { requestPasswordReset: authMocks.requestPasswordReset },
   PASSWORD_MAX_LENGTH: 20,
   PASSWORD_MIN_LENGTH: 8,
   isEmailIdentifier: (value: string) => value.includes("@"),
@@ -67,6 +69,7 @@ vi.mock("@alphatrade/shared/auth", () => ({
   requestPhonePasswordReset: authMocks.requestPhonePasswordReset,
   resetPasswordByPhone: authMocks.resetPasswordByPhone,
   sendPhoneOtp: authMocks.sendPhoneOtp,
+  isAuthServiceUnavailable: authMocks.isAuthServiceUnavailable,
   useAuth: () => ({ login: authMocks.login, loading: false, refreshUser: authMocks.refreshUser }),
   verifyPhoneOtp: authMocks.verifyPhoneOtp,
 }));
@@ -85,6 +88,7 @@ function submitRegistration() {
 describe("buyer phone verification", () => {
   beforeEach(() => {
     authMocks.login.mockReset();
+    authMocks.requestPasswordReset.mockReset();
     authMocks.refreshUser.mockReset();
     authMocks.registerBuyer.mockReset();
     authMocks.sendPhoneOtp.mockReset();
@@ -94,6 +98,62 @@ describe("buyer phone verification", () => {
   });
 
   afterEach(cleanup);
+
+  it("uses combined credential feedback and separates a sign-in outage", async () => {
+    render(<LoginScreen />);
+    fireEvent.change(screen.getByLabelText("emailOrMobile"), {
+      target: { value: "buyer@example.test" },
+    });
+    fireEvent.change(screen.getByLabelText("password"), { target: { value: "wrong-password" } });
+    authMocks.login.mockRejectedValueOnce(new Error("INVALID_CREDENTIALS"));
+    fireEvent.click(screen.getByRole("button", { name: "signInToPortal" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("invalidCredentials");
+    expect(screen.queryByText("INVALID_CREDENTIALS")).toBeNull();
+
+    await waitFor(() =>
+      expect(
+        (screen.getByRole("button", { name: "signInToPortal" }) as HTMLButtonElement).disabled,
+      ).toBe(false),
+    );
+    authMocks.login.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    fireEvent.click(screen.getByRole("button", { name: "signInToPortal" }));
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toBe("authServiceUnavailable"),
+    );
+  });
+
+  it("shows actionable empty-identifier and invalid-phone feedback", async () => {
+    render(<LoginScreen />);
+    fireEvent.submit(document.querySelector("form")!);
+    expect((await screen.findByRole("alert")).textContent).toBe("emailOrMobileRequired");
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByLabelText("emailOrMobile")),
+    );
+
+    fireEvent.change(screen.getByLabelText("emailOrMobile"), { target: { value: "123" } });
+    fireEvent.change(screen.getByLabelText("password"), { target: { value: "some-password" } });
+    authMocks.login.mockRejectedValueOnce(new Error("INVALID_PHONE_NUMBER"));
+    fireEvent.click(screen.getByRole("button", { name: "signInToPortal" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("invalidMobileNumber");
+  });
+
+  it("keeps Buyer email-reset responses generic for existing and unknown accounts", async () => {
+    render(<LoginScreen />);
+    fireEvent.click(screen.getByRole("button", { name: "forgotPassword" }));
+    fireEvent.change(screen.getByLabelText("emailOrMobile"), {
+      target: { value: "unknown@example.test" },
+    });
+    authMocks.requestPasswordReset.mockResolvedValueOnce({
+      error: { message: "No account exists for this email" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "continue" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("passwordResetRequestFailed");
+    expect(screen.queryByText("No account exists for this email")).toBeNull();
+
+    authMocks.requestPasswordReset.mockResolvedValueOnce({ error: null });
+    fireEvent.click(screen.getByRole("button", { name: "continue" }));
+    expect((await screen.findByRole("status")).textContent).toBe("passwordResetSentNotice");
+  });
 
   it("opens the OTP screen with a masked destination after registration", async () => {
     authMocks.registerBuyer.mockResolvedValue({
