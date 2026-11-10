@@ -133,6 +133,16 @@ function enhancementErrorTranslationKey(code: string | null | undefined): Transl
   const normalized = (code || "").trim().toUpperCase();
   if (normalized === "IMAGE_DISPATCH_UNCERTAIN") return "enhancementErrorDispatchUncertain";
   if (
+    [
+      "GEMINI_RATE_LIMITED",
+      "GEMINI_BATCH_FAILED",
+      "GEMINI_BATCH_SUBMISSION_FAILED",
+      "MAI_RATE_LIMITED",
+    ].includes(normalized)
+  )
+    return "enhancementErrorRetryableProvider";
+  if (normalized === "GEMINI_PROVIDER_UNAVAILABLE") return "enhancementErrorOutcomeUnknown";
+  if (
     normalized.includes("AUTH") ||
     normalized.includes("NOT_CONFIGURED") ||
     normalized.includes("CREDENTIAL")
@@ -157,18 +167,72 @@ function enhancementErrorTranslationKey(code: string | null | undefined): Transl
     normalized.includes("OPTIMIZED_IMAGE_STORAGE")
   )
     return "enhancementErrorOutput";
+  if (normalized === "IMAGE_EXECUTION_SPEC_INVALID") return "enhancementErrorRequestInvalid";
   if (
-    normalized.includes("EXECUTION_SPEC") ||
     normalized.includes("PROVENANCE") ||
     normalized.includes("MODEL_NOT_ALLOWED") ||
     normalized.includes("PROVIDER_NOT_IMPLEMENTED")
   )
-    return "enhancementErrorRequestInvalid";
+    return "enhancementErrorProviderConfiguration";
   return "enhancementErrorGeneric";
 }
 
 function isSafeEnhancementRetry(code: string | null | undefined): boolean {
-  return (code || "").trim().toUpperCase() !== "IMAGE_DISPATCH_UNCERTAIN";
+  return [
+    "GEMINI_BATCH_FAILED",
+    "GEMINI_BATCH_SUBMISSION_FAILED",
+    "GEMINI_RATE_LIMITED",
+    "MAI_RATE_LIMITED",
+    "IMAGE_EXECUTION_SPEC_INVALID",
+  ].includes((code || "").trim().toUpperCase());
+}
+
+function needsEnhancementReconciliation(code: string | null | undefined): boolean {
+  const normalized = (code || "").trim().toUpperCase();
+  // New backend codes stay blocked until their provider dispatch contract is verified.
+  return (
+    ![
+      "GEMINI_AUTH_FAILED",
+      "GEMINI_BATCH_FAILED",
+      "GEMINI_BATCH_SUBMISSION_FAILED",
+      "GEMINI_NOT_CONFIGURED",
+      "GEMINI_PROVIDER_UNAVAILABLE",
+      "GEMINI_RATE_LIMITED",
+      "GEMINI_REQUEST_REJECTED",
+      "IMAGE_DISPATCH_UNCERTAIN",
+      "IMAGE_ENHANCEMENT_FAILED",
+      "IMAGE_EXECUTION_SPEC_INVALID",
+      "IMAGE_MODEL_NOT_ALLOWED",
+      "IMAGE_MODEL_PROVENANCE_MISMATCH",
+      "IMAGE_MODEL_PROVENANCE_UNAVAILABLE",
+      "IMAGE_PROVIDER_NOT_IMPLEMENTED",
+      "IMAGE_SOURCE_CHANGED",
+      "IMAGE_SOURCE_CHECKSUM_MISSING",
+      "MAI_AUTH_FAILED",
+      "MAI_MODEL_NOT_ALLOWED",
+      "MAI_NOT_CONFIGURED",
+      "MAI_RATE_LIMITED",
+      "MAI_REQUEST_REJECTED",
+      "MEDIA_ENHANCEMENT_FAILED",
+      "MODEL_IMAGE_FRAME_LIMIT_EXCEEDED",
+      "MODEL_IMAGE_PIXEL_LIMIT_EXCEEDED",
+      "MODEL_RETURNED_INVALID_IMAGE",
+      "MODEL_RETURNED_NO_IMAGE",
+      "OPTIMIZED_IMAGE_STORAGE_FAILED",
+      "SOURCE_IMAGE_FRAME_LIMIT_EXCEEDED",
+      "SOURCE_IMAGE_INVALID",
+      "SOURCE_IMAGE_PIXEL_LIMIT_EXCEEDED",
+      "SOURCE_IMAGE_UNAVAILABLE",
+      "SOURCE_IMAGE_UNSUPPORTED_FORMAT",
+      "UNSAFE_DERIVED_OBJECT_KEY",
+    ].includes(normalized) ||
+    [
+      "GEMINI_PROVIDER_UNAVAILABLE",
+      "IMAGE_DISPATCH_UNCERTAIN",
+      "IMAGE_ENHANCEMENT_FAILED",
+      "MEDIA_ENHANCEMENT_FAILED",
+    ].includes(normalized)
+  );
 }
 
 export default function MediaSection({
@@ -219,7 +283,12 @@ export default function MediaSection({
 
   // Enhancement state for inspector
   const [isEnhancing, setIsEnhancing] = useState(false);
+  const [isReviewingEnhancement, setIsReviewingEnhancement] = useState(false);
   const [enhanceError, setEnhanceError] = useState("");
+  const [enhancementReconciliationRequiredFor, setEnhancementReconciliationRequiredFor] = useState<
+    number | null
+  >(null);
+  const [isCheckingEnhancementStatus, setIsCheckingEnhancementStatus] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [pendingInitialAssetId, setPendingInitialAssetId] = useState<number | null>(initialAssetId);
   const previousInitialAssetId = useRef<number | null>(initialAssetId);
@@ -616,18 +685,68 @@ export default function MediaSection({
       setTimeout(() => setSyncMessage(""), 6000);
     } catch (err) {
       if (isAbortError(err)) return;
+      const code = err instanceof RequestError ? err.code : null;
+      const uncertain =
+        !(err instanceof RequestError) ||
+        code === "IMAGE_DISPATCH_UNCERTAIN" ||
+        (code !== null && needsEnhancementReconciliation(code)) ||
+        err.status === 0 ||
+        err.status === 408 ||
+        (err.status === 429 && !isSafeEnhancementRetry(code)) ||
+        err.status >= 500;
+      if (uncertain) setEnhancementReconciliationRequiredFor(id);
       setEnhanceError(
-        err instanceof RequestError && err.code
-          ? t(enhancementErrorTranslationKey(err.code))
-          : t("unableQueueImageEnhancements"),
+        code === "IMAGE_DISPATCH_UNCERTAIN"
+          ? t("enhancementErrorDispatchUncertain")
+          : err instanceof RequestError && err.status === 400
+            ? t("enhancementErrorProviderConfiguration")
+            : err instanceof RequestError && err.status === 403
+              ? t("mediaAccessChanged")
+              : err instanceof RequestError && err.status === 404
+                ? t("mediaDetailsAssetUnavailable")
+                : uncertain
+                  ? t("enhancementErrorOutcomeUnknown")
+                  : code
+                    ? t(enhancementErrorTranslationKey(code))
+                    : t("unableQueueImageEnhancements"),
       );
     } finally {
       setIsEnhancing(false);
     }
   }
 
+  async function handleReconcileEnhancement(id: number) {
+    if (isCheckingEnhancementStatus) return;
+    setIsCheckingEnhancementStatus(true);
+    setEnhanceError("");
+    try {
+      const current = await getMediaAsset(id);
+      setSelectedAsset((selected) => (selected?.id === id ? current : selected));
+      updateCachedAsset(current);
+      if (
+        current.enhancementStatus !== "failed" ||
+        !needsEnhancementReconciliation(current.enhancementError)
+      ) {
+        setEnhancementReconciliationRequiredFor((requiredFor) =>
+          requiredFor === id ? null : requiredFor,
+        );
+      } else {
+        setEnhanceError(
+          current.enhancementError === "IMAGE_DISPATCH_UNCERTAIN"
+            ? t("enhancementErrorDispatchUncertain")
+            : t("enhancementErrorOutcomeUnknown"),
+        );
+      }
+    } catch {
+      setEnhanceError(t("enhancementStatusRefreshFailed"));
+    } finally {
+      setIsCheckingEnhancementStatus(false);
+    }
+  }
+
   async function handleReviewEnhance(id: number, decision: "approve" | "revert") {
-    if (!access.can("media.write")) return;
+    if (!access.can("media.write") || isReviewingEnhancement) return;
+    setIsReviewingEnhancement(true);
     try {
       const expected =
         selectedAsset?.id === id &&
@@ -642,8 +761,30 @@ export default function MediaSection({
       const updated = await reviewMediaEnhancement(id, decision, expected);
       setSelectedAsset(updated);
       updateCachedAsset(updated);
+      showToast(t(decision === "approve" ? "enhancementApproved" : "enhancementRejected"));
     } catch (err) {
-      setEnhanceError(err instanceof Error ? err.message : t("unableReviewImageEnhancements"));
+      const requestError = err instanceof RequestError ? err : null;
+      const uncertain =
+        !requestError ||
+        requestError.status === 0 ||
+        requestError.status === 408 ||
+        requestError.status >= 500;
+      if (uncertain || requestError?.status === 409) {
+        setEnhancementReconciliationRequiredFor(id);
+      }
+      setEnhanceError(
+        requestError?.status === 403
+          ? t("mediaAccessChanged")
+          : requestError?.status === 404
+            ? t("mediaDetailsAssetUnavailable")
+            : requestError?.status === 409
+              ? t("enhancementReviewConflict")
+              : uncertain
+                ? t("enhancementErrorOutcomeUnknown")
+                : t("unableReviewImageEnhancements"),
+      );
+    } finally {
+      setIsReviewingEnhancement(false);
     }
   }
 
@@ -680,7 +821,14 @@ export default function MediaSection({
     (persistedEnhancementError ? t(enhancementErrorTranslationKey(persistedEnhancementError)) : "");
   const enhancementRetryAllowed =
     selectedAsset?.enhancementStatus === "failed" &&
-    isSafeEnhancementRetry(persistedEnhancementError);
+    isSafeEnhancementRetry(persistedEnhancementError) &&
+    enhancementReconciliationRequiredFor !== selectedAsset.id;
+  const enhancementNeedsReconciliation = Boolean(
+    selectedAsset &&
+    (enhancementReconciliationRequiredFor === selectedAsset.id ||
+      (selectedAsset.enhancementStatus === "failed" &&
+        needsEnhancementReconciliation(persistedEnhancementError))),
+  );
 
   return (
     <div
@@ -1299,6 +1447,7 @@ export default function MediaSection({
                           className="size-11 rounded-xl bg-purple-600 hover:bg-purple-700 text-white grid place-items-center cursor-pointer transition-colors disabled:opacity-50 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-600 focus-visible:ring-offset-2"
                           disabled={
                             isEnhancing ||
+                            enhancementReconciliationRequiredFor === selectedAsset.id ||
                             ["queued", "processing"].includes(selectedAsset.enhancementStatus)
                           }
                           onClick={() => void handleTriggerEnhance(selectedAsset.id)}
@@ -1342,10 +1491,23 @@ export default function MediaSection({
                     </small>
                   )}
 
+                  {enhancementNeedsReconciliation && (
+                    <button
+                      type="button"
+                      className="min-h-11 w-full rounded-xl border border-amber-300 bg-amber-50 px-4 text-xs font-bold text-amber-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 focus-visible:ring-offset-2 disabled:opacity-50"
+                      disabled={isCheckingEnhancementStatus}
+                      onClick={() => void handleReconcileEnhancement(selectedAsset.id)}
+                    >
+                      {isCheckingEnhancementStatus
+                        ? t("checkingEnhancementStatus")
+                        : t("refreshEnhancementStatus")}
+                    </button>
+                  )}
+
                   <div className="text-[11px] font-semibold text-purple-800" role="status">
                     {selectedAsset.enhancementStatus === "queued" && t("enhancementQueued")}
                     {selectedAsset.enhancementStatus === "processing" && t("enhancementProcessing")}
-                    {selectedAsset.enhancementStatus === "ready" && t("enhancementReady")}
+                    {selectedAsset.enhancementStatus === "ready" && t("enhancementPendingApproval")}
                     {selectedAsset.enhancementStatus === "approved" && t("enhancementApproved")}
                     {selectedAsset.enhancementStatus === "failed" && t("enhancementFailed")}
                     {selectedAsset.enhancementStatus === "not_started" &&
@@ -1375,6 +1537,7 @@ export default function MediaSection({
                       <button
                         type="button"
                         className="w-full min-h-11 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-600 focus-visible:ring-offset-2"
+                        disabled={enhancementNeedsReconciliation || isReviewingEnhancement}
                         onClick={() => void handleReviewEnhance(selectedAsset.id, "approve")}
                       >
                         <Check size={14} aria-hidden="true" /> {t("applyEnhancement")}
@@ -1388,6 +1551,7 @@ export default function MediaSection({
                         <button
                           type="button"
                           className="min-h-11 px-3 text-[11px] font-bold text-red-600 hover:underline border-0 bg-transparent cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 rounded-lg"
+                          disabled={enhancementNeedsReconciliation || isReviewingEnhancement}
                           onClick={() => void handleReviewEnhance(selectedAsset.id, "revert")}
                         >
                           {t("revertEnhancement")}

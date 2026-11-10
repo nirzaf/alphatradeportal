@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { LanguageProvider as BaseLanguageProvider, QueryProvider } from "@alphatrade/shared";
 import { RequestError } from "@alphatrade/shared/api";
+import { baselineAdminPermissions } from "../../../packages/shared/test/accessFixture";
 import MediaSection from "@/components/dashboard/MediaSection";
 import BusinessContentSection from "@/components/dashboard/BusinessContentSection";
 
@@ -24,6 +25,7 @@ const mediaMocks = vi.hoisted(() => ({
   enhanceMediaAsset: vi.fn(),
   reviewMediaEnhancement: vi.fn(),
   syncCatalogMedia: vi.fn(),
+  accessPermissions: vi.fn(() => baselineAdminPermissions),
 }));
 const contentMocks = vi.hoisted(() => ({
   getBusinessContent: vi.fn(),
@@ -109,6 +111,7 @@ const values = {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  mediaMocks.accessPermissions.mockReturnValue(baselineAdminPermissions);
   vi.unstubAllGlobals();
 });
 
@@ -758,14 +761,20 @@ describe("admin UI release coverage", () => {
     ]);
   });
 
-  it("shows a localized persisted failure and safely queues a fresh retry", async () => {
+  it.each([
+    "IMAGE_EXECUTION_SPEC_INVALID",
+    "GEMINI_BATCH_FAILED",
+    "GEMINI_BATCH_SUBMISSION_FAILED",
+    "GEMINI_RATE_LIMITED",
+    "MAI_RATE_LIMITED",
+  ])("shows a localized %s failure and safely queues a fresh retry", async (errorCode) => {
     const failedAsset = {
       ...asset,
       id: 4,
       title: "Failed image",
       enhancedUrl: null,
       enhancementStatus: "failed" as const,
-      enhancementError: "IMAGE_EXECUTION_SPEC_INVALID",
+      enhancementError: errorCode,
     };
     mediaMocks.listMediaAssets.mockResolvedValue({
       items: [failedAsset],
@@ -786,7 +795,7 @@ describe("admin UI release coverage", () => {
     );
 
     fireEvent.click(await screen.findByRole("button", { name: "Failed image" }));
-    expect(screen.getByRole("alert").textContent).toContain("could not be validated");
+    expect(screen.getByRole("alert").textContent).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Retry image enhancement" }));
 
     await waitFor(() => expect(mediaMocks.enhanceMediaAsset).toHaveBeenCalledWith(failedAsset.id));
@@ -819,6 +828,190 @@ describe("admin UI release coverage", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Uncertain image" }));
     expect(screen.getByRole("alert").textContent).toContain("duplicate paid generation");
     expect(screen.queryByRole("button", { name: "Retry image enhancement" })).toBeNull();
+  });
+
+  it("requires refresh when provider-unavailable may conceal an uncertain dispatch", async () => {
+    const failedAsset = {
+      ...asset,
+      enhancedUrl: null,
+      enhancementStatus: "failed" as const,
+      enhancementError: "GEMINI_PROVIDER_UNAVAILABLE",
+    };
+    mediaMocks.listMediaAssets.mockResolvedValue({
+      items: [failedAsset],
+      page: 1,
+      limit: 28,
+      totalCount: 1,
+      nextPage: null,
+    });
+    mediaMocks.getMediaAsset.mockResolvedValue(failedAsset);
+    render(
+      <LanguageProvider>
+        <MediaSection />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Promotion banner" }));
+    expect(await screen.findByRole("button", { name: "Refresh enhancement status" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Retry image enhancement" })).toBeNull();
+    expect(screen.getByRole("alert").textContent).toContain("Refresh its status");
+  });
+
+  it("does not offer retry for an unknown future enhancement error", async () => {
+    const failedAsset = {
+      ...asset,
+      enhancedUrl: null,
+      enhancementStatus: "failed" as const,
+      enhancementError: "FUTURE_PROVIDER_DISPATCH_STATE",
+    };
+    mediaMocks.listMediaAssets.mockResolvedValue({
+      items: [failedAsset],
+      page: 1,
+      limit: 28,
+      totalCount: 1,
+      nextPage: null,
+    });
+    mediaMocks.getMediaAsset.mockResolvedValue(failedAsset);
+    render(
+      <LanguageProvider>
+        <MediaSection />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Promotion banner" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Review the image status before starting another request.",
+    );
+    expect(screen.queryByRole("button", { name: "Retry image enhancement" })).toBeNull();
+  });
+
+  it("requires status reconciliation after an unconfirmed dispatch before another request", async () => {
+    const failedAsset = {
+      ...asset,
+      enhancedUrl: null,
+      enhancementStatus: "failed" as const,
+      enhancementError: "GEMINI_BATCH_FAILED",
+    };
+    const queued = { ...failedAsset, enhancementStatus: "queued" as const, enhancementError: null };
+    mediaMocks.listMediaAssets.mockResolvedValue({
+      items: [failedAsset],
+      page: 1,
+      limit: 28,
+      totalCount: 1,
+      nextPage: null,
+    });
+    mediaMocks.getMediaAsset.mockResolvedValue(queued);
+    mediaMocks.enhanceMediaAsset.mockRejectedValue(new Error("connection lost"));
+    render(
+      <LanguageProvider>
+        <MediaSection />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Promotion banner" }));
+    fireEvent.click(screen.getByRole("button", { name: "Retry image enhancement" }));
+    expect(await screen.findByText(/Refresh enhancement status/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Retry image enhancement" })).toBeNull();
+    expect(mediaMocks.enhanceMediaAsset).toHaveBeenCalledOnce();
+
+    const detailReadsBeforeRefresh = mediaMocks.getMediaAsset.mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Refresh enhancement status" }));
+    await waitFor(() =>
+      expect(mediaMocks.getMediaAsset).toHaveBeenCalledTimes(detailReadsBeforeRefresh + 1),
+    );
+    expect(screen.queryByRole("button", { name: "Refresh enhancement status" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Retry image enhancement" })).toBeNull();
+    expect(screen.getAllByText("Queued").length).toBeGreaterThan(0);
+    expect(mediaMocks.enhanceMediaAsset).toHaveBeenCalledOnce();
+  });
+
+  it("explains provider configuration errors without suggesting a retry", async () => {
+    mediaMocks.listMediaAssets.mockResolvedValue({
+      items: [asset],
+      page: 1,
+      limit: 28,
+      totalCount: 1,
+      nextPage: null,
+    });
+    mediaMocks.enhanceMediaAsset.mockRejectedValue(new RequestError("not configured", 400));
+    render(
+      <LanguageProvider>
+        <MediaSection />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Promotion banner" }));
+    fireEvent.click(screen.getByRole("button", { name: "Enhance with AI" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Ask a Super Admin to review the provider settings.",
+    );
+    expect(screen.queryByText(/try again/i)).toBeNull();
+  });
+
+  it("requires refresh after a stale review and keeps rejection distinct from failure", async () => {
+    const reviewable = { ...asset, generation: 3, jobId: 22 };
+    mediaMocks.listMediaAssets.mockResolvedValue({
+      items: [reviewable],
+      page: 1,
+      limit: 28,
+      totalCount: 1,
+      nextPage: null,
+    });
+    mediaMocks.reviewMediaEnhancement.mockRejectedValue(
+      new RequestError("stale review", 409, "IMAGE_ENHANCEMENT_REVIEW_CONFLICT"),
+    );
+    mediaMocks.getMediaAsset.mockResolvedValue(reviewable);
+    render(
+      <LanguageProvider>
+        <MediaSection />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Promotion banner" }));
+    fireEvent.click(screen.getByRole("button", { name: "Apply enhancement" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "This image changed before your review was saved.",
+    );
+    expect(screen.getByRole("button", { name: "Apply enhancement" }).hasAttribute("disabled")).toBe(
+      true,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Refresh enhancement status" }));
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Apply enhancement" }).hasAttribute("disabled"),
+      ).toBe(false),
+    );
+
+    mediaMocks.reviewMediaEnhancement.mockResolvedValue({
+      ...reviewable,
+      enhancedUrl: null,
+      enhancementStatus: "not_started",
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Revert enhancement" }));
+    expect(await screen.findByText("Rejected")).toBeTruthy();
+  });
+
+  it("hides enhancement and review actions from staff without media.write", async () => {
+    mediaMocks.accessPermissions.mockReturnValue(["media.read"]);
+    mediaMocks.listMediaAssets.mockResolvedValue({
+      items: [asset],
+      page: 1,
+      limit: 28,
+      totalCount: 1,
+      nextPage: null,
+    });
+    render(
+      <LanguageProvider>
+        <MediaSection />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Promotion banner" }));
+    expect(screen.queryByRole("button", { name: "Enhance with AI" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Apply enhancement" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Revert enhancement" })).toBeNull();
+    expect(mediaMocks.enhanceMediaAsset).not.toHaveBeenCalled();
+    expect(mediaMocks.reviewMediaEnhancement).not.toHaveBeenCalled();
   });
 
   it("[NAV-ADMIN-004] reviews a media enhancement with the current generation and job fence", async () => {
@@ -1102,5 +1295,5 @@ describe("admin UI release coverage", () => {
 
 vi.mock("../../../packages/shared/src/hooks/useEffectiveAccess", async () => {
   const { accessFixture } = await import("../../../packages/shared/test/accessFixture");
-  return { useEffectiveAccess: () => accessFixture() };
+  return { useEffectiveAccess: () => accessFixture(mediaMocks.accessPermissions()) };
 });

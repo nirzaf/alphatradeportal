@@ -1816,13 +1816,25 @@ export const en = {
   enhancementErrorProviderConfiguration:
     "The image provider is not configured or could not authenticate. Ask a Super Admin to review the provider settings.",
   enhancementErrorProviderUnavailable:
-    "The image provider is busy or temporarily unavailable. You can retry safely.",
+    "The image provider is temporarily unavailable. Refresh the enhancement status before starting another request.",
+  enhancementErrorRetryableProvider:
+    "The provider confirmed this request was not accepted. You can safely submit it again.",
   enhancementErrorSource:
-    "The original image is unavailable, invalid, or changed after this request was created. Check the image and retry.",
-  enhancementErrorOutput: "The provider did not return a usable image. You can retry safely.",
+    "The original image is unavailable, invalid, or changed after this request was created. Check the image or replace it before starting a new request.",
+  enhancementErrorOutput:
+    "The provider did not return a usable image. Review the image and provider settings before starting another request.",
   enhancementErrorDispatchUncertain:
     "The provider may already have received this request. Retry is disabled to avoid a duplicate paid generation. A Super Admin must review it.",
-  enhancementErrorGeneric: "The image enhancement could not be completed. You can retry safely.",
+  enhancementErrorGeneric:
+    "The image enhancement could not be completed. Review the image status before starting another request.",
+  enhancementErrorOutcomeUnknown:
+    "The request outcome could not be confirmed. Refresh its status before starting another request.",
+  refreshEnhancementStatus: "Refresh enhancement status",
+  checkingEnhancementStatus: "Checking enhancement status…",
+  enhancementStatusRefreshFailed:
+    "Status could not be refreshed. Retry the status check before starting another request.",
+  enhancementReviewConflict:
+    "This image changed before your review was saved. Refresh its status and compare the current candidate before deciding again.",
   retryImageEnhancement: "Retry image enhancement",
   enhancementPaused: "Paused",
   enhancementStalled: "Stalled — retry available",
