@@ -30,7 +30,12 @@ async def assert_selling_unit_correction_safe(db: AsyncSession, product: Product
     try:
         await assert_inventory_totals(db, [product.id])
     except HTTPException as error:
-        raise _blocked("SELLING_UNIT_CORRECTION_LEDGER_UNVERIFIED") from error
+        if (
+            isinstance(error.detail, dict)
+            and error.detail.get("code") == "INVENTORY_CONSERVATION_FAILED"
+        ):
+            raise _blocked("SELLING_UNIT_CORRECTION_LEDGER_UNVERIFIED") from error
+        raise
     if product.reserved_stock or product.non_sellable_stock:
         raise _blocked("SELLING_UNIT_CORRECTION_STOCK_NOT_FREE")
 
