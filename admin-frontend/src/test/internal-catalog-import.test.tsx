@@ -409,6 +409,124 @@ it("does not offer commit for an invalid or stale plan", async () => {
   expect(screen.queryByRole("button", { name: "Confirm and apply reviewed changes" })).toBeNull();
 });
 
+it("shows actionable row errors across pages with full-plan counts and preview-only wording", async () => {
+  const firstPage: ChangePlan = {
+    ...plan,
+    row_count: 27,
+    error_count: 7,
+    action_counts: { create: 22, update: 0, unchanged: 0, invalid: 5, inventory_proposal: 0 },
+    limit: 25,
+    rows: [
+      {
+        ...plan.rows[0],
+        row_number: 2,
+        action: "invalid",
+        errors_json: [
+          { field: "sku", code: "DUPLICATE_SKU_IN_BATCH" },
+          { field: "price", code: "INVALID_MONEY" },
+          { field: "unknown_field", code: "UNRECOGNIZED_PRIVATE_CODE" },
+        ],
+      },
+      {
+        ...plan.rows[0],
+        row_number: 3,
+        action: "invalid",
+        errors_json: [{ field: "price_unit", code: "INVALID_PRICE_UNIT" }],
+      },
+      {
+        ...plan.rows[0],
+        row_number: 4,
+        action: "invalid",
+        errors_json: [{ field: "offer_price", code: "OFFER_FIELDS_INCOMPLETE" }],
+      },
+    ],
+  };
+  const secondPage: ChangePlan = {
+    ...firstPage,
+    page: 2,
+    rows: [
+      {
+        ...plan.rows[0],
+        row_number: 26,
+        action: "invalid",
+        errors_json: [{ field: "sku", code: "SKU_ALREADY_EXISTS" }],
+      },
+      {
+        ...plan.rows[0],
+        row_number: 27,
+        action: "invalid",
+        errors_json: [{ field: "category", code: "CATEGORY_INACTIVE" }],
+      },
+    ],
+  };
+  mocks.preview.mockResolvedValueOnce(firstPage);
+  mocks.read.mockResolvedValueOnce(secondPage);
+  setup();
+  await preview();
+
+  expect(screen.getByText("Create 22 · Update 0 · Unchanged 0 · Errors 7")).toBeTruthy();
+  expect(screen.getByText(/Preview only: nothing has been applied/)).toBeTruthy();
+  expect(screen.getByText("Source row 2 · Needs correction · ATC-1")).toBeTruthy();
+  expect(screen.getByText(/This SKU occurs more than once in the file.*SKU/)).toBeTruthy();
+  expect(screen.getByText(/Enter a non-negative amount.*Price \(Rs\.\)/)).toBeTruthy();
+  expect(
+    screen.getByText(/Check the selling unit, stock and active price rules/, { exact: false }),
+  ).toBeTruthy();
+  expect(screen.getByText(/This row needs correction: Price unit/, { exact: false })).toBeTruthy();
+  expect(screen.getByText(/Enter a complete valid offer.*Offer price/)).toBeTruthy();
+  expect(screen.queryByText(/UNRECOGNIZED_PRIVATE_CODE/)).toBeNull();
+  expect(screen.getByText(/Check this field and prepare a new preview.*this field/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Confirm and apply reviewed changes" })).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  await screen.findByText("Source row 26 · Needs correction · ATC-1");
+  expect(screen.getByText(/Choose a different SKU.*SKU/)).toBeTruthy();
+  expect(
+    screen.getByText(/Check the selected category and its active state.*Category/),
+  ).toBeTruthy();
+  expect(screen.getByText("Create 22 · Update 0 · Unchanged 0 · Errors 7")).toBeTruthy();
+  expect(screen.getByText("Page 2 of 2")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Confirm and apply reviewed changes" })).toBeNull();
+});
+
+it("explains that an expired plan needs a fresh preview", async () => {
+  setup();
+  await preview();
+  mocks.commit.mockRejectedValueOnce(new RequestError("expired", 410, "PLAN_EXPIRED"));
+  confirmCommit();
+  await screen.findByText(/This preview expired before it was applied/);
+  expect(screen.queryByText(/The plan is stale or expired/)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Confirm and apply reviewed changes" })).toBeNull();
+});
+
+it.each([
+  ["INVALID_INTEGER", "importErrorInteger", "minimum_order"],
+  ["INVALID_BOOLEAN", "importErrorBoolean", "active"],
+  ["INVALID_DATETIME", "importErrorDateTime", "offer_starts_at"],
+  ["INVALID_JSON", "importErrorJson", "localized"],
+  ["FIELD_NOT_NULLABLE", "importErrorCannotClear", "sku"],
+  ["IMPORT_MODE_MISMATCH", "importErrorMode", "sku"],
+  ["FIELD_INVALID", "importFieldError", "name"],
+] as const)("maps safe row code %s to localized correction guidance", async (code, key, field) => {
+  mocks.preview.mockResolvedValueOnce({
+    ...plan,
+    error_count: 1,
+    action_counts: { ...plan.action_counts, invalid: 1 },
+    rows: [
+      {
+        ...plan.rows[0],
+        action: "invalid",
+        errors_json: [{ field, code }],
+      },
+    ],
+  });
+  setup();
+  await preview();
+  expect(screen.getByText(translate("en", key), { exact: false })).toBeTruthy();
+  expect(screen.queryByText(code)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Confirm and apply reviewed changes" })).toBeNull();
+});
+
 it("recovers a lost response with the identical operation after closing and checking status", async () => {
   const { done } = setup();
   await preview();
