@@ -2261,6 +2261,32 @@ export const si = {
   mediaUploadFailed: "මීඩියා උඩුගත කළ නොහැකි විය. නැවත උත්සාහ කරන්න.",
   mediaUploadNoAssets: "උඩුගත කිරීම අවසන් විය, නමුත් භාවිත කළ හැකි මීඩියා ලැබී නැත.",
   mediaLoadFailed: "මීඩියා පුස්තකාලය පූරණය කළ නොහැකි විය. නැවත උත්සාහ කරන්න.",
+  mediaAccessChanged:
+    "මීඩියා කළමනාකරණය කිරීමේ ඔබගේ අවසරය වෙනස් වී ඇත. ඔබගේ ප්‍රවේශය Admin කෙනෙකුගෙන් පරීක්ෂා කරගන්න.",
+  mediaLoadConnection:
+    "මීඩියා පුස්තකාලයට සම්බන්ධ විය නොහැකි විය. සම්බන්ධතාව පරීක්ෂා කර නැවත උත්සාහ කරන්න.",
+  mediaServiceUnavailable: "මීඩියා පුස්තකාල සේවාව තාවකාලිකව ලබාගත නොහැක. නැවත උත්සාහ කරන්න.",
+  mediaUploadTypeRejected: "JPEG, PNG, WebP හෝ AVIF රූපයක් භාවිත කරන්න.",
+  mediaUploadImageInvalid:
+    "මෙය වලංගු සහාය දක්වන රූපයක් නොවේ. කියවිය හැකි JPEG, PNG, WebP හෝ AVIF රූපයක් තෝරන්න.",
+  mediaUploadSizeExceeded: "සෑම රූපයක්ම 10 MB හෝ ඊට අඩු විය යුතුය.",
+  mediaUploadDimensionsRejected: "රූපයේ පළල සහ උස පික්සල් 200ත් 6,000ත් අතර විය යුතුය.",
+  mediaUploadCountExceeded: "එක් වරකට ගොනු 20කට වඩා තෝරාගත නොහැක.",
+  mediaUploadStorageFailed:
+    "මීඩියා ගබඩාවට උඩුගත කිරීම සුරැකීමට නොහැකි විය. පසුව නැවත උත්සාහ කරන්න.",
+  mediaSyncFailed: "නාමාවලි මීඩියා සමමුහුර්ත කිරීමට නොහැකි විය. නැවත උත්සාහ කරන්න.",
+  mediaOperationOutcomeUnknown:
+    "{operation} අවසන් වූයේදැයි තහවුරු කළ නොහැක. නැවත උත්සාහ කිරීමට පෙර මීඩියා පුස්තකාලය යාවත්කාලීන කර ප්‍රතිඵලය පරීක්ෂා කරන්න.",
+  mediaConfirmedRefreshFailed:
+    "{operation} අවසන් විය, නමුත් මීඩියා පුස්තකාලය යාවත්කාලීන කළ නොහැකි විය. ප්‍රතිඵලය බැලීමට පුස්තකාලය යාවත්කාලීන කරන්න.",
+  mediaDetailsAssetUnavailable:
+    "මෙම මීඩියා අයිතමය තවදුරටත් ලබාගත නොහැක. එය වසා පුස්තකාලය නැවත පූරණය කරන්න.",
+  mediaDetailsFieldTooLong: "අක්ෂර {max}කට වඩා භාවිත නොකරන්න.",
+  mediaDetailsValidationFailed:
+    "මාතෘකාව සහ විකල්ප පෙළ පරීක්ෂා කර සලකුණු කළ ක්ෂේත්‍ර නිවැරදි කරන්න.",
+  mediaUploadOperation: "මෙම උඩුගත කිරීම",
+  mediaSyncOperation: "නාමාවලි සමමුහුර්ත කිරීම",
+  mediaDetailsSaveOperation: "මෙම විස්තර සුරැකීම",
   uploadFirstMedia: "ඔබේ පළමු පින්තූරය උඩුගත කරන්න හෝ කැමරාවෙන් ගන්න",
   mediaUploadSuccess: "මාධ්‍ය සාර්ථකව උඩුගත විය",
   mediaDeleteSuccess: "මාධ්‍ය සාර්ථකව මකා දැමිණි",

@@ -3,6 +3,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { LanguageProvider as BaseLanguageProvider, QueryProvider } from "@alphatrade/shared";
+import { RequestError } from "@alphatrade/shared/api";
 import MediaSection from "@/components/dashboard/MediaSection";
 import BusinessContentSection from "@/components/dashboard/BusinessContentSection";
 
@@ -294,8 +295,9 @@ describe("admin UI release coverage", () => {
     const inspector = screen.getByLabelText("Media Details");
     expect(await within(inspector).findByRole("alert")).toHaveProperty(
       "textContent",
-      "Unable to save media details. Please try again.",
+      "We couldn't confirm whether saving these details completed. Refresh the Media Library and verify the result before trying again.",
     );
+    expect(screen.queryByText("Unable to save")).toBeNull();
     expect((screen.getByLabelText("Title", { exact: true }) as HTMLInputElement).value).toBe(
       "Updated banner",
     );
@@ -306,6 +308,425 @@ describe("admin UI release coverage", () => {
       title: "Updated banner",
       alt_text: asset.altText,
     });
+  });
+
+  it.each([
+    ["UPLOAD_SIZE_EXCEEDED", "Each image must be 10 MB or smaller."],
+    ["UPLOAD_COUNT_EXCEEDED", "Choose no more than 20 files at once."],
+    [
+      "UPLOAD_IMAGE_INVALID",
+      "This file isn't a valid supported image. Choose a readable JPEG, PNG, WebP, or AVIF.",
+    ],
+    ["UPLOAD_TYPE_REJECTED", "Use a JPEG, PNG, WebP, or AVIF image."],
+    [
+      "UPLOAD_DIMENSIONS_REJECTED",
+      "Image width and height must each be between 200 and 6,000 pixels.",
+    ],
+    ["UPLOAD_STORAGE_FAILED", "Media storage couldn't save the upload. Try again later."],
+  ])("maps upload code %s to safe guidance", async (code, expectedMessage) => {
+    mediaMocks.listMediaAssets.mockReset();
+    mediaMocks.uploadMediaFiles.mockReset();
+    mediaMocks.listMediaAssets.mockResolvedValue({
+      items: [],
+      page: 1,
+      limit: 28,
+      totalCount: 0,
+      nextPage: null,
+    });
+    mediaMocks.uploadMediaFiles.mockRejectedValue(
+      new RequestError("/private/provider/path: unsupported", 400, code),
+    );
+    const { container } = render(
+      <LanguageProvider>
+        <MediaSection />
+      </LanguageProvider>,
+    );
+
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]');
+    expect(input).not.toBeNull();
+    fireEvent.change(input!, {
+      target: { files: [new File(["file"], "image.svg", { type: "image/svg+xml" })] },
+    });
+
+    expect(await screen.findByRole("alert")).toHaveProperty("textContent", expectedMessage);
+    expect(screen.queryByText(/private\/provider\/path|UPLOAD_TYPE_REJECTED/)).toBeNull();
+    expect(mediaMocks.uploadMediaFiles).toHaveBeenCalledOnce();
+  });
+
+  it("maps media list service failures to safe guidance", async () => {
+    mediaMocks.listMediaAssets.mockReset();
+    mediaMocks.listMediaAssets.mockRejectedValue(
+      new RequestError("/private/provider/trace", 502, "UPSTREAM_FAILURE"),
+    );
+    render(
+      <LanguageProvider>
+        <MediaSection />
+      </LanguageProvider>,
+    );
+
+    expect(await screen.findByRole("alert")).toHaveProperty(
+      "textContent",
+      "The Media Library service is temporarily unavailable. Try again.",
+    );
+    expect(screen.queryByText(/private\/provider\/trace|UPSTREAM_FAILURE/)).toBeNull();
+  });
+
+  it.each([
+    [0, "The Media Library couldn't connect. Check your connection and retry."],
+    [404, "We couldn't load the media library. Try again."],
+  ])("maps media list status %s to safe guidance", async (status, expectedMessage) => {
+    mediaMocks.listMediaAssets.mockReset();
+    mediaMocks.listMediaAssets.mockRejectedValue(
+      new RequestError("sensitive gateway response", status, "PRIVATE_CODE"),
+    );
+    render(
+      <LanguageProvider>
+        <MediaSection />
+      </LanguageProvider>,
+    );
+
+    expect(await screen.findByRole("alert")).toHaveProperty("textContent", expectedMessage);
+    expect(screen.queryByText(/sensitive gateway response|PRIVATE_CODE/)).toBeNull();
+  });
+
+  it("explains changed media access without exposing a forbidden response", async () => {
+    mediaMocks.listMediaAssets.mockReset();
+    mediaMocks.getMediaAsset.mockReset();
+    mediaMocks.updateMediaAsset.mockReset();
+    mediaMocks.listMediaAssets.mockResolvedValue({
+      items: [],
+      page: 1,
+      limit: 28,
+      totalCount: 0,
+      nextPage: null,
+    });
+    mediaMocks.getMediaAsset.mockResolvedValue(asset);
+    mediaMocks.updateMediaAsset.mockRejectedValue(
+      new RequestError("private policy text", 403, "MEDIA_FORBIDDEN"),
+    );
+    render(
+      <LanguageProvider>
+        <MediaSection initialAssetId={asset.id} />
+      </LanguageProvider>,
+    );
+    await screen.findByLabelText("Media Details");
+    fireEvent.click(screen.getByRole("button", { name: "Save details" }));
+
+    expect(await screen.findByRole("alert")).toHaveProperty(
+      "textContent",
+      "Your permission to manage media changed. Ask an Admin to review your access.",
+    );
+    expect(screen.queryByText("private policy text")).toBeNull();
+    expect(mediaMocks.updateMediaAsset).toHaveBeenCalledOnce();
+  });
+
+  it("keeps confirmed upload success distinct from a failed library refresh", async () => {
+    mediaMocks.listMediaAssets.mockReset();
+    mediaMocks.uploadMediaFiles.mockReset();
+    mediaMocks.listMediaAssets
+      .mockResolvedValueOnce({
+        items: [],
+        page: 1,
+        limit: 28,
+        totalCount: 0,
+        nextPage: null,
+      })
+      .mockRejectedValue(new Error("/private/storage/provider failure"));
+    mediaMocks.uploadMediaFiles.mockResolvedValue({ ok: true, items: [asset] });
+    const { container } = render(
+      <LanguageProvider>
+        <MediaSection />
+      </LanguageProvider>,
+    );
+
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]');
+    expect(input).not.toBeNull();
+    fireEvent.change(input!, {
+      target: { files: [new File(["image"], "banner.webp", { type: "image/webp" })] },
+    });
+
+    expect(await screen.findByText("Media uploaded successfully", { exact: true })).toBeTruthy();
+    await waitFor(() => expect(mediaMocks.uploadMediaFiles).toHaveBeenCalledOnce());
+    expect(await screen.findByRole("alert")).toHaveProperty(
+      "textContent",
+      "this upload completed, but the Media Library couldn't refresh. Refresh the library to see the result.",
+    );
+    expect(screen.queryByText(/private\/storage\/provider failure/)).toBeNull();
+    expect(mediaMocks.uploadMediaFiles).toHaveBeenCalledOnce();
+  });
+
+  it("reports an unconfirmed catalog sync outcome safely", async () => {
+    mediaMocks.listMediaAssets.mockReset();
+    mediaMocks.syncCatalogMedia.mockReset();
+    mediaMocks.listMediaAssets.mockResolvedValue({
+      items: [],
+      page: 1,
+      limit: 28,
+      totalCount: 0,
+      nextPage: null,
+    });
+    mediaMocks.syncCatalogMedia.mockRejectedValue(
+      new RequestError("sensitive upstream detail", 0, null),
+    );
+    render(
+      <LanguageProvider>
+        <MediaSection />
+      </LanguageProvider>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Sync catalog images" }));
+
+    expect(await screen.findByRole("alert")).toHaveProperty(
+      "textContent",
+      "We couldn't confirm whether the catalog sync completed. Refresh the Media Library and verify the result before trying again.",
+    );
+    expect(screen.queryByText("sensitive upstream detail")).toBeNull();
+    expect(mediaMocks.syncCatalogMedia).toHaveBeenCalledOnce();
+  });
+
+  it("keeps confirmed catalog sync success distinct from a failed library refresh", async () => {
+    mediaMocks.listMediaAssets.mockReset();
+    mediaMocks.syncCatalogMedia.mockReset();
+    mediaMocks.listMediaAssets
+      .mockResolvedValueOnce({
+        items: [],
+        page: 1,
+        limit: 28,
+        totalCount: 0,
+        nextPage: null,
+      })
+      .mockRejectedValue(new Error("private read failure"));
+    mediaMocks.syncCatalogMedia.mockResolvedValue({ ok: true, syncedCount: 3 });
+    render(
+      <LanguageProvider>
+        <MediaSection />
+      </LanguageProvider>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Sync catalog images" }));
+
+    expect(await screen.findByRole("status")).toHaveProperty(
+      "textContent",
+      "Synced 3 images from catalog",
+    );
+    expect(await screen.findByRole("alert")).toHaveProperty(
+      "textContent",
+      "the catalog sync completed, but the Media Library couldn't refresh. Refresh the library to see the result.",
+    );
+    expect(mediaMocks.syncCatalogMedia).toHaveBeenCalledOnce();
+  });
+
+  it("refreshes the media library after a successful catalog sync", async () => {
+    mediaMocks.listMediaAssets.mockReset();
+    mediaMocks.syncCatalogMedia.mockReset();
+    mediaMocks.listMediaAssets.mockResolvedValue({
+      items: [],
+      page: 1,
+      limit: 28,
+      totalCount: 0,
+      nextPage: null,
+    });
+    mediaMocks.syncCatalogMedia.mockResolvedValue({ ok: true, syncedCount: 2 });
+    render(
+      <LanguageProvider>
+        <MediaSection />
+      </LanguageProvider>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Sync catalog images" }));
+
+    expect(await screen.findByRole("status")).toHaveProperty(
+      "textContent",
+      "Synced 2 images from catalog",
+    );
+    expect(mediaMocks.listMediaAssets).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it.each([
+    [
+      "rejected",
+      new RequestError("private detail", 400, "BAD_REQUEST"),
+      "Catalog media couldn't be synchronized. Try again.",
+    ],
+    ["empty", { ok: false, syncedCount: 0 }, "Catalog media couldn't be synchronized. Try again."],
+  ])("reports a known catalog sync failure when %s", async (_case, outcome, expectedMessage) => {
+    mediaMocks.listMediaAssets.mockReset();
+    mediaMocks.syncCatalogMedia.mockReset();
+    mediaMocks.listMediaAssets.mockResolvedValue({
+      items: [],
+      page: 1,
+      limit: 28,
+      totalCount: 0,
+      nextPage: null,
+    });
+    if (_case === "rejected") mediaMocks.syncCatalogMedia.mockRejectedValue(outcome);
+    else mediaMocks.syncCatalogMedia.mockResolvedValue(outcome);
+    render(
+      <LanguageProvider>
+        <MediaSection />
+      </LanguageProvider>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Sync catalog images" }));
+
+    expect(await screen.findByRole("alert")).toHaveProperty("textContent", expectedMessage);
+    expect(screen.queryByText("private detail")).toBeNull();
+  });
+
+  it("reports when an upload response contains no usable media", async () => {
+    mediaMocks.listMediaAssets.mockReset();
+    mediaMocks.uploadMediaFiles.mockReset();
+    mediaMocks.listMediaAssets.mockResolvedValue({
+      items: [],
+      page: 1,
+      limit: 28,
+      totalCount: 0,
+      nextPage: null,
+    });
+    mediaMocks.uploadMediaFiles.mockResolvedValue({ ok: false, items: [] });
+    const { container } = render(
+      <LanguageProvider>
+        <MediaSection />
+      </LanguageProvider>,
+    );
+    fireEvent.change(container.querySelector('input[type="file"]')!, {
+      target: { files: [new File(["image"], "banner.webp", { type: "image/webp" })] },
+    });
+
+    expect(await screen.findByRole("alert")).toHaveProperty(
+      "textContent",
+      "The upload finished, but no usable media was returned.",
+    );
+  });
+
+  it("shows invalid alt-text fields inline without discarding the draft", async () => {
+    mediaMocks.listMediaAssets.mockReset();
+    mediaMocks.getMediaAsset.mockReset();
+    mediaMocks.updateMediaAsset.mockReset();
+    mediaMocks.listMediaAssets.mockResolvedValue({
+      items: [],
+      page: 1,
+      limit: 28,
+      totalCount: 0,
+      nextPage: null,
+    });
+    mediaMocks.getMediaAsset.mockResolvedValue(asset);
+    mediaMocks.updateMediaAsset.mockRejectedValue(
+      new RequestError("validation details", 422, "VALIDATION_ERROR", {
+        errors: [
+          { field: "alt_text", code: "string_too_long" },
+          { field: "other", code: "unknown" },
+        ],
+      }),
+    );
+    render(
+      <LanguageProvider>
+        <MediaSection initialAssetId={asset.id} />
+      </LanguageProvider>,
+    );
+    await screen.findByLabelText("Media Details");
+    const altText = screen.getByLabelText("Alt Text", { exact: true }) as HTMLInputElement;
+    fireEvent.change(altText, { target: { value: "Draft alt text" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save details" }));
+
+    expect(await screen.findByText("Use no more than 255 characters.")).toBeTruthy();
+    expect(altText.value).toBe("Draft alt text");
+    expect(altText.getAttribute("aria-invalid")).toBe("true");
+    expect(screen.queryByText("validation details")).toBeNull();
+  });
+
+  it("keeps an unrecognized detail validation failure visible without server text", async () => {
+    mediaMocks.listMediaAssets.mockReset();
+    mediaMocks.getMediaAsset.mockReset();
+    mediaMocks.updateMediaAsset.mockReset();
+    mediaMocks.listMediaAssets.mockResolvedValue({
+      items: [],
+      page: 1,
+      limit: 28,
+      totalCount: 0,
+      nextPage: null,
+    });
+    mediaMocks.getMediaAsset.mockResolvedValue(asset);
+    mediaMocks.updateMediaAsset.mockRejectedValue(
+      new RequestError("private validation detail", 422, "VALIDATION_ERROR", {
+        errors: [{ field: "asset_id", code: "invalid" }],
+      }),
+    );
+    render(
+      <LanguageProvider>
+        <MediaSection initialAssetId={asset.id} />
+      </LanguageProvider>,
+    );
+    await screen.findByLabelText("Media Details");
+    fireEvent.click(screen.getByRole("button", { name: "Save details" }));
+
+    expect(await screen.findByRole("alert")).toHaveProperty(
+      "textContent",
+      "Check the title and alt text, then correct the highlighted fields.",
+    );
+    expect(screen.queryByText("private validation detail")).toBeNull();
+  });
+
+  it.each([
+    [400, "Unable to save media details. Please try again."],
+    [404, "This media item is no longer available. Close it and reload the library."],
+  ])("maps media detail status %s to safe guidance", async (status, expectedMessage) => {
+    mediaMocks.listMediaAssets.mockReset();
+    mediaMocks.getMediaAsset.mockReset();
+    mediaMocks.updateMediaAsset.mockReset();
+    mediaMocks.listMediaAssets.mockResolvedValue({
+      items: [],
+      page: 1,
+      limit: 28,
+      totalCount: 0,
+      nextPage: null,
+    });
+    mediaMocks.getMediaAsset.mockResolvedValue(asset);
+    mediaMocks.updateMediaAsset.mockRejectedValue(
+      new RequestError("private detail response", status, "PRIVATE_DETAIL"),
+    );
+    render(
+      <LanguageProvider>
+        <MediaSection initialAssetId={asset.id} />
+      </LanguageProvider>,
+    );
+    await screen.findByLabelText("Media Details");
+    fireEvent.click(screen.getByRole("button", { name: "Save details" }));
+
+    expect(await screen.findByRole("alert")).toHaveProperty("textContent", expectedMessage);
+    expect(screen.queryByText("private detail response")).toBeNull();
+  });
+
+  it("shows title length validation inline and retains the unsaved draft", async () => {
+    mediaMocks.listMediaAssets.mockReset();
+    mediaMocks.getMediaAsset.mockReset();
+    mediaMocks.updateMediaAsset.mockReset();
+    mediaMocks.listMediaAssets.mockResolvedValue({
+      items: [],
+      page: 1,
+      limit: 28,
+      totalCount: 0,
+      nextPage: null,
+    });
+    mediaMocks.getMediaAsset.mockResolvedValue(asset);
+    mediaMocks.updateMediaAsset.mockRejectedValue(
+      new RequestError("422 provider detail", 422, "VALIDATION_ERROR", {
+        errors: [{ field: "title", code: "string_too_long" }],
+      }),
+    );
+    render(
+      <LanguageProvider>
+        <MediaSection initialAssetId={asset.id} />
+      </LanguageProvider>,
+    );
+
+    await screen.findByLabelText("Media Details");
+    const title = screen.getByLabelText("Title", { exact: true }) as HTMLInputElement;
+    fireEvent.change(title, { target: { value: "A draft title" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save details" }));
+
+    expect(await screen.findByText("Use no more than 255 characters.")).toBeTruthy();
+    expect(title.value).toBe("A draft title");
+    expect(title.getAttribute("aria-invalid")).toBe("true");
+    expect(screen.queryByText("422 provider detail")).toBeNull();
+    expect(mediaMocks.updateMediaAsset).toHaveBeenCalledOnce();
   });
 
   it("shows subtle queued and processing indicators on media cards", async () => {
