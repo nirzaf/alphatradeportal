@@ -2742,6 +2742,10 @@ export const en = {
   importCheckStatus: "Check plan status",
   importRetryExact: "Retry the same operation",
   importStale: "The plan is stale or expired. Prepare and review a new preview.",
+  importInvalidPlan:
+    "The reviewed plan contains invalid or disallowed changes. No changes were applied. Prepare a new preview and review it before confirming.",
+  importOperationConflict:
+    "This attempt was not applied because the operation ID is tied to a different request. Prepare a new preview before continuing.",
   importExpired:
     "This preview expired before it was applied. Prepare a new preview and review it before confirming.",
   importFailed: "The request could not be completed. Check the file and try again.",

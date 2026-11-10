@@ -178,10 +178,41 @@ export function useReviewedPlanRecovery({
     } catch (error) {
       if (!current(controller)) return;
       if (error instanceof RequestError && [401, 403].includes(error.status)) deny();
-      else if (error instanceof RequestError && error.status === 410)
+      else if (
+        error instanceof RequestError &&
+        error.status === 410 &&
+        error.code === "PLAN_EXPIRED"
+      )
         persist({ ...savedRef.current, pending: null, stale: true, message: "importExpired" });
-      else if (error instanceof RequestError && [409, 422].includes(error.status))
+      else if (error instanceof RequestError && error.status === 409 && error.code === "PLAN_STALE")
         persist({ ...savedRef.current, pending: null, stale: true, message: "importStale" });
+      else if (
+        error instanceof RequestError &&
+        ((error.status === 409 && error.code === "PLAN_INVALID") || error.status === 422)
+      )
+        persist({ ...savedRef.current, pending: null, stale: true, message: "importInvalidPlan" });
+      else if (
+        error instanceof RequestError &&
+        error.status === 409 &&
+        error.code === "PLAN_ALREADY_COMMITTED"
+      )
+        persist({
+          ...savedRef.current,
+          pending: null,
+          stale: true,
+          message: "importOtherOperation",
+        });
+      else if (
+        error instanceof RequestError &&
+        error.status === 409 &&
+        error.code === "OPERATION_CONFLICT"
+      )
+        persist({
+          ...savedRef.current,
+          pending: null,
+          stale: true,
+          message: "importOperationConflict",
+        });
       else persist({ ...savedRef.current, pending, checked: false, message: "importUncertain" });
     } finally {
       finish(controller);
