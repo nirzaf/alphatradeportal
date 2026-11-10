@@ -880,13 +880,9 @@ describe("admin UI release coverage", () => {
   });
 
   it("requires an in-app confirmation before deleting one or more media assets", async () => {
-    mediaMocks.listMediaAssets.mockResolvedValue({
-      items: [asset],
-      page: 1,
-      limit: 28,
-      totalCount: 1,
-      nextPage: null,
-    });
+    mediaMocks.listMediaAssets
+      .mockResolvedValueOnce({ items: [asset], page: 1, limit: 28, totalCount: 1, nextPage: null })
+      .mockResolvedValueOnce({ items: [], page: 1, limit: 28, totalCount: 0, nextPage: null });
     mediaMocks.deleteMediaAsset.mockResolvedValue({ ok: true, id: asset.id });
     render(
       <LanguageProvider>
@@ -908,6 +904,199 @@ describe("admin UI release coverage", () => {
     const bulkDialog = screen.getByRole("dialog", { name: "Delete permanently" });
     fireEvent.click(within(bulkDialog).getByRole("button", { name: "Delete permanently" }));
     await waitFor(() => expect(mediaMocks.deleteMediaAsset).toHaveBeenCalledWith(asset.id));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Delete permanently" })).toBeNull(),
+    );
+    expect(await screen.findByText("Deleted 1 media asset(s).")).toBeTruthy();
+  });
+
+  it("reports each mixed media-delete outcome and keeps the failed item selected", async () => {
+    const inUseAsset = { ...asset, id: 2, filename: "in-use.webp", title: "Used banner" };
+    mediaMocks.listMediaAssets.mockReset();
+    mediaMocks.deleteMediaAsset.mockReset();
+    mediaMocks.listMediaAssets
+      .mockResolvedValueOnce({
+        items: [asset, inUseAsset],
+        page: 1,
+        limit: 28,
+        totalCount: 2,
+        nextPage: null,
+      })
+      .mockResolvedValueOnce({
+        items: [inUseAsset],
+        page: 1,
+        limit: 28,
+        totalCount: 1,
+        nextPage: null,
+      });
+    mediaMocks.deleteMediaAsset.mockImplementation((id: number) =>
+      id === asset.id
+        ? Promise.resolve({ ok: true, id })
+        : Promise.reject(
+            new RequestError(
+              "private server detail",
+              409,
+              "MEDIA_ASSET_IN_USE",
+              null,
+              "media-ref-2",
+            ),
+          ),
+    );
+    render(
+      <LanguageProvider>
+        <MediaSection />
+      </LanguageProvider>,
+    );
+
+    const checks = await screen.findAllByRole("button", { name: "Select media asset" });
+    fireEvent.click(checks[0]);
+    fireEvent.click(checks[1]);
+    fireEvent.click(screen.getByRole("button", { name: "Delete selected (2)" }));
+    const dialog = screen.getByRole("dialog", { name: "Delete permanently" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete permanently" }));
+
+    expect(
+      await within(dialog).findByText(/Deleted 1 item\(s\)\. 1 item\(s\) remain selected/),
+    ).toBeTruthy();
+    expect(
+      within(dialog).getByText(/Media item 2: This media is used by catalog items/),
+    ).toBeTruthy();
+    expect(within(dialog).getByText(/Reference: media-ref-2/)).toBeTruthy();
+    expect(within(dialog).queryByText("private server detail")).toBeNull();
+    expect(mediaMocks.deleteMediaAsset).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("button", { name: "Delete selected (1)" })).toBeTruthy();
+  });
+
+  it("reports a permission change as a known deletion rejection with its reference", async () => {
+    mediaMocks.listMediaAssets.mockReset();
+    mediaMocks.deleteMediaAsset.mockReset();
+    mediaMocks.listMediaAssets.mockResolvedValue({
+      items: [asset],
+      page: 1,
+      limit: 28,
+      totalCount: 1,
+      nextPage: null,
+    });
+    mediaMocks.deleteMediaAsset.mockRejectedValue(
+      new RequestError("private access detail", 403, "FORBIDDEN", null, "permission-ref"),
+    );
+    render(
+      <LanguageProvider>
+        <MediaSection />
+      </LanguageProvider>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Promotion banner" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete permanently" }));
+    const dialog = screen.getByRole("dialog", { name: "Delete permanently" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete permanently" }));
+
+    expect(await within(dialog).findByText(/Your permission to manage media changed/)).toBeTruthy();
+    expect(within(dialog).getByText(/Reference: permission-ref/)).toBeTruthy();
+    expect(within(dialog).queryByText("private access detail")).toBeNull();
+  });
+
+  it("keeps confirmed deletion separate from a failed media-library refresh", async () => {
+    mediaMocks.listMediaAssets.mockReset();
+    mediaMocks.deleteMediaAsset.mockReset();
+    mediaMocks.listMediaAssets
+      .mockResolvedValueOnce({ items: [asset], page: 1, limit: 28, totalCount: 1, nextPage: null })
+      .mockRejectedValueOnce(new RequestError("private refresh detail", 503));
+    mediaMocks.deleteMediaAsset.mockResolvedValue({ ok: true, id: asset.id });
+    render(
+      <LanguageProvider>
+        <MediaSection />
+      </LanguageProvider>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Promotion banner" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete permanently" }));
+    const dialog = screen.getByRole("dialog", { name: "Delete permanently" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete permanently" }));
+
+    expect(await screen.findByText("Deleted 1 media asset(s).")).toBeTruthy();
+    expect(await screen.findByRole("alert")).toHaveProperty(
+      "textContent",
+      "Media deletion completed, but the Media Library couldn't refresh. Refresh the library to see the result.",
+    );
+    expect(screen.queryByRole("dialog", { name: "Delete permanently" })).toBeNull();
+    expect(mediaMocks.deleteMediaAsset).toHaveBeenCalledOnce();
+    expect(screen.queryByText("private refresh detail")).toBeNull();
+  });
+
+  it("requires explicit reconciliation before retrying an uncertain media deletion", async () => {
+    mediaMocks.listMediaAssets.mockReset();
+    mediaMocks.getMediaAsset.mockReset();
+    mediaMocks.deleteMediaAsset.mockReset();
+    mediaMocks.listMediaAssets
+      .mockResolvedValueOnce({ items: [asset], page: 1, limit: 28, totalCount: 1, nextPage: null })
+      .mockResolvedValueOnce({ items: [asset], page: 1, limit: 28, totalCount: 1, nextPage: null })
+      .mockResolvedValueOnce({ items: [], page: 1, limit: 28, totalCount: 0, nextPage: null });
+    mediaMocks.getMediaAsset.mockResolvedValue(asset);
+    mediaMocks.deleteMediaAsset
+      .mockRejectedValueOnce(new RequestError("network failure", 0, null, null, "delete-ref-1"))
+      .mockResolvedValueOnce({ ok: true, id: asset.id });
+    render(
+      <LanguageProvider>
+        <MediaSection />
+      </LanguageProvider>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Promotion banner" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete permanently" }));
+    const dialog = screen.getByRole("dialog", { name: "Delete permanently" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete permanently" }));
+
+    expect(await within(dialog).findByText(/The deletion result is unconfirmed/)).toBeTruthy();
+    const confirm = within(dialog).getByRole("button", { name: "Delete permanently" });
+    expect((confirm as HTMLButtonElement).disabled).toBe(true);
+    expect(mediaMocks.deleteMediaAsset).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Refresh and check deletion results" }),
+    );
+    expect(
+      await within(dialog).findByText(/This item is still in the library after refresh/),
+    ).toBeTruthy();
+    await waitFor(() => expect((confirm as HTMLButtonElement).disabled).toBe(false));
+    expect(mediaMocks.getMediaAsset).toHaveBeenCalledWith(asset.id);
+    fireEvent.click(confirm);
+    await waitFor(() => expect(mediaMocks.deleteMediaAsset).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Delete permanently" })).toBeNull(),
+    );
+  });
+
+  it("clears a missing item only after the user reconciles an uncertain result", async () => {
+    mediaMocks.listMediaAssets.mockReset();
+    mediaMocks.getMediaAsset.mockReset();
+    mediaMocks.deleteMediaAsset.mockReset();
+    mediaMocks.listMediaAssets
+      .mockResolvedValueOnce({ items: [asset], page: 1, limit: 28, totalCount: 1, nextPage: null })
+      .mockResolvedValueOnce({ items: [], page: 1, limit: 28, totalCount: 0, nextPage: null });
+    mediaMocks.deleteMediaAsset.mockRejectedValueOnce(
+      new RequestError("network failure", 0, null, null, "delete-ref-1"),
+    );
+    mediaMocks.getMediaAsset.mockRejectedValueOnce(new RequestError("not found", 404, "NOT_FOUND"));
+    render(
+      <LanguageProvider>
+        <MediaSection />
+      </LanguageProvider>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Promotion banner" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete permanently" }));
+    const dialog = screen.getByRole("dialog", { name: "Delete permanently" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete permanently" }));
+    fireEvent.click(
+      await within(dialog).findByRole("button", { name: "Refresh and check deletion results" }),
+    );
+
+    expect(await within(dialog).findByText(/This media item is no longer available/)).toBeTruthy();
+    expect(within(dialog).getByRole("status").textContent).toContain(
+      "No selected media items remain",
+    );
+    expect(
+      (within(dialog).getByRole("button", { name: "Delete permanently" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    expect(mediaMocks.deleteMediaAsset).toHaveBeenCalledTimes(1);
   });
 });
 

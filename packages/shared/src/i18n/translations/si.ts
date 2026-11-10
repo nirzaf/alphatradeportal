@@ -2290,6 +2290,23 @@ export const si = {
   uploadFirstMedia: "ඔබේ පළමු පින්තූරය උඩුගත කරන්න හෝ කැමරාවෙන් ගන්න",
   mediaUploadSuccess: "මාධ්‍ය සාර්ථකව උඩුගත විය",
   mediaDeleteSuccess: "මාධ්‍ය සාර්ථකව මකා දැමිණි",
+  mediaDeleteSuccessCount: "මාධ්‍ය අයිතම {count}ක් මකා දමන ලදී.",
+  mediaDeletePartialSummary:
+    "අයිතම {deleted}ක් මකා දමන ලදී. අයිතම {failed}ක් සමාලෝචනය සඳහා තෝරාගෙන ඇත.",
+  mediaDeleteAssetLabel: "මාධ්‍ය අයිතමය {id}",
+  mediaDeleteAssetInUse:
+    "මෙම මාධ්‍යය නාමාවලි අයිතමවල භාවිත වේ. මකා දැමීමට පෙර එහි නාමාවලි යොමු ඉවත් කරන්න.",
+  mediaDeleteAssetUnavailable:
+    "මෙම මාධ්‍ය අයිතමය තවදුරටත් නොමැත. පුස්තකාලය යාවත්කාලීන කර තේරීම පරීක්ෂා කරන්න.",
+  mediaDeleteAssetFailed: "මෙම අයිතමය මකා දැමිය නොහැකි විය. එය සමාලෝචනය සඳහා තෝරාගෙන පවතී.",
+  mediaDeleteOutcomeUnknown:
+    "මකා දැමීම තහවුරු කළ නොහැක. නැවත උත්සාහ කිරීමට පෙර පුස්තකාලය යාවත්කාලීන කර අයිතමය තවමත් තිබේදැයි පරීක්ෂා කරන්න.",
+  mediaDeleteStillPresent:
+    "යාවත්කාලීන කිරීමෙන් පසුවත් මෙම අයිතමය පුස්තකාලයේ ඇත. තවමත් මකා දැමීමට අවශ්‍ය නම් නැවත තහවුරු කිරීමට පෙර එය සමාලෝචනය කරන්න.",
+  mediaDeleteNoPendingItems:
+    "මකා දැමීමට තෝරාගත් මාධ්‍ය අයිතම කිසිවක් ඉතිරිව නැත. ප්‍රතිඵල සමාලෝචනය කර මෙම සංවාදය වසන්න.",
+  mediaDeleteReviewResults: "යාවත්කාලීන කර මකා දැමීමේ ප්‍රතිඵල පරීක්ෂා කරන්න",
+  mediaDeleteOperation: "මාධ්‍ය මකා දැමීම",
   mediaDetailsSaved: "මාධ්‍ය විස්තර සාර්ථකව සුරැකිණි.",
   mediaDetailsSaveFailed: "මාධ්‍ය විස්තර සුරැකීමට නොහැකි විය. කරුණාකර නැවත උත්සාහ කරන්න.",
   enhanceWithAI: "AI මඟින් වැඩිදියුණු කරන්න",

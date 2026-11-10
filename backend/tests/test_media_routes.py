@@ -394,6 +394,24 @@ async def test_delete_media_asset_does_not_commit_when_audit_staging_fails(monke
     db.commit.assert_not_awaited()
 
 
+@pytest.mark.asyncio
+async def test_delete_media_asset_rejects_catalog_references_without_committing(monkeypatch):
+    asset = make_media_asset(id=9)
+    db = FakeSession([FakeResult(asset)])
+    db.commit = AsyncMock()
+    monkeypatch.setattr(media, "_get_usage_counts", AsyncMock(return_value={asset.public_url: 1}))
+    request = Request(
+        {"type": "http", "method": "DELETE", "path": "/api/admin/media/9", "headers": []}
+    )
+
+    with pytest.raises(HTTPException) as exc:
+        await delete_media_asset(9, request, BackgroundTasks(), db, make_user(role="admin"))
+
+    assert exc.value.status_code == 409
+    assert exc.value.detail == "MEDIA_ASSET_IN_USE"
+    db.commit.assert_not_awaited()
+
+
 class SyncMediaSession(RecordingMediaSession):
     async def scalar(self, _statement):
         return len(self.added)
