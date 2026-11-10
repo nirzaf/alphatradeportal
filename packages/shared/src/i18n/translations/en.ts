@@ -2703,6 +2703,9 @@ export const en = {
   importFile: "CSV or Excel file",
   importFileHint: "Maximum 8 MiB. Enter the headers exactly as they appear in the file.",
   importFileInvalid: "Choose a CSV or XLSX file no larger than 8 MiB.",
+  importFileRequired: "Choose a CSV or XLSX file to continue.",
+  importFileTooLarge: "This file exceeds 8 MiB. Choose a smaller file.",
+  importFileUnsupported: "This file type is not supported. Choose a .csv or .xlsx file.",
   importMode: "Import mode",
   importModeUpsert: "Create or update",
   importModeCreate: "Create only",
@@ -2742,7 +2745,12 @@ export const en = {
   importHash: "Plan hash: {hash}",
   importWarnings:
     "Existing stock corrections require inventory approval. Images use the existing media controls.",
-  importMappingInvalid: "Enter unique source headers and product fields before previewing.",
+  importMappingInvalid: "Fix the highlighted source headers and product fields before previewing.",
+  importMappingSourceRequired: "Enter a source column header.",
+  importMappingTargetRequired: "Choose a product field.",
+  importMappingSourceDuplicate:
+    "This source header duplicates another mapping, ignoring case and equivalent Unicode forms.",
+  importMappingTargetDuplicate: "This product field is mapped more than once.",
   importPreviewMappingInvalid:
     "Check that mapped headers match the file and that it contains at least one data row. Review the mapping and try again.",
   importEncodingInvalid: "Save the CSV as UTF-8, then select it again and retry.",
