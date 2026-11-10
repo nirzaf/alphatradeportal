@@ -48,6 +48,44 @@ import {
 
 type MediaSort = "newest" | "oldest" | "name" | "size";
 
+function mediaErrorKey(
+  cause: unknown,
+  operation: "read" | "upload" | "sync" | "save",
+): TranslationKey {
+  if (cause instanceof RequestError) {
+    if (cause.status === 403) return "mediaAccessChanged";
+    if (operation === "upload") {
+      switch (cause.code) {
+        case "UPLOAD_SIZE_EXCEEDED":
+          return "mediaUploadSizeExceeded";
+        case "UPLOAD_COUNT_EXCEEDED":
+          return "mediaUploadCountExceeded";
+        case "UPLOAD_IMAGE_INVALID":
+          return "mediaUploadImageInvalid";
+        case "UPLOAD_TYPE_REJECTED":
+          return "mediaUploadTypeRejected";
+        case "UPLOAD_DIMENSIONS_REJECTED":
+          return "mediaUploadDimensionsRejected";
+        case "UPLOAD_STORAGE_FAILED":
+          return "mediaUploadStorageFailed";
+      }
+    }
+    if (operation === "save" && cause.status === 404) return "mediaDetailsAssetUnavailable";
+    if (operation !== "read" && (cause.status === 0 || cause.status >= 500)) {
+      return "mediaOperationOutcomeUnknown";
+    }
+    if (operation === "read" && cause.status === 0) return "mediaLoadConnection";
+    if (operation === "read" && cause.status >= 500) return "mediaServiceUnavailable";
+  } else if (operation !== "read") {
+    return "mediaOperationOutcomeUnknown";
+  }
+
+  if (operation === "read") return "mediaLoadFailed";
+  if (operation === "upload") return "mediaUploadFailed";
+  if (operation === "sync") return "mediaSyncFailed";
+  return "mediaDetailsSaveFailed";
+}
+
 function enhancementErrorTranslationKey(code: string | null | undefined): TranslationKey {
   const normalized = (code || "").trim().toUpperCase();
   if (normalized === "IMAGE_DISPATCH_UNCERTAIN") return "enhancementErrorDispatchUncertain";
@@ -123,6 +161,10 @@ export default function MediaSection({
   const [editAlt, setEditAlt] = useState("");
   const [isSavingDetails, setIsSavingDetails] = useState(false);
   const [detailsError, setDetailsError] = useState("");
+  const [detailsFieldErrors, setDetailsFieldErrors] = useState<{
+    title?: string;
+    altText?: string;
+  }>({});
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [pendingDeletionIds, setPendingDeletionIds] = useState<number[] | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -145,12 +187,7 @@ export default function MediaSection({
   const items = mediaQuery.data?.items ?? [];
   const loading = mediaQuery.isFetching;
   const totalCount = mediaQuery.data?.totalCount ?? 0;
-  const listError =
-    mediaQuery.error instanceof Error
-      ? mediaQuery.error.message
-      : mediaQuery.error
-        ? t("generalError")
-        : error;
+  const listError = error || (mediaQuery.error ? t(mediaErrorKey(mediaQuery.error, "read")) : "");
   const selectedAssetId = selectedAsset?.id ?? pendingInitialAssetId ?? null;
   const selectedAssetQuery = useAdminMediaAsset(selectedAssetId);
 
@@ -206,9 +243,15 @@ export default function MediaSection({
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  async function refreshAssets(pageNumber = page) {
+  async function refreshAssets(pageNumber = page, throwOnError = false) {
     if (pageNumber !== page) setPage(pageNumber);
-    await queryClient.invalidateQueries({ queryKey: ["admin", "media-list"] });
+    const queryKey = ["admin", "media-list"];
+    if (throwOnError) {
+      await queryClient.invalidateQueries({ queryKey, refetchType: "none" });
+      await queryClient.refetchQueries({ queryKey }, { throwOnError: true });
+      return;
+    }
+    await queryClient.invalidateQueries({ queryKey });
   }
 
   function updateCachedAsset(updated: MediaAssetItem) {
@@ -234,10 +277,27 @@ export default function MediaSection({
       if (res.ok) {
         setSyncMessage(t("syncedMediaSuccess", { count: res.syncedCount }));
         setTimeout(() => setSyncMessage(""), 4000);
-        await refreshAssets(1);
+        try {
+          await refreshAssets(1, true);
+        } catch {
+          setError(
+            t("mediaConfirmedRefreshFailed", {
+              operation: t("mediaSyncOperation"),
+            }),
+          );
+        }
+      } else {
+        setError(t("mediaSyncFailed"));
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("generalError"));
+      if (!isAbortError(err)) {
+        const key = mediaErrorKey(err, "sync");
+        setError(
+          key === "mediaOperationOutcomeUnknown"
+            ? t(key, { operation: t("mediaSyncOperation") })
+            : t(key),
+        );
+      }
     } finally {
       setIsSyncing(false);
     }
@@ -245,6 +305,7 @@ export default function MediaSection({
 
   function handleSelectAsset(asset: MediaAssetItem) {
     setDetailsError("");
+    setDetailsFieldErrors({});
     setSelectedAsset(asset);
     queryClient.setQueryData(queryKeys.adminMediaAsset(asset.id), asset);
     setEditTitle(asset.title || "");
@@ -255,6 +316,7 @@ export default function MediaSection({
 
   function handleCloseInspector() {
     setDetailsError("");
+    setDetailsFieldErrors({});
     setSelectedAsset(null);
     setPendingInitialAssetId(null);
     onInitialAssetClear?.();
@@ -273,15 +335,38 @@ export default function MediaSection({
     setIsUploading(true);
     setError("");
     try {
-      const response = await uploadMediaFiles(fileArray);
-      if (response.ok && response.items.length) {
-        await refreshAssets(1);
-        if (response.items[0]) {
-          handleSelectAsset(response.items[0]);
+      let response: Awaited<ReturnType<typeof uploadMediaFiles>>;
+      try {
+        response = await uploadMediaFiles(fileArray);
+      } catch (err) {
+        if (!isAbortError(err)) {
+          const key = mediaErrorKey(err, "upload");
+          setError(
+            key === "mediaOperationOutcomeUnknown"
+              ? t(key, { operation: t("mediaUploadOperation") })
+              : t(key),
+          );
         }
+        return;
       }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t("objectStorageUploadFailed"));
+      if (!response.ok || !response.items.length) {
+        setError(t("mediaUploadNoAssets"));
+        return;
+      }
+      const firstAsset = response.items[0];
+      if (firstAsset) {
+        handleSelectAsset(firstAsset);
+        showToast(t("mediaUploadSuccess"));
+      }
+      try {
+        await refreshAssets(1, true);
+      } catch {
+        setError(
+          t("mediaConfirmedRefreshFailed", {
+            operation: t("mediaUploadOperation"),
+          }),
+        );
+      }
     } finally {
       setIsUploading(false);
       setIsDragOver(false);
@@ -293,6 +378,7 @@ export default function MediaSection({
     if (!selectedAsset || isSavingDetails) return;
     setIsSavingDetails(true);
     setDetailsError("");
+    setDetailsFieldErrors({});
     try {
       const updated = await updateMediaAsset(selectedAsset.id, {
         title: editTitle,
@@ -303,8 +389,34 @@ export default function MediaSection({
       setError("");
       showToast(t("mediaDetailsSaved"));
       handleCloseInspector();
-    } catch {
-      setDetailsError(t("mediaDetailsSaveFailed"));
+    } catch (err) {
+      if (isAbortError(err)) return;
+      if (err instanceof RequestError && err.status === 422) {
+        const fieldErrors = Object.fromEntries(
+          err.fieldErrors.flatMap(({ field }) => {
+            const normalized = field.split(".").at(-1);
+            if (normalized === "title") {
+              return [["title", t("mediaDetailsFieldTooLong", { max: 255 })]];
+            }
+            if (normalized === "alt_text" || normalized === "altText") {
+              return [["altText", t("mediaDetailsFieldTooLong", { max: 255 })]];
+            }
+            return [];
+          }),
+        ) as { title?: string; altText?: string };
+        if (Object.keys(fieldErrors).length) {
+          setDetailsFieldErrors(fieldErrors);
+        } else {
+          setDetailsError(t("mediaDetailsValidationFailed"));
+        }
+      } else {
+        const key = mediaErrorKey(err, "save");
+        setDetailsError(
+          key === "mediaOperationOutcomeUnknown"
+            ? t(key, { operation: t("mediaDetailsSaveOperation") })
+            : t(key),
+        );
+      }
     } finally {
       setIsSavingDetails(false);
     }
@@ -1143,10 +1255,23 @@ export default function MediaSection({
                         name="media-asset-title"
                         autoComplete="off"
                         value={editTitle}
-                        onChange={(e) => setEditTitle(e.target.value)}
+                        maxLength={255}
+                        aria-invalid={detailsFieldErrors.title ? true : undefined}
+                        aria-describedby={
+                          detailsFieldErrors.title ? "media-asset-title-error" : undefined
+                        }
+                        onChange={(e) => {
+                          setEditTitle(e.target.value);
+                          setDetailsFieldErrors((current) => ({ ...current, title: undefined }));
+                        }}
                         placeholder={t("titlePlaceholder")}
                         className="w-full h-11 rounded-xl border border-slate-300 bg-white px-3 text-xs text-ink focus-visible:border-brand focus-visible:outline-none"
                       />
+                      {detailsFieldErrors.title && (
+                        <p id="media-asset-title-error" className="text-xs text-red-700">
+                          {detailsFieldErrors.title}
+                        </p>
+                      )}
                     </dd>
                   </div>
 
@@ -1161,10 +1286,23 @@ export default function MediaSection({
                         name="media-asset-alt"
                         autoComplete="off"
                         value={editAlt}
-                        onChange={(e) => setEditAlt(e.target.value)}
+                        maxLength={255}
+                        aria-invalid={detailsFieldErrors.altText ? true : undefined}
+                        aria-describedby={
+                          detailsFieldErrors.altText ? "media-asset-alt-error" : undefined
+                        }
+                        onChange={(e) => {
+                          setEditAlt(e.target.value);
+                          setDetailsFieldErrors((current) => ({ ...current, altText: undefined }));
+                        }}
                         placeholder={t("altTextPlaceholder")}
                         className="w-full h-11 rounded-xl border border-slate-300 bg-white px-3 text-xs text-ink focus-visible:border-brand focus-visible:outline-none"
                       />
+                      {detailsFieldErrors.altText && (
+                        <p id="media-asset-alt-error" className="text-xs text-red-700">
+                          {detailsFieldErrors.altText}
+                        </p>
+                      )}
                     </dd>
                   </div>
 

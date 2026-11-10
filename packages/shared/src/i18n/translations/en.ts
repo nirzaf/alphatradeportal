@@ -2264,6 +2264,31 @@ export const en = {
   mediaUploadFailed: "We couldn't upload the media. Try again.",
   mediaUploadNoAssets: "The upload finished, but no usable media was returned.",
   mediaLoadFailed: "We couldn't load the media library. Try again.",
+  mediaAccessChanged:
+    "Your permission to manage media changed. Ask an Admin to review your access.",
+  mediaLoadConnection: "The Media Library couldn't connect. Check your connection and retry.",
+  mediaServiceUnavailable: "The Media Library service is temporarily unavailable. Try again.",
+  mediaUploadTypeRejected: "Use a JPEG, PNG, WebP, or AVIF image.",
+  mediaUploadImageInvalid:
+    "This file isn't a valid supported image. Choose a readable JPEG, PNG, WebP, or AVIF.",
+  mediaUploadSizeExceeded: "Each image must be 10 MB or smaller.",
+  mediaUploadDimensionsRejected:
+    "Image width and height must each be between 200 and 6,000 pixels.",
+  mediaUploadCountExceeded: "Choose no more than 20 files at once.",
+  mediaUploadStorageFailed: "Media storage couldn't save the upload. Try again later.",
+  mediaSyncFailed: "Catalog media couldn't be synchronized. Try again.",
+  mediaOperationOutcomeUnknown:
+    "We couldn't confirm whether {operation} completed. Refresh the Media Library and verify the result before trying again.",
+  mediaConfirmedRefreshFailed:
+    "{operation} completed, but the Media Library couldn't refresh. Refresh the library to see the result.",
+  mediaDetailsAssetUnavailable:
+    "This media item is no longer available. Close it and reload the library.",
+  mediaDetailsFieldTooLong: "Use no more than {max} characters.",
+  mediaDetailsValidationFailed:
+    "Check the title and alt text, then correct the highlighted fields.",
+  mediaUploadOperation: "this upload",
+  mediaSyncOperation: "the catalog sync",
+  mediaDetailsSaveOperation: "saving these details",
   uploadFirstMedia: "Upload your first image or capture from camera",
   mediaUploadSuccess: "Media uploaded successfully",
   mediaDeleteSuccess: "Media deleted successfully",
