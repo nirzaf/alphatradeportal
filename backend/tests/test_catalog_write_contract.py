@@ -115,7 +115,7 @@ async def test_selling_unit_correction_fails_closed_before_uninitialized_invento
 
 
 @pytest.mark.asyncio
-async def test_selling_unit_correction_classifies_only_inventory_http_failures(monkeypatch):
+async def test_selling_unit_correction_classifies_only_conservation_failures(monkeypatch):
     from types import SimpleNamespace
     from typing import cast
     from unittest.mock import AsyncMock
@@ -136,6 +136,18 @@ async def test_selling_unit_correction_classifies_only_inventory_http_failures(m
         )
     assert error.value.status_code == 409
     assert error.value.detail == {"code": "SELLING_UNIT_CORRECTION_LEDGER_UNVERIFIED"}
+
+    missing_product = HTTPException(404, detail={"code": "RESOURCE_NOT_FOUND"})
+    monkeypatch.setattr(
+        composition,
+        "assert_inventory_totals",
+        AsyncMock(side_effect=missing_product),
+    )
+    with pytest.raises(HTTPException) as error:
+        await composition.assert_selling_unit_correction_safe(
+            cast(AsyncSession, None), cast(Product, product)
+        )
+    assert error.value is missing_product
 
     operational_error = RuntimeError("database unavailable")
     monkeypatch.setattr(
