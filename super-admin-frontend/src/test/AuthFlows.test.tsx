@@ -27,6 +27,7 @@ vi.mock("@alphatrade/shared/auth", () => ({
     requestPasswordReset: mocks.requestPasswordReset,
     resetPassword: mocks.resetPassword,
   },
+  isAuthServiceUnavailable: (cause: unknown) => cause instanceof TypeError,
   getAccessTokenClaims: () => ({
     super_admin_elevated: mocks.elevated,
     super_admin_elevated_until: mocks.elevated ? Math.floor(Date.now() / 1000) + 900 : 0,
@@ -59,7 +60,9 @@ describe("Super Admin authentication flows", () => {
     });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "Password12!" } });
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
-    expect((await screen.findByRole("alert")).textContent).toContain("Invalid credentials");
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Email or password is incorrect",
+    );
     fireEvent.click(screen.getByRole("button", { name: "Forgot password?" }));
     await waitFor(() =>
       expect(mocks.requestPasswordReset).toHaveBeenCalledWith({

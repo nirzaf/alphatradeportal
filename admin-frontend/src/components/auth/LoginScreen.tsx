@@ -1,10 +1,16 @@
 import { useState } from "react";
-import { authClient, useAuth } from "@alphatrade/shared/auth";
-import { AsyncButton, PasswordField, useLanguage, useUpdateBlocker } from "@alphatrade/shared";
+import { authClient, isAuthServiceUnavailable, useAuth } from "@alphatrade/shared/auth";
+import {
+  AsyncButton,
+  PasswordField,
+  localizeErrorCode,
+  useLanguage,
+  useUpdateBlocker,
+} from "@alphatrade/shared";
 import AdminAuthShell from "./AdminAuthShell";
 
 export default function LoginScreen() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { login, verifyTwoFactor, twoFactorRequired, loading } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -20,7 +26,11 @@ export default function LoginScreen() {
     try {
       await login(email, password);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("invalidCredentials"));
+      const code = (err as { code?: string })?.code ?? (err instanceof Error ? err.message : "");
+      setError(
+        localizeErrorCode(language, code) ??
+          t(isAuthServiceUnavailable(err) ? "authServiceUnavailable" : "invalidCredentials"),
+      );
     }
   }
 
@@ -37,17 +47,25 @@ export default function LoginScreen() {
   async function requestPasswordReset() {
     if (resetting) return;
     setError("");
-    if (!email.trim()) return setError(t("businessEmail"));
+    if (!email.trim()) {
+      setError(t("businessEmailRequired"));
+      document.getElementById("admin-email")?.focus();
+      return;
+    }
     setResetting(true);
     try {
       const result = await authClient.requestPasswordReset({
         email: email.trim().toLowerCase(),
         redirectTo: `${window.location.origin}/reset-password`,
       });
-      if (result.error) setError(result.error.message || t("otpSendFailed"));
+      if (result.error) setError(t("passwordResetRequestFailed"));
       else setResetSent(true);
-    } catch {
-      setError(t("otpSendFailed"));
+    } catch (error) {
+      setError(
+        t(
+          isAuthServiceUnavailable(error) ? "authServiceUnavailable" : "passwordResetRequestFailed",
+        ),
+      );
     } finally {
       setResetting(false);
     }

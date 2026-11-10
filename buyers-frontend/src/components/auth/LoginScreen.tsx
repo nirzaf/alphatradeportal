@@ -19,6 +19,7 @@ import {
   requestPhonePasswordReset,
   resetPasswordByPhone,
   sendPhoneOtp,
+  isAuthServiceUnavailable,
   useAuth,
   verifyPhoneOtp,
 } from "@alphatrade/shared/auth";
@@ -91,6 +92,11 @@ export default function LoginScreen({ initialMode = "login" }: LoginScreenProps)
     if (busy) return;
     setError("");
     setMessage("");
+    if ((mode === "login" || mode === "forgot") && !identifier.trim()) {
+      setError(t("emailOrMobileRequired"));
+      requestAnimationFrame(() => document.getElementById("buyer-auth-identifier")?.focus());
+      return;
+    }
     setSubmitting(true);
     try {
       if (mode === "login") {
@@ -171,6 +177,38 @@ export default function LoginScreen({ initialMode = "login" }: LoginScreenProps)
         }
       } else {
         const detail = caught instanceof Error ? caught.message : "AUTHENTICATION_FAILED";
+        if (mode === "login") {
+          if (caught instanceof SessionEstablishmentError) {
+            setError(t("sessionEstablishmentFailed"));
+            return;
+          }
+          if (detail === "INVALID_PHONE_NUMBER") {
+            setError(t("invalidMobileNumber"));
+            return;
+          }
+          const code = registrationError.code || detail;
+          setError(
+            existingAccountSignInRequired
+              ? t("accountAlreadyExistsSignIn")
+              : (localizeErrorCode(language, code) ??
+                  t(
+                    isAuthServiceUnavailable(caught)
+                      ? "authServiceUnavailable"
+                      : "invalidCredentials",
+                  )),
+          );
+          return;
+        }
+        if (mode === "forgot" && isEmailIdentifier(identifier)) {
+          setError(
+            t(
+              isAuthServiceUnavailable(caught)
+                ? "authServiceUnavailable"
+                : "passwordResetRequestFailed",
+            ),
+          );
+          return;
+        }
         const localizedStableError = localizeErrorCode(language, registrationError.code || detail);
         if (localizedStableError && !isExistingRegistration) {
           setError(localizedStableError);
@@ -376,6 +414,7 @@ export default function LoginScreen({ initialMode = "login" }: LoginScreenProps)
                 <div className="h-[50px] border border-border bg-white rounded-xl flex items-center px-3 gap-2.5 text-ink-subtle mt-1.5 focus-within:border-brand focus-within:shadow-[0_0_0_4px_rgba(237,28,36,.10)]">
                   <input
                     required
+                    id="buyer-auth-identifier"
                     name="identifier"
                     spellCheck={false}
                     value={identifier}

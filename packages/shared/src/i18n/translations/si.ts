@@ -640,6 +640,12 @@ export const si = {
   welcomeBack: "නැවත සාදරයෙන් පිළිගනිමු",
   signInContinue: "ඔබේ වෙළෙඳ ගිණුමට පිවිසෙන්න.",
   businessEmail: "ව්‍යාපාරික ඊමේල්",
+  businessEmailRequired: "පළමුව ඔබගේ ව්‍යාපාරික ඊමේල් ලිපිනය ඇතුළත් කරන්න.",
+  emailOrMobileRequired: "පළමුව ඔබගේ ඊමේල් ලිපිනය හෝ ජංගම අංකය ඇතුළත් කරන්න.",
+  authServiceUnavailable:
+    "පිවිසුම් සේවාවට සම්බන්ධ විය නොහැක. සම්බන්ධතාව පරීක්ෂා කර නැවත උත්සාහ කරන්න.",
+  passwordResetRequestFailed:
+    "මුරපද නැවත සැකසුම් ඉල්ලීම යැවිය නොහැක. සම්බන්ධතාව පරීක්ෂා කර නැවත උත්සාහ කරන්න.",
   password: "මුරපදය",
   currentPassword: "වත්මන් මුරපදය",
   showPassword: "මුරපදය පෙන්වන්න",
