@@ -178,7 +178,9 @@ export function useReviewedPlanRecovery({
     } catch (error) {
       if (!current(controller)) return;
       if (error instanceof RequestError && [401, 403].includes(error.status)) deny();
-      else if (error instanceof RequestError && [409, 410, 422].includes(error.status))
+      else if (error instanceof RequestError && error.status === 410)
+        persist({ ...savedRef.current, pending: null, stale: true, message: "importExpired" });
+      else if (error instanceof RequestError && [409, 422].includes(error.status))
         persist({ ...savedRef.current, pending: null, stale: true, message: "importStale" });
       else persist({ ...savedRef.current, pending, checked: false, message: "importUncertain" });
     } finally {

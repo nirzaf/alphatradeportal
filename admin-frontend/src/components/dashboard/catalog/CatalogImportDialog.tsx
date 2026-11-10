@@ -51,13 +51,34 @@ const actionLabels: Record<ChangePlan["rows"][number]["action"], TranslationKey>
 };
 
 function fieldLabel(field: string): TranslationKey {
-  return fields.find(([name]) => name === field)?.[1] ?? "importTarget";
+  return fields.find(([name]) => name === field)?.[1] ?? "importUnknownField";
 }
 
 function errorLabel(code: string): TranslationKey {
-  if (code === "USE_INVENTORY_ADJUSTMENT") return "importErrorStock";
-  if (code === "DUPLICATE_SKU_IN_BATCH") return "importErrorDuplicate";
-  if (code === "IMPORT_MODE_MISMATCH") return "importErrorMode";
+  switch (code) {
+    case "INVALID_MONEY":
+      return "importErrorMoney";
+    case "INVALID_INTEGER":
+      return "importErrorInteger";
+    case "INVALID_BOOLEAN":
+      return "importErrorBoolean";
+    case "INVALID_DATETIME":
+      return "importErrorDateTime";
+    case "INVALID_JSON":
+      return "importErrorJson";
+    case "FIELD_NOT_NULLABLE":
+      return "importErrorCannotClear";
+    case "SKU_ALREADY_EXISTS":
+      return "importErrorSkuInUse";
+    case "USE_INVENTORY_ADJUSTMENT":
+      return "importErrorStock";
+    case "DUPLICATE_SKU_IN_BATCH":
+      return "importErrorDuplicate";
+    case "IMPORT_MODE_MISMATCH":
+      return "importErrorMode";
+    case "FIELD_INVALID":
+      return "importFieldError";
+  }
   if (code.startsWith("OFFER_")) return "importErrorOffer";
   if (code.startsWith("CATEGORY_") || code === "PRIMARY_CATEGORY_DUPLICATED")
     return "importErrorCategory";
@@ -482,6 +503,7 @@ export default function CatalogImportDialog({ open, onClose, onComplete }: Props
                 errors: plan.error_count,
               })}
             </p>
+            <p role="status">{t("importPreviewOnly")}</p>
             <p className="break-all">{t("importHash", { hash: plan.plan_hash })}</p>
             {plan.rows.map((row) => (
               <article

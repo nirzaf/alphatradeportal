@@ -113,6 +113,10 @@ test("@regression import_preview_commit_replay_and_invalid_batch", async ({ page
     .setInputFiles({ name: "invalid.csv", mimeType: "text/csv", buffer: Buffer.from(invalid) });
   await dialog.getByRole("button", { name: "Review preview" }).click();
   await expect(dialog.getByText(/Errors 2/)).toBeVisible();
+  await expect(dialog.getByText("Source row 2 · Needs correction")).toBeVisible();
+  await expect(dialog.getByText("Source row 3 · Needs correction")).toBeVisible();
+  await expect(dialog.getByText("This SKU occurs more than once in the file.")).toHaveCount(2);
+  await expect(dialog.getByText(/Preview only: nothing has been applied/)).toBeVisible();
   await expect(
     dialog.getByRole("button", { name: "Confirm and apply reviewed changes" }),
   ).toHaveCount(0);
