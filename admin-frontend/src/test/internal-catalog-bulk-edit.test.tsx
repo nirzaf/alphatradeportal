@@ -336,6 +336,23 @@ it("requires a new preview after a conflict", async () => {
   expect(screen.getByRole("button", { name: "Prepare a new preview" })).toBeTruthy();
 });
 
+it.each([
+  ["PLAN_INVALID", "The reviewed plan contains invalid or disallowed changes"],
+  ["INPUT_INVALID", "The reviewed plan contains invalid or disallowed changes"],
+  ["OPERATION_CONFLICT", "This attempt was not applied because the operation ID"],
+  ["PLAN_ALREADY_COMMITTED", "This plan was committed by a different operation"],
+] as const)("explains %s without labeling it stale or expired", async (code, message) => {
+  setup();
+  await reviewPrice();
+  mocks.commit.mockRejectedValueOnce(
+    new RequestError("rejected", code === "INPUT_INVALID" ? 422 : 409, code),
+  );
+  confirm();
+  await screen.findByText(new RegExp(message));
+  expect(screen.queryByText(/The plan is stale or expired/)).toBeNull();
+  expect(screen.getByRole("button", { name: "Prepare a new preview" })).toBeTruthy();
+});
+
 it("clears selection through the owner when the server denies the commit", async () => {
   const { denied } = setup();
   await reviewPrice();

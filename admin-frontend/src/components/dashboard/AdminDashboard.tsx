@@ -3811,6 +3811,7 @@ function AdminDashboardContent({
             onDenied={() => {
               setSelectedCatalogProducts([]);
               setBulkSelectionLocked(false);
+              setCatalogError(t("importDenied"));
             }}
             onComplete={() => {
               setSelectedCatalogProducts([]);
