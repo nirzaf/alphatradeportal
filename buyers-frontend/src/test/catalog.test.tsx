@@ -1166,6 +1166,96 @@ describe("buyer catalog and cart", () => {
     },
   );
 
+  it("matches reordered quote lines to their products in review and submission", async () => {
+    vi.mocked(quotePrices).mockImplementationOnce(async (items) => {
+      const quote = await quoteFromDetails(items, async (id) => products.find((p) => p.id === id)!);
+      return { ...quote, items: [...quote.items].reverse() };
+    });
+    vi.mocked(submitOrder).mockResolvedValue({
+      ok: true,
+      order_number: "AT-REORDERED-QUOTE",
+      total: "300.00",
+      items: 2,
+      priceWarnings: [],
+    });
+
+    function MultiProductCart() {
+      const cart = useCart();
+      return (
+        <>
+          <button onClick={() => cart.add(1)}>Add tea</button>
+          <button onClick={() => cart.add(2)}>Add rice</button>
+          <CartDrawer products={products} onClose={vi.fn()} showToast={vi.fn()} />
+        </>
+      );
+    }
+
+    render(<MultiProductCart />, { wrapper: Providers });
+    fireEvent.click(screen.getByRole("button", { name: "Add tea" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add rice" }));
+    fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
+    const review = within(screen.getByRole("dialog", { name: "Review your order" }));
+    const tea = await review.findByText("Ceylon Tea");
+    const rice = review.getByText("Basmati Rice");
+    expect(tea.closest("li")?.lastElementChild?.textContent).toMatch(/100/);
+    expect(rice.closest("li")?.lastElementChild?.textContent).toMatch(/200/);
+
+    fireEvent.click(review.getByRole("button", { name: /Confirm and submit order/i }));
+    await waitFor(() =>
+      expect(submitOrder).toHaveBeenCalledWith(
+        {
+          items: [
+            expect.objectContaining({ product_id: 1, expected_unit_price: "100.00" }),
+            expect.objectContaining({ product_id: 2, expected_unit_price: "200.00" }),
+          ],
+        },
+        expect.stringMatching(/^buyer-order-/),
+      ),
+    );
+  });
+
+  it("associates safe checkout errors with submitted fields and ignores unknown line indices", async () => {
+    vi.mocked(submitOrder).mockRejectedValueOnce(
+      new RequestError("private pricing detail", 422, "VALIDATION_ERROR", {
+        errors: [
+          { field: "notes", code: "string_too_long" },
+          { field: "items.0.quantity", code: "greater_than_equal" },
+          { field: "items.99.quantity", code: "greater_than_equal" },
+          { field: "items.0.expected_price_rule_id", message: "private pricing detail" },
+        ],
+      }),
+    );
+
+    function CheckoutHarness() {
+      const cart = useCart();
+      return (
+        <>
+          <button onClick={() => cart.add(1)}>Seed cart</button>
+          <CartDrawer products={products} onClose={vi.fn()} showToast={vi.fn()} />
+        </>
+      );
+    }
+
+    render(<CheckoutHarness />, { wrapper: Providers });
+    fireEvent.click(screen.getByRole("button", { name: "Seed cart" }));
+    fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
+    const review = within(screen.getByRole("dialog", { name: "Review your order" }));
+    const notes = review.getByRole("textbox", { name: /notes/i });
+    fireEvent.change(notes, { target: { value: "Keep this draft" } });
+    const confirm = await review.findByRole("button", { name: /Confirm and submit order/i });
+    await waitFor(() => expect((confirm as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(confirm);
+    await waitFor(() => expect(notes.getAttribute("aria-invalid")).toBe("true"));
+    expect(document.getElementById(notes.getAttribute("aria-describedby")!)?.textContent).toMatch(
+      /1,?000/,
+    );
+    expect((notes as HTMLTextAreaElement).value).toBe("Keep this draft");
+    expect(review.getAllByText(/enter a whole quantity/i)).toHaveLength(1);
+    expect(review.queryByText(/private pricing detail/i)).toBeNull();
+    fireEvent.change(notes, { target: { value: "Edited draft" } });
+    expect(notes.hasAttribute("aria-invalid")).toBe(false);
+  });
+
   it("uses one idempotency key for duplicate clicks and a network-ambiguous retry", async () => {
     let rejectSubmission: ((error: Error) => void) | undefined;
     vi.mocked(submitOrder).mockImplementation(

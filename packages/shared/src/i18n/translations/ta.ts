@@ -1073,6 +1073,11 @@ export const ta = {
   checkoutDetails: "செக்அவுட் விவரங்கள்",
   billingSameAsDelivery: "பில்லிங் முகவரி விநியோக முகவரியே",
   requestedDeliveryDate: "கோரிய விநியோக தேதி",
+  checkoutDateInvalid: "செல்லுபடியாகும் விநியோகத் தேதியை உள்ளிடவும்.",
+  checkoutCorrectHighlighted:
+    "மீண்டும் சமர்ப்பிக்கும் முன் சிறப்பித்துக் காட்டப்பட்ட விவரங்களைச் சரிபார்க்கவும்.",
+  checkoutQuantityRejected:
+    "மதிப்பாய்வை மூடி, இந்தப் பொருளுக்கு 1 முதல் 100,000 வரை முழு எண்ணை உள்ளிடவும்.",
   deliveryDateInPast: "இன்றைய அல்லது எதிர்கால விநியோக தேதியைத் தேர்ந்தெடுக்கவும்.",
   broadcastSelectedBuyers: "தேர்ந்தெடுத்த வாங்குபவர்களுக்கு அனுப்பு",
   campaignDeliveryEligibility:

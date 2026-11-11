@@ -1032,6 +1032,10 @@ export const en = {
   checkoutDetails: "Checkout details",
   billingSameAsDelivery: "Billing address is the same as delivery",
   requestedDeliveryDate: "Requested delivery date",
+  checkoutDateInvalid: "Enter a valid delivery date.",
+  checkoutCorrectHighlighted: "Review the highlighted details before submitting again.",
+  checkoutQuantityRejected:
+    "Close the review and enter a whole quantity from 1 to 100,000 for this item.",
   deliveryDateInPast: "Choose today or a future delivery date.",
   broadcastSelectedBuyers: "Broadcast to selected Buyers",
   campaignDeliveryEligibility:

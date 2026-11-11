@@ -1032,6 +1032,10 @@ export const si = {
   checkoutDetails: "ගෙවීම් විස්තර",
   billingSameAsDelivery: "බිල්පත් ලිපිනය බෙදාහැරීමේ ලිපිනයමයි",
   requestedDeliveryDate: "ඉල්ලූ බෙදාහැරීමේ දිනය",
+  checkoutDateInvalid: "වලංගු බෙදාහැරීමේ දිනයක් ඇතුළත් කරන්න.",
+  checkoutCorrectHighlighted: "නැවත ඉදිරිපත් කිරීමට පෙර උද්දීපනය කළ විස්තර පරීක්ෂා කරන්න.",
+  checkoutQuantityRejected:
+    "සමාලෝචනය වසා මෙම අයිතමයට 1 සිට 100,000 දක්වා පූර්ණ සංඛ්‍යාවක් ඇතුළත් කරන්න.",
   deliveryDateInPast: "අද හෝ අනාගත බෙදාහැරීමේ දිනයක් තෝරන්න.",
   broadcastSelectedBuyers: "තෝරාගත් ගැනුම්කරුවන්ට යවන්න",
   campaignDeliveryEligibility:

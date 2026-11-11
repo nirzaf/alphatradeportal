@@ -199,6 +199,28 @@ it("rejects a new checkout with a past date before sending the API request", asy
   expect(submitOrder).not.toHaveBeenCalled();
 });
 
+it.each([
+  [
+    "a sold-out product",
+    () => vi.mocked(getCatalogProduct).mockResolvedValue({ ...products[0], inStock: false }),
+  ],
+  [
+    "an opaque pricing rejection",
+    () =>
+      vi
+        .mocked(quotePrices)
+        .mockRejectedValue(new RequestError("private buyer price rule", 422, "INPUT_INVALID")),
+  ],
+])("prevents submitting a quote for %s", async (_reason, arrange) => {
+  arrange();
+  render(<View />);
+  fireEvent.click(screen.getByText("Seed"));
+  fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
+  await screen.findByText(/Unable to refresh all cart prices/i);
+  expect(screen.queryByText(/private buyer price rule/i)).toBeNull();
+  expect(submitOrder).not.toHaveBeenCalled();
+});
+
 it("requires another confirmation after PRICE_CHANGED, including a same-price unit change", async () => {
   vi.mocked(submitOrder)
     .mockRejectedValueOnce(
