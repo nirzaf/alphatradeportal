@@ -111,6 +111,8 @@ type Props = {
   isFetching: boolean;
   portalInitialLoading: boolean;
   portalError: boolean;
+  portalAccessDenied?: boolean;
+  portalRequestId?: string | null;
   portalLastSuccessfulFetchAt: number | null;
   onPortalRefresh: () => void | Promise<void>;
   navOpen: boolean;
@@ -287,6 +289,8 @@ function AdminDashboardContent({
   isFetching,
   portalInitialLoading,
   portalError,
+  portalAccessDenied,
+  portalRequestId,
   portalLastSuccessfulFetchAt,
   onPortalRefresh,
   navOpen,
@@ -2708,6 +2712,8 @@ function AdminDashboardContent({
               initialLoading={portalInitialLoading}
               refreshing={isFetching && portalLastSuccessfulFetchAt !== null}
               summaryError={portalError}
+              summaryAccessDenied={portalAccessDenied}
+              summaryRequestId={portalRequestId}
               lastSuccessfulFetchAt={portalLastSuccessfulFetchAt}
               buyerActivityEnabled={access.canAll("reports.read", "buyers.read")}
               onRefresh={onPortalRefresh}

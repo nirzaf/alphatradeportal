@@ -137,21 +137,36 @@ export function useCatalogData(filters: CatalogReadFilters, options: CatalogRead
     getNextPageParam: (lastPage) =>
       lastPage?.hasMore && lastPage.nextCursor ? lastPage.nextCursor : undefined,
   });
+  const accessDenied =
+    result.error instanceof RequestError &&
+    (result.error.status === 401 || result.error.status === 403);
   useOfferBoundaryRefresh(
-    [{ data: result.data?.pages[0], updatedAt: result.dataUpdatedAt }],
+    [{ data: accessDenied ? undefined : result.data?.pages[0], updatedAt: result.dataUpdatedAt }],
     options.enabled ?? true,
   );
   useEffect(() => {
-    if (!(result.error instanceof RequestError) || result.error.code !== "CATALOG_CURSOR_EXPIRED")
-      return;
+    if (!(result.error instanceof RequestError)) return;
     const key = queryKeys.catalog(filters);
+    if (accessDenied) {
+      const cached = client.getQueryCache().find({ queryKey: key, exact: true });
+      if (cached?.state.error === result.error)
+        cached.setState({ data: undefined, dataUpdatedAt: 0 });
+      return;
+    }
+    if (result.error.code !== "CATALOG_CURSOR_EXPIRED") return;
     client.setQueryData<InfiniteData<CatalogListResponse, CatalogPageParam>>(key, (data) =>
       data ? { pages: data.pages.slice(0, 1), pageParams: [null] } : data,
     );
     window.dispatchEvent(new Event("catalog-offer-boundary"));
     void client.invalidateQueries({ queryKey: key, exact: true });
-  }, [client, filters, result.error]);
-  return result;
+  }, [accessDenied, client, filters, result.error]);
+  return {
+    ...result,
+    accessDenied,
+    data: accessDenied ? undefined : result.data,
+    dataUpdatedAt: accessDenied ? 0 : result.dataUpdatedAt,
+    hasNextPage: !accessDenied && result.hasNextPage,
+  };
 }
 
 function normalizeProductIds(productIds: readonly number[]): number[] {

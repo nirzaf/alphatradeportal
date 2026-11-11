@@ -66,6 +66,8 @@ type OverviewOverrides = Partial<{
   initialLoading: boolean;
   refreshing: boolean;
   summaryError: boolean;
+  summaryAccessDenied: boolean;
+  summaryRequestId: string;
   lastSuccessfulFetchAt: number | null;
   buyerActivity: AdminRetentionData | undefined;
   buyerActivityLoading: boolean;
@@ -154,6 +156,19 @@ describe("Admin dashboard overview", () => {
     expect(screen.queryByText(/^0$/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(onRefresh).toHaveBeenCalledOnce();
+  });
+
+  it("shows safe support context when access to overview data is denied", () => {
+    renderOverview({
+      portalData: { ...portalData, stats: null },
+      summaryError: true,
+      summaryAccessDenied: true,
+      summaryRequestId: "overview-reference",
+      lastSuccessfulFetchAt: null,
+    });
+
+    expect(screen.getByRole("alert").textContent).toContain("You no longer have access");
+    expect(screen.getByRole("alert").textContent).toContain("Reference: overview-reference");
   });
 
   it("retains the last successful values and timestamp after a background refresh error", () => {

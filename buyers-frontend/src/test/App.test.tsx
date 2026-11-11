@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useEffect, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -13,9 +13,10 @@ const activeBuyer = {
 };
 let appUser: typeof activeBuyer | null = activeBuyer;
 
-const { mockedUseCatalogProduct, promotionHook, translate } = vi.hoisted(() => ({
+const { mockedUseCatalogProduct, promotionHook, portalRead, translate } = vi.hoisted(() => ({
   mockedUseCatalogProduct: vi.fn(),
   promotionHook: vi.fn(),
+  portalRead: vi.fn(),
   translate: (key: string) => key,
 }));
 
@@ -274,7 +275,7 @@ vi.mock("@alphatrade/shared/api", () => ({
       error: null,
       refetch: vi.fn(),
     };
-    return () => portalState;
+    return () => ({ ...portalState, ...portalRead() });
   })(),
   useBusinessContent: (() => {
     const businessContent = {
@@ -312,6 +313,7 @@ vi.mock("@alphatrade/shared", () => ({
   resolveLocalizedText: (value: string) => value,
   useLanguage: () => ({
     t: translate,
+    formatDateTime: () => "Nov 11, 2026",
     language: "en",
   }),
   useToast: () => ({ toast: null, showToast: vi.fn() }),
@@ -338,6 +340,7 @@ beforeEach(() => {
   activeBuyer.id = 1;
   appUser = activeBuyer;
   promotionHook.mockReset().mockReturnValue({ available: false, pending: null });
+  portalRead.mockReset();
   vi.mocked(getSavedProductIds).mockReset().mockResolvedValue([]);
   vi.mocked(importLegacyFavorites)
     .mockReset()
@@ -590,6 +593,49 @@ describe("Buyer app workflow navigation", () => {
       expect(window.location.search).toContain("q=tea");
       expect(screen.queryByRole("button", { name: "Close product" })).toBeNull();
     });
+  });
+
+  it.each([
+    ["initial", null, "unableLoad"],
+    ["stale", 1_794_389_400_000, "overviewRefreshFailed"],
+    ["denied", null, "portalReadDenied"],
+  ])(
+    "shows %s portal read feedback with a retry that preserves the URL",
+    async (state, timestamp, message) => {
+      const refetch = vi.fn();
+      portalRead.mockReturnValue({
+        readFailure: { state, requestId: "read-reference" },
+        lastSuccessfulFetchAt: timestamp,
+        refetch,
+      });
+      window.history.replaceState({}, "", "/?view=buyer&buyerSection=overview");
+      render(<App />);
+      const notice = await screen.findByRole("alert");
+      expect(notice.textContent).toContain(message);
+      expect(notice.textContent).toContain("readFailureReference");
+      fireEvent.click(within(notice).getByRole("button", { name: "retry" }));
+      expect(refetch).toHaveBeenCalledOnce();
+      expect(window.location.search).toBe("?view=buyer&buyerSection=overview");
+    },
+  );
+
+  it("keeps a failed product deep link separate from the catalog and retries that product", async () => {
+    const refetch = vi.fn().mockResolvedValue(undefined);
+    mockedUseCatalogProduct.mockReturnValue({
+      error: new Error("unavailable"),
+      isFetching: false,
+      refetch,
+    });
+    window.history.replaceState({}, "", "/?q=tea&category=Tea&product=42");
+    render(<App />);
+
+    const dialog = await screen.findByRole("dialog", { name: "productReadFailed" });
+    expect(screen.getByTestId("catalog-view")).toBeTruthy();
+    expect(window.location.search).toContain("product=42");
+    fireEvent.click(within(dialog).getByRole("button", { name: "retry" }));
+    expect(refetch).toHaveBeenCalledOnce();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close promotion dialog" }));
+    await waitFor(() => expect(window.location.search).toBe("?q=tea&category=Tea"));
   });
 
   it("[NAV-BUYER-005] keeps catalog search on the Catalog tab after leaving My Orders", async () => {

@@ -1522,6 +1522,11 @@ export const en = {
   saving: "Saving…",
   saveProduct: "Add product",
   noCatalogProducts: "No catalog products available.",
+  portalReadDenied: "You no longer have access to this data.",
+  readFailureReference: "Reference: {requestId}",
+  productReadFailed: "Product details unavailable",
+  productReadFailedDescription:
+    "This product could not be loaded. Try again or close this message to return to the catalog.",
   unableLoad: "Unable to load portal data. Check your connection and try again.",
   unableLoadCatalog: "Unable to load catalog products. Check your connection and try again.",
   retry: "Try again",

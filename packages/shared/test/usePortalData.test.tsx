@@ -9,6 +9,7 @@ const { getAdminRetention, getBuyerDashboard, getPortalData } = vi.hoisted(() =>
 
 vi.mock("../src/api/portal", () => ({ getAdminRetention, getBuyerDashboard, getPortalData }));
 
+import { RequestError } from "../src/api/request-error";
 import { usePortalData } from "../src/hooks/usePortalData";
 import { createQueryWrapper } from "./queryTestUtils";
 
@@ -70,9 +71,18 @@ describe("usePortalData", () => {
     expect(getBuyerDashboard).not.toHaveBeenCalled();
     anonymous.unmount();
 
-    getBuyerDashboard.mockRejectedValue(new Error("offline"));
+    getBuyerDashboard.mockRejectedValue(
+      new RequestError("unavailable", 503, null, null, "read-ref"),
+    );
     const { result } = renderHook(() => usePortalData(true), { wrapper });
     await waitFor(() => expect(result.current.error).toBe("unableLoad"));
+
+    expect(result.current.readFailure).toEqual({
+      state: "initial",
+      status: 503,
+      requestId: "read-ref",
+    });
+    expect(result.current.hasSuccessfulFetch).toBe(false);
 
     getBuyerDashboard.mockResolvedValue({ categories: [], orders: [] });
     await act(async () => {
@@ -80,6 +90,9 @@ describe("usePortalData", () => {
     });
     expect(getBuyerDashboard).toHaveBeenCalledTimes(2);
     await waitFor(() => expect(result.current.error).toBe(""));
+    expect(result.current.readFailure).toBeNull();
+    expect(result.current.hasSuccessfulFetch).toBe(true);
+    expect(result.current.portalData.orders).toEqual([]);
   });
 
   it("retains the successful timestamp and portal data after a failed refresh", async () => {
@@ -100,8 +113,42 @@ describe("usePortalData", () => {
 
     expect(getPortalData).toHaveBeenCalledTimes(2);
     await waitFor(() => expect(result.current.error).toBe("unableLoad"));
+    expect(result.current.readFailure?.state).toBe("stale");
     expect(result.current.lastSuccessfulFetchAt).toBe(successfulAt);
     expect(result.current.portalData.categories).toEqual(["Glasswares"]);
+  });
+
+  it.each([401, 403])("hides cached portal data on access denial %s", async (status) => {
+    getBuyerDashboard.mockResolvedValueOnce({ orders: [{ id: "AT-1" }] });
+    const { result } = renderHook(() => usePortalData(true), { wrapper: createQueryWrapper() });
+    await waitFor(() => expect(result.current.portalData.orders).toHaveLength(1));
+
+    getBuyerDashboard.mockRejectedValueOnce(new RequestError("denied", status));
+    await act(async () => {
+      await result.current.refetch();
+    });
+    await waitFor(() =>
+      expect(result.current.readFailure).toMatchObject({ state: "denied", status }),
+    );
+    expect(result.current.portalData.orders).toEqual([]);
+    expect(result.current.hasSuccessfulFetch).toBe(false);
+    expect(result.current.lastSuccessfulFetchAt).toBeNull();
+
+    getBuyerDashboard.mockRejectedValueOnce(new RequestError("unavailable", 503));
+    await act(async () => {
+      await result.current.refetch();
+    });
+    await waitFor(() =>
+      expect(result.current.readFailure).toMatchObject({ state: "initial", status: 503 }),
+    );
+    expect(result.current.portalData.orders).toEqual([]);
+
+    getBuyerDashboard.mockResolvedValueOnce({ orders: [{ id: "AT-2" }] });
+    await act(async () => {
+      await result.current.refetch();
+    });
+    await waitFor(() => expect(result.current.portalData.orders).toEqual([{ id: "AT-2" }]));
+    expect(result.current.readFailure).toBeNull();
   });
 
   it("loads Catalog Staff without issuing a forbidden retention request", async () => {

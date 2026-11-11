@@ -13,6 +13,7 @@ import {
   useCatalogProduct,
   useCatalogProductsByIds,
 } from "../src/hooks/useCatalogData";
+import { RequestError } from "../src/api/request-error";
 import { createQueryWrapper } from "./queryTestUtils";
 
 const filters = {
@@ -65,6 +66,60 @@ describe("useCatalogData", () => {
 
     expect(getCatalogPage).toHaveBeenLastCalledWith(
       expect.objectContaining({ cursor: "next", include_facets: false }),
+      expect.any(AbortSignal),
+    );
+  });
+
+  it("retains stale results on 503 and discards them on access denial", async () => {
+    getCatalogPage.mockResolvedValueOnce(page(1));
+    const { result } = renderHook(() => useCatalogData(filters), {
+      wrapper: createQueryWrapper(),
+    });
+    await waitFor(() => expect(result.current.data?.pages).toHaveLength(1));
+    const lastSuccessfulAt = result.current.dataUpdatedAt;
+
+    for (const status of [503, 403, 503]) {
+      getCatalogPage.mockRejectedValueOnce(new RequestError("failed", status));
+      await act(async () => {
+        await result.current.refetch();
+      });
+      await waitFor(() => expect(result.current.error).toMatchObject({ status }));
+      if (status === 403) {
+        expect(result.current.accessDenied).toBe(true);
+        expect(result.current.data).toBeUndefined();
+      } else if (getCatalogPage.mock.calls.length === 2) {
+        expect(result.current.data?.pages[0]).toEqual(page(1));
+        expect(result.current.dataUpdatedAt).toBe(lastSuccessfulAt);
+      } else {
+        expect(result.current.data).toBeUndefined();
+      }
+      expect(getCatalogPage).toHaveBeenLastCalledWith(
+        expect.objectContaining({ category: "Glasswares", search: "cup", in_stock: true }),
+        expect.any(AbortSignal),
+      );
+    }
+  });
+
+  it("restarts an expired cursor from the current filters", async () => {
+    getCatalogPage
+      .mockResolvedValueOnce(page(1, "expired"))
+      .mockRejectedValueOnce(new RequestError("expired", 409, "CATALOG_CURSOR_EXPIRED"))
+      .mockResolvedValueOnce(page(2));
+    const { result } = renderHook(() => useCatalogData(filters), {
+      wrapper: createQueryWrapper(),
+    });
+    await waitFor(() => expect(result.current.data?.pages[0]).toEqual(page(1, "expired")));
+    await act(async () => {
+      await result.current.fetchNextPage();
+    });
+    await waitFor(() => expect(result.current.data?.pages).toEqual([page(2)]));
+    expect(getCatalogPage.mock.calls.map(([request]) => request.cursor)).toEqual([
+      undefined,
+      "expired",
+      undefined,
+    ]);
+    expect(getCatalogPage).toHaveBeenLastCalledWith(
+      expect.objectContaining({ category: "Glasswares", search: "cup", in_stock: true }),
       expect.any(AbortSignal),
     );
   });

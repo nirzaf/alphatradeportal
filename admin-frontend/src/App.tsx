@@ -97,6 +97,7 @@ function AppContent() {
     isInitialLoading: portalInitialLoading,
     lastSuccessfulFetchAt: portalLastSuccessfulFetchAt,
     error,
+    readFailure,
     refetch,
   } = usePortalData(
     canLoadAdminPortal && access.can("reports.read"),
@@ -311,6 +312,8 @@ function AppContent() {
             isFetching={isFetching}
             portalInitialLoading={portalInitialLoading}
             portalError={Boolean(error)}
+            portalAccessDenied={readFailure?.state === "denied"}
+            portalRequestId={readFailure?.requestId}
             portalLastSuccessfulFetchAt={portalLastSuccessfulFetchAt}
             onPortalRefresh={refetch}
             navOpen={adminNavOpen}

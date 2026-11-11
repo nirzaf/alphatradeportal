@@ -17,7 +17,7 @@ import {
   categoryPathLabel,
   resolveLocalizedProductField,
 } from "@alphatrade/shared";
-import { DEFAULT_BUSINESS_CONTENT } from "@alphatrade/shared/api";
+import { DEFAULT_BUSINESS_CONTENT, RequestError } from "@alphatrade/shared/api";
 import { useCart } from "@/contexts/CartContext";
 import { ChevronLeft, ChevronRight, Heart, Search } from "lucide-react";
 import { ProductCard } from "./ProductCard";
@@ -124,7 +124,7 @@ function CatalogViewContent({
 }: Props) {
   const { add, getProductQty, setProductQty, checkoutLocked } = useCart();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { t, language, formatNumber } = useLanguage();
+  const { t, language, formatNumber, formatDateTime } = useLanguage();
   const navigationType = useNavigationType();
   const catalogScrollPositions = useRef(new Map<string, number>());
   const favoriteIdSet = useMemo(() => new Set(favoriteIds), [favoriteIds]);
@@ -291,9 +291,12 @@ function CatalogViewContent({
   const [navigationFacetSnapshot, setNavigationFacetSnapshot] =
     useState<NavigationFacetSnapshot | null>(null);
   const hasCurrentCategoryCounts = facets?.categoryCounts != null;
-  const categoryCounts = facets?.categoryCounts ?? navigationFacetSnapshot?.categoryCounts ?? {};
+  const categoryCounts =
+    facets?.categoryCounts ??
+    (catalogQuery.accessDenied ? undefined : navigationFacetSnapshot?.categoryCounts) ??
+    {};
   const navigationFacetsMatchContext =
-    navigationFacetSnapshot?.contextKey === navigationFacetContextKey;
+    !catalogQuery.accessDenied && navigationFacetSnapshot?.contextKey === navigationFacetContextKey;
   const navigationFacetCountsVisible = hasCurrentCategoryCounts || navigationFacetsMatchContext;
   const inStockCatalogCount =
     facets?.inStockCount ??
@@ -305,6 +308,10 @@ function CatalogViewContent({
     null;
 
   useEffect(() => {
+    if (catalogQuery.accessDenied) {
+      setNavigationFacetSnapshot(null);
+      return;
+    }
     if (filters.category === "Favourites" || facets?.categoryCounts == null) return;
     setNavigationFacetSnapshot((current) => {
       const sameContext = current?.contextKey === navigationFacetContextKey;
@@ -315,7 +322,7 @@ function CatalogViewContent({
         offerCount: facets.offerCount ?? (sameContext ? current.offerCount : null),
       };
     });
-  }, [facets, filters.category, navigationFacetContextKey]);
+  }, [catalogQuery.accessDenied, facets, filters.category, navigationFacetContextKey]);
   const loading =
     filters.category === "Favourites" ? favoriteProductsLoading : catalogQuery.isPending;
   const loadingMore = filters.category === "Favourites" ? false : catalogQuery.isFetchingNextPage;
@@ -324,9 +331,18 @@ function CatalogViewContent({
       ? favoriteProductsError
         ? "unableLoadCatalog"
         : ""
-      : catalogQuery.error
-        ? "unableLoadCatalog"
-        : "";
+      : catalogQuery.accessDenied
+        ? "portalReadDenied"
+        : catalogQuery.error
+          ? "unableLoadCatalog"
+          : "";
+  const catalogStaleAt =
+    filters.category !== "Favourites" &&
+    catalogQuery.error &&
+    !catalogQuery.isFetchNextPageError &&
+    catalogPages.length > 0
+      ? catalogQuery.dataUpdatedAt
+      : null;
   const { fetchNextPage, hasNextPage } = catalogQuery;
   const hasMore =
     filters.category !== "Favourites" &&
@@ -813,13 +829,24 @@ function CatalogViewContent({
               aria-live="assertive"
               className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm font-medium my-4 flex items-center justify-between gap-4"
             >
-              <span>{t(errorMessage)}</span>
+              <span>
+                {catalogStaleAt
+                  ? t("overviewRefreshFailed", { date: formatDateTime(new Date(catalogStaleAt)) })
+                  : t(errorMessage)}
+                {filters.category !== "Favourites" &&
+                  catalogQuery.error instanceof RequestError &&
+                  catalogQuery.error.requestId && (
+                    <> {t("readFailureReference", { requestId: catalogQuery.error.requestId })}</>
+                  )}
+              </span>
               <button
                 type="button"
                 onClick={() =>
                   void (filters.category === "Favourites"
                     ? favoriteProductsRefetch()
-                    : catalogQuery.refetch())
+                    : catalogQuery.isFetchNextPageError && !catalogQuery.accessDenied
+                      ? navigatePage(Math.max(requestedPage, pageIndex + 2))
+                      : catalogQuery.refetch())
                 }
                 className="min-h-11 px-3.5 py-2 text-xs font-bold text-red-700 bg-white border border-red-300 rounded-lg hover:bg-red-100 hover:border-red-400 transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
               >
