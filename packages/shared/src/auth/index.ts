@@ -15,6 +15,7 @@ export {
   verifyPhoneOtp,
 } from "./auth-client";
 export { isEmailIdentifier, normalizeSriLankanMobile } from "./phone";
+export { otpFeedback, type OtpFeedbackKey } from "./otp-feedback";
 export { isAuthServiceUnavailable } from "./auth-feedback";
 export { clearAccessToken, getAccessToken, getAccessTokenClaims } from "./token-manager";
 export { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "./password-policy";

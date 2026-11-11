@@ -30,6 +30,17 @@ const authMocks = vi.hoisted(() => {
     requestPhonePasswordReset: vi.fn(),
     resetPasswordByPhone: vi.fn(),
     isAuthServiceUnavailable: (cause: unknown) => cause instanceof TypeError,
+    otpFeedback: (cause: unknown, operation: "send" | "verify") => ({
+      key:
+        operation === "verify" &&
+        cause instanceof Error &&
+        ["OTP_EXPIRED", "INVALID_OTP"].includes(cause.message)
+          ? "otpInvalid"
+          : operation === "send"
+            ? "otpSendFailed"
+            : "otpVerifyFailed",
+      retryAfterSeconds: null,
+    }),
   };
 });
 
@@ -69,6 +80,7 @@ vi.mock("@alphatrade/shared/auth", () => ({
   requestPhonePasswordReset: authMocks.requestPhonePasswordReset,
   resetPasswordByPhone: authMocks.resetPasswordByPhone,
   sendPhoneOtp: authMocks.sendPhoneOtp,
+  otpFeedback: authMocks.otpFeedback,
   isAuthServiceUnavailable: authMocks.isAuthServiceUnavailable,
   useAuth: () => ({ login: authMocks.login, loading: false, refreshUser: authMocks.refreshUser }),
   verifyPhoneOtp: authMocks.verifyPhoneOtp,
@@ -183,7 +195,7 @@ describe("buyer phone verification", () => {
     fireEvent.change(otpInput, { target: { value: "000000" } });
     fireEvent.click(screen.getByRole("button", { name: "verifyAndContinue" }));
 
-    expect((await screen.findByRole("alert")).textContent).toBe("invalidOtp");
+    expect((await screen.findByRole("alert")).textContent).toBe("otpInvalid");
     expect(screen.getByLabelText("verificationCode")).toBeTruthy();
   });
 

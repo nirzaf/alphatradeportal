@@ -11,6 +11,7 @@ import {
   authClient,
   isEmailIdentifier,
   normalizeSriLankanMobile,
+  otpFeedback,
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
   PhoneVerificationRequiredError,
@@ -131,10 +132,10 @@ export default function LoginScreen({ initialMode = "login" }: LoginScreenProps)
         } else {
           const normalizedPhone = normalizeSriLankanMobile(identifier);
           if (!normalizedPhone) throw new Error("INVALID_PHONE_NUMBER");
-          await requestPhonePasswordReset(normalizedPhone);
+          const retryAfter = await requestPhonePasswordReset(normalizedPhone);
           setPhoneNumber(normalizedPhone);
           setMaskedOtpDestination(maskMobileNumber(normalizedPhone));
-          setResendSeconds(60);
+          setResendSeconds(retryAfter ?? 60);
           setMode("reset-phone");
           setMessage(t("otpSentTo", { destination: maskMobileNumber(normalizedPhone) }));
         }
@@ -168,12 +169,13 @@ export default function LoginScreen({ initialMode = "login" }: LoginScreenProps)
         setMaskedOtpDestination(maskedPhoneNumber);
         setMode("verify-phone");
         try {
-          await sendPhoneOtp(caught.phoneNumber);
-          setResendSeconds(60);
+          const retryAfter = await sendPhoneOtp(caught.phoneNumber);
+          setResendSeconds(retryAfter ?? 60);
           setMessage(t("otpSentTo", { destination: maskedPhoneNumber }));
-        } catch {
-          setResendSeconds(0);
-          setError(t("otpSendFailed"));
+        } catch (sendError) {
+          const feedback = otpFeedback(sendError, "send");
+          setResendSeconds(feedback.retryAfterSeconds ?? 0);
+          setError(t(feedback.key));
         }
       } else {
         const detail = caught instanceof Error ? caught.message : "AUTHENTICATION_FAILED";
@@ -209,6 +211,14 @@ export default function LoginScreen({ initialMode = "login" }: LoginScreenProps)
           );
           return;
         }
+        if (mode === "forgot") {
+          setError(t(otpFeedback(caught, "send").key));
+          return;
+        }
+        if (mode === "verify-phone" || mode === "reset-phone") {
+          setError(t(otpFeedback(caught, "verify").key));
+          return;
+        }
         const localizedStableError = localizeErrorCode(language, registrationError.code || detail);
         if (localizedStableError && !isExistingRegistration) {
           setError(localizedStableError);
@@ -225,9 +235,7 @@ export default function LoginScreen({ initialMode = "login" }: LoginScreenProps)
                 : caught instanceof SessionEstablishmentError ||
                     detail === "SESSION_ESTABLISHMENT_FAILED"
                   ? "sessionEstablishmentFailed"
-                  : mode === "verify-phone"
-                    ? "invalidOtp"
-                    : "authenticationFailed";
+                  : "authenticationFailed";
         setError(t(existingAccountSignInRequired ? "accountAlreadyExistsSignIn" : key));
       }
     } finally {
@@ -240,17 +248,19 @@ export default function LoginScreen({ initialMode = "login" }: LoginScreenProps)
     setSubmitting(true);
     setError("");
     try {
-      if (mode === "reset-phone") await requestPhonePasswordReset(phoneNumber);
-      else await sendPhoneOtp(phoneNumber);
+      const retryAfter =
+        mode === "reset-phone"
+          ? await requestPhonePasswordReset(phoneNumber)
+          : await sendPhoneOtp(phoneNumber);
       const destination = maskedOtpDestination || maskMobileNumber(phoneNumber);
       setMaskedOtpDestination(destination);
+      setOtp("");
       setMessage(t("otpSentTo", { destination }));
-      setResendSeconds(60);
+      setResendSeconds(retryAfter ?? 60);
     } catch (caught) {
-      const detail = caught instanceof Error ? caught.message : "";
-      setError(
-        detail === "OTP_DELIVERY_UNAVAILABLE" ? t("otpDeliveryUnavailable") : t("otpSendFailed"),
-      );
+      const feedback = otpFeedback(caught, "send");
+      setResendSeconds(feedback.retryAfterSeconds ?? 0);
+      setError(t(feedback.key));
     } finally {
       setSubmitting(false);
     }

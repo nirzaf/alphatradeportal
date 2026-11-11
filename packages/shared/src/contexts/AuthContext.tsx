@@ -40,9 +40,9 @@ type AuthContextType = {
   logout: () => Promise<void>;
   logoutUnconfirmed: boolean;
   refreshUser: (options?: { requireSession?: boolean }) => Promise<void>;
-  requestSuperAdminOtp: () => Promise<void>;
+  requestSuperAdminOtp: () => Promise<{ expiresIn: number; resendAfterSeconds: number }>;
   verifySuperAdminOtp: (code: string) => Promise<void>;
-  requestAdminOtp: () => Promise<void>;
+  requestAdminOtp: () => Promise<{ expiresIn: number; resendAfterSeconds: number }>;
   verifyAdminOtp: (code: string) => Promise<void>;
 };
 
@@ -419,8 +419,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [resetSessionState]);
 
-  const requestElevation = useCallback(async () => {
-    await requestSuperAdminOtp();
+  const requestElevation = useCallback(() => {
+    return requestSuperAdminOtp();
   }, []);
 
   const verifyElevation = useCallback(
@@ -432,8 +432,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     },
     [refreshUser, resetQueriesForIdentityChange],
   );
-  const requestAdminVerification = useCallback(async () => {
-    await requestAdminOtp();
+  const requestAdminVerification = useCallback(() => {
+    return requestAdminOtp();
   }, []);
   const verifyAdminVerification = useCallback(
     async (code: string) => {

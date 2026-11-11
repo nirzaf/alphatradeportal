@@ -67,6 +67,7 @@ import {
   authClient,
   getAccessTokenClaims,
   isAuthServiceUnavailable,
+  otpFeedback,
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
   useAuth,
@@ -592,16 +593,19 @@ function EmailOtpGate({ onVerified }: { onVerified: () => void }) {
     setWorking(true);
     setError("");
     try {
-      await requestSuperAdminOtp();
+      const result = await requestSuperAdminOtp();
+      setCode("");
       setSent(true);
-      setCooldown(60);
+      setCooldown(result.resendAfterSeconds);
     } catch (cause) {
-      setCooldown(0);
-      setError(cause instanceof Error ? cause.message : t("otpSendFailed"));
+      const feedback = otpFeedback(cause, "send", true);
+      setCooldown(feedback.retryAfterSeconds ?? 0);
+      setError(t(feedback.key));
+      if (feedback.key === "authOtpSessionExpired") void logout();
     } finally {
       setWorking(false);
     }
-  }, [cooldown, requestSuperAdminOtp, t, working]);
+  }, [cooldown, logout, requestSuperAdminOtp, t, working]);
 
   useEffect(() => {
     if (automaticRequestStarted.current) return;
@@ -664,7 +668,9 @@ function EmailOtpGate({ onVerified }: { onVerified: () => void }) {
                   await verifySuperAdminOtp(code);
                   onVerified();
                 } catch (cause) {
-                  setError(cause instanceof Error ? cause.message : t("otpInvalid"));
+                  const feedback = otpFeedback(cause, "verify", true);
+                  setError(t(feedback.key));
+                  if (feedback.key === "authOtpSessionExpired") void logout();
                 } finally {
                   setWorking(false);
                 }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Mail } from "lucide-react";
 import { AsyncButton, useLanguage, useUpdateBlocker } from "@alphatrade/shared";
-import { useAuth } from "@alphatrade/shared/auth";
+import { otpFeedback, useAuth } from "@alphatrade/shared/auth";
 import AdminAuthShell from "./AdminAuthShell";
 
 export default function AdminEmailOtpScreen({ email }: { email: string }) {
@@ -27,17 +27,20 @@ export default function AdminEmailOtpScreen({ email }: { email: string }) {
   const sendCode = useCallback(async () => {
     if (working || cooldown > 0) return;
     setWorking(true);
-    setCooldown(60);
     setError("");
     try {
-      await requestAdminOtp();
+      const result = await requestAdminOtp();
+      setCode("");
+      setCooldown(result.resendAfterSeconds);
     } catch (cause) {
-      setCooldown(0);
-      setError(cause instanceof Error ? cause.message : t("otpSendFailed"));
+      const feedback = otpFeedback(cause, "send", true);
+      setCooldown(feedback.retryAfterSeconds ?? 0);
+      setError(t(feedback.key));
+      if (feedback.key === "authOtpSessionExpired") void logout();
     } finally {
       setWorking(false);
     }
-  }, [cooldown, requestAdminOtp, t, working]);
+  }, [cooldown, logout, requestAdminOtp, t, working]);
 
   useEffect(() => {
     if (autoSendStarted.current) return;
@@ -52,7 +55,9 @@ export default function AdminEmailOtpScreen({ email }: { email: string }) {
     try {
       await verifyAdminOtp(code);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t("otpInvalid"));
+      const feedback = otpFeedback(cause, "verify", true);
+      setError(t(feedback.key));
+      if (feedback.key === "authOtpSessionExpired") void logout();
     } finally {
       setWorking(false);
     }

@@ -12,6 +12,7 @@ import type { User } from "../../types";
 import { useAuth } from "../../contexts/AuthContext";
 import { useUpdateBlocker } from "../../pwa/useUpdateBlocker";
 import { useEffect, useRef, useState } from "react";
+import { otpFeedback } from "../../auth/otp-feedback";
 
 type Props = {
   user: User;
@@ -51,7 +52,7 @@ function profileFormFromUser(user: User) {
 
 export default function ProfileModal({ user, onClose }: Props) {
   const { t, language } = useLanguage();
-  const { refreshUser } = useAuth();
+  const { logout, refreshUser } = useAuth();
   const [requestError, setRequestError] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<RequiredProfileField, string>>>({});
@@ -173,13 +174,16 @@ export default function ProfileModal({ user, onClose }: Props) {
     setPhoneSaving(true);
     clearFeedback();
     try {
-      await sendPhoneOtp(phoneDraft);
-      setResendSeconds(60);
+      const retryAfter = await sendPhoneOtp(phoneDraft);
+      setResendSeconds(retryAfter ?? 60);
       setPhoneOtp("");
       setPhoneStep("verify");
       setStatusMessage(t("otpSent"));
     } catch (error) {
-      setRequestError(safeRequestError(error, "otpSendFailed"));
+      const feedback = otpFeedback(error, "send", true);
+      setResendSeconds(feedback.retryAfterSeconds ?? 0);
+      setRequestError(t(feedback.key));
+      if (feedback.key === "authOtpSessionExpired") void logout();
     } finally {
       phoneSavingRef.current = false;
       setPhoneSaving(false);
@@ -199,7 +203,9 @@ export default function ProfileModal({ user, onClose }: Props) {
       setPhoneOtp("");
       setStatusMessage(t("mobileUpdated"));
     } catch (error) {
-      setRequestError(safeRequestError(error, "invalidOtp"));
+      const feedback = otpFeedback(error, "verify", true);
+      if (feedback.key === "authOtpSessionExpired") void logout();
+      setRequestError(t(feedback.key));
     } finally {
       phoneSavingRef.current = false;
       setPhoneSaving(false);

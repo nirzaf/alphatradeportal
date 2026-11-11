@@ -648,6 +648,7 @@ export function createAuthApp({
         "X-Request-ID",
         "X-Parent-Correlation-ID",
       ],
+      exposeHeaders: ["Retry-After", "X-Request-ID", "X-Correlation-ID"],
       maxAge: 86400,
     }),
   );
@@ -1063,6 +1064,13 @@ export function createAuthApp({
       previous.rows[0] &&
       Date.now() - new Date(previous.rows[0].last_sent_at).getTime() < 60_000
     ) {
+      const retryAfter = Math.max(
+        1,
+        Math.ceil(
+          (60_000 - (Date.now() - new Date(previous.rows[0].last_sent_at).getTime())) / 1000,
+        ),
+      );
+      c.header("Retry-After", String(retryAfter));
       return c.json({ error: "Please wait before requesting another code" }, 429);
     }
     const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
@@ -1088,7 +1096,7 @@ export function createAuthApp({
       return c.json({ error: "OTP_DELIVERY_UNAVAILABLE" }, 503);
     }
     await auditAuthEvent(user.id, "admin_email_otp_requested", "success");
-    return c.json({ ok: true, expiresIn: 300 });
+    return c.json({ ok: true, expiresIn: 300, resendAfterSeconds: 60 });
   });
 
   app.post("/api/auth/admin/verify-otp", async (c) => {
@@ -1133,6 +1141,13 @@ export function createAuthApp({
       previous.rows[0] &&
       Date.now() - new Date(previous.rows[0].last_sent_at).getTime() < 60_000
     ) {
+      const retryAfter = Math.max(
+        1,
+        Math.ceil(
+          (60_000 - (Date.now() - new Date(previous.rows[0].last_sent_at).getTime())) / 1000,
+        ),
+      );
+      c.header("Retry-After", String(retryAfter));
       return c.json({ error: "Please wait before requesting another code" }, 429);
     }
     const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
@@ -1158,7 +1173,7 @@ export function createAuthApp({
       return c.json({ error: "OTP_DELIVERY_UNAVAILABLE" }, 503);
     }
     await auditAuthEvent(user.id, "super_admin_otp_requested", "success");
-    return c.json({ ok: true, expiresIn: 300 });
+    return c.json({ ok: true, expiresIn: 300, resendAfterSeconds: 60 });
   });
 
   app.post("/api/auth/super-admin/verify-otp", async (c) => {
