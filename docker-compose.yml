@@ -403,7 +403,7 @@ services:
     restart: "no"
 
   nginx:
-    image: nginx:1.31.0-alpine@sha256:2f07d83bf561b506400dc183b1b2003803e39efbd22451f848adaba14d28c7c7
+    image: nginx:1.31.8-alpine@sha256:713fc2ebfd92e8217db451477182ee91944b123d2b1ee9fd5a8c6e91ca6c3a11
     container_name: alphatrade-nginx
     restart: unless-stopped
     volumes:
@@ -418,7 +418,7 @@ services:
         condition: service_healthy
 
   loki-init:
-    image: alpine:3.24@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
+    image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
     container_name: alphatrade-loki-init
     profiles: ["observability"]
     user: "0:0"
@@ -451,7 +451,7 @@ services:
       retries: 10
 
   vector:
-    image: timberio/vector:0.60.0-alpine@sha256:1c6a6c4c5c9de08df357fa8adbe72e5a7abcea458b0bd82de0b14ac9b79d5b31
+    image: timberio/vector:0.61.0-alpine@sha256:3bb7ed5152910ed51729e256937b1d8a4bf67ff624e9d565e8e5877bffd015c7
     container_name: alphatrade-vector
     profiles: ["observability"]
     restart: unless-stopped
@@ -494,7 +494,7 @@ services:
       start_period: 10s
 
   health-monitor:
-    image: python:3.15.2-alpine@sha256:20a82dbc2783112ddb91d1534603f802d222a3e63e593cd002eb2ac534e70211
+    image: python:3.16.0a1-alpine@sha256:57d59f9badcd47eabb3ed920d3bd5ae02f44664fc224ae57f1687980227741d2
     container_name: alphatrade-health-monitor
     profiles: ["observability"]
     restart: unless-stopped
@@ -519,7 +519,7 @@ services:
           memory: 128M
 
   grafana:
-    image: grafana/grafana:13.2.5@sha256:9f7aa1e1e3246aade5792d35a738049f7f32f89cd51d1956cf426a4e86268a84
+    image: grafana/grafana:13.3.0@sha256:488984b716c0862639f91a698adbe2862677a5a07bad42da5f03f3030883b205
     container_name: alphatrade-grafana
     profiles: ["observability"]
     restart: unless-stopped
