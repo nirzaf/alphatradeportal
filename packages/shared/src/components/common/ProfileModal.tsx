@@ -51,6 +51,10 @@ function profileFormFromUser(user: User) {
 }
 
 export default function ProfileModal({ user, onClose }: Props) {
+  return <AccountProfileModal key={`${user.role}:${user.id}`} user={user} onClose={onClose} />;
+}
+
+function AccountProfileModal({ user, onClose }: Props) {
   const { t, language } = useLanguage();
   const { logout, refreshUser } = useAuth();
   const [requestError, setRequestError] = useState("");
@@ -152,16 +156,19 @@ export default function ProfileModal({ user, onClose }: Props) {
     if (!Object.keys(fields).length) return;
     savingRef.current = true;
     setSaving(true);
+    let profileSaved = false;
     try {
       const updatedUser = await updateProfile(fields);
-      await refreshUser();
+      profileSaved = true;
       const nextForm = profileFormFromUser(updatedUser);
       setForm(nextForm);
       setInitialForm(nextForm);
       setFieldErrors({});
+      await refreshUser();
       setStatusMessage(t("profileSaved"));
     } catch (error) {
-      setRequestError(safeRequestError(error, "unableSubmitProfile"));
+      if (profileSaved) setStatusMessage(t("profileSavedRefreshPending"));
+      else setRequestError(safeRequestError(error, "unableSubmitProfile"));
     } finally {
       savingRef.current = false;
       setSaving(false);
