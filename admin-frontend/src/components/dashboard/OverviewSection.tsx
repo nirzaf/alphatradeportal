@@ -87,6 +87,8 @@ type Props = {
   initialLoading: boolean;
   refreshing: boolean;
   summaryError: boolean;
+  summaryAccessDenied?: boolean;
+  summaryRequestId?: string | null;
   lastSuccessfulFetchAt: number | null;
   buyerActivityEnabled: boolean;
   onRefresh: () => void | Promise<void>;
@@ -99,6 +101,8 @@ export default function OverviewSection({
   initialLoading,
   refreshing,
   summaryError,
+  summaryAccessDenied,
+  summaryRequestId,
   lastSuccessfulFetchAt,
   buyerActivityEnabled,
   onRefresh,
@@ -219,7 +223,8 @@ export default function OverviewSection({
               ? t("overviewRefreshFailed", {
                   date: formatDateTime(new Date(lastSuccessfulFetchAt)),
                 })
-              : t("overviewLoadFailed")}
+              : t(summaryAccessDenied ? "portalReadDenied" : "overviewLoadFailed")}
+            {summaryRequestId && <> {t("readFailureReference", { requestId: summaryRequestId })}</>}
           </p>
           <button
             className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-red-300 bg-white px-3 font-semibold text-red-800 transition-colors hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-700"

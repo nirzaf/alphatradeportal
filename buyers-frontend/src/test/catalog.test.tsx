@@ -554,7 +554,7 @@ describe("buyer catalog and cart", () => {
     await screen.findByText(/Unable to load/i);
     expect(screen.getByText("Ceylon Tea")).toBeTruthy();
     expect(new URLSearchParams(window.location.search).get("catalogPage")).toBeNull();
-    fireEvent.click(getNextPageButton());
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("Basmati Rice")).toBeTruthy();
   });
 

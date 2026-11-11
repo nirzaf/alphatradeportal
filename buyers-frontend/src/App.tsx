@@ -83,7 +83,7 @@ function readFavoriteIds(): number[] {
 }
 
 export function AppContent() {
-  const { t, language } = useLanguage();
+  const { t, language, formatDateTime } = useLanguage();
   const { user, loading: authLoading, authReadState, refreshUser, logout } = useAuth();
   const claims = getAccessTokenClaims();
   const superAdminElevated =
@@ -95,7 +95,8 @@ export function AppContent() {
     user.role !== "admin" &&
     user.role !== "catalog_staff" &&
     (user.role !== "super_admin" || superAdminElevated);
-  const { portalData, isFetching, error } = usePortalData(canLoadBuyerPortal);
+  const { portalData, isFetching, readFailure, lastSuccessfulFetchAt, refetch } =
+    usePortalData(canLoadBuyerPortal);
   const {
     content: businessContent,
     sourceContent,
@@ -187,12 +188,14 @@ export function AppContent() {
     canLoadFavoriteProducts &&
     (favoriteIdsError || (favoriteIdsAvailable && Boolean(favoriteProductsQuery.error)));
   const favoriteProductIdsKey = favoriteProducts.map((product) => product.id).join(",");
+  const productReadFailed = productId !== null && Boolean(productDetailQuery.error);
   const activeProduct =
-    productId === null
+    productId === null || productReadFailed
       ? null
       : (productDetailQuery.data ?? (selectedProduct?.id === productId ? selectedProduct : null));
   const productDrawerPending =
-    productId !== null && (productDetailQuery.isFetching || Boolean(activeProduct));
+    productId !== null &&
+    (productDetailQuery.isFetching || Boolean(activeProduct) || productReadFailed);
   useEffect(() => {
     if (!promotionAttribution.available || user?.status !== "active") {
       setShowPromotionPrivacy(false);
@@ -487,26 +490,19 @@ export function AppContent() {
         if (current?.id !== productDetailQuery.data?.id) return current;
         return current === productDetailQuery.data ? current : productDetailQuery.data;
       });
-    } else if (productDetailQuery.error && !productDetailQuery.isFetching) {
-      setSelectedProduct(null);
-      updateQuery({ product: undefined });
     }
-  }, [
-    productDetailQuery.data,
-    productDetailQuery.error,
-    productDetailQuery.isFetching,
-    productId,
-    rawProductId,
-    updateQuery,
-  ]);
+  }, [productDetailQuery.data, productId, rawProductId, updateQuery]);
 
   const closeTrackingOrder = useCallback(() => {
     setSelectedTrackingOrder(null);
     updateQuery({ buyerOrder: undefined });
   }, [updateQuery]);
+  useEffect(() => {
+    if (readFailure?.state === "denied") setSelectedTrackingOrder(null);
+  }, [readFailure?.state]);
   const trackingOrderId = searchParams.get("buyerOrder");
   const activeTrackingOrder: TrackingOrder | null =
-    trackingOrderId === null
+    trackingOrderId === null || readFailure?.state === "denied"
       ? null
       : selectedTrackingOrder?.id === trackingOrderId
         ? selectedTrackingOrder
@@ -705,11 +701,39 @@ export function AppContent() {
               />
             )}
 
+            {readFailure && (
+              <div
+                className="m-4 flex flex-wrap items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"
+                role="alert"
+              >
+                <p>
+                  {readFailure.state === "stale" && lastSuccessfulFetchAt != null
+                    ? t("overviewRefreshFailed", {
+                        date: formatDateTime(new Date(lastSuccessfulFetchAt)),
+                      })
+                    : readFailure.state === "denied"
+                      ? t("portalReadDenied")
+                      : t("unableLoad")}
+                  {readFailure.requestId && (
+                    <> {t("readFailureReference", { requestId: readFailure.requestId })}</>
+                  )}
+                </p>
+                <button
+                  type="button"
+                  className="min-h-11 rounded-md px-3 font-bold underline"
+                  onClick={() => void refetch()}
+                >
+                  {t("retry")}
+                </button>
+              </div>
+            )}
+
             {view === "buyer" && (
               <BuyerDashboard
                 user={user}
                 portalData={portalData}
-                isFetching={isFetching}
+                isFetching={isFetching && lastSuccessfulFetchAt == null}
+                overviewUnavailable={Boolean(readFailure && readFailure.state !== "stale")}
                 setTrackingOrder={openTrackingOrder}
                 onOpenCart={openCart}
                 favoriteIds={favoriteIds}
@@ -758,6 +782,19 @@ export function AppContent() {
                 buyerId={canLoadFavoriteProducts ? user?.id : undefined}
               />
             )}
+            {productReadFailed && (
+              <Dialog title={t("productReadFailed")} closeLabel={t("close")} onClose={closeProduct}>
+                <p role="alert">{t("productReadFailedDescription")}</p>
+                <button
+                  type="button"
+                  className="min-h-11 rounded-md px-3 font-bold underline"
+                  disabled={productDetailQuery.isFetching}
+                  onClick={() => void productDetailQuery.refetch()}
+                >
+                  {t("retry")}
+                </button>
+              </Dialog>
+            )}
             {showProfileModal && (
               <ProfileModal user={user} onClose={() => setShowProfileModal(false)} />
             )}
@@ -800,14 +837,6 @@ export function AppContent() {
             )}
           </Suspense>
           {toast && <Toast message={toast} aboveMobileNavigation />}
-          {error && (
-            <div
-              className="m-4 p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold"
-              role="alert"
-            >
-              {t(error)}
-            </div>
-          )}
         </main>
         {showFeedbackDialog && (
           <Suspense fallback={null}>

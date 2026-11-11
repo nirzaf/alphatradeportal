@@ -1516,6 +1516,11 @@ export const si = {
   saving: "සුරකිමින්…",
   saveProduct: "නිෂ්පාදනය එක් කරන්න",
   noCatalogProducts: "නාමාවලියේ නිෂ්පාදන නොමැත.",
+  portalReadDenied: "මෙම දත්ත වෙත ප්‍රවේශ වීමට ඔබට තවදුරටත් අවසර නැත.",
+  readFailureReference: "යොමුව: {requestId}",
+  productReadFailed: "නිෂ්පාදන විස්තර ලබා ගත නොහැක",
+  productReadFailedDescription:
+    "මෙම නිෂ්පාදනය පූරණය කළ නොහැකි විය. නැවත උත්සාහ කරන්න හෝ නාමාවලියට ආපසු යාමට මෙම පණිවිඩය වසන්න.",
   unableLoad: "දත්ත පූරණය කළ නොහැක. අන්තර්ජාල සම්බන්ධතාව පරීක්ෂා කරන්න.",
   unableLoadCatalog: "නාමාවලි නිෂ්පාදන පූරණය කළ නොහැක. අන්තර්ජාල සම්බන්ධතාව පරීක්ෂා කරන්න.",
   retry: "නැවත උත්සාහ කරන්න",

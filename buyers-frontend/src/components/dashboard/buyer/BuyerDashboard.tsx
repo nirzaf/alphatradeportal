@@ -99,6 +99,7 @@ type Props = {
   user: Pick<User, "name"> & Partial<Pick<User, "id" | "role">>;
   portalData: PortalData;
   isFetching: boolean;
+  overviewUnavailable?: boolean;
   setTrackingOrder: (order: TrackingOrder) => void;
   businessContent: BusinessContent;
   favoriteIds?: readonly number[];
@@ -116,6 +117,7 @@ export default function BuyerDashboard({
   user,
   portalData,
   isFetching,
+  overviewUnavailable,
   setTrackingOrder,
   businessContent,
   favoriteIds = [],
@@ -296,7 +298,7 @@ export default function BuyerDashboard({
       </aside>
 
       <div className="p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-6">
-        {section === "overview" ? (
+        {section === "overview" && !overviewUnavailable ? (
           <>
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
               <div>
@@ -685,7 +687,7 @@ export default function BuyerDashboard({
               />
             </section>
           </>
-        ) : (
+        ) : section !== "overview" ? (
           <div className="space-y-6">
             <div>
               <span className="block text-[11px] font-black uppercase tracking-wider text-brand mb-1">
@@ -816,7 +818,7 @@ export default function BuyerDashboard({
                 <BuyerOrders deliveredOnly onOpenCart={onOpenCart} />
               ))}
           </div>
-        )}
+        ) : null}
       </div>
     </div>
   );
