@@ -903,17 +903,17 @@ always describes the whole current-user inbox.
 
 ### Auth — Super Admin OTP (auth-service)
 
-| Method | Path                                | Purpose                                                      |
-| ------ | ----------------------------------- | ------------------------------------------------------------ |
-| POST   | `/api/auth/super-admin/request-otp` | Request OTP email (requires an active Super Admin session)   |
-| POST   | `/api/auth/super-admin/verify-otp`  | Verify OTP, returns an elevated session valid for seven days |
+| Method | Path                                | Purpose                                                                                                                                                     |
+| ------ | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| POST   | `/api/auth/super-admin/request-otp` | Request an OTP email (requires an active Super Admin session); success returns `expiresIn` and `resendAfterSeconds`, while throttling returns `Retry-After` |
+| POST   | `/api/auth/super-admin/verify-otp`  | Verify OTP, returns an elevated session valid for seven days                                                                                                |
 
 ### Auth — Admin email OTP (auth-service)
 
-| Method | Path                          | Purpose                                                                     |
-| ------ | ----------------------------- | --------------------------------------------------------------------------- |
-| POST   | `/api/auth/admin/request-otp` | Request a session-bound Admin email OTP (active Admin session required)     |
-| POST   | `/api/auth/admin/verify-otp`  | Verify the Admin email OTP and stamp `mfaVerifiedAt` on the current session |
+| Method | Path                          | Purpose                                                                                                                                                               |
+| ------ | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| POST   | `/api/auth/admin/request-otp` | Request a session-bound Admin email OTP (active Admin session required); success returns `expiresIn` and `resendAfterSeconds`, while throttling returns `Retry-After` |
+| POST   | `/api/auth/admin/verify-otp`  | Verify the Admin email OTP and stamp `mfaVerifiedAt` on the current session                                                                                           |
 
 ### Auth — Buyer mobile (auth-service)
 

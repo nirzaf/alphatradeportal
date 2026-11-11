@@ -2,13 +2,14 @@ import { useState } from "react";
 import { useOptionalAuth } from "../../contexts/AuthContext";
 import { useLanguage } from "../../i18n";
 import AsyncButton from "./AsyncButton";
+import { otpFeedback } from "../../auth/otp-feedback";
 export default function SecurityStepUp({ onVerified }: { onVerified: () => void }) {
   const auth = useOptionalAuth();
   const { t } = useLanguage();
   const [sent, setSent] = useState(false);
   const [code, setCode] = useState("");
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState("");
   return (
     <form
       className="space-y-3 rounded-xl border border-amber-300 p-4"
@@ -16,7 +17,7 @@ export default function SecurityStepUp({ onVerified }: { onVerified: () => void 
         event.preventDefault();
         if (pending || !auth) return;
         setPending(true);
-        setError(false);
+        setError("");
         try {
           if (!sent) {
             await (auth.user?.role === "super_admin"
@@ -30,8 +31,10 @@ export default function SecurityStepUp({ onVerified }: { onVerified: () => void 
             setCode("");
             onVerified();
           }
-        } catch {
-          setError(true);
+        } catch (cause) {
+          const feedback = otpFeedback(cause, sent ? "verify" : "send", true);
+          if (feedback.key === "authOtpSessionExpired") void auth.logout();
+          setError(t(feedback.key));
         } finally {
           setPending(false);
         }
@@ -52,7 +55,7 @@ export default function SecurityStepUp({ onVerified }: { onVerified: () => void 
           />
         </label>
       )}
-      {error && <p role="alert">{t("invalidOtp")}</p>}
+      {error && <p role="alert">{error}</p>}
       <AsyncButton type="submit" pending={pending} pendingLabel={t("submitting")}>
         {t(sent ? "verifyAndContinue" : "sendVerificationCode")}
       </AsyncButton>

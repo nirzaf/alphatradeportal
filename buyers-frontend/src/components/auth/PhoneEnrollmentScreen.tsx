@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { BrandLogo, LanguageSwitcher, useLanguage, useUpdateBlocker } from "@alphatrade/shared";
-import { sendPhoneOtp, useAuth, verifyPhoneOtp } from "@alphatrade/shared/auth";
+import { otpFeedback, sendPhoneOtp, useAuth, verifyPhoneOtp } from "@alphatrade/shared/auth";
 import SegmentedOtpInput from "./SegmentedOtpInput";
 
 export default function PhoneEnrollmentScreen() {
@@ -31,15 +31,18 @@ export default function PhoneEnrollmentScreen() {
     setError("");
     try {
       if (!sent) {
-        await sendPhoneOtp(phoneNumber);
+        const retryAfter = await sendPhoneOtp(phoneNumber);
         setSent(true);
-        setResendSeconds(60);
+        setResendSeconds(retryAfter ?? 60);
       } else {
         await verifyPhoneOtp(phoneNumber, otp, true);
         await refreshUser();
       }
-    } catch {
-      setError(sent ? t("invalidOtp") : t("invalidMobileNumber"));
+    } catch (cause) {
+      const feedback = otpFeedback(cause, sent ? "verify" : "send", true);
+      setError(t(feedback.key));
+      if (feedback.retryAfterSeconds !== null) setResendSeconds(feedback.retryAfterSeconds);
+      if (feedback.key === "authOtpSessionExpired") void logout();
     } finally {
       setWorking(false);
     }
@@ -50,11 +53,14 @@ export default function PhoneEnrollmentScreen() {
     setWorking(true);
     setError("");
     try {
-      await sendPhoneOtp(phoneNumber);
+      const retryAfter = await sendPhoneOtp(phoneNumber);
       setOtp("");
-      setResendSeconds(60);
-    } catch {
-      setError(t("otpSendFailed"));
+      setResendSeconds(retryAfter ?? 60);
+    } catch (cause) {
+      const feedback = otpFeedback(cause, "send", true);
+      setResendSeconds(feedback.retryAfterSeconds ?? 0);
+      setError(t(feedback.key));
+      if (feedback.key === "authOtpSessionExpired") void logout();
     } finally {
       setWorking(false);
     }

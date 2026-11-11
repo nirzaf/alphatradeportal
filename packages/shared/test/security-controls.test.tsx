@@ -5,6 +5,7 @@ import SecurityStepUp from "../src/components/common/SecurityStepUp";
 import LogoutNotice from "../src/components/common/LogoutNotice";
 import AccessState from "../src/components/common/AccessState";
 import PermissionGate from "../src/components/common/PermissionGate";
+import { RequestError } from "../src/api/request-error";
 const auth = vi.hoisted(() => ({
   role: "admin",
   logoutUnconfirmed: true,
@@ -64,6 +65,17 @@ describe("localized security controls", () => {
     wrap(<SecurityStepUp onVerified={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Send verification code" }));
     expect(await screen.findByRole("alert")).toBeTruthy();
+  });
+  it("signs out when OTP verification reports an expired session", async () => {
+    auth.requestAdminOtp.mockResolvedValueOnce({ expiresIn: 300, resendAfterSeconds: 60 });
+    auth.verifyAdminOtp.mockRejectedValueOnce(new RequestError("expired", 401));
+    wrap(<SecurityStepUp onVerified={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Send verification code" }));
+    fireEvent.change(await screen.findByLabelText("Verification code"), {
+      target: { value: "123456" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Verify and continue" }));
+    await waitFor(() => expect(auth.logout).toHaveBeenCalledOnce());
   });
   it("surfaces unconfirmed logout and retries once without touching support sessions", async () => {
     const view = wrap(<LogoutNotice />);

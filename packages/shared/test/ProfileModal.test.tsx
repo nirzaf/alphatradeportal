@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import ProfileModal from "../src/components/common/ProfileModal";
 import { LanguageProvider as BaseLanguageProvider } from "../src/i18n";
 import type { User } from "../src/types";
+import { RequestError } from "../src/api/request-error";
 
 const mocks = vi.hoisted(() => ({
   requestEmail: vi
@@ -12,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   sendPhoneOtp: vi.fn().mockResolvedValue(undefined),
   verifyPhoneOtp: vi.fn().mockResolvedValue(undefined),
   refreshUser: vi.fn().mockResolvedValue(undefined),
+  logout: vi.fn().mockResolvedValue(undefined),
   updateProfile: vi.fn(),
 }));
 vi.mock("../src/auth/auth-client", () => ({
@@ -22,7 +24,7 @@ vi.mock("../src/auth/auth-client", () => ({
 }));
 vi.mock("../src/api/auth", () => ({ updateProfile: mocks.updateProfile }));
 vi.mock("../src/contexts/AuthContext", () => ({
-  useAuth: () => ({ refreshUser: mocks.refreshUser }),
+  useAuth: () => ({ refreshUser: mocks.refreshUser, logout: mocks.logout }),
   useOptionalAuth: () => null,
 }));
 const buyer: User = {
@@ -211,6 +213,25 @@ describe("profile draft and OTP recovery", () => {
     await waitFor(() =>
       expect(mocks.verifyPhoneOtp).toHaveBeenCalledWith("0777654321", "123456", true),
     );
+  });
+
+  it("signs out when phone OTP verification reports an expired session", async () => {
+    mocks.verifyPhoneOtp.mockRejectedValueOnce(new RequestError("expired", 401));
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <ProfileModal user={buyer} onClose={vi.fn()} />
+      </LanguageProvider>,
+    );
+    fireEvent.change(screen.getByLabelText(/New mobile number/i), {
+      target: { value: "0777654321" },
+    });
+    fireEvent.click(screen.getAllByRole("button", { name: "Send verification code" }).at(-1)!);
+    await screen.findByLabelText("Verification code");
+    fireEvent.change(screen.getByLabelText("Verification code"), {
+      target: { value: "123456" },
+    });
+    fireEvent.click(screen.getAllByRole("button", { name: "Verify and continue" }).at(-1)!);
+    await waitFor(() => expect(mocks.logout).toHaveBeenCalledOnce());
   });
 
   it("protects dirty drafts during unload and removes the guard after discard", () => {

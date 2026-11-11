@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LanguageProvider } from "@alphatrade/shared";
+import { RequestError } from "@alphatrade/shared/api";
 
 const mocks = vi.hoisted(() => ({
   user: null as null | { email: string | null; role: string },
@@ -12,8 +13,27 @@ const mocks = vi.hoisted(() => ({
   verifyOtp: vi.fn(),
   requestPasswordReset: vi.fn(),
   resetPassword: vi.fn(),
+  otpFeedback: (cause: unknown, operation: "send" | "verify", requiresSession: boolean) => {
+    const error = cause as { status?: number; code?: string; retryAfterSeconds?: number | null };
+    return {
+      key:
+        requiresSession && error.status === 401
+          ? "authOtpSessionExpired"
+          : error.status === 429
+            ? "otpRateLimited"
+            : operation === "verify" &&
+                ([403, 422].includes(error.status ?? 0) ||
+                  ["OTP_INVALID", "INVALID_OTP", "OTP_EXPIRED"].includes(error.code ?? ""))
+              ? "otpInvalid"
+              : operation === "send"
+                ? "otpSendFailed"
+                : "otpVerifyFailed",
+      retryAfterSeconds: error.retryAfterSeconds ?? null,
+    };
+  },
 }));
 vi.mock("@alphatrade/shared/auth", () => ({
+  otpFeedback: mocks.otpFeedback,
   useAuth: () => ({
     loading: mocks.loading,
     authReadState: "ready",
@@ -78,8 +98,8 @@ describe("Super Admin authentication flows", () => {
     mocks.elevated = false;
     mocks.requestOtp
       .mockRejectedValueOnce(new Error("Mail unavailable"))
-      .mockResolvedValueOnce(undefined);
-    mocks.verifyOtp.mockRejectedValueOnce(new Error("Invalid code"));
+      .mockResolvedValueOnce({ expiresIn: 300, resendAfterSeconds: 60 });
+    mocks.verifyOtp.mockRejectedValueOnce(new RequestError("Invalid code", 403));
     render(
       <LanguageProvider>
         <App />
@@ -89,7 +109,7 @@ describe("Super Admin authentication flows", () => {
     expect(screen.queryByText("su••••@example.test")).toBeNull();
     expect(screen.queryByText("super@example.test")).toBeNull();
     expect(screen.getByText("Encrypted, session-bound verification")).toBeTruthy();
-    expect((await screen.findByRole("alert")).textContent).toContain("Mail unavailable");
+    expect((await screen.findByRole("alert")).textContent).toContain("couldn't send the code");
     const retry = screen.getByRole("button", { name: "Try again" });
     expect((retry as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(retry);
@@ -109,7 +129,8 @@ describe("Super Admin authentication flows", () => {
     ).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Verify and continue" }));
     const error = await screen.findByRole("alert");
-    expect(error.textContent).toContain("Invalid code");
+    expect(error.textContent).toContain("invalid or expired");
+    expect(error.textContent).not.toContain("Invalid code");
     expect(code.getAttribute("aria-invalid")).toBe("true");
     expect(code.getAttribute("aria-describedby")).toContain(error.id);
   });
@@ -123,5 +144,23 @@ describe("Super Admin authentication flows", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Logout" }));
     expect(mocks.logout).toHaveBeenCalled();
+  });
+
+  it("clears an older code when the latest code request is accepted", async () => {
+    mocks.user = { email: "super@example.test", role: "super_admin" };
+    mocks.elevated = false;
+    mocks.requestOtp
+      .mockResolvedValueOnce({ expiresIn: 300, resendAfterSeconds: 0 })
+      .mockResolvedValueOnce({ expiresIn: 300, resendAfterSeconds: 0 });
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+    const code = await screen.findByLabelText("Verification code");
+    fireEvent.change(code, { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: "Resend code" }));
+    await waitFor(() => expect(mocks.requestOtp).toHaveBeenCalledTimes(2));
+    expect((code as HTMLInputElement).value).toBe("");
   });
 });

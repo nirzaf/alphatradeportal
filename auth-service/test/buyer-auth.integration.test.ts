@@ -67,6 +67,7 @@ async function createHarness(options: HarnessOptions = {}) {
     codeHash: string;
     attempts: number;
     consumed: boolean;
+    lastSentAtMs: number;
   }> = [];
   let portalRole =
     options.portalRole ?? (options.catalogStaffSetup ? "catalog_staff" : "super_admin");
@@ -162,6 +163,22 @@ async function createHarness(options: HarnessOptions = {}) {
           rowCount: 1,
         };
       }
+      if (sql.startsWith("SELECT last_sent_at FROM auth_super_admin_challenges")) {
+        const [sessionId, purposePattern] = values.map(String);
+        const purpose = purposePattern.slice(0, -1);
+        const challenge = [...otpChallenges]
+          .reverse()
+          .find(
+            (candidate) =>
+              candidate.sessionId === sessionId &&
+              candidate.codeHash.startsWith(purpose) &&
+              !candidate.consumed,
+          );
+        return {
+          rows: (challenge ? [{ last_sent_at: new Date(challenge.lastSentAtMs) }] : []) as T[],
+          rowCount: challenge ? 1 : 0,
+        };
+      }
       if (sql.startsWith("INSERT INTO auth_super_admin_challenges")) {
         const [id, userId, sessionId, codeHash] = values.map(String);
         otpChallenges.push({
@@ -171,6 +188,7 @@ async function createHarness(options: HarnessOptions = {}) {
           codeHash,
           attempts: 0,
           consumed: false,
+          lastSentAtMs: Date.now(),
         });
         return { rows: [] as T[], rowCount: 1 };
       }
@@ -1396,6 +1414,10 @@ test("Super Admin OTP uses the server security mailbox instead of the signed-in 
 
   const request = await harness.post("/api/auth/super-admin/request-otp", {}, signIn.cookie);
   assert.equal(request.response.status, 200);
+  assert.equal(requireJsonObject(request.payload).resendAfterSeconds, 60);
+  const throttled = await harness.post("/api/auth/super-admin/request-otp", {}, signIn.cookie);
+  assert.equal(throttled.response.status, 429);
+  assert.ok(Number(throttled.response.headers.get("retry-after")) > 0);
   assert.equal(harness.mailCalls.at(-1)?.template, "super-admin-otp");
   assert.equal(harness.mailCalls.at(-1)?.to, "quadrate.lk@gmail.com");
   assert.notEqual(harness.mailCalls.at(-1)?.to, signedInEmail);
@@ -1443,6 +1465,10 @@ test("Admin email OTP is purpose-bound and single-use", async (t) => {
 
   const issued = await harness.post("/api/auth/admin/request-otp", {}, signIn.cookie);
   assert.equal(issued.response.status, 200);
+  assert.equal(requireJsonObject(issued.payload).resendAfterSeconds, 60);
+  const throttled = await harness.post("/api/auth/admin/request-otp", {}, signIn.cookie);
+  assert.equal(throttled.response.status, 429);
+  assert.ok(Number(throttled.response.headers.get("retry-after")) > 0);
   const mailData = asJsonObject(harness.mailCalls.at(-1)?.data);
   const code = mailData?.code;
 
@@ -1468,7 +1494,7 @@ test("Admin email OTP is purpose-bound and single-use", async (t) => {
   assert.deepEqual(concurrent.map((result) => result.response.status).sort(), [200, 403]);
 });
 
-test("failed Admin OTP delivery deletes only its own challenge during a parallel resend", async (t) => {
+test("pending Admin OTP delivery is throttled and a failed challenge is removed", async (t) => {
   let releaseFirstDelivery!: () => void;
   let notifyFirstDeliveryStarted!: () => void;
   const firstDeliveryStarted = new Promise<void>((resolve) => {
@@ -1508,21 +1534,18 @@ test("failed Admin OTP delivery deletes only its own challenge during a parallel
 
   const failedDelivery = harness.post("/api/auth/admin/request-otp", {}, signIn.cookie);
   await firstDeliveryStarted;
-  const successfulDelivery = await harness.post("/api/auth/admin/request-otp", {}, signIn.cookie);
-  assert.equal(successfulDelivery.response.status, 200);
-  const [failedChallenge, retainedChallenge] = harness.getOtpChallenges();
+  const throttledResend = await harness.post("/api/auth/admin/request-otp", {}, signIn.cookie);
+  assert.equal(throttledResend.response.status, 429);
+  assert.ok(Number(throttledResend.response.headers.get("retry-after")) > 0);
+  const [failedChallenge] = harness.getOtpChallenges();
   assert.ok(failedChallenge);
-  assert.ok(retainedChallenge);
 
   releaseFirstDelivery();
   const failedResponse = await failedDelivery;
   assert.equal(failedResponse.response.status, 503);
   assert.equal(requireJsonObject(failedResponse.payload).error, "OTP_DELIVERY_UNAVAILABLE");
   assert.deepEqual(harness.otpChallengeDeletions, [failedChallenge.id]);
-  assert.deepEqual(
-    harness.getOtpChallenges().map((challenge) => challenge.id),
-    [retainedChallenge.id],
-  );
+  assert.deepEqual(harness.getOtpChallenges(), []);
 });
 
 test(

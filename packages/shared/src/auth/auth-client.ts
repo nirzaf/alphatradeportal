@@ -1,7 +1,7 @@
 import { createAuthClient } from "better-auth/react";
 import { jwtClient, phoneNumberClient, twoFactorClient } from "better-auth/client/plugins";
 import { API_BASE_URL } from "../api/base-url";
-import { RequestError } from "../api/request-error";
+import { parseRetryAfterSeconds, RequestError } from "../api/request-error";
 import { resolveAuthBaseURL } from "./base-url";
 import { normalizeSriLankanMobile } from "./phone";
 import { assertNormalAuthSession } from "./support-session";
@@ -29,6 +29,7 @@ function normalizeAuthError(
   fallbackMessage: string,
   statusOverride?: number,
   requestId: string | null = null,
+  retryAfterSeconds: number | null = null,
 ): RequestError {
   const source = isRecord(value) ? value : {};
   const nestedError = isRecord(source.error) ? source.error : null;
@@ -59,9 +60,10 @@ function normalizeAuthError(
       "AUTH_TRANSPORT_FAILED",
       null,
       reference,
+      retryAfterSeconds,
     );
   }
-  return new RequestError(message, status, code ?? null, null, reference);
+  return new RequestError(message, status, code ?? null, null, reference, retryAfterSeconds);
 }
 
 type AuthResponseMetadata = {
@@ -99,14 +101,25 @@ type AuthClientFetchOptions = NonNullable<Parameters<typeof authClient.phoneNumb
 async function authClientRequest(
   send: (fetchOptions: AuthClientFetchOptions) => Promise<{ error: unknown }>,
   fallbackMessage: string,
-): Promise<void> {
+): Promise<number | null> {
   let requestId: string | null = null;
-  const result = await send({
-    onResponse: ({ response }) => {
-      requestId = responseRequestId(response);
-    },
-  });
-  if (result.error) throw normalizeAuthError(result.error, fallbackMessage, undefined, requestId);
+  let status: number | undefined;
+  let retryAfterSeconds: number | null = null;
+  try {
+    const result = await send({
+      onResponse: ({ response }) => {
+        status = response.status;
+        retryAfterSeconds = parseRetryAfterSeconds(response.headers.get("retry-after"));
+        requestId = responseRequestId(response);
+      },
+    });
+    if (result.error)
+      throw normalizeAuthError(result.error, fallbackMessage, status, requestId, retryAfterSeconds);
+    return retryAfterSeconds;
+  } catch (cause) {
+    if (cause instanceof RequestError) throw cause;
+    throw normalizeAuthError(cause, fallbackMessage, status, requestId, retryAfterSeconds);
+  }
 }
 
 async function authRequest<T>(
@@ -135,6 +148,7 @@ async function authRequest<T>(
       fallbackMessage,
       response.status,
       responseRequestId(response),
+      parseRetryAfterSeconds(response.headers.get("retry-after")),
     );
   return payload as T;
 }
@@ -158,11 +172,11 @@ export function registerBuyer(input: {
   );
 }
 
-export async function sendPhoneOtp(value: string): Promise<void> {
+export async function sendPhoneOtp(value: string): Promise<number | null> {
   const phoneNumber = normalizeSriLankanMobile(value);
   if (!phoneNumber)
     throw normalizeAuthError({ code: "INVALID_PHONE_NUMBER" }, "INVALID_PHONE_NUMBER", 400);
-  await authClientRequest(
+  return authClientRequest(
     (fetchOptions) => authClient.phoneNumber.sendOtp({ phoneNumber }, fetchOptions),
     "OTP_SEND_FAILED",
   );
@@ -183,11 +197,11 @@ export async function verifyPhoneOtp(
   );
 }
 
-export async function requestPhonePasswordReset(value: string): Promise<void> {
+export async function requestPhonePasswordReset(value: string): Promise<number | null> {
   const phoneNumber = normalizeSriLankanMobile(value);
   if (!phoneNumber)
     throw normalizeAuthError({ code: "INVALID_PHONE_NUMBER" }, "INVALID_PHONE_NUMBER", 400);
-  await authClientRequest(
+  return authClientRequest(
     (fetchOptions) => authClient.phoneNumber.requestPasswordReset({ phoneNumber }, fetchOptions),
     "OTP_SEND_FAILED",
   );
@@ -218,7 +232,10 @@ export function requestBuyerEmailVerification(
   });
 }
 
-export async function requestSuperAdminOtp(): Promise<{ expiresIn: number }> {
+export async function requestSuperAdminOtp(): Promise<{
+  expiresIn: number;
+  resendAfterSeconds: number;
+}> {
   return authRequest("/super-admin/request-otp", undefined, "Unable to send verification code");
 }
 
@@ -233,7 +250,10 @@ export async function completeStaffPassword(
   await authRequest("/catalog-staff/complete-password", { currentPassword, newPassword });
 }
 
-export async function requestAdminOtp(): Promise<{ expiresIn: number }> {
+export async function requestAdminOtp(): Promise<{
+  expiresIn: number;
+  resendAfterSeconds: number;
+}> {
   return authRequest("/admin/request-otp", undefined, "Unable to send verification code");
 }
 

@@ -145,7 +145,15 @@ describe("auth client error metadata", () => {
   it("keeps concurrent SDK OTP errors attached to their own response references", async () => {
     authMocks.sendOtp.mockImplementation(async (_input, options) => {
       await new Promise((resolve) => setTimeout(resolve, 5));
-      options.onResponse({ response: responseWithRequestId("otp-send-ref-123456") });
+      options.onResponse({
+        response: new Response(null, {
+          status: 429,
+          headers: {
+            "x-request-id": "otp-send-ref-123456",
+            "retry-after": "12",
+          },
+        }),
+      });
       return {
         data: null,
         error: { status: 429, code: "TOO_MANY_ATTEMPTS", message: "Wait before trying again" },
@@ -172,6 +180,7 @@ describe("auth client error metadata", () => {
       status: 429,
       code: "TOO_MANY_ATTEMPTS",
       requestId: "otp-send-ref-123456",
+      retryAfterSeconds: 12,
     });
     expect(verifyCause).toMatchObject({
       status: 400,
@@ -236,7 +245,7 @@ describe("auth client error metadata", () => {
 
     authMocks.requestPasswordReset.mockResolvedValueOnce({ data: null, error: null });
     authMocks.resetPassword.mockResolvedValueOnce({ data: null, error: null });
-    await expect(requestPhonePasswordReset("0771234567")).resolves.toBeUndefined();
+    await expect(requestPhonePasswordReset("0771234567")).resolves.toBeNull();
     await expect(
       resetPasswordByPhone("0719876543", "123456", "new-secret"),
     ).resolves.toBeUndefined();
