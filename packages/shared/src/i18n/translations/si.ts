@@ -2381,6 +2381,14 @@ export const si = {
   districtRequired: "කරුණාකර දිස්ත්‍රික්කයක් තෝරන්න.",
   cityRequired: "කරුණාකර නගරයක් තෝරන්න.",
   unableSubmitProfile: "ඔබගේ පැතිකඩ ඉදිරිපත් කිරීමට නොහැකි විය",
+  profileCreatedRefreshFailed:
+    "ඔබගේ පැතිකඩ නිර්මාණය කර ඇත. එහි තත්ත්වය නැවත පූරණය කරන්න; පෝරමය නැවත යවන්න එපා.",
+  reloadProfileStatus: "පැතිකඩ තත්ත්වය නැවත පූරණය කරන්න",
+  onboardingFieldRejected: "අවධානය යොමු වූ පැතිකඩ ක්ෂේත්‍රය පරීක්ෂා කර අගය නිවැරදි කරන්න.",
+  onboardingLocationRejected:
+    "තෝරාගත් පළාත, දිස්ත්‍රික්කය හෝ නගරය නොගැළපේ. ස්ථාන ක්ෂේත්‍ර පරීක්ෂා කරන්න.",
+  onboardingIdentityConflict:
+    "මෙම පිවිසුම පැතිකඩකට සම්බන්ධ කළ නොහැක. ඔබගේ පවතින ගිණුමෙන් පිවිසෙන්න හෝ සහාය අමතන්න.",
   billingAddress: "බිල්පත් ලිපිනය",
   cancelledByBuyer: "මිලදී ගන්නා විසින් අවලංගු කරන ලදී",
   itemsRemovedNotice: "අයිතම(ය) {count}ක් ඉවත් කරන ලදී.",

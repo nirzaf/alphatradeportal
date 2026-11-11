@@ -2387,6 +2387,14 @@ export const en = {
   itemsReducedNotice: "{count} item(s) reduced.",
   landingUrl: "Landing URL:",
   unableSubmitProfile: "Unable to submit your profile",
+  profileCreatedRefreshFailed:
+    "Your profile was created. Reload its status; do not submit the form again.",
+  reloadProfileStatus: "Reload profile status",
+  onboardingFieldRejected: "Check the profile field with focus and correct its value.",
+  onboardingLocationRejected:
+    "The selected province, district, or city combination is invalid. Review the location fields.",
+  onboardingIdentityConflict:
+    "We could not connect this sign-in to a profile. Sign in with your existing account or contact support.",
   billingAddress: "Billing Address",
   cancelledByBuyer: "Cancelled by buyer",
   actorRoleSuperAdmin: "Super Admin",

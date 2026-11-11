@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { RequestError } from "@alphatrade/shared/api";
 import { LanguageProvider } from "@alphatrade/shared";
 import ProfileSetupScreen from "../components/auth/ProfileSetupScreen";
 
@@ -8,7 +9,8 @@ const mocks = vi.hoisted(() => ({
   refreshUser: vi.fn(),
 }));
 
-vi.mock("@alphatrade/shared/api", () => ({
+vi.mock("@alphatrade/shared/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@alphatrade/shared/api")>()),
   createOnboardingProfile: mocks.createOnboardingProfile,
 }));
 
@@ -20,6 +22,22 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
 });
+
+function fillRequiredProfile() {
+  fireEvent.change(document.querySelector("input[name='business-name']")!, {
+    target: { value: "Royal Trade" },
+  });
+  fireEvent.change(document.querySelector("input[name='contact-name']")!, {
+    target: { value: "Buyer One" },
+  });
+  fireEvent.change(document.querySelector("select[name='province']")!, {
+    target: { value: "Western" },
+  });
+  fireEvent.change(document.querySelector("select[name='district']")!, {
+    target: { value: "Colombo" },
+  });
+  fireEvent.change(document.querySelector("select[name='city']")!, { target: { value: "Fort" } });
+}
 
 describe("buyer profile setup", () => {
   it("validates the mandatory profile fields and moves focus to the first missing value", () => {
@@ -78,5 +96,61 @@ describe("buyer profile setup", () => {
       ),
     );
     expect(mocks.refreshUser).toHaveBeenCalledOnce();
+  });
+
+  it("focuses the field identified by a server schema validation error", async () => {
+    mocks.createOnboardingProfile.mockRejectedValue(
+      new RequestError("Invalid request", 422, null, {
+        errors: [{ field: "body.business_name", code: "string_too_long" }],
+      }),
+    );
+    render(
+      <LanguageProvider>
+        <ProfileSetupScreen onSwitchToSignIn={vi.fn()} />
+      </LanguageProvider>,
+    );
+    fillRequiredProfile();
+    fireEvent.submit(document.querySelector("form")!);
+
+    await waitFor(() =>
+      expect(document.activeElement).toBe(document.querySelector("input[name='business-name']")),
+    );
+    expect(screen.getByRole("alert").textContent).toContain("Check the profile field with focus");
+  });
+
+  it("offers refresh recovery after create succeeds without resubmitting the profile", async () => {
+    mocks.createOnboardingProfile.mockResolvedValue(undefined);
+    mocks.refreshUser.mockRejectedValueOnce(new Error("refresh unavailable"));
+    render(
+      <LanguageProvider>
+        <ProfileSetupScreen onSwitchToSignIn={vi.fn()} />
+      </LanguageProvider>,
+    );
+    fillRequiredProfile();
+    fireEvent.submit(document.querySelector("form")!);
+
+    expect(await screen.findByRole("button", { name: "Reload profile status" })).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toContain("Your profile was created");
+    mocks.refreshUser.mockResolvedValue(undefined);
+    fireEvent.click(screen.getByRole("button", { name: "Reload profile status" }));
+    await waitFor(() => expect(mocks.refreshUser).toHaveBeenCalledTimes(2));
+    expect(mocks.createOnboardingProfile).toHaveBeenCalledOnce();
+  });
+
+  it("keeps profile identity conflicts private and actionable", async () => {
+    mocks.createOnboardingProfile.mockRejectedValue(
+      new RequestError("PROFILE_IDENTITY_CONFLICT", 409, "PROFILE_IDENTITY_CONFLICT"),
+    );
+    render(
+      <LanguageProvider>
+        <ProfileSetupScreen onSwitchToSignIn={vi.fn()} />
+      </LanguageProvider>,
+    );
+    fillRequiredProfile();
+    fireEvent.submit(document.querySelector("form")!);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("We could not connect this sign-in to a profile");
+    expect(alert.textContent).not.toContain("PROFILE_IDENTITY_CONFLICT");
   });
 });
