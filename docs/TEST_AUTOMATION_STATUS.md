@@ -366,7 +366,9 @@ release gate.
   only after a retry is a blocking failure; the CI default retry remains only
   for collecting diagnostic evidence. `E2E_RETRIES` is bounded to 0–2, and
   `pnpm run test:e2e:critical:stability` runs the fixed critical journeys with
-  zero retries for at least ten fresh disposable-stack iterations.
+  zero retries for at least ten fresh disposable-stack iterations. The
+  independent PWA suite runs in the full and blocking E2E suites outside
+  critical stability mode.
 - No test is currently quarantined.
 
 ## Artifact retention
