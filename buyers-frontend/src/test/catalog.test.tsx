@@ -1487,7 +1487,14 @@ describe("buyer catalog and cart", () => {
       expect(firstKey).toMatch(/^buyer-order-/);
 
       const reviewDialog = screen.getByRole("dialog", { name: "Review your order" });
-      fireEvent.click(within(reviewDialog).getAllByRole("button", { name: "Close" }).at(-1)!);
+      const closeReview = within(reviewDialog)
+        .getAllByRole<HTMLButtonElement>("button", { name: "Close" })
+        .at(-1)!;
+      await waitFor(() => expect(closeReview.disabled).toBe(false));
+      fireEvent.click(closeReview);
+      await waitFor(() =>
+        expect(screen.queryByRole("dialog", { name: "Review your order" })).toBeNull(),
+      );
       const cartDialog = screen.getByRole("dialog", { name: /Shopping cart/i });
       fireEvent.click(within(cartDialog).getByRole("button", { name: "Close" }));
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
