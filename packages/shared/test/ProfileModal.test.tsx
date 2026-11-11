@@ -2,7 +2,7 @@ import QueryProvider from "../src/query/QueryProvider";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import ProfileModal from "../src/components/common/ProfileModal";
-import { LanguageProvider as BaseLanguageProvider } from "../src/i18n";
+import { LanguageProvider as BaseLanguageProvider, LanguageSwitcher, translate } from "../src/i18n";
 import type { User } from "../src/types";
 import { RequestError } from "../src/api/request-error";
 
@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   refreshUser: vi.fn().mockResolvedValue(undefined),
   logout: vi.fn().mockResolvedValue(undefined),
   updateProfile: vi.fn(),
+  user: null as User | null,
 }));
 vi.mock("../src/auth/auth-client", () => ({
   authClient: { revokeSessions: vi.fn() },
@@ -25,7 +26,7 @@ vi.mock("../src/auth/auth-client", () => ({
 vi.mock("../src/api/auth", () => ({ updateProfile: mocks.updateProfile }));
 vi.mock("../src/contexts/AuthContext", () => ({
   useAuth: () => ({ refreshUser: mocks.refreshUser, logout: mocks.logout }),
-  useOptionalAuth: () => null,
+  useOptionalAuth: () => ({ user: mocks.user }),
 }));
 const buyer: User = {
   id: 7,
@@ -58,6 +59,8 @@ function submitBusinessProfile() {
 }
 afterEach(() => {
   cleanup();
+  mocks.user = null;
+  localStorage.removeItem("alpha-language");
   vi.useRealTimers();
   vi.clearAllMocks();
 });
@@ -189,6 +192,28 @@ describe("profile draft and OTP recovery", () => {
     await waitFor(() =>
       expect(screen.getAllByText(/Verification link sent/i).length).toBeGreaterThan(0),
     );
+  });
+
+  it("reports an email request failure and retains the unverified address for retry", async () => {
+    mocks.requestEmail.mockRejectedValueOnce(new Error("offline"));
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <ProfileModal user={buyer} onClose={vi.fn()} />
+      </LanguageProvider>,
+    );
+    const input = screen.getByLabelText<HTMLInputElement>(/Email address/i);
+    fireEvent.change(input, { target: { value: "added@example.test" } });
+    const form = input.closest("form")!;
+    fireEvent.submit(form);
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toContain(
+        translate("en", "emailVerificationFailed"),
+      ),
+    );
+    expect(input.value).toBe("added@example.test");
+    expect(mocks.updateProfile).not.toHaveBeenCalled();
+    fireEvent.submit(form);
+    await screen.findByText(translate("en", "emailVerificationSent"));
   });
 
   it("uses native six-digit OTP validation while retaining the phone cooldown flow", async () => {
@@ -324,10 +349,10 @@ describe("profile draft and OTP recovery", () => {
     ).toBe(false);
   });
 
-  it("preserves the draft and unlocks the profile after a failed save so retry can succeed", async () => {
+  it("preserves the draft after a rejected profile update so retry can succeed", async () => {
     const updatedBuyer = { ...buyer, business_name: "Retry Shop" };
     mocks.updateProfile
-      .mockRejectedValueOnce(new Error("offline"))
+      .mockRejectedValueOnce(new RequestError("Unprocessable entity", 422))
       .mockResolvedValueOnce(updatedBuyer);
     render(
       <LanguageProvider fixedLanguage="en">
@@ -347,7 +372,7 @@ describe("profile draft and OTP recovery", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("preserves the draft and unlocks the profile when refreshUser fails", async () => {
+  it("keeps a confirmed profile save successful when refreshUser fails", async () => {
     const updatedBuyer = { ...buyer, business_name: "Refresh Retry Shop" };
     mocks.updateProfile.mockResolvedValue(updatedBuyer);
     mocks.refreshUser.mockRejectedValueOnce(new Error("refresh failed"));
@@ -360,12 +385,16 @@ describe("profile draft and OTP recovery", () => {
     const businessName = screen.getByLabelText(/Business name/i) as HTMLInputElement;
     fireEvent.change(businessName, { target: { value: updatedBuyer.business_name } });
     submitBusinessProfile();
-    await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
+    await waitFor(() =>
+      expect(
+        screen.getByText(
+          "Profile saved. Account status could not refresh; reload before making another change.",
+        ),
+      ).toBeTruthy(),
+    );
     expect(businessName.value).toBe(updatedBuyer.business_name);
     expect((businessName.closest("fieldset") as HTMLFieldSetElement).disabled).toBe(false);
-
-    submitBusinessProfile();
-    await waitFor(() => expect(screen.getByText("Profile saved.")).toBeTruthy());
+    expect(mocks.updateProfile).toHaveBeenCalledOnce();
   });
 
   it("keeps a separate email draft dirty after a successful profile save", async () => {
@@ -402,3 +431,52 @@ function LanguageProvider(props: React.ComponentProps<typeof BaseLanguageProvide
     </BaseLanguageProvider>
   );
 }
+
+describe("language preference feedback", () => {
+  it("keeps the selected language and retries only the failed preference write", async () => {
+    mocks.user = buyer;
+    mocks.updateProfile.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(buyer);
+    render(
+      <LanguageProvider>
+        <LanguageSwitcher />
+      </LanguageProvider>,
+    );
+
+    const selector = screen.getByRole<HTMLSelectElement>("combobox");
+    fireEvent.change(selector, { target: { value: "ta" } });
+    const notice = await screen.findByRole("status");
+    expect(notice.textContent).toBe(translate("ta", "languageAccountSaveFailed"));
+    expect(selector.value).toBe("ta");
+    fireEvent.click(screen.getByRole("button", { name: translate("ta", "retry") }));
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+    expect(mocks.updateProfile.mock.calls).toEqual([
+      [{ language_preference: "ta" }],
+      [{ language_preference: "ta" }],
+    ]);
+  });
+
+  it("does not carry a pending preference failure to another account", async () => {
+    const write = deferred<User>();
+    mocks.user = buyer;
+    mocks.updateProfile.mockReturnValueOnce(write.promise);
+    const view = (
+      <LanguageProvider>
+        <LanguageSwitcher />
+      </LanguageProvider>
+    );
+    const { rerender } = render(view);
+    const selector = screen.getByRole<HTMLSelectElement>("combobox");
+    fireEvent.change(selector, { target: { value: "ta" } });
+    expect(selector.disabled).toBe(true);
+    mocks.user = { ...buyer, id: buyer.id + 1 };
+    rerender(
+      <LanguageProvider>
+        <LanguageSwitcher />
+      </LanguageProvider>,
+    );
+    await act(async () => write.reject(new Error("offline")));
+    expect(selector.value).toBe("en");
+    expect(selector.disabled).toBe(false);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+});

@@ -78,6 +78,7 @@ function resolvedDictionary(language: Language): Record<string, string> {
 type LanguageContextValue = {
   language: Language;
   setLanguage: (language: Language) => void;
+  languageSaveStatus: "saving" | "failed" | undefined;
   t: (key: TranslationKey, values?: TranslationValues) => string;
   formatCurrency: (value: number) => string;
   formatNumber: (value: number) => string;
@@ -250,6 +251,13 @@ export function LanguageProvider({
 }) {
   const auth = useOptionalAuth();
   const user = auth?.user;
+  const account = useMemo(() => ({ id: user?.id, role: user?.role }), [user?.id, user?.role]);
+  const [save, setSave] = useState<{
+    account: typeof account;
+    status: "saving" | "failed";
+  }>();
+  const savingAccount = useRef<typeof account | null>(null);
+  const languageSaveStatus = save?.account === account ? save.status : undefined;
   const [language, setLanguageState] = useState<Language>(() => fixedLanguage ?? detectLanguage());
 
   useEffect(() => {
@@ -277,25 +285,34 @@ export function LanguageProvider({
   }, [language]);
 
   const setLanguage = useCallback(
-    (next: Language) => {
-      if (fixedLanguage) return;
+    async (next: Language) => {
+      if (fixedLanguage || savingAccount.current === account) return;
       setLanguageState(next);
       try {
         window.localStorage.setItem("alpha-language", next);
       } catch {
         // Keep the requested locale for this page even without persistence.
       }
-      if (user?.id && user.status === "active" && user.language_preference !== next) {
-        void updateProfile({ language_preference: next }).catch(() => undefined);
+      if (!account.id || user?.status !== "active") return;
+      savingAccount.current = account;
+      setSave({ account, status: "saving" });
+      try {
+        await updateProfile({ language_preference: next });
+        if (savingAccount.current === account) setSave(undefined);
+      } catch {
+        if (savingAccount.current === account) setSave({ account, status: "failed" });
+      } finally {
+        if (savingAccount.current === account) savingAccount.current = null;
       }
     },
-    [fixedLanguage, user?.id, user?.status, user?.language_preference],
+    [account, fixedLanguage, user?.status],
   );
 
   const value = useMemo<LanguageContextValue>(
     () => ({
       language,
       setLanguage,
+      languageSaveStatus,
       t: (key, values) => translate(language, key, values),
       formatCurrency: (value) => formatCurrencyForLanguage(language, value),
       formatNumber: (value) => formatNumberForLanguage(language, value),
@@ -304,7 +321,7 @@ export function LanguageProvider({
       formatTime: (value) => formatTimeForLanguage(language, value),
       languageLabels,
     }),
-    [language, setLanguage],
+    [language, setLanguage, languageSaveStatus],
   );
 
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;
@@ -426,7 +443,7 @@ type LanguageSwitcherProps = {
 };
 
 export function LanguageSwitcher({ compact = false }: LanguageSwitcherProps) {
-  const { language, setLanguage, t, languageLabels: labels } = useLanguage();
+  const { language, setLanguage, languageSaveStatus, t, languageLabels: labels } = useLanguage();
   const [switching, setSwitching] = useState(false);
   const transitionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -441,7 +458,7 @@ export function LanguageSwitcher({ compact = false }: LanguageSwitcherProps) {
     if (next === language) return;
     setSwitching(true);
     document.documentElement.dataset.languageSwitching = "true";
-    setLanguage(next);
+    void setLanguage(next);
     if (transitionTimer.current) clearTimeout(transitionTimer.current);
     transitionTimer.current = setTimeout(() => {
       delete document.documentElement.dataset.languageSwitching;
@@ -450,24 +467,39 @@ export function LanguageSwitcher({ compact = false }: LanguageSwitcherProps) {
   }
 
   return (
-    <label
-      className={`flex items-center min-h-11 relative${switching ? " [&>select]:border-brand [&>select]:bg-brand-soft [&>select]:shadow-[0_0_0_3px_rgba(237,28,36,.10)]" : ""}`}
-    >
-      <span className="sr-only">{t("language")}</span>
-      <select
-        value={language}
-        onChange={(event) => handleLanguageChange(event.target.value as Language)}
-        aria-label={`${t("language")}: ${labels[language]}`}
-        aria-busy={switching}
-        title={`${t("language")}: ${labels[language]}`}
-        className={`min-h-11 border border-border rounded-md text-xs font-semibold leading-snug transition-[border-color,box-shadow] duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 ${compact ? "w-[3.25rem] min-w-[3.25rem] bg-brand-soft px-1 pr-5 text-center text-[11px] font-extrabold tracking-wide text-brand-dark" : "min-w-[100px] bg-white px-3 pr-7.5 text-ink"}`}
+    <div>
+      <label
+        className={`flex items-center min-h-11 relative${switching ? " [&>select]:border-brand [&>select]:bg-brand-soft [&>select]:shadow-[0_0_0_3px_rgba(237,28,36,.10)]" : ""}`}
       >
-        {(Object.keys(labels) as Language[]).map((option) => (
-          <option key={option} value={option}>
-            {compact ? compactLanguageLabels[option] : labels[option]}
-          </option>
-        ))}
-      </select>
-    </label>
+        <span className="sr-only">{t("language")}</span>
+        <select
+          value={language}
+          onChange={(event) => handleLanguageChange(event.target.value as Language)}
+          aria-label={`${t("language")}: ${labels[language]}`}
+          aria-busy={switching || languageSaveStatus === "saving"}
+          disabled={languageSaveStatus === "saving"}
+          title={`${t("language")}: ${labels[language]}`}
+          className={`min-h-11 border border-border rounded-md text-xs font-semibold leading-snug transition-[border-color,box-shadow] duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 ${compact ? "w-[3.25rem] min-w-[3.25rem] bg-brand-soft px-1 pr-5 text-center text-[11px] font-extrabold tracking-wide text-brand-dark" : "min-w-[100px] bg-white px-3 pr-7.5 text-ink"}`}
+        >
+          {(Object.keys(labels) as Language[]).map((option) => (
+            <option key={option} value={option}>
+              {compact ? compactLanguageLabels[option] : labels[option]}
+            </option>
+          ))}
+        </select>
+      </label>
+      {languageSaveStatus === "failed" && (
+        <div className="max-w-52 text-xs text-ink">
+          <p role="status">{t("languageAccountSaveFailed")}</p>
+          <button
+            type="button"
+            className="min-h-11 underline"
+            onClick={() => setLanguage(language)}
+          >
+            {t("retry")}
+          </button>
+        </div>
+      )}
+    </div>
   );
 }

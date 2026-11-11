@@ -1566,6 +1566,10 @@ export const si = {
   businessTypePlaceholder: "උදා: සිල්ලර වෙළෙන්දා, සුපිරි වෙළඳසැල, බෙදාහරින්නා…",
   saveProfile: "පැතිකඩ සුරකින්න",
   profileSaved: "පැතිකඩ සුරකින ලදී.",
+  languageAccountSaveFailed:
+    "මෙම පිටුවේ භාෂාව වෙනස් විය. ඔබේ ගිණුමේ භාෂා මනාපය සුරැකිය නොහැකි විය.",
+  profileSavedRefreshPending:
+    "පැතිකඩ සුරකින ලදී. ගිණුම් තත්ත්වය යාවත්කාලීන කළ නොහැකි විය; වෙනසක් කිරීමට පෙර නැවත පූරණය කරන්න.",
   signOutOtherSessions: "අනෙකුත් සැසිවලින් ඉවත් වන්න",
   sessionsRevoked: "අනෙකුත් සැසි අවලංගු කරන ලදී.",
   sessionsRevokeFailed: "අනෙකුත් සැසි අවලංගු කළ නොහැකි විය. නැවත උත්සාහ කරන්න.",

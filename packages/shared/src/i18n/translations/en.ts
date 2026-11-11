@@ -1571,6 +1571,10 @@ export const en = {
   businessTypePlaceholder: "e.g. Retailer, Supermarket, Distributor…",
   saveProfile: "Save profile",
   profileSaved: "Profile saved.",
+  languageAccountSaveFailed:
+    "Language changed on this page. Your account preference could not be saved.",
+  profileSavedRefreshPending:
+    "Profile saved. Account status could not refresh; reload before making another change.",
   signOutOtherSessions: "Sign out other sessions",
   sessionsRevoked: "Other sessions were revoked.",
   sessionsRevokeFailed: "Unable to revoke other sessions. Try again.",
