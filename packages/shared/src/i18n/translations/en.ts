@@ -1064,6 +1064,13 @@ export const en = {
   orderOutcomeUnknown: "Order status unknown. Retry this same order.",
   orderOutcomeUnknownWithReference:
     "Order status is not confirmed. Retry this same order. Reference: {requestId}",
+  buyerTrackingInaccessible:
+    "This order is unavailable. Return to My Orders to check orders you can access.",
+  buyerCancelStateChanged:
+    "This order could not be cancelled in its current state. Check the latest tracking status.",
+  buyerCancelUnconfirmed:
+    "Cancellation is unconfirmed. Check the latest tracking status before trying again.",
+  buyerCancelObserved: "The latest order status is Cancelled.",
   orderDetailLoadFailed:
     "Order details could not be refreshed. Reopen the order and check its status.",
   orderActionCompletedRefreshFailed:

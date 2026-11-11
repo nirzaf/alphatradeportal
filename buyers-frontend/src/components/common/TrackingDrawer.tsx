@@ -2,13 +2,7 @@ import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { queryKeys } from "@alphatrade/shared";
 import { AlertTriangle, PackageCheck, XCircle } from "lucide-react";
-import {
-  Dialog,
-  localizeErrorCode,
-  localizeStatus,
-  sellingUnitLabel,
-  useLanguage,
-} from "@alphatrade/shared";
+import { Dialog, localizeStatus, sellingUnitLabel, useLanguage } from "@alphatrade/shared";
 import { RequestError } from "@alphatrade/shared/api";
 import { cancelMyOrder } from "@/api/orders";
 import type { OrderDetail } from "@alphatrade/shared";
@@ -36,7 +30,9 @@ export default function TrackingDrawer({ order, onClose }: Props) {
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [cancelledMessage, setCancelledMessage] = useState<string | null>(null);
-  const detail = detailOverride ?? detailQuery.data ?? null;
+  const detailDenied =
+    detailQuery.error instanceof RequestError && [401, 403, 404].includes(detailQuery.error.status);
+  const detail = detailDenied ? null : (detailOverride ?? detailQuery.data ?? null);
   const loading = detailQuery.isPending && !detail;
   const error = Boolean(detailQuery.error);
 
@@ -47,7 +43,7 @@ export default function TrackingDrawer({ order, onClose }: Props) {
   // Notifications open the drawer with only an order number. Keep the first
   // render safe while the authenticated detail request is in flight; the
   // resolved order status replaces this placeholder as soon as it arrives.
-  const status = detail?.status ?? order.status ?? null;
+  const status = detailDenied ? null : (detail?.status ?? order.status ?? null);
   const shipment = [detail?.carrier, detail?.tracking_reference].filter(Boolean).join(" · ");
   const invoiceAvailable = Boolean(detail?.invoice_url && detail?.invoice_generated_at);
   const currentDetailLoaded = Boolean(detail && !error && !detailQuery.isFetching);
@@ -58,7 +54,14 @@ export default function TrackingDrawer({ order, onClose }: Props) {
     currentDetailLoaded && ["dispatched", "delivered"].includes(detail!.status),
   );
 
+  async function refreshTracking() {
+    const refreshed = await detailQuery.refetch();
+    if (!refreshed.error && refreshed.data) setDetailOverride(null);
+    return refreshed;
+  }
+
   async function handleCancelOrder() {
+    if (!isCancellable || cancelling) return;
     const orderNum = detail?.order_number || order.id;
     const previousDetail = detail;
     setCancelling(true);
@@ -84,17 +87,26 @@ export default function TrackingDrawer({ order, onClose }: Props) {
         setDetailOverride(refreshed.data);
       }
     } catch (err: unknown) {
-      const localized =
-        err instanceof RequestError ? localizeErrorCode(language, err.code, err.requestId) : null;
-      const fallbackMessage = err instanceof Error ? err.message : t("generalError");
-      setCancelError(
-        localized ||
-          (err instanceof RequestError && err.requestId
-            ? `${t("generalError")} (${err.requestId})`
-            : fallbackMessage),
-      );
-      const refreshed = await detailQuery.refetch();
-      if (refreshed.data) setDetailOverride(refreshed.data);
+      const code = err instanceof RequestError ? err.status : 0;
+      const reference = err instanceof RequestError ? err.requestId : null;
+      const refreshed = await refreshTracking();
+      const freshStatus = refreshed.error ? undefined : refreshed.data?.status;
+      const message =
+        freshStatus === "cancelled"
+          ? t("buyerCancelObserved")
+          : code === 409
+            ? t("buyerCancelStateChanged")
+            : [401, 403, 404].includes(code)
+              ? t("buyerTrackingInaccessible")
+              : code === 0 || code === 408 || code === 429 || code >= 500
+                ? t("buyerCancelUnconfirmed")
+                : t("orderActionRejected");
+      setCancelError(reference ? `${message} ${t("errorReference")}: ${reference}` : message);
+      if (freshStatus && !["submitted", "approved", "processing"].includes(freshStatus)) {
+        setConfirmingCancel(false);
+        void queryClient.invalidateQueries({ queryKey: queryKeys.buyerOrders() });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.portalData("buyer") });
+      }
     } finally {
       setCancelling(false);
     }
@@ -134,11 +146,13 @@ export default function TrackingDrawer({ order, onClose }: Props) {
           )}
           {error && (
             <div role="alert" className="space-y-2 pt-2">
-              <p className="text-xs text-red-700">{t("unableLoad")}</p>
+              <p className="text-xs text-red-700">
+                {t(detailDenied ? "buyerTrackingInaccessible" : "orderDetailLoadFailed")}
+              </p>
               <button
                 type="button"
                 className="min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-                onClick={() => void detailQuery.refetch()}
+                onClick={() => void refreshTracking()}
               >
                 {t("retry")}
               </button>
@@ -185,11 +199,17 @@ export default function TrackingDrawer({ order, onClose }: Props) {
           </div>
         )}
 
-        {isDispatchedOrBeyond && status !== "delivered" && (
+        {isDispatchedOrBeyond && (
           <div className="p-3 rounded-2xl border border-slate-200 bg-slate-100/70 text-slate-700 text-xs font-medium flex items-center gap-2">
             <PackageCheck size={16} className="text-purple-600 shrink-0" aria-hidden="true" />
             <span>{t("dispatchedCannotCancel")}</span>
           </div>
+        )}
+
+        {cancelError && (
+          <p id="cancel-order-error" className="text-xs text-rose-700 font-medium" role="alert">
+            {cancelError}
+          </p>
         )}
 
         {confirmingCancel && (
@@ -225,19 +245,7 @@ export default function TrackingDrawer({ order, onClose }: Props) {
               className="w-full text-xs px-3 py-2 rounded-xl border border-rose-300 bg-white text-ink placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/20"
               maxLength={200}
               disabled={cancelling}
-              aria-invalid={Boolean(cancelError)}
-              aria-describedby={cancelError ? "cancel-order-error" : undefined}
             />
-
-            {cancelError && (
-              <p
-                id="cancel-order-error"
-                className="text-[11px] text-rose-700 font-medium"
-                role="alert"
-              >
-                {cancelError}
-              </p>
-            )}
 
             <div className="flex items-center justify-end gap-2 pt-1">
               <button
@@ -254,7 +262,7 @@ export default function TrackingDrawer({ order, onClose }: Props) {
               <button
                 type="button"
                 onClick={handleCancelOrder}
-                disabled={cancelling}
+                disabled={cancelling || !isCancellable}
                 className="min-h-11 px-3.5 py-1 rounded-xl border border-rose-600 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-1.5 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600"
               >
                 {cancelling ? t("cancellingOrder") : t("confirmCancelOrder")}

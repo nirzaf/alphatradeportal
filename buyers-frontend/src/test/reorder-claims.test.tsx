@@ -106,6 +106,7 @@ afterEach(() => {
 });
 
 it("defaults to Merge, reports final quantities, and requires a fresh preview before another reorder", async () => {
+  vi.mocked(getReorderPreview).mockRejectedValueOnce(new Error("private preview failure"));
   const onOpenCart = vi.fn();
   render(
     <BrowserRouter>
@@ -124,6 +125,9 @@ it("defaults to Merge, reports final quantities, and requires a fresh preview be
   expect(orderLink.getAttribute("href")).toContain("buyerSection=orders");
   expect(orderLink.getAttribute("href")).toContain("buyerOrder=AT-1");
   fireEvent.click(await screen.findByRole("button", { name: "Buy again" }));
+  expect(await screen.findByText("This order cannot be reordered right now.")).toBeTruthy();
+  expect(screen.queryByText("private preview failure")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   expect(await screen.findByText("Removed product")).toBeTruthy();
   expect(screen.getByLabelText("Existing cart")).toHaveProperty("value", "merge");
   expect(await screen.findByText("Price unit changed: 10 pcs → Each")).toBeTruthy();

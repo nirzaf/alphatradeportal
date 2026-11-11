@@ -1064,6 +1064,13 @@ export const si = {
   orderOutcomeUnknown: "ඇණවුමේ තත්ත්වය නොදනී. එම ඇණවුමම නැවත උත්සාහ කරන්න.",
   orderOutcomeUnknownWithReference:
     "ඇණවුමේ තත්ත්වය තහවුරු වී නැත. එම ඇණවුමම නැවත උත්සාහ කරන්න. යොමු අංකය: {requestId}",
+  buyerTrackingInaccessible:
+    "මෙම ඇණවුම ලබා ගත නොහැක. ඔබට ප්‍රවේශ විය හැකි ඇණවුම් බැලීමට මගේ ඇණවුම් වෙත ආපසු යන්න.",
+  buyerCancelStateChanged:
+    "වත්මන් තත්ත්වය යටතේ මෙම ඇණවුම අවලංගු කළ නොහැකි විය. නවතම ලුහුබැඳීමේ තත්ත්වය පරීක්ෂා කරන්න.",
+  buyerCancelUnconfirmed:
+    "අවලංගු කිරීම තහවුරු වී නැත. නැවත උත්සාහ කිරීමට පෙර නවතම ලුහුබැඳීමේ තත්ත්වය පරීක්ෂා කරන්න.",
+  buyerCancelObserved: "ඇණවුමේ නවතම තත්ත්වය අවලංගු කර ඇත.",
   orderDetailLoadFailed:
     "ඇණවුම් විස්තර නැවුම් කළ නොහැකි විය. ඇණවුම නැවත විවෘත කර එහි තත්ත්වය පරීක්ෂා කරන්න.",
   orderActionCompletedRefreshFailed:
