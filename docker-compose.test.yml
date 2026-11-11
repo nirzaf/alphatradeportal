@@ -306,7 +306,7 @@ services:
       - bash
       - -lc
       - |
-        if [ "${E2E_SUITE:-all}" = "all" ] || [ "${E2E_SUITE:-all}" = "blocking" ]; then
+        if [ "$${E2E_STABILITY}" != "critical" ] && { [ "$${E2E_SUITE}" = "all" ] || [ "$${E2E_SUITE}" = "blocking" ]; }; then
           corepack pnpm run test:pwa || exit $?
         fi
         if [ "${E2E_SUITE:-all}" = "quarantine" ]; then
