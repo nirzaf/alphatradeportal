@@ -1023,6 +1023,11 @@ export const en = {
   removeFromCart: "Remove from cart",
   cartItemsSummary: "{products} products · {units} selling units total",
   cartSubtotalSummary: "Subtotal {amount}",
+  cartQuantityInvalid: "Enter a whole number of 0 or more. Enter 0 to remove this item.",
+  cartQuantityAdjusted:
+    "Quantity adjusted to {quantity}. The minimum is {minimum}, with steps of {increment} above it.",
+  cartQuantityCapped: "Quantity adjusted to {quantity}, the largest valid amount for this order.",
+  cartQuantityUnavailable: "This item is unavailable and was removed from your cart.",
   quantityForProduct: "Qty for {name}",
   checkoutDetails: "Checkout details",
   billingSameAsDelivery: "Billing address is the same as delivery",

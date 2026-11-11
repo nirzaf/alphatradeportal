@@ -1022,6 +1022,12 @@ export const si = {
   removeFromCart: "කාට් එකෙන් ඉවත් කරන්න",
   cartItemsSummary: "නිෂ්පාදන {products}ක් · මුළු විකිණුම් ඒකක {units}ක්",
   cartSubtotalSummary: "උප එකතුව {amount}",
+  cartQuantityInvalid:
+    "0 හෝ ඊට වැඩි පූර්ණ සංඛ්‍යාවක් ඇතුළත් කරන්න. මෙම අයිතමය ඉවත් කිරීමට 0 ඇතුළත් කරන්න.",
+  cartQuantityAdjusted:
+    "ප්‍රමාණය {quantity} ලෙස සකස් කළා. අවමය {minimum} වන අතර ඉන් ඉහළට {increment} බැගින් වැඩි කළ හැක.",
+  cartQuantityCapped: "ප්‍රමාණය {quantity} ලෙස සකස් කළා. මෙම ඇණවුමට වලංගු විශාලතම ප්‍රමාණය එයයි.",
+  cartQuantityUnavailable: "මෙම අයිතමය ලබා ගත නොහැකි නිසා ඔබේ කාට් එකෙන් ඉවත් කළා.",
   quantityForProduct: "{name} ප්‍රමාණය",
   checkoutDetails: "ගෙවීම් විස්තර",
   billingSameAsDelivery: "බිල්පත් ලිපිනය බෙදාහැරීමේ ලිපිනයමයි",

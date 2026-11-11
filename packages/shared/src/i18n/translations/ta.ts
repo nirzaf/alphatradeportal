@@ -1062,6 +1062,13 @@ export const ta = {
   removeFromCart: "கார்ட்டிலிருந்து அகற்றவும்",
   cartItemsSummary: "{products} தயாரிப்புகள் · மொத்தம் {units} விற்பனை அலகுகள்",
   cartSubtotalSummary: "கூட்டுத்தொகை {amount}",
+  cartQuantityInvalid:
+    "0 அல்லது அதற்கு மேற்பட்ட முழு எண்ணை உள்ளிடவும். இந்தப் பொருளை அகற்ற 0 ஐ உள்ளிடவும்.",
+  cartQuantityAdjusted:
+    "அளவு {quantity} ஆக மாற்றப்பட்டது. குறைந்தபட்சம் {minimum}. அதற்கு மேல் {increment} படிகளாக அதிகரிக்கும்.",
+  cartQuantityCapped:
+    "அளவு {quantity} ஆக மாற்றப்பட்டது. இந்த ஆர்டருக்கு அனுமதிக்கப்பட்ட அதிகபட்ச அளவு இதுவாகும்.",
+  cartQuantityUnavailable: "இந்தப் பொருள் கிடைக்காததால் உங்கள் கார்ட்டிலிருந்து அகற்றப்பட்டது.",
   quantityForProduct: "{name} அளவு",
   checkoutDetails: "செக்அவுட் விவரங்கள்",
   billingSameAsDelivery: "பில்லிங் முகவரி விநியோக முகவரியே",

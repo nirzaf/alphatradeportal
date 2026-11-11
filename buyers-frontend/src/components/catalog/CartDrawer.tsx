@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { queryKeys } from "@alphatrade/shared";
 import type { PriceUnit, Product, User } from "@alphatrade/shared";
@@ -7,6 +7,12 @@ import { useCart } from "@/contexts/CartContext";
 import { ChevronRight, Minus, Plus, ShoppingCart, Trash2 } from "lucide-react";
 import { submitOrder } from "@/api/orders";
 import { quotePrices, type PriceQuote } from "@/api/pricing";
+import {
+  getMaximumValidQuantity,
+  getMinimumQuantity,
+  getOrderIncrement,
+  normalizePurchaseQuantity,
+} from "@/components/catalog/productRules";
 import { quoteKey, quoteMatchesCart } from "@/components/catalog/quoteState";
 import {
   AsyncButton,
@@ -105,7 +111,11 @@ export default function CartDrawer({
   }, [pendingSubmission]);
   const [orderError, setOrderError] = useState<string | ErrorTranslation>("");
   const [removalProduct, setRemovalProduct] = useState<Product | null>(null);
+  const quantityFeedbackId = useId();
   const [quantityDrafts, setQuantityDrafts] = useState<Record<number, string>>({});
+  const [quantityFeedback, setQuantityFeedback] = useState<
+    Record<number, "invalid" | "adjusted" | "capped">
+  >({});
   useUpdateBlocker(
     Object.keys(quantityDrafts).length > 0 || (reviewOpen && checkoutDraftDirty),
     "volatile_work",
@@ -125,23 +135,47 @@ export default function CartDrawer({
     ? resolveLocalizedProductField(removalProduct.localized, language, "name", removalProduct.name)
     : "";
 
-  function commitQuantityDraft(productId: number, currentQuantity: number) {
-    const raw = quantityDrafts[productId];
-    if (raw === undefined) return;
-    if (!raw.trim()) {
-      setQuantityDrafts((current) => ({ ...current, [productId]: String(currentQuantity) }));
+  function clearQuantityFeedback(productId: number) {
+    setQuantityFeedback((current) => {
+      if (!current[productId]) return current;
+      const next = { ...current };
+      delete next[productId];
+      return next;
+    });
+  }
+
+  function clearQuantityDraft(productId: number) {
+    setQuantityDrafts((current) => {
+      if (current[productId] === undefined) return current;
+      const next = { ...current };
+      delete next[productId];
+      return next;
+    });
+  }
+
+  function commitQuantityDraft(product: Product, currentQuantity: number) {
+    const raw = quantityDrafts[product.id];
+    if (raw === undefined || submitAction.isPending || checkoutLocked) return;
+    const parsed = Number(raw);
+    if (!raw.trim() || !Number.isSafeInteger(parsed) || parsed < 0) {
+      setQuantityFeedback((current) => ({ ...current, [product.id]: "invalid" }));
       return;
     }
-    const parsed = Number(raw);
-    if (Number.isSafeInteger(parsed) && parsed >= 0) {
-      setProductQty(productId, parsed);
-      setQuantityDrafts((current) => {
-        const next = { ...current };
-        delete next[productId];
-        return next;
-      });
+
+    clearQuantityDraft(product.id);
+    const normalized = normalizePurchaseQuantity(product, parsed);
+    if (normalized !== currentQuantity) setProductQty(product.id, parsed);
+    if (parsed > 0 && normalized === 0) {
+      clearQuantityFeedback(product.id);
+      showToast(t("cartQuantityUnavailable"));
+    } else if (parsed !== normalized) {
+      const kind =
+        normalized === getMaximumValidQuantity(product) && parsed > normalized
+          ? "capped"
+          : "adjusted";
+      setQuantityFeedback((current) => ({ ...current, [product.id]: kind }));
     } else {
-      setQuantityDrafts((current) => ({ ...current, [productId]: String(currentQuantity) }));
+      clearQuantityFeedback(product.id);
     }
   }
 
@@ -510,6 +544,8 @@ export default function CartDrawer({
             const displayName = resolveLocalizedProductField(p.localized, language, "name", p.name);
             const displayPack = resolveLocalizedProductField(p.localized, language, "pack", p.pack);
             const hasDisplayPack = displayPack.trim().length > 0;
+            const feedback = quantityFeedback[p.id];
+            const feedbackId = `${quantityFeedbackId}-${p.id}`;
             return (
               <div className="py-3.5 flex gap-3.5 items-start" key={id}>
                 <img
@@ -574,7 +610,11 @@ export default function CartDrawer({
                         icon={<Minus size={12} />}
                         disabled={submitAction.isPending || checkoutLocked}
                         onClick={() => {
-                          if (!submitAction.isPending && !checkoutLocked) decrease(p.id);
+                          if (!submitAction.isPending && !checkoutLocked) {
+                            clearQuantityDraft(p.id);
+                            clearQuantityFeedback(p.id);
+                            decrease(p.id);
+                          }
                         }}
                       />
                       <input
@@ -583,15 +623,16 @@ export default function CartDrawer({
                         step={1}
                         inputMode="numeric"
                         aria-label={t("quantityForProduct", { name: displayName })}
+                        aria-invalid={feedback === "invalid" || undefined}
+                        aria-describedby={feedback ? feedbackId : undefined}
                         value={quantityDrafts[p.id] ?? String(qty)}
                         disabled={submitAction.isPending || checkoutLocked}
-                        onChange={(event) =>
-                          setQuantityDrafts((current) => ({
-                            ...current,
-                            [p.id]: event.target.value,
-                          }))
-                        }
-                        onBlur={() => commitQuantityDraft(p.id, qty)}
+                        onChange={(event) => {
+                          const { value } = event.currentTarget;
+                          clearQuantityFeedback(p.id);
+                          setQuantityDrafts((current) => ({ ...current, [p.id]: value }));
+                        }}
+                        onBlur={() => commitQuantityDraft(p, qty)}
                         onKeyDown={(event) => {
                           if (event.key === "Enter") {
                             event.preventDefault();
@@ -606,11 +647,34 @@ export default function CartDrawer({
                         icon={<Plus size={12} />}
                         disabled={submitAction.isPending || checkoutLocked}
                         onClick={() => {
-                          if (!submitAction.isPending && !checkoutLocked) add(p.id);
+                          if (!submitAction.isPending && !checkoutLocked) {
+                            clearQuantityDraft(p.id);
+                            clearQuantityFeedback(p.id);
+                            add(p.id);
+                          }
                         }}
                       />
                     </div>
                   </div>
+                  {feedback && (
+                    <p
+                      id={feedbackId}
+                      role={feedback === "invalid" ? "alert" : "status"}
+                      className={
+                        feedback === "invalid" ? "text-xs text-red-700" : "text-xs text-slate-600"
+                      }
+                    >
+                      {feedback === "invalid"
+                        ? t("cartQuantityInvalid")
+                        : feedback === "capped"
+                          ? t("cartQuantityCapped", { quantity: formatNumber(qty) })
+                          : t("cartQuantityAdjusted", {
+                              quantity: formatNumber(qty),
+                              minimum: formatNumber(getMinimumQuantity(p)),
+                              increment: formatNumber(getOrderIncrement(p)),
+                            })}
+                    </p>
+                  )}
                 </div>
               </div>
             );
@@ -923,6 +987,8 @@ export default function CartDrawer({
             onSubmit={(event) => {
               event.preventDefault();
               if (submitAction.isPending || quoteInFlight.current) return;
+              clearQuantityDraft(removalProduct.id);
+              clearQuantityFeedback(removalProduct.id);
               remove(removalProduct.id);
               setRemovalProduct(null);
             }}
