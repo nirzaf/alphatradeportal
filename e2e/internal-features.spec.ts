@@ -588,13 +588,21 @@ test("@regression low-stock recipients require an explicit permission and persis
     await manager.goto(`${ADMIN_URL}/?section=inventory`);
     await expect(manager.getByRole("heading", { name: "Low-stock staff alerts" })).toBeVisible();
     await manager.getByLabel("Search eligible staff").fill(users.reviewerName);
-    const recipient = manager.getByRole("checkbox", { name: `${users.reviewerName} · admin` });
+    const recipientName = `${users.reviewerName} · admin`;
+    const recipient = manager
+      .getByRole("group", { name: "Eligible recipients" })
+      .getByRole("checkbox", { name: recipientName });
+    const selectedRecipient = manager
+      .getByRole("group", { name: /Selected recipients/ })
+      .getByRole("checkbox", { name: recipientName });
     await expect(recipient).toBeVisible();
-    await recipient.check();
+    await expect(recipient).toBeEnabled();
+    await recipient.click();
+    await expect(selectedRecipient).toBeChecked();
     await manager.getByRole("button", { name: "Save recipients" }).click();
     await expect(manager.getByText("Alert recipients saved.")).toBeVisible();
     await manager.reload();
-    await expect(recipient).toBeChecked();
+    await expect(selectedRecipient).toBeChecked();
     expect(
       await manager.evaluate(
         () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
@@ -619,7 +627,8 @@ test("@regression low-stock recipients require an explicit permission and persis
     );
 
     // Restore the disposable configuration through the real UI for later tests.
-    await recipient.uncheck();
+    await selectedRecipient.click();
+    await expect(selectedRecipient).not.toBeChecked();
     await manager.getByRole("button", { name: "Save recipients" }).click();
     await expect(manager.getByText("Alert recipients saved.")).toBeVisible();
   } finally {
