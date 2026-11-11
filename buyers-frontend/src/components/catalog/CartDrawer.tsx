@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { queryKeys } from "@alphatrade/shared";
 import type { PriceUnit, Product, User } from "@alphatrade/shared";
@@ -35,6 +35,14 @@ type Props = {
   showToast: (msg: string) => void;
   paymentDisclaimer?: string;
   onViewOrder?: (orderNumber: string) => void;
+};
+
+const checkoutTextLimits = {
+  delivery_address: 500,
+  billing_address: 500,
+  po_reference: 80,
+  payment_terms: 80,
+  notes: 1000,
 };
 
 function createSubmissionKey(): string {
@@ -85,6 +93,14 @@ export default function CartDrawer({
   const [quotePending, setQuotePending] = useState(false);
   const [quote, setQuote] = useState<Product[] | null>(null);
   const [priceQuote, setPriceQuote] = useState<PriceQuote | null>(null);
+  const quotedProductsById = useMemo(
+    () => new Map(quote?.map((product) => [product.id, product])),
+    [quote],
+  );
+  const quotedLinesById = useMemo(
+    () => new Map(priceQuote?.items.map((line) => [line.product_id, line])),
+    [priceQuote],
+  );
   const currentQuoteKey = quoteKey(buyerId, cart, getProduct, products);
   const currentQuoteKeyRef = useRef(currentQuoteKey);
   currentQuoteKeyRef.current = currentQuoteKey;
@@ -111,6 +127,29 @@ export default function CartDrawer({
   }, [pendingSubmission]);
   const [orderError, setOrderError] = useState<string | ErrorTranslation>("");
   const [removalProduct, setRemovalProduct] = useState<Product | null>(null);
+  const checkoutFeedbackId = useId();
+  const [checkoutFeedback, setCheckoutFeedback] = useState<Record<string, ErrorTranslation>>({});
+
+  function checkoutFieldProps(field: string) {
+    return {
+      "aria-invalid": checkoutFeedback[field] ? true : undefined,
+      "aria-describedby": checkoutFeedback[field] ? `${checkoutFeedbackId}-${field}` : undefined,
+      onChangeCapture: () => {
+        if (!checkoutFeedback[field]) return;
+        setCheckoutFeedback(({ [field]: _cleared, ...remaining }) => remaining);
+      },
+    };
+  }
+
+  function checkoutFieldMessage(field: string) {
+    const feedback = checkoutFeedback[field];
+    return feedback ? (
+      <span id={`${checkoutFeedbackId}-${field}`} className="block text-xs text-red-700">
+        {t(feedback.key, feedback.values)}
+      </span>
+    ) : null;
+  }
+
   const quantityFeedbackId = useId();
   const [quantityDrafts, setQuantityDrafts] = useState<Record<number, string>>({});
   const [quantityFeedback, setQuantityFeedback] = useState<
@@ -231,14 +270,14 @@ export default function CartDrawer({
       !priceQuote ||
       acceptedQuoteKey.current !== currentQuoteKey ||
       !quoteMatchesCart(priceQuote, cart) ||
-      Object.keys(cart).some((id) => !quote.some((p) => p.id === Number(id)))
+      Object.keys(cart).some((id) => !quotedProductsById.has(Number(id)))
     ) {
       setOrderError(t("checkoutQuoteFailed"));
       return;
     }
     const orderItems = Object.entries(cart).map(([id, qty]) => {
-      const product = quote.find((item) => item.id === Number(id))!;
-      const line = priceQuote.items.find((item) => item.product_id === id)!;
+      const product = quotedProductsById.get(Number(id))!;
+      const line = quotedLinesById.get(id)!;
       return {
         product_id: Number(id),
         quantity: qty,
@@ -266,7 +305,8 @@ export default function CartDrawer({
     };
     const fingerprint = JSON.stringify(payload);
     if (requestedDeliveryDate && requestedDeliveryDate < today) {
-      setOrderError(t("deliveryDateInPast"));
+      setCheckoutFeedback({ requested_delivery_date: { key: "deliveryDateInPast", values: {} } });
+      setOrderError({ key: "checkoutCorrectHighlighted", values: {} });
       return;
     }
     const submission = {
@@ -283,6 +323,7 @@ export default function CartDrawer({
     if (!submission || submitAction.isPending) return;
     try {
       setOrderError("");
+      setCheckoutFeedback({});
       const res = await submitAction.run(() => submitOrder(submission.payload, submission.key));
       if (!res) return;
       void queryClient.invalidateQueries({ queryKey: queryKeys.buyerOrders() });
@@ -305,6 +346,41 @@ export default function CartDrawer({
         void queryClient.invalidateQueries({ queryKey: ["catalog"] });
         await refreshQuote(true, cause.requestId);
         return;
+      }
+      if (cause instanceof RequestError && cause.status === 422) {
+        const feedback: Record<string, ErrorTranslation> = {};
+        if (cause.code === "REQUESTED_DELIVERY_DATE_IN_PAST") {
+          feedback.requested_delivery_date = { key: "deliveryDateInPast", values: {} };
+        }
+        for (const { field, code } of cause.fieldErrors) {
+          if (field === "requested_delivery_date") {
+            feedback[field] = { key: "checkoutDateInvalid", values: {} };
+          } else if (Object.hasOwn(checkoutTextLimits, field)) {
+            const target = sameAddress && field === "billing_address" ? "delivery_address" : field;
+            feedback[target] =
+              code === "string_too_long"
+                ? {
+                    key: "mediaDetailsFieldTooLong",
+                    values: { max: checkoutTextLimits[field as keyof typeof checkoutTextLimits] },
+                  }
+                : { key: "catalogInvalidField", values: {} };
+          } else {
+            const match = /^items\.(0|[1-9]\d*)\.quantity$/.exec(field);
+            const item = match && submission.payload.items[Number(match[1])];
+            if (item)
+              feedback[`quantity-${item.product_id}`] = {
+                key: "checkoutQuantityRejected",
+                values: {},
+              };
+          }
+        }
+        if (Object.keys(feedback).length) {
+          setCheckoutFeedback(feedback);
+          setOrderError({ key: "checkoutCorrectHighlighted", values: {} });
+          setPendingSubmission(null);
+          setCheckoutLocked(false);
+          return;
+        }
       }
       const outcomeMayBeUnknown =
         !(cause instanceof RequestError) ||
@@ -388,8 +464,9 @@ export default function CartDrawer({
         )
       )
         throw new Error("Invalid quote");
+      const linesById = new Map(quoteResponse.items.map((line) => [line.product_id, line]));
       const priced = fresh.map((product) => {
-        const line = quoteResponse.items.find((item) => item.product_id === String(product.id))!;
+        const line = linesById.get(String(product.id))!;
         if (
           line.price_unit !== product.priceUnit ||
           (product.piecesPerUnit !== undefined && line.pieces_per_unit !== product.piecesPerUnit) ||
@@ -545,6 +622,7 @@ export default function CartDrawer({
             const displayPack = resolveLocalizedProductField(p.localized, language, "pack", p.pack);
             const hasDisplayPack = displayPack.trim().length > 0;
             const feedback = quantityFeedback[p.id];
+            const serverQuantityProps = checkoutFieldProps(`quantity-${id}`);
             const feedbackId = `${quantityFeedbackId}-${p.id}`;
             return (
               <div className="py-3.5 flex gap-3.5 items-start" key={id}>
@@ -623,8 +701,17 @@ export default function CartDrawer({
                         step={1}
                         inputMode="numeric"
                         aria-label={t("quantityForProduct", { name: displayName })}
-                        aria-invalid={feedback === "invalid" || undefined}
-                        aria-describedby={feedback ? feedbackId : undefined}
+                        {...serverQuantityProps}
+                        aria-invalid={
+                          feedback === "invalid" ||
+                          Boolean(checkoutFeedback[`quantity-${id}`]) ||
+                          undefined
+                        }
+                        aria-describedby={
+                          [feedback ? feedbackId : null, serverQuantityProps["aria-describedby"]]
+                            .filter(Boolean)
+                            .join(" ") || undefined
+                        }
                         value={quantityDrafts[p.id] ?? String(qty)}
                         disabled={submitAction.isPending || checkoutLocked}
                         onChange={(event) => {
@@ -656,6 +743,7 @@ export default function CartDrawer({
                       />
                     </div>
                   </div>
+                  {checkoutFieldMessage(`quantity-${id}`)}
                   {feedback && (
                     <p
                       id={feedbackId}
@@ -730,6 +818,8 @@ export default function CartDrawer({
               <ul className="max-h-48 space-y-2 overflow-y-auto rounded-xl border border-slate-200 bg-white p-3 text-xs">
                 {quote.map((product) => {
                   const quantity = cart[product.id] ?? 0;
+                  const line = quotedLinesById.get(String(product.id))!;
+                  const quantityError = checkoutFeedback[`quantity-${product.id}`];
                   const name = resolveLocalizedProductField(
                     product.localized,
                     language,
@@ -740,6 +830,11 @@ export default function CartDrawer({
                     <li key={product.id} className="flex items-start justify-between gap-3">
                       <span className="min-w-0">
                         <b className="block truncate text-ink">{name}</b>
+                        {quantityError && (
+                          <span className="block text-red-700">
+                            {t(quantityError.key, quantityError.values)}
+                          </span>
+                        )}
                         <span className="text-slate-500">
                           {formatCurrency(product.price)} /{" "}
                           {sellingUnitLabel(
@@ -767,21 +862,12 @@ export default function CartDrawer({
                                 category_rule: "quoteSourceCategory",
                                 buyer_rule: "quoteSourceBuyer",
                               } as const
-                            )[
-                              priceQuote!.items.find(
-                                (line) => line.product_id === String(product.id),
-                              )!.price_source
-                            ],
+                            )[line.price_source],
                           )}
                         </span>
                       </span>
                       <b className="shrink-0 tabular-nums text-ink">
-                        {formatCurrency(
-                          Number(
-                            priceQuote?.items.find((line) => line.product_id === String(product.id))
-                              ?.line_total ?? "0",
-                          ),
-                        )}
+                        {formatCurrency(Number(line.line_total))}
                       </b>
                     </li>
                   );
@@ -794,7 +880,7 @@ export default function CartDrawer({
                 aria-label={t("checkoutPriceChanged")}
               >
                 {quoteChanges.map((change) => {
-                  const product = quote?.find((item) => item.id === change.id);
+                  const product = quotedProductsById.get(change.id);
                   const name = product
                     ? resolveLocalizedProductField(
                         product.localized,
@@ -852,6 +938,7 @@ export default function CartDrawer({
                 {t("deliveryAddress")}
                 <textarea
                   className="mt-1 block min-h-20 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                  {...checkoutFieldProps("delivery_address")}
                   value={deliveryAddress}
                   disabled={checkoutLocked || submitAction.isPending}
                   onChange={(event) =>
@@ -862,6 +949,7 @@ export default function CartDrawer({
                   }
                   aria-label={t("deliveryAddress")}
                 />
+                {checkoutFieldMessage("delivery_address")}
               </label>
               <label className="flex min-h-11 items-center gap-2 text-xs font-bold text-slate-700">
                 <input
@@ -883,6 +971,7 @@ export default function CartDrawer({
                   {t("billingAddress")}
                   <textarea
                     className="mt-1 block min-h-20 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                    {...checkoutFieldProps("billing_address")}
                     value={billingAddress}
                     disabled={checkoutLocked || submitAction.isPending}
                     onChange={(event) =>
@@ -890,6 +979,7 @@ export default function CartDrawer({
                     }
                     aria-label={t("billingAddress")}
                   />
+                  {checkoutFieldMessage("billing_address")}
                 </label>
               )}
               <div className="grid gap-3 sm:grid-cols-2">
@@ -898,10 +988,12 @@ export default function CartDrawer({
                   <span className="font-normal text-slate-500">({t("optional")})</span>
                   <input
                     className="mt-1 block min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                    {...checkoutFieldProps("po_reference")}
                     value={poReference}
                     disabled={checkoutLocked || submitAction.isPending}
                     onChange={(event) => updateCheckoutDraft({ poReference: event.target.value })}
                   />
+                  {checkoutFieldMessage("po_reference")}
                 </label>
                 <label className="block text-xs font-bold text-slate-700">
                   {t("requestedDeliveryDate")}{" "}
@@ -910,12 +1002,14 @@ export default function CartDrawer({
                     type="date"
                     min={today}
                     className="mt-1 block min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                    {...checkoutFieldProps("requested_delivery_date")}
                     value={requestedDeliveryDate}
                     disabled={checkoutLocked || submitAction.isPending}
                     onChange={(event) =>
                       updateCheckoutDraft({ requestedDeliveryDate: event.target.value })
                     }
                   />
+                  {checkoutFieldMessage("requested_delivery_date")}
                 </label>
               </div>
               <label className="block text-xs font-bold text-slate-700">
@@ -923,20 +1017,24 @@ export default function CartDrawer({
                 <span className="font-normal text-slate-500">({t("optional")})</span>
                 <input
                   className="mt-1 block min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                  {...checkoutFieldProps("payment_terms")}
                   value={paymentTerms}
                   disabled={checkoutLocked || submitAction.isPending}
                   onChange={(event) => updateCheckoutDraft({ paymentTerms: event.target.value })}
                 />
+                {checkoutFieldMessage("payment_terms")}
               </label>
               <label className="block text-xs font-bold text-slate-700">
                 {t("orderNotes")}{" "}
                 <span className="font-normal text-slate-500">({t("optional")})</span>
                 <textarea
                   className="mt-1 block min-h-20 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                  {...checkoutFieldProps("notes")}
                   value={notes}
                   disabled={checkoutLocked || submitAction.isPending}
                   onChange={(event) => updateCheckoutDraft({ notes: event.target.value })}
                 />
+                {checkoutFieldMessage("notes")}
               </label>
             </div>
             <p className="text-[11px] text-slate-600">{effectivePaymentDisclaimer}</p>
