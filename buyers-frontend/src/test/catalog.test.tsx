@@ -805,6 +805,113 @@ describe("buyer catalog and cart", () => {
     expect(new URLSearchParams(window.location.search).get("view")).toBe("buyer");
   });
 
+  it.each(["en", "ta", "si"] as const)(
+    "keeps invalid cart quantity drafts editable and associates %s feedback with the field",
+    (language) => {
+      function CartHarness() {
+        const cart = useCart();
+        const { t } = useLanguage();
+        return (
+          <>
+            <button onClick={() => cart.add(1)}>Seed cart</button>
+            <output aria-label="Committed quantity">{cart.items[1]}</output>
+            <span hidden data-testid="invalid-copy">
+              {t("cartQuantityInvalid")}
+            </span>
+            <CartDrawer products={products} onClose={vi.fn()} showToast={vi.fn()} />
+          </>
+        );
+      }
+
+      render(
+        <LanguageProvider fixedLanguage={language}>
+          <QueryProvider>
+            <CartProvider products={products}>
+              <CartHarness />
+            </CartProvider>
+          </QueryProvider>
+        </LanguageProvider>,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Seed cart" }));
+      const input = screen.getByRole<HTMLInputElement>("spinbutton");
+      for (const draft of ["", "-2", "1.5", "letters", "9007199254740992"]) {
+        fireEvent.change(input, { target: { value: draft } });
+        fireEvent.blur(input);
+        const feedback = screen.getByRole("alert");
+        expect(feedback.textContent).toBe(screen.getByTestId("invalid-copy").textContent);
+        expect(input.getAttribute("aria-invalid")).toBe("true");
+        expect(input.getAttribute("aria-describedby")).toBe(feedback.id);
+        expect(input.value).toBe(draft === "letters" ? "" : draft);
+        expect(screen.getByLabelText("Committed quantity").textContent).toBe("1");
+      }
+      fireEvent.change(input, { target: { value: "2" } });
+      input.focus();
+      fireEvent.keyDown(input, { key: "Enter" });
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(screen.getByLabelText("Committed quantity").textContent).toBe("2");
+      expect(quotePrices).not.toHaveBeenCalled();
+      expect(submitOrder).not.toHaveBeenCalled();
+    },
+  );
+
+  it("explains the existing minimum, increment and cap while retaining zero removal", () => {
+    const product: Product = { ...products[0], min: 3, increment: 2, maxQuantity: 10, stock: 20 };
+    function CartHarness() {
+      const cart = useCart();
+      return (
+        <>
+          <button onClick={() => cart.add(1)}>Seed cart</button>
+          <CartDrawer products={[product]} onClose={vi.fn()} showToast={vi.fn()} />
+        </>
+      );
+    }
+
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <QueryProvider>
+          <CartProvider products={[product]}>
+            <CartHarness />
+          </CartProvider>
+        </QueryProvider>
+      </LanguageProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Seed cart" }));
+    const input = screen.getByRole<HTMLInputElement>("spinbutton");
+    for (const [draft, value, message] of [
+      ["1", "3", "Quantity adjusted to 3. The minimum is 3, with steps of 2 above it."],
+      ["4", "5", "Quantity adjusted to 5. The minimum is 3, with steps of 2 above it."],
+      ["9999", "9", "Quantity adjusted to 9, the largest valid amount for this order."],
+    ]) {
+      fireEvent.change(input, { target: { value: draft } });
+      fireEvent.blur(input);
+      const feedback = screen.getByText(message);
+      expect(feedback.getAttribute("role")).toBe("status");
+      expect(input.getAttribute("aria-describedby")).toBe(feedback.id);
+      expect(input.value).toBe(value);
+    }
+    fireEvent.change(input, { target: { value: "-1" } });
+    fireEvent.blur(input);
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Decrease Ceylon Tea" }));
+    expect(input.value).toBe("7");
+    expect(input.hasAttribute("aria-describedby")).toBe(false);
+    fireEvent.change(input, { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Increase Ceylon Tea" }));
+    expect(input.value).toBe("9");
+
+    fireEvent.change(input, { target: { value: "4" } });
+    fireEvent.change(input, { target: { value: "7" } });
+    fireEvent.blur(input);
+    expect(input.value).toBe("7");
+    expect(input.hasAttribute("aria-describedby")).toBe(false);
+    fireEvent.change(input, { target: { value: "0" } });
+    fireEvent.blur(input);
+    expect(screen.queryByRole("spinbutton")).toBeNull();
+    expect(screen.getByText("Your cart is empty")).toBeTruthy();
+    expect(quotePrices).not.toHaveBeenCalled();
+    expect(submitOrder).not.toHaveBeenCalled();
+  });
+
   it("submits and clears a populated cart", async () => {
     vi.mocked(submitOrder).mockResolvedValue({
       ok: true,
