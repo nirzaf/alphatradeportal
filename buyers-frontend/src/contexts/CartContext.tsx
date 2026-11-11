@@ -31,6 +31,7 @@ type CartContextType = {
   checkoutLocked: boolean;
   orderReceipt: string | null;
   updateCheckoutDraft: (patch: Partial<CheckoutDraft>) => void;
+  markSubmissionUncertain: (key: string, requestId: string | null) => void;
   setPendingSubmission: (submission: PendingBuyerSubmission | null) => void;
   setCheckoutLocked: (locked: boolean) => void;
   setOrderReceipt: (orderNumber: string | null) => void;
@@ -72,6 +73,7 @@ export type PendingBuyerSubmission = {
   fingerprint: string;
   key: string;
   payload: BuyerOrderPayload;
+  uncertainOutcome?: { requestId: string | null };
 };
 
 const CartContext = createContext<CartContextType | null>(null);
@@ -216,6 +218,17 @@ export function CartProvider({
 
   const setPendingSubmission = useCallback((submission: PendingBuyerSubmission | null) => {
     setPendingSubmissionState(submission);
+  }, []);
+
+  const markSubmissionUncertain = useCallback((key: string, requestId: string | null) => {
+    setPendingSubmissionState((current) =>
+      current?.key === key
+        ? {
+            ...current,
+            uncertainOutcome: { requestId: current.uncertainOutcome?.requestId ?? requestId },
+          }
+        : current,
+    );
   }, []);
 
   const setCheckoutLocked = useCallback((locked: boolean) => {
@@ -503,6 +516,7 @@ export function CartProvider({
       orderReceipt: identityMatches ? orderReceipt : null,
       updateCheckoutDraft,
       setPendingSubmission,
+      markSubmissionUncertain,
       setCheckoutLocked,
       setOrderReceipt,
       add,
@@ -530,6 +544,7 @@ export function CartProvider({
       orderReceipt,
       updateCheckoutDraft,
       setPendingSubmission,
+      markSubmissionUncertain,
       setCheckoutLocked,
       setOrderReceipt,
       add,
