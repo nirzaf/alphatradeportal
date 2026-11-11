@@ -75,6 +75,7 @@ export default function CartDrawer({
     orderReceipt,
     updateCheckoutDraft,
     setPendingSubmission,
+    markSubmissionUncertain,
     setCheckoutLocked,
     setOrderReceipt,
     add,
@@ -388,21 +389,24 @@ export default function CartDrawer({
         cause.status >= 500 ||
         cause.status === 408 ||
         cause.status === 429;
+      if (outcomeMayBeUnknown) {
+        markSubmissionUncertain(
+          submission.key,
+          cause instanceof RequestError ? cause.requestId : null,
+        );
+        return;
+      }
       const hasRequestId = cause instanceof RequestError && Boolean(cause.requestId);
       const presentation = resolveErrorPresentation(cause, {
         operation: "write",
-        outcome: outcomeMayBeUnknown ? "unknown" : "rejected",
+        outcome: "rejected",
         language,
         fallback: hasRequestId ? "orderFailedWithReference" : "orderFailed",
-        unknownOutcomeFallback: hasRequestId
-          ? "orderOutcomeUnknownWithReference"
-          : "orderOutcomeUnknown",
+        unknownOutcomeFallback: "orderOutcomeUnknown",
       });
       setOrderError(presentation.translation);
-      if (!outcomeMayBeUnknown) {
-        setPendingSubmission(null);
-        setCheckoutLocked(false);
-      }
+      setPendingSubmission(null);
+      setCheckoutLocked(false);
     }
   }
 
@@ -805,9 +809,18 @@ export default function CartDrawer({
           onClose={requestReviewClose}
         >
           <div className="space-y-4">
-            <p className="text-xs text-slate-600" role={quotePending ? "status" : undefined}>
+            <p
+              className="text-xs text-slate-600"
+              role={
+                pendingSubmission?.uncertainOutcome ? "alert" : quotePending ? "status" : undefined
+              }
+            >
               {pendingSubmission
-                ? t("orderOutcomeUnknown")
+                ? pendingSubmission.uncertainOutcome?.requestId
+                  ? t("orderOutcomeUnknownWithReference", {
+                      requestId: pendingSubmission.uncertainOutcome.requestId,
+                    })
+                  : t("orderOutcomeUnknown")
                 : priceQuote && quoteIsCurrent
                   ? t("reviewOrderDescription", {
                       amount: formatCurrency(Number(priceQuote.total)),

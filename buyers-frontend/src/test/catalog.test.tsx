@@ -1415,91 +1415,123 @@ describe("buyer catalog and cart", () => {
     expect(screen.queryByText("2 products · 2 selling units total")).toBeNull();
   });
 
-  it("retains the exact unresolved checkout payload and key after closing and reopening the drawer", async () => {
-    vi.mocked(submitOrder).mockRejectedValueOnce(new Error("timeout")).mockResolvedValueOnce({
-      ok: true,
-      order_number: "AT-REMOUNT",
-      total: "100.00",
-      items: 1,
-      priceWarnings: [],
-    });
-    const showToast = vi.fn();
+  it.each([0, 408, 429, 503])(
+    "retains the original reference and exact retry after checkout status %i",
+    async (status) => {
+      vi.mocked(submitOrder)
+        .mockRejectedValueOnce(
+          new RequestError("timeout", status, null, null, "original-checkout-ref"),
+        )
+        .mockRejectedValueOnce(
+          new RequestError("timeout again", 503, null, null, "later-checkout-ref"),
+        )
+        .mockResolvedValueOnce({
+          ok: true,
+          order_number: "AT-REMOUNT",
+          total: "100.00",
+          items: 1,
+          priceWarnings: [],
+        });
+      const showToast = vi.fn();
 
-    function RemountHarness() {
-      const cart = useCart();
-      const [open, setOpen] = useState(true);
-      return (
-        <>
-          <button type="button" onClick={() => cart.add(1)}>
-            Seed tea
-          </button>
-          <button type="button" onClick={() => cart.add(2)}>
-            Try cart mutation
-          </button>
-          <button type="button" onClick={() => setOpen(true)}>
-            Open cart
-          </button>
-          <output data-testid="rice-quantity">{cart.getProductQty(2)}</output>
-          {open && (
-            <CartDrawer
-              products={products}
-              user={{
-                street_address: "1 Main Street",
-                city: "Kandy",
-                district: "Kandy",
-                province: "Central",
-              }}
-              onClose={() => setOpen(false)}
-              showToast={showToast}
-            />
-          )}
-        </>
+      function RemountHarness() {
+        const cart = useCart();
+        const [open, setOpen] = useState(true);
+        return (
+          <>
+            <button type="button" onClick={() => cart.add(1)}>
+              Seed tea
+            </button>
+            <button type="button" onClick={() => cart.add(2)}>
+              Try cart mutation
+            </button>
+            <button type="button" onClick={() => setOpen(true)}>
+              Open cart
+            </button>
+            <output data-testid="rice-quantity">{cart.getProductQty(2)}</output>
+            {open && (
+              <CartDrawer
+                products={products}
+                user={{
+                  street_address: "1 Main Street",
+                  city: "Kandy",
+                  district: "Kandy",
+                  province: "Central",
+                }}
+                onClose={() => setOpen(false)}
+                showToast={showToast}
+              />
+            )}
+          </>
+        );
+      }
+
+      render(<RemountHarness />, { wrapper: Providers });
+      fireEvent.click(screen.getByRole("button", { name: "Seed tea" }));
+      fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
+      await waitFor(() =>
+        expect(
+          (screen.getByRole("button", { name: /Confirm and submit order/i }) as HTMLButtonElement)
+            .disabled,
+        ).toBe(false),
       );
-    }
+      fireEvent.change(screen.getByLabelText("Delivery address"), {
+        target: { value: "Deliver to the rear entrance" },
+      });
+      fireEvent.change(screen.getByRole("textbox", { name: /Order notes/i }), {
+        target: { value: "Leave with the receiver" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: /Confirm and submit order/i }));
+      await screen.findByRole("alert");
+      const [firstPayload, firstKey] = vi.mocked(submitOrder).mock.calls[0]!;
+      expect(firstKey).toMatch(/^buyer-order-/);
 
-    render(<RemountHarness />, { wrapper: Providers });
-    fireEvent.click(screen.getByRole("button", { name: "Seed tea" }));
-    fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
-    await waitFor(() =>
+      const reviewDialog = screen.getByRole("dialog", { name: "Review your order" });
+      fireEvent.click(within(reviewDialog).getAllByRole("button", { name: "Close" }).at(-1)!);
+      const cartDialog = screen.getByRole("dialog", { name: /Shopping cart/i });
+      fireEvent.click(within(cartDialog).getByRole("button", { name: "Close" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      fireEvent.click(screen.getByRole("button", { name: "Try cart mutation" }));
+      expect(screen.getByTestId("rice-quantity").textContent).toBe("0");
+
+      fireEvent.click(screen.getByRole("button", { name: "Open cart" }));
+      const reopenedReview = await screen.findByRole("dialog", { name: "Review your order" });
+      expect(within(reopenedReview).getByRole("alert").textContent).toContain(
+        "original-checkout-ref",
+      );
       expect(
-        (screen.getByRole("button", { name: /Confirm and submit order/i }) as HTMLButtonElement)
-          .disabled,
-      ).toBe(false),
-    );
-    fireEvent.change(screen.getByLabelText("Delivery address"), {
-      target: { value: "Deliver to the rear entrance" },
-    });
-    fireEvent.change(screen.getByRole("textbox", { name: /Order notes/i }), {
-      target: { value: "Leave with the receiver" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: /Confirm and submit order/i }));
-    await screen.findByRole("alert");
-    const [firstPayload, firstKey] = vi.mocked(submitOrder).mock.calls[0]!;
-    expect(firstKey).toMatch(/^buyer-order-/);
+        (
+          within(reopenedReview).getByRole("textbox", {
+            name: /Order notes/i,
+          }) as HTMLTextAreaElement
+        ).value,
+      ).toBe("Leave with the receiver");
+      fireEvent.click(within(reopenedReview).getByRole("button", { name: "Retry same order" }));
 
-    const reviewDialog = screen.getByRole("dialog", { name: "Review your order" });
-    fireEvent.click(within(reviewDialog).getAllByRole("button", { name: "Close" }).at(-1)!);
-    const cartDialog = screen.getByRole("dialog", { name: /Shopping cart/i });
-    fireEvent.click(within(cartDialog).getByRole("button", { name: "Close" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    fireEvent.click(screen.getByRole("button", { name: "Try cart mutation" }));
-    expect(screen.getByTestId("rice-quantity").textContent).toBe("0");
-
-    fireEvent.click(screen.getByRole("button", { name: "Open cart" }));
-    const reopenedReview = await screen.findByRole("dialog", { name: "Review your order" });
-    expect(
-      (within(reopenedReview).getByRole("textbox", { name: /Order notes/i }) as HTMLTextAreaElement)
-        .value,
-    ).toBe("Leave with the receiver");
-    fireEvent.click(within(reopenedReview).getByRole("button", { name: "Retry same order" }));
-
-    await waitFor(() => expect(submitOrder).toHaveBeenCalledTimes(2));
-    expect(vi.mocked(submitOrder).mock.calls[1]?.[0]).toEqual(firstPayload);
-    expect(vi.mocked(submitOrder).mock.calls[1]?.[1]).toBe(firstKey);
-    expect(await screen.findByText("Order #AT-REMOUNT submitted successfully!")).toBeTruthy();
-    expect(screen.getByText("Awaiting review")).toBeTruthy();
-    expect(showToast).toHaveBeenCalledWith(expect.stringContaining("AT-REMOUNT"));
-  });
+      await waitFor(() => expect(submitOrder).toHaveBeenCalledTimes(2));
+      expect(vi.mocked(submitOrder).mock.calls[1]?.[0]).toEqual(firstPayload);
+      expect(vi.mocked(submitOrder).mock.calls[1]?.[1]).toBe(firstKey);
+      await waitFor(() =>
+        expect(
+          (
+            within(reopenedReview).getByRole("button", {
+              name: "Retry same order",
+            }) as HTMLButtonElement
+          ).disabled,
+        ).toBe(false),
+      );
+      expect(within(reopenedReview).getByRole("alert").textContent).toContain(
+        "original-checkout-ref",
+      );
+      expect(within(reopenedReview).queryByText(/later-checkout-ref/)).toBeNull();
+      fireEvent.click(within(reopenedReview).getByRole("button", { name: "Retry same order" }));
+      await waitFor(() => expect(submitOrder).toHaveBeenCalledTimes(3));
+      expect(vi.mocked(submitOrder).mock.calls[2]).toEqual([firstPayload, firstKey]);
+      expect(await screen.findByText("Order #AT-REMOUNT submitted successfully!")).toBeTruthy();
+      expect(screen.getByText("Awaiting review")).toBeTruthy();
+      expect(showToast).toHaveBeenCalledWith(expect.stringContaining("AT-REMOUNT"));
+    },
+  );
 
   it("reports order submission failures and keeps the cart", async () => {
     vi.mocked(submitOrder).mockRejectedValueOnce(new Error("timeout"));
