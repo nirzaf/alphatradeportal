@@ -68,6 +68,7 @@ export function cancelMyOrder(orderNumber: string, reason?: string) {
     {
       method: "POST",
       body: JSON.stringify({ reason: reason || "Cancelled by buyer" }),
+      noAutomaticRetry: true,
     },
   );
 }

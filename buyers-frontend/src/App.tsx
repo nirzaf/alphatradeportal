@@ -833,7 +833,11 @@ export function AppContent() {
           )}
           <Suspense fallback={null}>
             {activeTrackingOrder && (
-              <TrackingDrawer order={activeTrackingOrder} onClose={closeTrackingOrder} />
+              <TrackingDrawer
+                key={activeTrackingOrder.id}
+                order={activeTrackingOrder}
+                onClose={closeTrackingOrder}
+              />
             )}
           </Suspense>
           {toast && <Toast message={toast} aboveMobileNavigation />}

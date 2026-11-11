@@ -383,9 +383,19 @@ export default function BuyerOrders({
                   {t("reorderLoading")}
                 </p>
               ) : reorderQuery.isError ? (
-                <p role="alert" className="text-xs font-semibold text-red-700">
-                  {t("reorderUnavailable")}
-                </p>
+                <div className="space-y-2">
+                  <p role="alert" className="text-xs font-semibold text-red-700">
+                    {t("reorderUnavailable")}
+                  </p>
+                  <button
+                    type="button"
+                    disabled={reorderQuery.isFetching}
+                    className="min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                    onClick={() => void refreshReorderPreview()}
+                  >
+                    {t("retry")}
+                  </button>
+                </div>
               ) : (
                 <>
                   <ul className="space-y-2">
