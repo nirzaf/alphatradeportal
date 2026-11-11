@@ -583,7 +583,7 @@ export const en = {
   sellingUnitCorrectionLedgerUnverified:
     "The initialized inventory ledger does not reconcile with the product totals. Review inventory before correcting the selling unit.",
   sellingUnitCorrectionNotInitialized:
-    "This product has legacy stock without a reviewed inventory opening. Complete and review its inventory opening before correcting the selling unit.",
+    "This product has legacy stock without a reviewed inventory opening. An authorized inventory operator must complete and review the controlled opening first. Refresh this product after it is verified. This correction does not convert stock quantities.",
   sellingUnitCorrectionReadinessUnknown:
     "Inventory readiness could not be verified. Refresh the product details before correcting the selling unit.",
   sellingUnitCorrectionInitializedNotice:
