@@ -2720,7 +2720,7 @@ describe("admin application workflows", () => {
     });
     expect(
       screen.getByText(
-        "This product has legacy stock without a reviewed inventory opening. Complete and review its inventory opening before correcting the selling unit.",
+        "This product has legacy stock without a reviewed inventory opening. An authorized inventory operator must complete and review the controlled opening first. Refresh this product after it is verified. This correction does not convert stock quantities.",
       ),
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
