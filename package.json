@@ -15,7 +15,7 @@
     "globals": "17.14.0",
     "openapi-typescript": "7.13.0",
     "prettier": "3.9.6",
-    "pyright": "1.1.413",
+    "pyright": "1.1.414",
     "typescript": "^5.9.3",
     "typescript-eslint": "8.68.0"
   },
