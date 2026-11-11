@@ -3,8 +3,8 @@
 -c requirements.txt
 -r requirements.in
 diff-cover>=9.0
-pytest>=8.0
-pytest-asyncio>=0.24
+pytest>=9.2.0
+pytest-asyncio>=1.4.1.post1
 pytest-cov>=6.0
 pypdf>=5.0
-ruff==0.17.2
+ruff==0.17.4
