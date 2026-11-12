@@ -53,11 +53,15 @@ def adjustment_error(code: str, status: int = 409, *, row: int | None = None) ->
 
 
 def _validate_adjustment_lines(body: AdjustmentCreate) -> None:
-    keys = [(int(line.product_id), int(line.location_id)) for line in body.lines]
-    if len(set(keys)) != len(keys):
-        adjustment_error("DUPLICATE_LINE", 422)
-    if any(line.delta_on_hand == line.delta_non_sellable == 0 for line in body.lines):
-        adjustment_error("INPUT_INVALID", 422)
+    keys: set[tuple[int, int]] = set()
+    for index, line in enumerate(body.lines, 1):
+        key = (int(line.product_id), int(line.location_id))
+        if key in keys:
+            adjustment_error("DUPLICATE_LINE", 422, row=index)
+        keys.add(key)
+    for index, line in enumerate(body.lines, 1):
+        if line.delta_on_hand == line.delta_non_sellable == 0:
+            adjustment_error("INPUT_INVALID", 422, row=index)
     for index, line in enumerate(body.lines, 1):
         if (
             body.reason_code == "restock"
@@ -74,12 +78,15 @@ def _review_adjustment_lines(body: AdjustmentCreate, products: dict, balances: d
         product.id: [product.stock, product.non_sellable_stock] for product in products.values()
     }
     snapshots = []
-    for line in sorted(body.lines, key=lambda item: (int(item.product_id), int(item.location_id))):
+    for index, line in sorted(
+        enumerate(body.lines, 1),
+        key=lambda item: (int(item[1].product_id), int(item[1].location_id)),
+    ):
         product_id, location_id = int(line.product_id), int(line.location_id)
         product = products[product_id]
         balance = balances.get((product_id, location_id))
         if line.expected_balance_version != (balance.version if balance else 0):
-            adjustment_error("VERSION_CONFLICT")
+            adjustment_error("VERSION_CONFLICT", row=index)
         hand, reserved, non_sellable, picked = (
             getattr(balance, field) if balance else 0
             for field in ("on_hand", "reserved", "non_sellable", "picked")
@@ -91,7 +98,7 @@ def _review_adjustment_lines(body: AdjustmentCreate, products: dict, balances: d
             or not 0 <= after_non_sellable <= MAX_QUANTITY
             or after_hand < reserved + after_non_sellable
         ):
-            adjustment_error("INVENTORY_CONSERVATION_VIOLATION")
+            adjustment_error("INVENTORY_CONSERVATION_VIOLATION", row=index)
         projected[product_id][0] += line.delta_on_hand
         projected[product_id][1] += line.delta_non_sellable
         snapshots.append(
@@ -650,7 +657,7 @@ async def _finish_adjustment(
                 )
             ).all()
         }
-        for line in lines:
+        for index, line in enumerate(lines, 1):
             product = products.get(line.product_id)
             balance = balances.get((line.product_id, line.location_id))
             baseline = (
@@ -673,7 +680,7 @@ async def _finish_adjustment(
                 or (balance.version if balance else 0) != line.expected_balance_version
                 or current != baseline
             ):
-                adjustment_error("ADJUSTMENT_BASELINE_CHANGED")
+                adjustment_error("ADJUSTMENT_BASELINE_CHANGED", row=index)
         result = await post_inventory_command(
             db,
             operation_id=body.operation_id,

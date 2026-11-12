@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Dialog, useLanguage, type TranslationKey } from "@alphatrade/shared";
 import { RequestError } from "@alphatrade/shared/api";
@@ -26,6 +26,83 @@ export const actionKeys = {
   reject: "inventoryRejectCorrection",
   cancel: "inventoryCancelCorrection",
 } as const;
+
+type AdjustmentField = "reason" | "reason_code" | "delta_on_hand" | "delta_non_sellable";
+type AdjustmentIssue = {
+  message: TranslationKey;
+  field?: AdjustmentField;
+  row?: number;
+  requestId?: string | null;
+  refresh?: boolean;
+};
+const maxQuantity = 2_147_483_647;
+
+function rejection(cause: RequestError, action: AdjustmentAction): AdjustmentIssue {
+  const requestId = cause.requestId;
+  const refresh = { refresh: true, requestId };
+  const row = cause.details?.row;
+  const issueRow =
+    typeof row === "number" && Number.isInteger(row) && row >= 1 && row <= 100 ? row : undefined;
+  for (const { field, code, row } of cause.fieldErrors) {
+    if (field === "reason") {
+      return {
+        field,
+        message:
+          code === "INVALID_CHARACTERS"
+            ? "inventoryReceiptInvalidCharacters"
+            : "inventoryReceiptReasonInvalid",
+        requestId,
+      };
+    }
+    if (action === "propose") {
+      if (field === "reason_code")
+        return { field, message: "inventoryAdjustmentReasonCodeInvalid", requestId };
+      if (field === "delta_on_hand" || field === "delta_non_sellable")
+        return { field, message: "inventoryAdjustmentSignedInvalid", requestId };
+      if (field === "location_id")
+        return { ...refresh, message: "inventoryAdjustmentLocationInvalid", row };
+      if (field === "lines" || field === "product_id")
+        return { ...refresh, message: "inventoryAdjustmentBalanceRequired", row };
+    }
+    if (field === "expected_version" || field === "expected_balance_version")
+      return { ...refresh, message: "inventoryAdjustmentVersionChanged", row };
+  }
+  switch (cause.code) {
+    case "SELF_APPROVAL_FORBIDDEN":
+      return { ...refresh, message: "inventoryAdjustmentIndependentReviewer" };
+    case "ADJUSTMENT_TERMINAL":
+      return { ...refresh, message: "inventoryAdjustmentAlreadyDecided" };
+    case "ADJUSTMENT_BASELINE_CHANGED":
+      return { ...refresh, message: "inventoryAdjustmentBaselineChanged", row: issueRow };
+    case "VERSION_CONFLICT":
+      return { ...refresh, message: "inventoryAdjustmentVersionChanged", row: issueRow };
+    case "INVENTORY_DISABLED":
+      return { ...refresh, message: "inventoryTrackingDisabled" };
+    case "INVENTORY_NOT_INITIALIZED":
+      return { ...refresh, message: "inventoryAdjustmentInitialize" };
+    case "LOCATION_INVALID":
+      return { ...refresh, message: "inventoryAdjustmentLocationInvalid" };
+    case "PRODUCT_INACTIVE":
+    case "RESOURCE_NOT_FOUND":
+      return {
+        ...refresh,
+        message:
+          action === "propose" ? "inventoryAdjustmentBalanceRequired" : "inventoryReadNotFound",
+      };
+    case "INVENTORY_CONSERVATION_VIOLATION":
+    case "INVENTORY_TOTAL_RANGE":
+      return action === "propose"
+        ? { message: "inventoryAdjustmentQuantityLimit", row: issueRow, requestId }
+        : { ...refresh, message: "inventoryAdjustmentBaselineChanged", row: issueRow };
+    case "INPUT_INVALID":
+      if (issueRow && action === "propose") {
+        return { message: "inventorySignedHelp", row: issueRow, requestId };
+      }
+      break;
+  }
+  return { ...refresh, message: "inventoryCorrectionConflict", row: issueRow };
+}
+
 export default function AdjustmentDialog({
   context,
   action,
@@ -49,6 +126,7 @@ export default function AdjustmentDialog({
 }) {
   const { t } = useLanguage();
   const client = useQueryClient();
+  const errorId = useId();
   const key = ["admin", "inventory", context, "pending-adjustment"] as const;
   const [reason, setReason] = useState(saved?.body.reason ?? "");
   const [reasonCode, setReasonCode] = useState<AdjustmentCreate["reason_code"]>(
@@ -63,15 +141,16 @@ export default function AdjustmentDialog({
   const [reviewed, setReviewed] = useState(Boolean(saved));
   const [pending, setPending] = useState(false);
   const [uncertain, setUncertain] = useState(Boolean(saved));
-  const [blocked, setBlocked] = useState(false);
   const [discard, setDiscard] = useState(false);
-  const [error, setError] = useState<TranslationKey>();
+  const [error, setError] = useState<AdjustmentIssue>();
+  const blocked = Boolean(error?.refresh);
   const sealed = useRef<AdjustmentIntent | null>(saved ?? null);
   const busy = useRef(false);
   const mounted = useRef(true);
   const controller = useRef<AbortController | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const errorRef = useRef<HTMLParagraphElement>(null);
+  const form = useRef<HTMLDivElement>(null);
   const dirty = Boolean(reason || hand || pending || sealed.current);
   useEffect(() => {
     onDirtyChange?.(dirty);
@@ -96,17 +175,12 @@ export default function AdjustmentDialog({
     if (reviewed) heading.current?.focus();
   }, [reviewed]);
   useEffect(() => {
-    if (error) errorRef.current?.focus();
-  }, [error]);
+    if (!error || pending) return;
+    if (error.field) form.current?.querySelector<HTMLElement>(`[name="${error.field}"]`)?.focus();
+    else errorRef.current?.focus();
+  }, [error, pending]);
   const deltaHand = Number(hand),
     deltaNs = Number(nonSellable);
-  const validDelta =
-    /^-?\d+$/.test(hand) &&
-    /^-?\d+$/.test(nonSellable) &&
-    [deltaHand, deltaNs].every(
-      (value) => Number.isSafeInteger(value) && Math.abs(value) <= 2147483647,
-    ) &&
-    (deltaHand !== 0 || deltaNs !== 0);
   const localLines: Adjustment["lines"] =
     row && row.location_id && row.picked !== null
       ? [
@@ -131,30 +205,60 @@ export default function AdjustmentDialog({
         ]
       : [];
   const lines = saved?.lines ?? (action === "propose" ? localLines : (record?.lines ?? []));
-  function valid() {
-    if (reason.trim().length < 10 || reason.trim().length > 500 || reason.includes("\0"))
-      return false;
-    if (action !== "propose") return Boolean(record?.status === "submitted");
+  function validationIssue(): AdjustmentIssue | undefined {
+    if (reason.includes("\0"))
+      return { field: "reason", message: "inventoryReceiptInvalidCharacters" };
+    const length = [...reason.trim()].length;
+    if (length < 10 || length > 500)
+      return { field: "reason", message: "inventoryReceiptReasonInvalid" };
+    if (action !== "propose")
+      return record?.status === "submitted"
+        ? undefined
+        : {
+            message: "inventoryAdjustmentAlreadyDecided",
+            refresh: true,
+          };
     const line = lines[0];
-    return (
-      validDelta &&
-      line &&
-      row?.inventory_initialized &&
-      !row.location_is_system_unallocated &&
-      line.preview_on_hand >= 0 &&
-      line.preview_on_hand <= 2147483647 &&
-      line.preview_non_sellable >= 0 &&
-      line.preview_non_sellable <= 2147483647 &&
-      line.preview_available >= 0 &&
-      (reasonCode !== "restock" || (deltaHand === 0 && deltaNs < 0)) &&
-      (reasonCode !== "write_off" || (deltaHand < 0 && deltaHand === deltaNs))
-    );
+    if (!line || !row || row.location_is_system_unallocated)
+      return { message: "inventoryAdjustmentBalanceRequired", refresh: true };
+    if (!row.inventory_initialized)
+      return { message: "inventoryAdjustmentInitialize", refresh: true };
+    for (const [field, value] of [
+      ["delta_on_hand", hand],
+      ["delta_non_sellable", nonSellable],
+    ] as const) {
+      if (!/^-?\d+$/.test(value) || Math.abs(Number(value)) > maxQuantity)
+        return { field, message: "inventoryAdjustmentSignedInvalid" };
+    }
+    if (deltaHand === 0 && deltaNs === 0)
+      return { field: "delta_on_hand", message: "inventoryAdjustmentNonZero" };
+    if (reasonCode === "restock" && (deltaHand !== 0 || deltaNs >= 0))
+      return {
+        field: deltaHand !== 0 ? "delta_on_hand" : "delta_non_sellable",
+        message: "inventorySignedHelp",
+      };
+    if (reasonCode === "write_off" && (deltaHand >= 0 || deltaHand !== deltaNs))
+      return {
+        field: deltaHand >= 0 ? "delta_on_hand" : "delta_non_sellable",
+        message: "inventorySignedHelp",
+      };
+    if (line.preview_on_hand < 0 || line.preview_on_hand > maxQuantity)
+      return { field: "delta_on_hand", message: "inventoryAdjustmentQuantityLimit" };
+    if (line.preview_non_sellable < 0 || line.preview_non_sellable > maxQuantity)
+      return { field: "delta_non_sellable", message: "inventoryAdjustmentQuantityLimit" };
+    if (line.preview_available < 0)
+      return {
+        field: deltaHand < 0 ? "delta_on_hand" : "delta_non_sellable",
+        message: "inventoryAdjustmentQuantityLimit",
+      };
   }
   async function submit() {
     if (busy.current || blocked) return;
     if (!sealed.current) {
-      if (!reviewed || !valid()) {
-        setError("inventoryInvalid");
+      const issue = validationIssue();
+      if (!reviewed || issue) {
+        setReviewed(false);
+        setError(issue);
         return;
       }
       const common = { operation_id: crypto.randomUUID(), reason: reason.trim() };
@@ -217,16 +321,24 @@ export default function AdjustmentDialog({
         onForbidden();
         return;
       }
-      if (cause instanceof RequestError && cause.status >= 400 && cause.status < 500) {
+      if (
+        cause instanceof RequestError &&
+        cause.status >= 400 &&
+        cause.status < 500 &&
+        cause.status !== 408
+      ) {
         sealed.current = null;
         client.setQueryData(key, null);
         setUncertain(false);
         setReviewed(false);
-        setBlocked(true);
-        setError(cause.status === 409 ? "inventoryCorrectionConflict" : "inventoryInvalid");
+        const issue = rejection(cause, action);
+        setError(saved ? { ...issue, field: undefined, refresh: true } : issue);
       } else {
         setUncertain(true);
-        setError("inventoryUnknown");
+        setError({
+          message: "inventoryUnknown",
+          requestId: cause instanceof RequestError ? cause.requestId : null,
+        });
       }
     } finally {
       busy.current = false;
@@ -239,21 +351,52 @@ export default function AdjustmentDialog({
     else onClose();
   }
   const editable = !pending && !sealed.current && !blocked;
+  function edit() {
+    setError(undefined);
+    setReviewed(false);
+  }
+  function accessibility(field: AdjustmentField) {
+    return error?.field === field ? { "aria-invalid": true, "aria-describedby": errorId } : {};
+  }
+  function errorMessage(field?: AdjustmentField) {
+    if (!error || error.field !== field) return null;
+    return (
+      <p
+        id={errorId}
+        ref={field ? undefined : errorRef}
+        tabIndex={field ? undefined : -1}
+        role={field ? undefined : "alert"}
+        className="break-words rounded-xl bg-amber-50 p-3 text-sm text-amber-950"
+      >
+        {typeof error.row === "number" &&
+        Number.isInteger(error.row) &&
+        error.row >= 1 &&
+        error.row <= 100
+          ? t("inventoryAdjustmentLineError", { row: error.row, message: t(error.message) })
+          : t(error.message)}
+        {error.requestId && <> {t("readFailureReference", { requestId: error.requestId })}</>}
+      </p>
+    );
+  }
   return (
     <Dialog closeLabel={t("close")} onClose={close} title={t(actionKeys[action])}>
-      <div className="min-w-0 space-y-4">
-        <p className="text-sm text-slate-700">{t("inventoryProposalOnly")}</p>
+      <div ref={form} className="min-w-0 space-y-4">
+        {action === "propose" && (
+          <p className="text-sm text-slate-700">{t("inventoryProposalOnly")}</p>
+        )}
         {action === "propose" && (
           <>
             <label className="block text-sm font-semibold">
               {t("inventoryCorrectionReasonCode")}
               <select
                 className={control}
+                name="reason_code"
                 value={reasonCode}
                 disabled={!editable}
+                {...accessibility("reason_code")}
                 onChange={(event) => {
                   setReasonCode(event.target.value as AdjustmentCreate["reason_code"]);
-                  setReviewed(false);
+                  edit();
                 }}
               >
                 {Object.entries(reasonKeys).map(([value, key]) => (
@@ -263,28 +406,35 @@ export default function AdjustmentDialog({
                 ))}
               </select>
             </label>
+            {errorMessage("reason_code")}
             <p className="text-sm">{t("inventorySignedHelp")}</p>
             <div className="grid gap-3 sm:grid-cols-2">
-              {[
-                ["inventoryHandDelta", hand, setHand],
-                ["inventoryNsDelta", nonSellable, setNonSellable],
-              ].map(([label, value, setter]) => (
-                <label key={label as string} className="text-sm font-semibold">
-                  {t(label as TranslationKey)}
-                  <input
-                    className={control}
-                    value={value as string}
-                    name={label as string}
-                    autoComplete="off"
-                    inputMode="text"
-                    maxLength={11}
-                    disabled={!editable}
-                    onChange={(event) => {
-                      (setter as (value: string) => void)(event.target.value);
-                      setReviewed(false);
-                    }}
-                  />
-                </label>
+              {(
+                [
+                  ["delta_on_hand", "inventoryHandDelta", hand, setHand],
+                  ["delta_non_sellable", "inventoryNsDelta", nonSellable, setNonSellable],
+                ] as const
+              ).map(([field, label, value, setter]) => (
+                <div key={field}>
+                  <label className="text-sm font-semibold">
+                    {t(label)}
+                    <input
+                      className={control}
+                      value={value}
+                      name={field}
+                      autoComplete="off"
+                      inputMode="text"
+                      maxLength={11}
+                      disabled={!editable}
+                      {...accessibility(field)}
+                      onChange={(event) => {
+                        setter(event.target.value);
+                        edit();
+                      }}
+                    />
+                  </label>
+                  {errorMessage(field)}
+                </div>
               ))}
             </div>
           </>
@@ -293,29 +443,22 @@ export default function AdjustmentDialog({
           {t("inventoryReason")}
           <textarea
             className={control}
-            name="adjustmentReason"
+            name="reason"
             autoComplete="off"
             rows={3}
             minLength={10}
             maxLength={500}
             value={reason}
             disabled={!editable}
+            {...accessibility("reason")}
             onChange={(event) => {
               setReason(event.target.value);
-              setReviewed(false);
+              edit();
             }}
           />
         </label>
-        {error && (
-          <p
-            ref={errorRef}
-            tabIndex={-1}
-            role="alert"
-            className="rounded-xl bg-amber-50 p-3 text-sm text-amber-950"
-          >
-            {t(error)}
-          </p>
-        )}
+        {errorMessage("reason")}
+        {errorMessage()}
         {(reviewed || action !== "propose") && (
           <>
             <h3 ref={heading} tabIndex={-1} className="font-semibold">
@@ -335,11 +478,9 @@ export default function AdjustmentDialog({
               type="button"
               disabled={pending}
               onClick={() => {
-                if (!valid()) setError("inventoryInvalid");
-                else {
-                  setError(undefined);
-                  setReviewed(true);
-                }
+                const issue = validationIssue();
+                setError(issue);
+                if (!issue) setReviewed(true);
               }}
             >
               {t("inventoryPreview")}

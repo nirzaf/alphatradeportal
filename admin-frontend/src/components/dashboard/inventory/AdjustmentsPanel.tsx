@@ -102,7 +102,7 @@ export default function AdjustmentsPanel({
     record?: Adjustment;
     saved?: AdjustmentIntent;
   } | null>(null);
-  const [notice, setNotice] = useState(false);
+  const [notice, setNotice] = useState<Pick<Adjustment, "id" | "status">>();
   const resultHeading = useRef<HTMLHeadingElement>(null);
   const panelHeading = useRef<HTMLHeadingElement>(null);
   const [focusResult, setFocusResult] = useState<string>();
@@ -154,9 +154,13 @@ export default function AdjustmentsPanel({
         {t("inventoryAdjustments")}
       </h2>
       <p className="text-sm text-slate-700">{t("inventoryProposalOnly")}</p>
-      {notice && (
+      {notice && notice.id === state.inventoryAdjustment && (
         <p role="status" className="rounded-xl bg-slate-100 p-3 text-sm">
-          {t("inventoryCorrectionRecorded")}
+          {t(
+            notice.status === "submitted"
+              ? "inventoryCorrectionRecorded"
+              : adjustmentStatuses[notice.status],
+          )}
         </p>
       )}
       <div className="flex flex-wrap items-end gap-3">
@@ -232,7 +236,13 @@ export default function AdjustmentsPanel({
               </button>
             </>
           ) : !baseline.error ? (
-            <p className="text-sm">{t("inventoryPreviewInvalid")}</p>
+            <p className="text-sm">
+              {t(
+                stock && !stock.inventory_initialized
+                  ? "inventoryAdjustmentInitialize"
+                  : "inventoryAdjustmentBalanceRequired",
+              )}
+            </p>
           ) : null}
         </div>
       )}
@@ -365,7 +375,7 @@ export default function AdjustmentsPanel({
           }}
           onSuccess={(result) => {
             setEditor(null);
-            setNotice(true);
+            setNotice({ id: result.id, status: result.status });
             setFocusResult(result.id);
             navigate(search({ inventoryAdjustment: result.id, inventoryProposal: undefined }));
           }}

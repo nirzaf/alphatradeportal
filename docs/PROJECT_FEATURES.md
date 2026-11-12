@@ -2806,6 +2806,10 @@ Unknown writes keep the exact UUID/body in volatile session memory for manual
 retry; denied access/session changes clear sensitive state. Stale requests require
 explicit replacement after current-balance review. EN/TA/SI parity, existing dirty
 navigation guards, stable dialog/result focus and native links are preserved.
+UX-040 adds field-specific reason and signed-quantity feedback, bounded proposal
+line references and guidance for stale balances and independent review. The
+dialog retains the same operation after a timeout, and the success notice
+reports the returned proposal or decision status.
 Focused and synthetic-browser evidence and limits are in IMPLEMENTATION-CHECKLIST.md.
 Whole inventory activation/acceptance remains Partial; T022 adds count persistence and T023 adds creation/record/submit APIs; T024 now supplies application; T025 supplies the local UI.
 

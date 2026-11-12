@@ -155,6 +155,7 @@ async def test_adjustment_rejects_reserved_consumption_and_zero_lines(
     with pytest.raises(HTTPException) as error:
         await propose(value)
     assert error.value.detail["code"] == code
+    assert error.value.detail["row"] == 1
     assert await stock_facts() == before and await proposal_counts() == (0, 0, 0)
 
 
@@ -263,6 +264,7 @@ async def test_duplicate_proposal_lines_are_rejected(proposal_context, duplicate
     with pytest.raises(HTTPException) as error:
         await propose(value)
     assert error.value.status_code == 422 and error.value.detail["code"] == "DUPLICATE_LINE"
+    assert error.value.detail["row"] == 2
     assert await proposal_counts() == (0, 0, 0)
 
 
@@ -657,6 +659,88 @@ async def adjustment_state():
         ).all()
 
 
+async def test_adjustment_validation_identifies_fields_without_echoing_input(
+    api_client, proposal_context, staff_headers, approvers
+):
+    value = body(proposal_context, reason="private-reason\x00", reason_code="private-type")
+    value["lines"][0].update(location_id="private-location", delta_on_hand="private-quantity")
+    before = await stock_facts()
+    response = await api_client.post(ADJUSTMENTS, headers=staff_headers["admin"], json=value)
+    assert response.status_code == 422, response.text
+    error = response.json()
+    assert error["code"] == "INPUT_INVALID"
+    assert error["data"]["errors"] == [
+        {"field": "reason", "code": "INVALID_CHARACTERS"},
+        {"field": "reason_code"},
+        {"field": "location_id", "row": 1},
+        {"field": "delta_on_hand", "row": 1},
+    ]
+    assert "private-" not in response.text
+    assert await proposal_counts() == (0, 0, 0)
+
+    request = await http_proposal(api_client, proposal_context, staff_headers["admin"])
+    response = await api_client.post(
+        f"{ADJUSTMENTS}/{request['id']}/decision",
+        headers=approvers[0][1],
+        json=decision(reason="short", expected_version=0),
+    )
+    assert response.status_code == 422, response.text
+    assert response.json()["data"]["errors"] == [{"field": "reason"}, {"field": "expected_version"}]
+    assert await stock_facts() == before
+    assert (await adjustment_state())[0][1:3] == ("submitted", 1)
+
+
+async def test_adjustment_apply_response_loss_replays_one_committed_effect(
+    api_client, proposal_context, staff_headers, approvers
+):
+    from app.main import app
+    from httpx import ASGITransport, AsyncBaseTransport, AsyncClient, ReadTimeout
+
+    class LoseResponse(AsyncBaseTransport):
+        def __init__(self):
+            self.transport = ASGITransport(app=app, raise_app_exceptions=False)
+            self.lost = False
+
+        async def handle_async_request(self, request):
+            response = await self.transport.handle_async_request(request)
+            if not self.lost and response.status_code == 200:
+                await response.aread()
+                self.lost = True
+                raise ReadTimeout(
+                    "Synthetic committed adjustment response timeout", request=request
+                )
+            return response
+
+        async def aclose(self):
+            await self.transport.aclose()
+
+    request = await http_proposal(api_client, proposal_context, staff_headers["admin"])
+    url = f"{ADJUSTMENTS}/{request['id']}/decision"
+    value = decision()
+    before = await stock_facts()
+    async with AsyncClient(
+        transport=LoseResponse(), base_url="http://integration.test", headers=approvers[0][1]
+    ) as client:
+        with pytest.raises(ReadTimeout):
+            await client.post(url, json=value)
+        applied = await stock_facts()
+        terminal = await adjustment_state()
+        assert terminal[0][1:3] == ("applied", 2)
+        assert len(applied["commands"]) == len(before["commands"]) + 1
+        assert len(applied["movements"]) == len(before["movements"]) + 1
+        assert len(applied["legacy_adjustments"]) == len(before["legacy_adjustments"]) + 1
+        assert applied["orders"] == before["orders"]
+        assert applied["allocations"] == before["allocations"]
+        replay = await client.post(url, json=value)
+        assert replay.status_code == 200, replay.text
+        assert (
+            replay.json()["replayed"]
+            and replay.json()["decision_operation_id"] == value["operation_id"]
+        )
+        assert await stock_facts() == applied
+        assert await adjustment_state() == terminal
+
+
 @pytest.mark.parametrize("action", ["apply", "reject"])
 async def test_self_approval_denied_even_super_admin(
     api_client, proposal_context, staff_headers, action
@@ -756,6 +840,7 @@ async def test_sale_after_proposal_requires_new_proposal(
     assert (
         response.status_code == 409 and response.json()["code"] == "ADJUSTMENT_BASELINE_CHANGED"
     ), response.text
+    assert response.json()["data"]["row"] == 1
     assert await stock_facts() == before
     assert (
         await api_client.get(f"{ADJUSTMENTS}/{request['id']}", headers=staff_headers["admin"])

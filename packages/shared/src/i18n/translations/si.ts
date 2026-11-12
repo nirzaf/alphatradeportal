@@ -66,8 +66,26 @@ export const si = {
   inventoryCorrectionConflict:
     "මෙම ඉල්ලීම වත්මන් තොගය, විෂය පථය හෝ ඉල්ලීම් තත්ත්වය සමඟ ගැටේ. වාර්තාව යාවත්කාලීන කරන්න. පැරණි පදනමකට පැහැදිලි නව යෝජනාවක් අවශ්‍යය; ස්වයංක්‍රීයව නොයොදන්න.",
   inventoryCorrectionRefresh: "වසා වාර්තාව යාවත්කාලීන කරන්න",
-  inventoryCorrectionRecorded:
-    "ඉල්ලීම සටහන් කර ඇත. වත්මන් තත්ත්වය පහතින් බලන්න; ඉදිරිපත් කළ යෝජනා තොග වෙනස් කර නැත.",
+  inventoryCorrectionRecorded: "ස්වාධීන සමාලෝචනය සඳහා යෝජනාව ඉදිරිපත් කර ඇත. තොගය එලෙසම පවතී.",
+  inventoryAdjustmentReasonCodeInvalid: "ලැයිස්තුවෙන් නිවැරදි කිරීමේ හේතුවක් තෝරන්න.",
+  inventoryAdjustmentSignedInvalid:
+    "විකිණුම් ඒකක −2,147,483,647 සිට 2,147,483,647 දක්වා සලකුණු සහිත පූර්ණ සංඛ්‍යා වෙනසක් ඇතුළත් කරන්න.",
+  inventoryAdjustmentNonZero: "අවම වශයෙන් එක් ප්‍රමාණයකට ශුන්‍ය නොවන වෙනසක් ඇතුළත් කරන්න.",
+  inventoryAdjustmentQuantityLimit:
+    "නව ප්‍රමාණ සීමාව තුළ පවතින ලෙසත් වෙන් කළ තොගය ආවරණය වන ලෙසත් වෙනස්කම් සකස් කරන්න.",
+  inventoryAdjustmentBalanceRequired: "සක්‍රිය භෞතික බඳුනක පවතින නිෂ්පාදන ශේෂයක් තෝරන්න.",
+  inventoryAdjustmentLocationInvalid:
+    "මෙම නිවැරදි කිරීම සඳහා මේ බඳුන තවදුරටත් ලබාගත නොහැක. සක්‍රිය භෞතික බඳුනක් තෝරන්න.",
+  inventoryAdjustmentInitialize: "නිවැරදි කිරීමක් යෝජනා කිරීමට පෙර නිෂ්පාදනයේ තොගය ආරම්භ කරන්න.",
+  inventoryAdjustmentVersionChanged:
+    "ශේෂයේ හෝ යෝජනාවේ අනුවාදය වෙනස් වී ඇත. ඉදිරියට යාමට පෙර වාර්තාව යාවත්කාලීන කර සමාලෝචනය කරන්න.",
+  inventoryAdjustmentBaselineChanged:
+    "ඉදිරිපත් කිරීමෙන් පසු තොගය, විකිණුම් ඒකක හෝ බඳුන වෙනස් වී ඇත. වත්මන් ශේෂය සමාලෝචනය කර නව යෝජනාවක් සකස් කරන්න.",
+  inventoryAdjustmentIndependentReviewer:
+    "වෙනත් බලයලත් සමාලෝචකයෙකු මෙම යෝජනාව යෙදිය යුතුය හෝ ප්‍රතික්ෂේප කළ යුතුය.",
+  inventoryAdjustmentAlreadyDecided:
+    "මෙම යෝජනාව පිළිබඳ තීරණය දැනටමත් ගෙන ඇත. වත්මන් තත්ත්වය බැලීමට යාවත්කාලීන කරන්න.",
+  inventoryAdjustmentLineError: "පේළිය {row} · {message}",
   inventoryCorrectionStatus: "යෝජනා තත්ත්වය",
   inventoryCorrectionSubmitted: "ඉදිරිපත් කර ඇත — සමාලෝචනය අපේක්ෂිතය",
   inventoryCorrectionApplied: "තොගයට යොදා ඇත",
