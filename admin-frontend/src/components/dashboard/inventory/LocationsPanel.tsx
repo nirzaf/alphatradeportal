@@ -11,6 +11,7 @@ import {
   type LocationCreate,
 } from "@/api/inventory";
 import { readAdminQuery, updateAdminQuery, type AdminQueryUpdate } from "../adminDashboardQuery";
+import { canRetainInventoryRead, InventoryError } from "./inventoryUi";
 
 const control =
   "min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-60";
@@ -107,7 +108,8 @@ export default function LocationsPanel({ context, writable, onDirtyChange }: Pro
     void client.cancelQueries({ queryKey: ["admin", "inventory", context] });
     client.removeQueries({ queryKey: ["admin", "inventory", context] });
   }, [blocked, client, context]);
-  const parent = query.data?.parent;
+  const data = canRetainInventoryRead(query.error) ? query.data : undefined;
+  const parent = data?.parent;
   const nextKind = parent ? (parent.kind === "bin" ? null : childKind[parent.kind]) : "warehouse";
   const mayCreate =
     writable &&
@@ -202,17 +204,17 @@ export default function LocationsPanel({ context, writable, onDirtyChange }: Pro
         )}
       </form>
       {query.isPending && <p role="status">{t("loading")}</p>}
-      {query.isError && <p role="alert">{t("locationUnavailable")}</p>}
+      <InventoryError error={query.error} stale={Boolean(data)} fallback="locationUnavailable" />
       {parent?.is_system_unallocated && (
         <p className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
           {t("locationVirtual")}
         </p>
       )}
-      {query.data && (
+      {data && (
         <>
-          {!query.data.rows.length && <p>{t("locationEmpty")}</p>}
+          {!query.isError && !data.rows.length && <p>{t("locationEmpty")}</p>}
           <ul className="grid min-w-0 gap-3 md:grid-cols-2">
-            {query.data.rows.map((node) => (
+            {data.rows.map((node) => (
               <li
                 key={node.id}
                 className="min-w-0 space-y-2 rounded-xl border border-slate-200 bg-white p-4"
@@ -248,7 +250,7 @@ export default function LocationsPanel({ context, writable, onDirtyChange }: Pro
           <Pagination
             page={state.locationPage}
             pageSize={25}
-            totalCount={query.data.total_count}
+            totalCount={data.total_count}
             disabled={query.isFetching}
             onPageChange={(page) => update({ locationPage: page })}
           />

@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLanguage } from "@alphatrade/shared";
 import { getLocations, type InventoryLocation } from "@/api/inventory";
-import { button, control, InventoryError, denied } from "./inventoryUi";
+import { button, canRetainInventoryRead, control, InventoryError, denied } from "./inventoryUi";
 
 export default function LocationPicker({
   context,
@@ -48,10 +48,11 @@ export default function LocationPicker({
     if (denied(query.error)) onForbidden();
   }, [query.error, onForbidden]);
   if (denied(query.error)) return <InventoryError error={query.error} />;
+  const data = canRetainInventoryRead(query.error) ? query.data : undefined;
   return (
     <div className="min-w-0 space-y-2 rounded-xl border border-slate-200 p-3">
       <p className="text-sm font-semibold">{t("inventoryDestination")}</p>
-      <InventoryError error={query.error} />
+      <InventoryError error={query.error} stale={Boolean(!chosen && data)} />
       {query.isPending && query.isFetching && <p role="status">{t("loading")}</p>}
       {chosen ? (
         <>
@@ -73,11 +74,10 @@ export default function LocationPicker({
           </button>
         </>
       ) : (
-        !denied(query.error) &&
-        query.data && (
+        data && (
           <>
             <p className="break-words text-sm text-slate-600">
-              {query.data.parent?.path.join(" / ") ?? t("locationRoots")}
+              {data.parent?.path.join(" / ") ?? t("locationRoots")}
             </p>
             <label className="block text-sm">
               {t("inventoryChooseLocation")}
@@ -89,7 +89,7 @@ export default function LocationPicker({
                 aria-describedby={error ? errorId : undefined}
                 value=""
                 onChange={(event) => {
-                  const node = query.data?.rows.find((row) => row.id === event.target.value);
+                  const node = data.rows.find((row) => row.id === event.target.value);
                   if (!node) return;
                   if (node.kind === "bin") {
                     setChosen(node);
@@ -102,7 +102,7 @@ export default function LocationPicker({
                 }}
               >
                 <option value="">{t("inventoryChooseLocation")}</option>
-                {query.data.rows
+                {data.rows
                   .filter((node) => node.active && !node.is_system_unallocated)
                   .map((node) => (
                     <option key={node.id} value={node.id}>
@@ -111,9 +111,10 @@ export default function LocationPicker({
                   ))}
               </select>
             </label>
-            {!query.data.rows.some((node) => node.active && !node.is_system_unallocated) && (
-              <p className="text-sm">{t("inventoryNoBins")}</p>
-            )}
+            {!query.isError &&
+              !data.rows.some((node) => node.active && !node.is_system_unallocated) && (
+                <p className="text-sm">{t("inventoryNoBins")}</p>
+              )}
             <div className="flex flex-wrap gap-2">
               {parent && (
                 <button
@@ -121,7 +122,7 @@ export default function LocationPicker({
                   type="button"
                   disabled={disabled}
                   onClick={() => {
-                    setParent(query.data?.parent?.parent_id ?? undefined);
+                    setParent(data.parent?.parent_id ?? undefined);
                     setPage(1);
                   }}
                 >
@@ -138,7 +139,7 @@ export default function LocationPicker({
                   {t("paginationPrevious")}
                 </button>
               )}
-              {query.data.total_count > page * query.data.limit && (
+              {data.total_count > page * data.limit && (
                 <button
                   className={button}
                   type="button"
@@ -152,7 +153,7 @@ export default function LocationPicker({
           </>
         )
       )}
-      {query.isError && !denied(query.error) && (
+      {query.isError && (
         <button
           className={button}
           type="button"

@@ -210,6 +210,7 @@ afterEach(() => {
 async function openTransfer(
   name = "Transfer free stock",
   values: { quantity?: string; reason?: string; reference?: string } = {},
+  review = true,
 ) {
   fireEvent.click(await screen.findByRole("button", { name }));
   const dialog = await screen.findByRole("dialog", { name });
@@ -233,8 +234,10 @@ async function openTransfer(
   fireEvent.change(within(dialog).getByLabelText("Reason (10–500 characters)"), {
     target: { value: values.reason ?? "Documented transfer for shelf replenishment" },
   });
-  fireEvent.click(within(dialog).getByRole("button", { name: "Refresh and review preview" }));
-  await within(dialog).findByRole("heading", { name: "Versioned preview" });
+  if (review) {
+    fireEvent.click(within(dialog).getByRole("button", { name: "Refresh and review preview" }));
+    await within(dialog).findByRole("heading", { name: "Versioned preview" });
+  }
   return dialog;
 }
 
@@ -252,6 +255,41 @@ describe("T018 inventory interface", () => {
     await screen.findByRole("heading", { name: "Inventory" });
     expect(screen.queryByRole("heading", { name: "Low-stock staff alerts" })).toBeNull();
     expect(mocks.lowStockSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it("labels stale low-stock recipient settings and hides them after access is denied", async () => {
+    mocks.lowStockManage = true;
+    mocks.lowStockSettings.mockResolvedValue({
+      version: 1,
+      selectedRecipients: [],
+      eligibleRecipients: [
+        {
+          id: "12",
+          displayName: "Sam Catalog",
+          role: "catalog_staff",
+          status: "active",
+          eligible: true,
+        },
+      ],
+      eligibleTruncated: false,
+    });
+    const { cache } = mount();
+    await screen.findByRole("checkbox", { name: /Sam Catalog/ });
+    mocks.lowStockSettings.mockRejectedValueOnce(
+      new RequestError("Temporary failure", 503, null, null, "alerts-503"),
+    );
+    await cache.invalidateQueries({
+      predicate: ({ queryKey }) => queryKey.includes("low-stock-alerts"),
+    });
+    expect((await screen.findByText(/Showing the last authorized result/)).textContent).toContain(
+      "Reference: alerts-503",
+    );
+    expect(screen.getByRole("checkbox", { name: /Sam Catalog/ })).toBeTruthy();
+    expect(mocks.updateLowStockSettings).not.toHaveBeenCalled();
+    mocks.lowStockSettings.mockRejectedValueOnce(new RequestError("Denied", 403));
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await screen.findByText(/You do not have access to this section/);
+    expect(screen.queryByRole("checkbox", { name: /Sam Catalog/ })).toBeNull();
   });
 
   it("keeps the Admin dirty guard active when another inventory tab mounts", async () => {
@@ -358,6 +396,85 @@ describe("T018 inventory interface", () => {
     );
     expect(invalidation).toHaveBeenCalled();
   });
+  it("rejects a same-bin transfer before requesting a preview", async () => {
+    mocks.balances.mockResolvedValue(page([{ ...balance, location_id: "204" }]));
+    mount();
+    const dialog = within(await openTransfer(undefined, {}, false));
+    const reads = mocks.balances.mock.calls.length;
+    fireEvent.click(dialog.getByRole("button", { name: "Refresh and review preview" }));
+    await dialog.findByText(/destination bin different from the source/);
+    expect(mocks.balances).toHaveBeenCalledTimes(reads);
+    expect(mocks.transfer).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["missing source", /no current source balance/],
+    ["invalid destination", /Choose an active physical bin/],
+    ["uninitialized product", /Initialize this product’s inventory before transferring stock/],
+  ] as const)("explains a transfer preview blocked by %s", async (failure, message) => {
+    mount();
+    const dialog = within(await openTransfer(undefined, {}, false));
+    if (failure === "invalid destination") {
+      mocks.locations.mockRejectedValueOnce(new RequestError("missing bin", 404));
+    } else {
+      mocks.balances.mockImplementation(async ({ location_id }) => {
+        if (location_id === "204" || (location_id === "104" && failure === "missing source")) {
+          return page([]);
+        }
+        return page([{ ...balance, inventory_initialized: failure !== "uninitialized product" }]);
+      });
+    }
+    fireEvent.click(dialog.getByRole("button", { name: "Refresh and review preview" }));
+    await dialog.findByText(message);
+    expect(dialog.getByRole("button", { name: "Confirm stock operation" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    expect(mocks.transfer).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["sellable", /fewer free sellable units/],
+    ["non_sellable", /fewer non-sellable units/],
+  ] as const)(
+    "explains insufficient %s stock without posting a transfer",
+    async (state, message) => {
+      mount();
+      const dialog = within(await openTransfer(undefined, { quantity: "21" }, false));
+      fireEvent.change(dialog.getByLabelText("Stock state"), { target: { value: state } });
+      fireEvent.click(dialog.getByRole("button", { name: "Refresh and review preview" }));
+      await dialog.findByRole("heading", { name: "Versioned preview" });
+      fireEvent.click(dialog.getByRole("button", { name: "Confirm stock operation" }));
+      await dialog.findByText(message);
+      expect(mocks.transfer).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    [409, "INVENTORY_DISABLED", /Stock operations are disabled/],
+    [
+      409,
+      "INVENTORY_NOT_INITIALIZED",
+      /Initialize this product’s inventory before transferring stock/,
+    ],
+    [409, "INSUFFICIENT_FREE_STOCK", /fewer free sellable units/],
+    [422, "LOCATION_INVALID", /Check the source and destination and refresh/],
+  ] as const)(
+    "uses the safe transfer code %s %s and invalidates the preview",
+    async (status, code, message) => {
+      mocks.transfer.mockRejectedValueOnce(
+        new RequestError("untrusted error details", status, code),
+      );
+      mount();
+      const dialog = within(await openTransfer());
+      const confirm = dialog.getByRole("button", { name: "Confirm stock operation" });
+      fireEvent.click(confirm);
+      await dialog.findByText(message);
+      expect(confirm).toHaveProperty("disabled", true);
+      expect(dialog.queryByText("untrusted error details")).toBeNull();
+      expect(mocks.transfer).toHaveBeenCalledTimes(1);
+    },
+  );
   it("history_redacts_unreadable_order_navigation", async () => {
     const { rerender } = mount("/?section=inventory&inventoryTab=movements");
     await screen.findByText(/Synthetic operator/);
@@ -393,26 +510,91 @@ describe("T018 inventory interface", () => {
       expect(screen.getByTestId("url").textContent).toContain("inventoryProduct=101"),
     );
   });
-  it("retains the exact unresolved intent through close and navigation without automatic replay", async () => {
-    mocks.transfer.mockRejectedValueOnce(new RequestError("lost response"));
+
+  it("shows one stale notice with a support reference for a temporary balance refresh failure", async () => {
     mount();
-    let dialog = await openTransfer();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Confirm stock operation" }));
-    await within(dialog).findByText(/The result is unknown/);
-    const original = mocks.transfer.mock.calls[0][0];
-    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
-    const confirm = await screen.findByRole("dialog", { name: "Close stock operation?" });
-    fireEvent.click(within(confirm).getAllByRole("button", { name: "Close" }).at(-1)!);
-    await screen.findByRole("button", { name: "Resume exact request" });
-    fireEvent.click(screen.getByRole("button", { name: "Leave inventory test" }));
-    fireEvent.click(screen.getByRole("button", { name: "Back test" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Resume exact request" }));
-    dialog = await screen.findByRole("dialog", { name: "Transfer free stock" });
-    expect(mocks.transfer).toHaveBeenCalledTimes(1);
-    fireEvent.click(within(dialog).getByRole("button", { name: "Retry exact request" }));
-    await screen.findByText(/Stock operation recorded/);
-    expect(mocks.transfer.mock.calls[1][0]).toEqual(original);
+    await screen.findByRole("heading", { name: "Ten-piece product" });
+    mocks.balances.mockRejectedValueOnce(
+      new RequestError("internal detail", 503, null, null, "trace-503"),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    const notice = await screen.findByText(/Showing the last authorized result/);
+    expect(notice.getAttribute("role")).toBe("status");
+    expect(notice.textContent).toContain("Reference: trace-503");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Ten-piece product" })).toBeTruthy();
+    expect(screen.queryByText("internal detail")).toBeNull();
   });
+
+  it.each([
+    [422, /inventory request is invalid/],
+    [404, /selected inventory record is unavailable/],
+  ] as const)(
+    "distinguishes the inventory read failure %s from an empty or current result",
+    async (status, message) => {
+      mount();
+      await screen.findByRole("heading", { name: "Ten-piece product" });
+      mocks.balances.mockRejectedValueOnce(
+        new RequestError("request details", status, null, null, "read-reference"),
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+      const alert = await screen.findByRole("alert");
+      expect(alert.textContent).toMatch(message);
+      expect(alert.textContent).toContain("Reference: read-reference");
+      expect(screen.queryByRole("heading", { name: "Ten-piece product" })).toBeNull();
+      expect(screen.queryByText("No matching inventory records.")).toBeNull();
+    },
+  );
+
+  it("never retains a previous principal's stock when the new principal's first read fails", async () => {
+    const { cache, rerender } = mount();
+    await screen.findByRole("heading", { name: "Ten-piece product" });
+    mocks.principal = "stock-B";
+    mocks.balances.mockRejectedValue(new RequestError("new session read failed"));
+    rerender(
+      <QueryClientProvider client={cache}>
+        <LanguageProvider>
+          <MemoryRouter initialEntries={["/?section=inventory&inventoryTab=balances"]}>
+            <Harness />
+          </MemoryRouter>
+        </LanguageProvider>
+      </QueryClientProvider>,
+    );
+    expect((await screen.findByRole("alert")).textContent).toMatch(
+      /Inventory data could not be loaded/,
+    );
+    expect(screen.queryByRole("heading", { name: "Ten-piece product" })).toBeNull();
+    expect(screen.queryByText(/Showing the last authorized result/)).toBeNull();
+    expect(
+      cache
+        .getQueriesData({ queryKey: ["admin", "inventory"] })
+        .some(([key]) => String(key[2]).includes("stock-A")),
+    ).toBe(false);
+  });
+
+  it.each([0, 408])(
+    "retains the exact unresolved intent (%s) through close and navigation without automatic replay",
+    async (status) => {
+      mocks.transfer.mockRejectedValueOnce(new RequestError("lost response", status));
+      mount();
+      let dialog = await openTransfer();
+      fireEvent.click(within(dialog).getByRole("button", { name: "Confirm stock operation" }));
+      await within(dialog).findByText(/The result is unknown/);
+      const original = mocks.transfer.mock.calls[0][0];
+      fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      const confirm = await screen.findByRole("dialog", { name: "Close stock operation?" });
+      fireEvent.click(within(confirm).getAllByRole("button", { name: "Close" }).at(-1)!);
+      await screen.findByRole("button", { name: "Resume exact request" });
+      fireEvent.click(screen.getByRole("button", { name: "Leave inventory test" }));
+      fireEvent.click(screen.getByRole("button", { name: "Back test" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Resume exact request" }));
+      dialog = await screen.findByRole("dialog", { name: "Transfer free stock" });
+      expect(mocks.transfer).toHaveBeenCalledTimes(1);
+      fireEvent.click(within(dialog).getByRole("button", { name: "Retry exact request" }));
+      await screen.findByText(/Stock operation recorded/);
+      expect(mocks.transfer.mock.calls[1][0]).toEqual(original);
+    },
+  );
   it("gates commands independently from location management and support mode", async () => {
     mocks.support = true;
     mount();

@@ -12,7 +12,13 @@ import {
   type ReturnResult,
 } from "@/api/physicalReturns";
 import PhysicalReturnForm, { actionLabel, type ReturnFormScope } from "./PhysicalReturnForm";
-import { button, denied, InventoryError, UnitBasis } from "../inventory/inventoryUi";
+import {
+  button,
+  canRetainInventoryRead,
+  denied,
+  InventoryError,
+  UnitBasis,
+} from "../inventory/inventoryUi";
 
 type Saved = { command: ReturnCommand; attempted: boolean; rejected: boolean };
 type Props = {
@@ -136,9 +142,10 @@ function Returns({
     void client.cancelQueries({ queryKey: prefix });
     client.removeQueries({ queryKey: prefix });
   }, [client, prefix]);
+  const accessError = [list.error, detail.error, receipts.error].find(denied);
   useEffect(() => {
-    if ([list.error, detail.error, receipts.error].some(denied)) failClosed();
-  }, [list.error, detail.error, receipts.error, failClosed]);
+    if (accessError) failClosed();
+  }, [accessError, failClosed]);
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -213,7 +220,9 @@ function Returns({
     setResult(null);
     setForm(scope);
   }
-  const record = detail.data;
+  const listData = canRetainInventoryRead(list.error) ? list.data : undefined;
+  const record = canRetainInventoryRead(detail.error) ? detail.data : undefined;
+  const receiptData = canRetainInventoryRead(receipts.error) ? receipts.data : undefined;
   const canAct = Boolean(
     record &&
     detail.isSuccess &&
@@ -226,6 +235,7 @@ function Returns({
   );
   const received = record?.lines.reduce((sum, row) => sum + row.received_quantity, 0) ?? 0;
   const disposed = record?.lines.reduce((sum, row) => sum + row.disposed_quantity, 0) ?? 0;
+  if (accessError) return <InventoryError error={accessError} />;
   if (forbidden) return <p role="alert">{t("accessForbidden")}</p>;
   return (
     <section
@@ -255,7 +265,7 @@ function Returns({
       <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
         {t("physicalReturnFinancialNotice")}
       </p>
-      <InventoryError error={list.error} />
+      <InventoryError error={list.error} stale={Boolean(listData)} />
       {list.isPending && <p role="status">{t("loading")}</p>}
       {receive && !form && !saved && (
         <button
@@ -267,8 +277,8 @@ function Returns({
           {t("physicalReturnAuthorize")}
         </button>
       )}
-      {list.data?.rows.length === 0 && <p>{t("physicalReturnEmpty")}</p>}
-      {list.data?.rows.map((row) => (
+      {!list.isError && listData?.rows.length === 0 && <p>{t("physicalReturnEmpty")}</p>}
+      {listData?.rows.map((row) => (
         <div
           className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 p-3"
           key={row.id}
@@ -293,16 +303,16 @@ function Returns({
           </button>
         </div>
       ))}
-      {list.data && (
+      {listData && (
         <Pagination
           page={page}
-          pageSize={list.data.limit}
-          totalCount={list.data.total_count}
+          pageSize={listData.limit}
+          totalCount={listData.total_count}
           disabled={busy || Boolean(saved) || formDirty || list.isFetching}
           onPageChange={setPage}
         />
       )}
-      <InventoryError error={detail.error} />
+      <InventoryError error={detail.error} stale={Boolean(record)} />
       {selected && detail.isPending && <p role="status">{t("loading")}</p>}
       {record && (
         <div className="space-y-3 rounded-xl border border-slate-200 p-3">
@@ -363,10 +373,12 @@ function Returns({
           </div>
           {received !== disposed && <p className="text-sm">{t("physicalReturnNotInspected")}</p>}
           <h5 className="font-semibold">{t("physicalReturnReceiptHistory")}</h5>
-          <InventoryError error={receipts.error} />
+          <InventoryError error={receipts.error} stale={Boolean(receiptData)} />
           {receipts.isPending && <p role="status">{t("loading")}</p>}
-          {receipts.data?.rows.length === 0 && <p>{t("physicalReturnNoReceipts")}</p>}
-          {receipts.data?.rows.map((line) => (
+          {!receipts.isError && receiptData?.rows.length === 0 && (
+            <p>{t("physicalReturnNoReceipts")}</p>
+          )}
+          {receiptData?.rows.map((line) => (
             <div className="space-y-2 rounded-xl border border-slate-200 p-3 text-sm" key={line.id}>
               <p className="break-words">
                 {t("physicalReturnReceiptRemaining", {
@@ -400,11 +412,11 @@ function Returns({
                 ))}
             </div>
           ))}
-          {receipts.data && (
+          {receiptData && (
             <Pagination
               page={receiptPage}
-              pageSize={receipts.data.limit}
-              totalCount={receipts.data.total_count}
+              pageSize={receiptData.limit}
+              totalCount={receiptData.total_count}
               disabled={busy || Boolean(saved) || formDirty || receipts.isFetching}
               onPageChange={setReceiptPage}
             />

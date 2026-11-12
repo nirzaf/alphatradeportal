@@ -482,6 +482,25 @@ describe("T025 explicit counts and review", () => {
       expect(screen.queryByRole("button", { name })).toBeNull();
     expect(screen.queryByRole("link", { name: "Start a new count" })).toBeNull();
   });
+  it("hides cached counts when a detail denial follows a temporary list failure", async () => {
+    submitted();
+    mount();
+    await screen.findByText(/Submitted observations are locked/);
+    mocks.list.mockRejectedValueOnce(new RequestError("List unavailable", 503));
+    let rejectDetail!: (reason: unknown) => void;
+    mocks.detail.mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          rejectDetail = reject;
+        }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await screen.findByText(/Showing the last authorized result/);
+    rejectDetail(new RequestError("Detail denied", 403));
+    await screen.findByText(/You do not have access to this section/);
+    expect(screen.queryByText(current.reason)).toBeNull();
+    expect(screen.queryByText(/Submitted observations are locked/)).toBeNull();
+  });
   it("lost_authority_hides_cached_count_and_discards_private_pending_intent", async () => {
     submitted();
     mocks.user = 15;

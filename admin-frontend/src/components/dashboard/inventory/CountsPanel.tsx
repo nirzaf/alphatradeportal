@@ -12,7 +12,7 @@ import CountDialog, {
   type CountIntent,
 } from "./CountDialog";
 import CountReview from "./CountReview";
-import { button, control, denied, InventoryError } from "./inventoryUi";
+import { button, canRetainInventoryRead, control, denied, InventoryError } from "./inventoryUi";
 
 export const countStatuses = {
   open: "inventoryCountOpen",
@@ -85,10 +85,10 @@ export default function CountsPanel({
   const heading = useRef<HTMLHeadingElement>(null),
     resultHeading = useRef<HTMLHeadingElement>(null);
   const [focus, setFocus] = useState<string>();
-  const error = list.error || detail.error;
+  const accessError = [list.error, detail.error].find(denied);
   useEffect(() => {
-    if (denied(error)) onForbidden();
-  }, [error, onForbidden]);
+    if (accessError) onForbidden();
+  }, [accessError, onForbidden]);
   useEffect(() => {
     if (!editor && focus && (focus === "panel" || detail.data?.id === focus)) {
       (focus === "panel" ? heading : resultHeading).current?.focus();
@@ -107,6 +107,7 @@ export default function CountsPanel({
     if (state.inventoryCount) void detail.refetch();
   }
   const record = detail.data;
+  const listData = canRetainInventoryRead(list.error) ? list.data : undefined;
   const subject = user ? String(user.id) : null;
   const owner = Boolean(subject && subject === record?.created_by);
   const independent = Boolean(
@@ -146,7 +147,7 @@ export default function CountsPanel({
     navigate(search({ inventoryCount: id, inventoryCountNew: undefined }));
     void list.refetch();
   }
-  if (denied(error)) return <InventoryError error={error} />;
+  if (accessError) return <InventoryError error={accessError} />;
   return (
     <section className="min-w-0 space-y-4" aria-label={t("inventoryCounts")}>
       <h2 ref={heading} tabIndex={-1} className="font-semibold">
@@ -208,7 +209,8 @@ export default function CountsPanel({
           </a>
         </p>
       )}
-      <InventoryError error={error} />
+      <InventoryError error={list.error} stale={Boolean(listData)} />;
+      <InventoryError error={detail.error} />
       {saved.data && (
         <div role="status" className="space-y-2 rounded-xl bg-amber-50 p-3 text-sm">
           <p>
@@ -249,10 +251,10 @@ export default function CountsPanel({
         </div>
       )}
       {list.isPending && <p role="status">{t("loading")}</p>}
-      {list.data && (
+      {listData && (
         <>
           <ul className="space-y-2">
-            {list.data.rows.map((row) => {
+            {listData.rows.map((row) => {
               const url = search({ inventoryCount: row.id, inventoryCountNew: undefined });
               return (
                 <li className="min-w-0 rounded-xl border p-3" key={row.id}>
@@ -270,11 +272,11 @@ export default function CountsPanel({
               );
             })}
           </ul>
-          {!list.data.rows.length && <p>{t("inventoryEmpty")}</p>}
+          {!list.isError && !listData.rows.length && <p>{t("inventoryEmpty")}</p>}
           <Pagination
             page={state.inventoryPage}
-            pageSize={list.data.limit}
-            totalCount={list.data.total_count}
+            pageSize={listData.limit}
+            totalCount={listData.total_count}
             disabled={list.isFetching}
             onPageChange={(page) => navigate(search({ inventoryPage: page }))}
           />

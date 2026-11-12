@@ -6,7 +6,7 @@ import { getBalances, type InventoryBalanceRow } from "@/api/inventory";
 import { readAdminQuery, updateAdminQuery } from "../adminDashboardQuery";
 import InventoryFilters from "./InventoryFilters";
 import StockCommandDialog, { type PendingInventoryCommand } from "./StockCommandDialog";
-import { button, denied, InventoryError, UnitBasis } from "./inventoryUi";
+import { button, canRetainInventoryRead, denied, InventoryError, UnitBasis } from "./inventoryUi";
 
 export default function BalancesPanel({
   context,
@@ -64,6 +64,7 @@ export default function BalancesPanel({
     navigate({ pathname: route.pathname, search: `?${historySearch(id)}` });
   };
   if (denied(query.error)) return <InventoryError error={query.error} />;
+  const data = canRetainInventoryRead(query.error) ? query.data : undefined;
   return (
     <section aria-label={t("inventoryBalances")} className="min-w-0 space-y-4">
       <p className="text-sm text-slate-600">{t("inventoryQuantitiesHelp")}</p>
@@ -96,13 +97,12 @@ export default function BalancesPanel({
       )}
       {recorded && <p role="status">{t("inventoryRecorded")}</p>}
       {query.isPending && <p role="status">{t("loading")}</p>}
-      <InventoryError error={query.error} />
-      {query.isError && query.data && <p role="status">{t("inventoryStale")}</p>}
-      {query.data && (
+      <InventoryError error={query.error} stale={Boolean(data)} />
+      {data && (
         <>
-          {!query.data.rows.length && <p>{t("inventoryEmpty")}</p>}
+          {!query.isError && !data.rows.length && <p>{t("inventoryEmpty")}</p>}
           <ul className="grid min-w-0 gap-3 lg:grid-cols-2">
-            {query.data.rows.map((row) => (
+            {data.rows.map((row) => (
               <li
                 key={`${row.product_id}-${row.location_id ?? "legacy"}`}
                 className="min-w-0 space-y-3 rounded-2xl border border-slate-200 bg-white p-4"
@@ -219,8 +219,8 @@ export default function BalancesPanel({
           </ul>
           <Pagination
             page={state.inventoryPage}
-            pageSize={query.data.limit}
-            totalCount={query.data.total_count}
+            pageSize={data.limit}
+            totalCount={data.total_count}
             disabled={query.isFetching}
             onPageChange={(page) =>
               navigate({

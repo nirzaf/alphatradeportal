@@ -112,10 +112,31 @@ export const en = {
   inventoryInvalid:
     "Check IDs, quantities, reference and reason. Use paired UTC dates in order, up to 366 days.",
   inventoryUnavailable: "Inventory data could not be loaded. Refresh to retry.",
+  inventoryReadInvalid:
+    "The inventory request is invalid. Review your selection and filters, then try again.",
+  inventoryReadNotFound:
+    "The selected inventory record is unavailable. Refresh or choose another record.",
   inventoryStale: "Refresh failed. Showing the last authorized result; verify before acting.",
   inventoryEmpty: "No matching inventory records.",
   inventoryReceipt: "Receive stock",
   inventoryTransfer: "Transfer free stock",
+  inventoryTransferSameBin: "Choose a destination bin different from the source bin.",
+  inventoryTransferInvalidDestination:
+    "This destination is unavailable. Choose an active physical bin.",
+  inventoryTransferInitializeProduct:
+    "Initialize this product’s inventory before transferring stock.",
+  inventoryTransferMissingSource:
+    "There is no current source balance for this product. Refresh balances and select another source.",
+  inventoryTransferInsufficientSellable:
+    "The source has fewer free sellable units than requested. Enter a smaller quantity and review the preview.",
+  inventoryTransferInsufficientNonSellable:
+    "The source has fewer non-sellable units than requested. Enter a smaller quantity and review the preview.",
+  inventoryTransferLocationChanged:
+    "A transfer location is unavailable. Check the source and destination and refresh the preview.",
+  inventoryTransferReviewRequired:
+    "Refresh and review the preview before confirming this transfer.",
+  inventoryTransferRejected:
+    "The transfer was rejected. Review the transfer details and refresh the preview.",
   inventoryDestination: "Destination bin",
   inventorySource: "Source bin",
   inventoryChooseLocation: "Choose the next location level",

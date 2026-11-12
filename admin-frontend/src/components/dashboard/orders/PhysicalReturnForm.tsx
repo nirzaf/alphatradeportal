@@ -10,7 +10,14 @@ import {
 } from "@/api/physicalReturns";
 import { getBalances, type InventoryLocation } from "@/api/inventory";
 import LocationPicker from "../inventory/LocationPicker";
-import { button, control, denied, InventoryError, UnitBasis } from "../inventory/inventoryUi";
+import {
+  button,
+  canRetainInventoryRead,
+  control,
+  denied,
+  InventoryError,
+  UnitBasis,
+} from "../inventory/inventoryUi";
 
 export type ReturnFormScope =
   | { action: "authorize" }
@@ -100,9 +107,10 @@ export default function PhysicalReturnForm({
   useEffect(() => {
     heading.current?.focus();
   }, []);
+  const accessError = [options.error, stock.error].find(denied);
   useEffect(() => {
-    if (denied(options.error) || denied(stock.error)) onForbidden();
-  }, [options.error, stock.error, onForbidden]);
+    if (accessError) onForbidden();
+  }, [accessError, onForbidden]);
   const dirty = Boolean(
     reason ||
     reference ||
@@ -228,6 +236,9 @@ export default function PhysicalReturnForm({
         body: { ...base, expected_version: scope.record.version },
       });
   }
+  if (accessError) return <InventoryError error={accessError} />;
+  const optionsData = canRetainInventoryRead(options.error) ? options.data : undefined;
+  const stockData = canRetainInventoryRead(stock.error) ? stock.data : undefined;
   return (
     <div className="min-w-0 space-y-3 rounded-xl border border-slate-300 p-3">
       <h4 ref={heading} tabIndex={-1} className="font-semibold">
@@ -239,8 +250,8 @@ export default function PhysicalReturnForm({
       {scope.action === "authorize" && (
         <>
           <p className="text-sm">{t("physicalReturnClaimHelp")}</p>
-          <InventoryError error={options.error} />
-          {options.isError && !denied(options.error) && (
+          <InventoryError error={options.error} stale={Boolean(optionsData)} />
+          {options.isError && (
             <button
               className={button}
               type="button"
@@ -251,7 +262,7 @@ export default function PhysicalReturnForm({
             </button>
           )}
           {options.isPending && <p role="status">{t("loading")}</p>}
-          {options.data?.rows.map((row) => (
+          {optionsData?.rows.map((row) => (
             <div
               className="space-y-2 rounded-xl border border-slate-200 p-3"
               key={row.claim_item_id}
@@ -310,12 +321,14 @@ export default function PhysicalReturnForm({
               )}
             </div>
           ))}
-          {options.data?.rows.length === 0 && <p>{t("physicalReturnNoClaims")}</p>}
-          {options.data && (
+          {!options.isError && optionsData?.rows.length === 0 && (
+            <p>{t("physicalReturnNoClaims")}</p>
+          )}
+          {optionsData && (
             <Pagination
               page={page}
-              pageSize={options.data.limit}
-              totalCount={options.data.total_count}
+              pageSize={optionsData.limit}
+              totalCount={optionsData.total_count}
               disabled={options.isFetching}
               onPageChange={setPage}
             />
@@ -412,13 +425,13 @@ export default function PhysicalReturnForm({
       )}
       {(scope.action === "receive" || scope.action === "inspect") && (
         <>
-          <InventoryError error={stock.error} />
+          <InventoryError error={stock.error} stale={Boolean(stockData)} />
           {stock.isFetching && <p role="status">{t("loading")}</p>}
           {stock.isSuccess && !sameBasis && <p role="alert">{t("physicalReturnBasisChanged")}</p>}
-          {stock.data && (
+          {stockData && (
             <p className="text-sm">
-              {t("inventoryBalanceVersion")}: {stock.data.bin?.balance_version ?? 0} ·{" "}
-              {t("inventoryNonSellable")}: {stock.data.bin?.non_sellable ?? 0}
+              {t("inventoryBalanceVersion")}: {stockData.bin?.balance_version ?? 0} ·{" "}
+              {t("inventoryNonSellable")}: {stockData.bin?.non_sellable ?? 0}
             </p>
           )}
           {stock.isError && (

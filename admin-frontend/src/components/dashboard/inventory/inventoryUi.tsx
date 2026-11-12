@@ -4,7 +4,7 @@ import {
   type PriceUnit,
   type TranslationKey,
 } from "@alphatrade/shared";
-import { RequestError } from "@alphatrade/shared/api";
+import { RequestError, resolveErrorPresentation } from "@alphatrade/shared/api";
 import type { InventoryBalanceRow } from "@/api/inventory";
 
 export const control =
@@ -38,19 +38,50 @@ export const kinds = {
   adjustment_decision: "inventoryKindAdjustmentDecision",
   count_decision: "inventoryKindCountDecision",
 } as const satisfies Record<string, TranslationKey>;
-export function InventoryError({ error }: { error: unknown }) {
-  const { t } = useLanguage();
-  return error ? (
-    <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-900">
-      {t(
-        denied(error)
-          ? "accessForbidden"
-          : error instanceof RequestError && error.status === 422
-            ? "inventoryInvalid"
-            : "inventoryUnavailable",
+export function canRetainInventoryRead(error: unknown) {
+  return (
+    !(error instanceof RequestError) ||
+    error.status < 400 ||
+    error.status >= 500 ||
+    error.status === 408 ||
+    error.status === 429
+  );
+}
+
+export function InventoryError({
+  error,
+  stale = false,
+  fallback = "inventoryUnavailable",
+}: {
+  error: unknown;
+  stale?: boolean;
+  fallback?: TranslationKey;
+}) {
+  const { language, t } = useLanguage();
+  if (!error) return null;
+  const presentation = resolveErrorPresentation(error, {
+    language,
+    operation: "read",
+    fallback:
+      error instanceof RequestError && error.status === 404 ? "inventoryReadNotFound" : fallback,
+    validationFallback: "inventoryReadInvalid",
+  });
+  const retained = stale && canRetainInventoryRead(error);
+  return (
+    <p
+      role={retained ? "status" : "alert"}
+      className={`break-words rounded-xl border p-3 text-sm ${
+        retained
+          ? "border-amber-300 bg-amber-50 text-amber-950"
+          : "border-red-200 bg-red-50 text-red-900"
+      }`}
+    >
+      {retained ? t("inventoryStale") : denied(error) ? t("accessForbidden") : presentation.message}
+      {presentation.requestId && (
+        <> {t("readFailureReference", { requestId: presentation.requestId })}</>
       )}
     </p>
-  ) : null;
+  );
 }
 export function UnitBasis({
   row,
