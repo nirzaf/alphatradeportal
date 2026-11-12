@@ -29,6 +29,7 @@ describe("requestFile", () => {
         headers: {
           "Content-Type": "application/pdf",
           "Content-Disposition": 'inline; filename="Invoice-AT-123.pdf"',
+          "X-Request-ID": "invoice-file-123",
         },
       }),
     );
@@ -45,6 +46,7 @@ describe("requestFile", () => {
     expect(fetchMock.mock.calls[0]?.[1]?.headers).not.toHaveProperty("Content-Type");
     expect(result.filename).toBe("Invoice-AT-123.pdf");
     expect(result.blob.type).toBe("application/pdf");
+    expect(result.requestId).toBe("invoice-file-123");
   });
 
   it("refreshes the access token once after a 401", async () => {
@@ -68,12 +70,14 @@ describe("requestFile", () => {
         status: 200,
         headers: {
           "Content-Disposition": "attachment; filename*=UTF-8''Invoice%20r%C3%A9sum%C3%A9.pdf",
+          "X-Request-ID": "https://private.example/invoice",
         },
       }),
     );
 
     await expect(requestFile("/orders/AT-123/invoice")).resolves.toMatchObject({
       filename: "Invoice résumé.pdf",
+      requestId: null,
     });
   });
 });

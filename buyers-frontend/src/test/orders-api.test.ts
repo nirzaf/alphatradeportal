@@ -1,14 +1,37 @@
+import { Blob } from "node:buffer";
 import { describe, expect, it, vi } from "vitest";
 
 const request = vi.fn();
+const requestFile = vi.fn();
 vi.mock("@alphatrade/shared/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@alphatrade/shared/api")>();
-  return { ...actual, request };
+  return { ...actual, request, requestFile };
 });
 
-const { submitOrder, getMyOrders } = await import("@/api/orders");
+const { submitOrder, getMyOrders, getInvoicePdf } = await import("@/api/orders");
 
 describe("buyer order API", () => {
+  it("retrieves a PDF from the encoded authenticated invoice path", async () => {
+    const blob = new Blob(["%PDF-1.7\n"], { type: "application/pdf" });
+    const file = { blob, filename: "invoice.pdf", requestId: "invoice-file-123" };
+    requestFile.mockResolvedValueOnce(file);
+    await expect(getInvoicePdf("AT/123")).resolves.toBe(file);
+    expect(requestFile).toHaveBeenLastCalledWith("/orders/AT%2F123/invoice");
+  });
+
+  it.each([
+    ["text/html", "<html>not an invoice</html>"],
+    ["application/pdf", "invalid bytes"],
+    ["application/pdf", ""],
+  ])("rejects invalid %s invoice bodies and retains the response reference", async (type, body) => {
+    const blob = new Blob([body], { type });
+    requestFile.mockResolvedValueOnce({ blob, filename: null, requestId: "invoice-file-123" });
+    await expect(getInvoicePdf("AT-123")).rejects.toMatchObject({
+      code: "INVALID_INVOICE_PDF",
+      requestId: "invoice-file-123",
+    });
+  });
+
   it("requests ten server-filtered orders with cancellation and maps decimals", async () => {
     const signal = new AbortController().signal;
     request.mockResolvedValueOnce({

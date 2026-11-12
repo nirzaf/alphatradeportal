@@ -331,6 +331,7 @@ export async function requestStream(
 export type FileResponse = {
   blob: Blob;
   filename: string | null;
+  requestId?: string | null;
 };
 
 function responseFilename(response: Response): string | null {
@@ -355,6 +356,7 @@ export async function requestFile(
   return consumeResponse(executed.response, executed.updateWork, async () => ({
     blob: await executed.response.blob(),
     filename: responseFilename(executed.response),
+    requestId: responseRequestId(executed.response),
   }));
 }
 

@@ -57,6 +57,38 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByRole("heading", { name: "All products" })).toBeVisible();
 });
 
+test("@regression invoice read failure shows a safe reference and retries the same download", async ({
+  page,
+}) => {
+  await mockDashboard(page, [{ ...order("UI-INVOICE", "delivered"), invoice_available: true }]);
+  let reads = 0;
+  await page.route("**/api/v1/orders/UI-INVOICE/invoice", (route) => {
+    expect(route.request().method()).toBe("GET");
+    reads += 1;
+    if (reads === 1) {
+      return route.fulfill({
+        status: 503,
+        json: { detail: "Private storage URL", request_id: "invoice-test-503" },
+      });
+    }
+    return route.fulfill({
+      contentType: "application/pdf",
+      headers: { "Content-Disposition": 'inline; filename="Invoice-UI-INVOICE.pdf"' },
+      body: "%PDF-1.7\n",
+    });
+  });
+  await page.goto(overviewUrl);
+  await page.getByRole("button", { name: "Download Invoice (PDF) UI-INVOICE" }).click();
+  const alert = page.getByRole("alert").filter({ hasText: "Reference: invoice-test-503" });
+  await expect(alert).toContainText("The invoice could not be loaded");
+  await expect(alert).not.toContainText("Private storage URL");
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Try again · Download Invoice (PDF) UI-INVOICE" }).click();
+  expect((await download).suggestedFilename()).toBe("Invoice-UI-INVOICE.pdf");
+  await expect(alert).toHaveCount(0);
+  expect(reads).toBe(2);
+});
+
 test("@regression buyer latest order reflects every lifecycle state without an invented ETA", async ({
   page,
 }) => {

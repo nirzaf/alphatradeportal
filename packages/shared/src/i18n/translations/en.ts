@@ -2417,6 +2417,14 @@ export const en = {
   invoiceAvailable: "Official invoice ready for download",
   invoiceUnavailable: "Not available",
   invoiceLoadError: "The invoice could not be loaded. Please try again.",
+  invoiceSignInRequired: "Sign in again to retrieve this invoice.",
+  invoiceAccessDenied: "You don’t have access to this invoice.",
+  invoiceMissing:
+    "This invoice is no longer available. Refresh the order to check its current status.",
+  invoiceInvalidPdf: "The server didn’t return a usable invoice PDF.",
+  invoicePreviewError:
+    "The browser couldn’t open the invoice preview. You can download the PDF instead.",
+  invoiceDownloadError: "The PDF was retrieved, but the browser couldn’t start the download.",
   invoiceGenerating: "Invoice generated on approval",
   invoice: "Invoice",
   cancelOrder: "Cancel Order",
