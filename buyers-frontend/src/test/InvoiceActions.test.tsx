@@ -162,4 +162,68 @@ describe("InvoiceActions", () => {
       false,
     );
   });
+
+  it.each(["blocked", "closed"] as const)(
+    "opens and isolates a usable fallback after a %s first window",
+    async (first) => {
+      const fallback = { ...previewWindow, location: { href: "about:blank" }, opener: {} };
+      const initial = first === "blocked" ? null : ({ closed: true } as Window);
+      vi.mocked(window.open)
+        .mockReturnValueOnce(initial)
+        .mockReturnValueOnce(fallback as unknown as Window);
+      const schedule = vi.spyOn(window, "setTimeout");
+      render(
+        <LanguageProvider>
+          <InvoiceActions orderNumber="AT-TEST" />
+        </LanguageProvider>,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "View invoice AT-TEST" }));
+      await waitFor(() => expect(fallback.location.href).toBe("blob:invoice-preview"));
+      expect(fallback.opener).toBeNull();
+      expect(screen.queryByRole("alert")).toBeNull();
+      const revoke = schedule.mock.calls.find(([, delay]) => delay === 60_000)?.[0];
+      expect(revoke).toBeTypeOf("function");
+      if (typeof revoke === "function") revoke();
+      expect(revokeObjectURL).toHaveBeenCalledWith("blob:invoice-preview");
+    },
+  );
+
+  it("reports two blocked attempts without allocating a URL and keeps download available", async () => {
+    vi.mocked(window.open).mockReturnValue(null);
+    render(
+      <LanguageProvider>
+        <InvoiceActions orderNumber="AT-TEST" />
+      </LanguageProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "View invoice AT-TEST" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "browser blocked the invoice preview",
+    );
+    expect(window.open).toHaveBeenCalledTimes(2);
+    expect(createObjectURL).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Download Invoice (PDF) AT-TEST" }));
+    await waitFor(() => expect(HTMLAnchorElement.prototype.click).toHaveBeenCalledOnce());
+    expect(createObjectURL).toHaveBeenCalledOnce();
+  });
+
+  it("revokes the object URL immediately if preview navigation fails", async () => {
+    const brokenLocation = {
+      set href(_value: string) {
+        throw new Error("window unavailable");
+      },
+    };
+    vi.mocked(window.open).mockReturnValueOnce({
+      ...previewWindow,
+      location: brokenLocation,
+    } as unknown as Window);
+    render(
+      <LanguageProvider>
+        <InvoiceActions orderNumber="AT-TEST" />
+      </LanguageProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "View invoice AT-TEST" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("browser couldn’t open");
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:invoice-preview");
+    expect(previewWindow.close).toHaveBeenCalledOnce();
+  });
 });

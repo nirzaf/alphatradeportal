@@ -2422,6 +2422,8 @@ export const en = {
   invoiceMissing:
     "This invoice is no longer available. Refresh the order to check its current status.",
   invoiceInvalidPdf: "The server didn’t return a usable invoice PDF.",
+  invoicePopupBlocked:
+    "Your browser blocked the invoice preview. Allow pop-ups for this site or download the PDF.",
   invoicePreviewError:
     "The browser couldn’t open the invoice preview. You can download the PDF instead.",
   invoiceDownloadError: "The PDF was retrieved, but the browser couldn’t start the download.",

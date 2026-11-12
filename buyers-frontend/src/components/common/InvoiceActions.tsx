@@ -17,6 +17,7 @@ type InvoiceFailure = {
     | "invoiceAccessDenied"
     | "invoiceMissing"
     | "invoiceInvalidPdf"
+    | "invoicePopupBlocked"
     | "invoicePreviewError"
     | "invoiceDownloadError";
   requestId?: string | null;
@@ -43,11 +44,12 @@ export default function InvoiceActions({ orderNumber, compact = false }: Props) 
     setErrors((current) => ({ ...current, [action]: undefined }));
 
     let previewWindow: Window | null = null;
+    let objectUrl: string | undefined;
     let requestId: string | null | undefined;
     try {
       if (action === "view") {
         previewWindow = window.open("about:blank", "_blank");
-        if (previewWindow) previewWindow.opener = null;
+        if (previewWindow && !previewWindow.closed) previewWindow.opener = null;
       }
       const file = await getInvoicePdf(orderNumber).catch((cause: unknown) => {
         setErrors((current) => ({ ...current, [action]: retrievalFailure(cause) }));
@@ -59,23 +61,36 @@ export default function InvoiceActions({ orderNumber, compact = false }: Props) 
       }
       const { blob, filename } = file;
       requestId = file.requestId;
-      const objectUrl = URL.createObjectURL(blob);
-      window.setTimeout(() => URL.revokeObjectURL(objectUrl), action === "view" ? 60_000 : 1_000);
-      if (action === "view") {
-        if (previewWindow) {
-          previewWindow.location.href = objectUrl;
-        } else {
-          window.open(objectUrl, "_blank", "noopener,noreferrer");
+      if (action === "view" && (!previewWindow || previewWindow.closed)) {
+        // A noopener call returns null even when a window opens.
+        previewWindow = window.open("about:blank", "_blank");
+        if (!previewWindow || previewWindow.closed) {
+          setErrors((current) => ({
+            ...current,
+            view: { key: "invoicePopupBlocked" },
+          }));
+          return;
         }
+        previewWindow.opener = null;
+      }
+      const url = URL.createObjectURL(blob);
+      objectUrl = url;
+      if (previewWindow) {
+        previewWindow.location.href = url;
       } else {
         const link = document.createElement("a");
-        link.href = objectUrl;
+        link.href = url;
         link.download = filename || `Invoice-${orderNumber}.pdf`;
         document.body.appendChild(link);
-        link.click();
-        link.remove();
+        try {
+          link.click();
+        } finally {
+          link.remove();
+        }
       }
+      window.setTimeout(() => URL.revokeObjectURL(url), action === "view" ? 60_000 : 1_000);
     } catch {
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
       previewWindow?.close();
       const key = action === "view" ? "invoicePreviewError" : "invoiceDownloadError";
       setErrors((current) => ({ ...current, [action]: { key, requestId } }));

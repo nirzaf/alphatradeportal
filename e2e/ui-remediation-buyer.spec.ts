@@ -89,6 +89,28 @@ test("@regression invoice read failure shows a safe reference and retries the sa
   expect(reads).toBe(2);
 });
 
+test("@regression keyboard invoice preview reports popup blocking and leaves download available", async ({
+  page,
+}) => {
+  await mockDashboard(page, [{ ...order("UI-INVOICE", "delivered"), invoice_available: true }]);
+  await page.addInitScript(() => {
+    window.open = () => null;
+  });
+  await page.route("**/api/v1/orders/UI-INVOICE/invoice", (route) =>
+    route.fulfill({
+      contentType: "application/pdf",
+      headers: { "Content-Disposition": 'inline; filename="Invoice-UI-INVOICE.pdf"' },
+      body: "%PDF-1.7\n",
+    }),
+  );
+  await page.goto(overviewUrl);
+  await page.getByRole("button", { name: "View invoice UI-INVOICE" }).press("Enter");
+  await expect(page.getByRole("alert")).toContainText("Your browser blocked the invoice preview.");
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download Invoice (PDF) UI-INVOICE" }).click();
+  expect((await download).suggestedFilename()).toBe("Invoice-UI-INVOICE.pdf");
+});
+
 test("@regression buyer latest order reflects every lifecycle state without an invented ETA", async ({
   page,
 }) => {
