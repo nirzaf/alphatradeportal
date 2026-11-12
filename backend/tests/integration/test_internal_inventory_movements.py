@@ -345,6 +345,7 @@ async def test_receipt_permission_revocation_precedes_replay(
         ("non_sellable", 1),
         ("location_id", "01"),
         ("reference", "\x00secret"),
+        ("reference", "  "),
         ("reason", "short"),
         ("extra", "private"),
     ],
@@ -359,6 +360,45 @@ async def test_receipt_wire_values_are_strict_and_not_echoed(
         RECEIPTS, headers=staff_headers["admin"], json={**receipt(product, first), field: value}
     )
     assert response.status_code == 422 and response.json()["code"] == "INPUT_INVALID", response.text
+    if field in {"location_id", "quantity", "reference", "reason"}:
+        expected = {"field": field}
+        if isinstance(value, str) and "\x00" in value:
+            expected["code"] = "INVALID_CHARACTERS"
+        assert response.json()["data"] == {"errors": [expected]}
+    else:
+        assert not response.json().get("data")
+    assert "secret" not in response.text and "private" not in response.text
+    assert await state() == before
+
+
+async def test_receipt_reports_all_safe_fields_and_preserves_transfer_error_shape(
+    api_client, ready_checkout, staff_headers
+):
+    product, _ = ready_checkout
+    first, second, _ = await bins()
+    headers = staff_headers["admin"]
+    before = await state()
+    response = await api_client.post(
+        RECEIPTS,
+        headers=headers,
+        json={**receipt(product, first), "quantity": 0, "reference": "", "reason": "bad\x00"},
+    )
+    assert response.status_code == 422 and response.json()["code"] == "INPUT_INVALID"
+    assert response.json()["data"] == {
+        "errors": [
+            {"field": "quantity"},
+            {"field": "reference"},
+            {"field": "reason", "code": "INVALID_CHARACTERS"},
+        ]
+    }
+    rejected_transfer = await api_client.post(
+        TRANSFERS,
+        headers=headers,
+        json={**transfer(product, first, second), "quantity": 0, "reason": "bad\x00"},
+    )
+    assert rejected_transfer.status_code == 422
+    assert rejected_transfer.json()["code"] == "INPUT_INVALID"
+    assert not rejected_transfer.json().get("data")
     assert await state() == before
 
 

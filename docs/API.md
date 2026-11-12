@@ -1420,6 +1420,10 @@ bins/same-bin moves return 422 LOCATION_INVALID. Picking/unpicking in place is
 supported; unpick removes picked state only, while cross-bin actions move equal
 on-hand/reserved quantities and their owned allocation. Relocating a partial mixed
 allocation preserves its selected picked portion, choosing picked units first.
+Receipt validation keeps 422 `INPUT_INVALID` and can include `data.errors`
+with field identifiers `location_id`, `quantity`, `reference`, and `reason`.
+Unsupported text characters use the stable field code `INVALID_CHARACTERS`.
+The response omits submitted values and validator internals.
 409 INSUFFICIENT_FREE_STOCK, PICK_EXCEEDS_ALLOCATION, ORDER_PICK_STATE_INVALID,
 VERSION_CONFLICT, INVENTORY_NOT_INITIALIZED or INVENTORY_ALLOCATION_MISMATCH reject
 new work without a partial effect. New physical work requires inventory enabled.

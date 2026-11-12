@@ -207,7 +207,10 @@ afterEach(() => {
   cleanup();
   clients.splice(0).forEach((client) => client.clear());
 });
-async function openTransfer(name = "Transfer free stock") {
+async function openTransfer(
+  name = "Transfer free stock",
+  values: { quantity?: string; reason?: string; reference?: string } = {},
+) {
   fireEvent.click(await screen.findByRole("button", { name }));
   const dialog = await screen.findByRole("dialog", { name });
   for (const node of nodes) {
@@ -222,13 +225,13 @@ async function openTransfer(name = "Transfer free stock") {
     );
   }
   fireEvent.change(within(dialog).getByLabelText("Quantity (selling units)"), {
-    target: { value: "3" },
+    target: { value: values.quantity ?? "3" },
   });
   fireEvent.change(within(dialog).getByLabelText("Reference"), {
-    target: { value: "QA-TRANSFER-1" },
+    target: { value: values.reference ?? "QA-TRANSFER-1" },
   });
   fireEvent.change(within(dialog).getByLabelText("Reason (10–500 characters)"), {
-    target: { value: "Documented transfer for shelf replenishment" },
+    target: { value: values.reason ?? "Documented transfer for shelf replenishment" },
   });
   fireEvent.click(within(dialog).getByRole("button", { name: "Refresh and review preview" }));
   await within(dialog).findByRole("heading", { name: "Versioned preview" });
@@ -486,4 +489,163 @@ describe("T018 inventory interface", () => {
     });
     expect(mocks.transfer).not.toHaveBeenCalled();
   });
+
+  it.each([
+    [{ quantity: "0" }, "Quantity (selling units)", /Enter a whole quantity/],
+    [{ quantity: "1.5" }, "Quantity (selling units)", /Enter a whole quantity/],
+    [{ quantity: "2147483648" }, "Quantity (selling units)", /Enter a whole quantity/],
+    [{ reference: "  " }, "Reference", /Enter a reference of 1–120/],
+    [{ reference: "r".repeat(121) }, "Reference", /Enter a reference of 1–120/],
+    [{ reason: " short " }, "Reason (10–500 characters)", /Enter a reason of 10–500/],
+    [{ reason: "r".repeat(501) }, "Reason (10–500 characters)", /Enter a reason of 10–500/],
+    [{ reference: "r\0s" }, "Reference", /Remove the unsupported character/],
+    [
+      { reason: "A documented\0 reason" },
+      "Reason (10–500 characters)",
+      /Remove the unsupported character/,
+    ],
+  ] as const)(
+    "explains the invalid receipt field for %j without posting",
+    async (values, label, message) => {
+      mount();
+      const dialog = within(await openTransfer("Receive stock", values));
+      fireEvent.click(dialog.getByRole("button", { name: "Confirm stock operation" }));
+      await dialog.findByText(message);
+      const control = dialog.getByLabelText(label);
+      expect(control.getAttribute("aria-invalid")).toBe("true");
+      expect(
+        document.getElementById(control.getAttribute("aria-describedby")!)?.textContent,
+      ).toMatch(message);
+      await waitFor(() => expect(document.activeElement).toBe(control));
+      expect(mocks.receive).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps simultaneous receipt errors until each field is corrected and requires a fresh preview", async () => {
+    mount();
+    const dialog = within(
+      await openTransfer("Receive stock", { quantity: "", reference: "", reason: "" }),
+    );
+    const confirm = dialog.getByRole("button", { name: "Confirm stock operation" });
+    fireEvent.click(confirm);
+    expect(dialog.getAllByRole("alert")).toHaveLength(3);
+    const quantity = dialog.getByLabelText("Quantity (selling units)");
+    await waitFor(() => expect(document.activeElement).toBe(quantity));
+    fireEvent.change(quantity, { target: { value: "3" } });
+    expect(dialog.getAllByRole("alert")).toHaveLength(2);
+    expect(
+      dialog.getByText(/Refresh and review the preview before confirming this receipt/),
+    ).toBeTruthy();
+    expect(confirm).toHaveProperty("disabled", true);
+    expect(mocks.receive).not.toHaveBeenCalled();
+  });
+
+  it("points a receipt with no destination to the location picker", async () => {
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: "Receive stock" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Receive stock" }));
+    const picker = await dialog.findByRole("combobox", { name: "Choose the next location level" });
+    fireEvent.click(dialog.getByRole("button", { name: "Refresh and review preview" }));
+    expect(dialog.getByRole("alert").textContent).toBe(
+      "Choose a destination bin for this receipt.",
+    );
+    await waitFor(() => expect(document.activeElement).toBe(picker));
+    expect(mocks.receive).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { active: false },
+    { kind: "floor" },
+    { is_system_unallocated: true },
+    { id: "205" },
+    null,
+  ])("rejects a refreshed destination that is not an active physical bin (%j)", async (node) => {
+    mount();
+    const dialog = within(await openTransfer("Receive stock"));
+    if (node) {
+      mocks.locations.mockResolvedValueOnce({ ...page([]), parent: { ...nodes.at(-1), ...node } });
+    } else {
+      mocks.locations.mockRejectedValueOnce(new RequestError("missing location", 404));
+    }
+    fireEvent.click(dialog.getByRole("button", { name: "Refresh and review preview" }));
+    await dialog.findByText(/Choose an active physical bin/);
+    expect(dialog.getByRole("button", { name: "Change bin" }).getAttribute("aria-invalid")).toBe(
+      "true",
+    );
+    expect(dialog.queryByRole("heading", { name: "Versioned preview" })).toBeNull();
+    expect(mocks.receive).not.toHaveBeenCalled();
+  });
+
+  it("explains when the refreshed receipt product needs inventory initialization", async () => {
+    mount();
+    const dialog = within(await openTransfer("Receive stock"));
+    mocks.balances.mockResolvedValueOnce(page([{ ...balance, inventory_initialized: false }]));
+    fireEvent.click(dialog.getByRole("button", { name: "Refresh and review preview" }));
+    await dialog.findByText(/Initialize this product’s inventory before receiving stock/);
+    expect(dialog.getByRole("button", { name: "Confirm stock operation" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    expect(mocks.receive).not.toHaveBeenCalled();
+  });
+
+  it("maps a sanitized server 422 to the receipt controls and invalidates the preview", async () => {
+    mocks.receive.mockRejectedValueOnce(
+      new RequestError("private exception", 422, "INPUT_INVALID", {
+        errors: [
+          { field: "reference" },
+          { field: "reason", code: "INVALID_CHARACTERS" },
+          { field: "__proto__" },
+        ],
+      }),
+    );
+    mount();
+    const dialog = within(await openTransfer("Receive stock"));
+    const confirm = dialog.getByRole("button", { name: "Confirm stock operation" });
+    fireEvent.click(confirm);
+    await dialog.findByText(/Remove the unsupported character/);
+    const reference = dialog.getByLabelText("Reference");
+    await waitFor(() => expect(document.activeElement).toBe(reference));
+    expect(reference.getAttribute("aria-invalid")).toBe("true");
+    expect(dialog.getByLabelText("Reason (10–500 characters)").getAttribute("aria-invalid")).toBe(
+      "true",
+    );
+    expect(dialog.queryByText("private exception")).toBeNull();
+    expect(confirm).toHaveProperty("disabled", true);
+    expect(dialog.queryByRole("heading", { name: "Versioned preview" })).toBeNull();
+    expect(mocks.receive).toHaveBeenCalledTimes(1);
+  });
+
+  it("requires a fresh preview when the receipt version is rejected", async () => {
+    mocks.receive.mockRejectedValueOnce(new RequestError("stale", 409, "VERSION_CONFLICT"));
+    mount();
+    const dialog = within(await openTransfer("Receive stock"));
+    const confirm = dialog.getByRole("button", { name: "Confirm stock operation" });
+    fireEvent.click(confirm);
+    await dialog.findByText(/Stock, unit or balance version changed/);
+    expect(confirm).toHaveProperty("disabled", true);
+    expect(dialog.getByLabelText("Reference")).toHaveProperty("value", "QA-TRANSFER-1");
+    expect(mocks.receive).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([0, 408])(
+    "retains the sealed receipt after a committed write loses its response (%s)",
+    async (status) => {
+      mocks.receive.mockRejectedValueOnce(new RequestError("lost response after commit", status));
+      mount();
+      const dialog = within(await openTransfer("Receive stock"));
+      fireEvent.click(dialog.getByRole("button", { name: "Confirm stock operation" }));
+      await dialog.findByText(/The result is unknown/);
+      expect(dialog.getByLabelText("Quantity (selling units)").closest("fieldset")).toHaveProperty(
+        "disabled",
+        true,
+      );
+      expect(mocks.receive).toHaveBeenCalledTimes(1);
+      const original = mocks.receive.mock.calls[0][0];
+      fireEvent.click(dialog.getByRole("button", { name: "Retry exact request" }));
+      await screen.findByText(/Stock operation recorded/);
+      expect(mocks.receive).toHaveBeenCalledTimes(2);
+      expect(mocks.receive.mock.calls[1][0]).toBe(original);
+    },
+  );
 });

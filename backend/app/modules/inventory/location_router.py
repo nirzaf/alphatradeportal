@@ -20,6 +20,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 
 class LocationRoute(APIRoute):
+    @staticmethod
+    def validation_detail(_exc: RequestValidationError) -> dict[str, object]:
+        return {"code": "INPUT_INVALID"}
+
     def get_route_handler(self):
         handler = super().get_route_handler()
 
@@ -27,7 +31,7 @@ class LocationRoute(APIRoute):
             try:
                 return await handler(request)
             except RequestValidationError as exc:
-                raise HTTPException(422, detail={"code": "INPUT_INVALID"}) from exc
+                raise HTTPException(422, detail=self.validation_detail(exc)) from exc
 
         return validate
 

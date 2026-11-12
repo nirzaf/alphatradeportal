@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLanguage } from "@alphatrade/shared";
 import { getLocations, type InventoryLocation } from "@/api/inventory";
@@ -10,14 +10,17 @@ export default function LocationPicker({
   onSelect,
   onForbidden,
   initial,
+  error,
 }: {
   context: string;
   initial?: InventoryLocation;
   disabled: boolean;
   onSelect: (node: InventoryLocation | null) => void;
   onForbidden: () => void;
+  error?: string;
 }) {
   const { t } = useLanguage();
+  const errorId = useId();
   const [parent, setParent] = useState<string | undefined>(initial?.parent_id ?? undefined);
   const [page, setPage] = useState(1);
   const [chosen, setChosen] = useState<InventoryLocation | null>(initial ?? null);
@@ -34,7 +37,9 @@ export default function LocationPicker({
   });
   useEffect(() => {
     if (chosen) changeRef.current?.focus();
-    else if (!query.isFetching && focusAfterLoad.current) {
+  }, [chosen]);
+  useEffect(() => {
+    if (!chosen && !query.isFetching && focusAfterLoad.current) {
       focusAfterLoad.current = false;
       selectRef.current?.focus();
     }
@@ -56,6 +61,8 @@ export default function LocationPicker({
             className={button}
             ref={changeRef}
             disabled={disabled}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? errorId : undefined}
             onClick={() => {
               focusAfterLoad.current = true;
               setChosen(null);
@@ -78,6 +85,8 @@ export default function LocationPicker({
                 className={`${control} mt-1`}
                 ref={selectRef}
                 disabled={disabled || query.isFetching || query.isError}
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error ? errorId : undefined}
                 value=""
                 onChange={(event) => {
                   const node = query.data?.rows.find((row) => row.id === event.target.value);
@@ -152,6 +161,11 @@ export default function LocationPicker({
         >
           {t("retry")}
         </button>
+      )}
+      {error && (
+        <p id={errorId} role="alert" className="text-sm text-red-700">
+          {error}
+        </p>
       )}
     </div>
   );
