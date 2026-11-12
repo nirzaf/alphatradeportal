@@ -128,6 +128,20 @@ export const ta = {
   inventorySellable: "விற்கக்கூடிய / ஒதுக்கப்படாத",
   inventoryReference: "குறிப்பு",
   inventoryReason: "காரணம் (10–500 எழுத்துகள்)",
+  inventoryReceiptQuantityInvalid:
+    "1 முதல் 2,147,483,647 வரையிலான முழு விற்பனை அலகுகளை உள்ளிடுங்கள்.",
+  inventoryReceiptReferenceInvalid: "1–120 எழுத்துகளைக் கொண்ட குறிப்பை உள்ளிடுங்கள்.",
+  inventoryReceiptReasonInvalid: "10–500 எழுத்துகளைக் கொண்ட காரணத்தை உள்ளிடுங்கள்.",
+  inventoryReceiptInvalidCharacters: "இந்தப் புலத்தில் அனுமதிக்கப்படாத எழுத்தை நீக்குங்கள்.",
+  inventoryReceiptChooseBin: "இந்தச் சரக்கு வரவுக்கான சேமிப்பிடத்தைத் தேர்ந்தெடுங்கள்.",
+  inventoryReceiptInvalidBin:
+    "இந்தச் சேமிப்பிடம் கிடைக்கவில்லை. செயலில் உள்ள உண்மையான சேமிப்பிடத்தைத் தேர்ந்தெடுங்கள்.",
+  inventoryReceiptInitializeProduct:
+    "சரக்கைப் பெறுவதற்கு முன் இந்தப் பொருளின் இருப்பைத் தொடக்கநிலைப்படுத்துங்கள்.",
+  inventoryReceiptReviewRequired:
+    "இந்த வரவை உறுதிசெய்வதற்கு முன் முன்னோட்டத்தைப் புதுப்பித்துச் சரிபாருங்கள்.",
+  inventoryReceiptRejected:
+    "சரக்கு வரவு நிராகரிக்கப்பட்டது. விவரங்களைச் சரிபார்த்து முன்னோட்டத்தைப் புதுப்பியுங்கள்.",
   inventoryRefreshPreview: "புதுப்பித்து முன்னோட்டத்தை ஆய்வு செய்க",
   inventoryPreview: "பதிப்புடன் முன்னோட்டம்",
   inventoryDestinationVersion: "சேரும் இருப்புப் பதிப்பு: {version} (0 = புதிய இருப்பு)",

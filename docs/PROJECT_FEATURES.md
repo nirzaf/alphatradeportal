@@ -1274,6 +1274,11 @@ their registers.
 
 ### 22.1 Current-release behavior notes
 
+Admin stock receipts (UX-038) show field-specific quantity, reference, reason
+and destination feedback, explain inventory initialization and stale previews,
+and retain the original command after an unconfirmed write. The preview and
+version checks still apply to new receipts.
+
 Local inventory activation safeguard: the Super Admin settings endpoint rejects
 an attempt to switch inventory on through an ordinary settings update. A request
 that retains an already-enabled value can still update other settings. A dedicated
@@ -2210,6 +2215,12 @@ Catalog CSV export: `backend/app/modules/catalog/export.py` and its route in
 `products_router.py`, with the download control in
 `admin-frontend/src/components/dashboard/CatalogSection.tsx` and its API client
 in `admin-frontend/src/api/catalog.ts`.
+
+Admin receipt feedback (UX-038): `StockCommandDialog.tsx` and `LocationPicker.tsx`
+under `admin-frontend/src/components/dashboard/inventory/` own validation,
+focus and exact retry. `backend/app/modules/inventory/movement_router.py`
+exposes sanitized receipt validation fields and delegates stock posting to
+`movement_service.py`.
 
 Admin selling-unit correction: `products_router.py` and the shared inventory
 eligibility guard own the audited correction endpoint. In

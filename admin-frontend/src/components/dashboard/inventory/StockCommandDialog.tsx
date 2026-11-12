@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Dialog, useLanguage, type TranslationKey } from "@alphatrade/shared";
 import { RequestError } from "@alphatrade/shared/api";
@@ -14,6 +14,16 @@ import {
 } from "@/api/inventory";
 import LocationPicker from "./LocationPicker";
 import { button, control, denied, UnitBasis } from "./inventoryUi";
+
+const receiptFieldMessages = {
+  location_id: "inventoryReceiptInvalidBin",
+  quantity: "inventoryReceiptQuantityInvalid",
+  reference: "inventoryReceiptReferenceInvalid",
+  reason: "inventoryReceiptReasonInvalid",
+} satisfies Record<string, TranslationKey>;
+type ReceiptField = keyof typeof receiptFieldMessages;
+type ReceiptErrors = Partial<Record<ReceiptField, TranslationKey>>;
+const receiptFields = Object.keys(receiptFieldMessages) as ReceiptField[];
 
 type Preview = {
   product: InventoryBalanceRow;
@@ -48,6 +58,8 @@ export default function StockCommandDialog({
   onSuccess: () => void;
 }) {
   const { t, formatNumber } = useLanguage();
+  const isReceipt = mode === "receipt";
+  const fieldId = useId();
   const client = useQueryClient();
   const draftKey = ["admin", "inventory", context, "pending-command"] as const;
   const [destination, setDestination] = useState<InventoryLocation | null>(
@@ -66,6 +78,7 @@ export default function StockCommandDialog({
   const [preview, setPreview] = useState<Preview | null>(saved?.preview ?? null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<TranslationKey | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<ReceiptErrors>({});
   const [uncertain, setUncertain] = useState(Boolean(saved));
   const [discard, setDiscard] = useState(false);
   const sealed = useRef<Intent | null>(saved?.intent ?? null);
@@ -73,6 +86,8 @@ export default function StockCommandDialog({
   const mounted = useRef(true);
   const controller = useRef<AbortController | null>(null);
   const previewHeading = useRef<HTMLHeadingElement>(null);
+  const form = useRef<HTMLFormElement>(null);
+  const focusInvalid = useRef(false);
   const dirty = Boolean(
     quantity || reason || reference || destination || pending || sealed.current,
   );
@@ -98,14 +113,30 @@ export default function StockCommandDialog({
   useEffect(() => {
     if (preview) previewHeading.current?.focus();
   }, [preview]);
-  function change(action: () => void) {
+  useEffect(() => {
+    if (pending || !focusInvalid.current) return;
+    focusInvalid.current = false;
+    form.current?.querySelector<HTMLElement>('[aria-invalid="true"]:not([disabled])')?.focus();
+  }, [fieldErrors, pending]);
+  function showFieldErrors(errors: ReceiptErrors) {
+    focusInvalid.current = true;
+    setFieldErrors(errors);
+  }
+  function change(action: () => void, field?: ReceiptField) {
     if (busy.current || sealed.current) return;
     action();
     setPreview(null);
     setError(null);
+    if (field) setFieldErrors((previous) => ({ ...previous, [field]: undefined }));
   }
   async function refreshPreview() {
-    if (busy.current || sealed.current || !destination) return;
+    if (busy.current || sealed.current) return;
+    if (!destination) {
+      if (isReceipt) {
+        showFieldErrors({ ...fieldErrors, location_id: "inventoryReceiptChooseBin" });
+      }
+      return;
+    }
     busy.current = true;
     setPending(true);
     setPreview(null);
@@ -125,22 +156,39 @@ export default function StockCommandDialog({
               abort.signal,
             )
           : Promise.resolve(null),
-        getLocations({ parent: destination.id, search: "", page: 1 }, abort.signal),
+        getLocations({ parent: destination.id, search: "", page: 1 }, abort.signal).catch(
+          (cause: unknown) => {
+            if (isReceipt && cause instanceof RequestError && cause.status === 404) return null;
+            throw cause;
+          },
+        ),
       ]);
       if (!mounted.current || abort.signal.aborted) return;
       const product = productPage.rows[0];
-      const node = locationPage.parent;
-      if (
-        !product?.inventory_initialized ||
+      const node = locationPage?.parent;
+      const invalidBin =
         !node ||
+        (isReceipt && node.id !== destination.id) ||
         !node.active ||
         node.kind !== "bin" ||
-        node.is_system_unallocated ||
-        (mode === "transfer" && (node.id === row.location_id || !sourcePage?.rows[0]))
-      ) {
-        setError("inventoryPreviewInvalid");
+        node.is_system_unallocated;
+      if (isReceipt && invalidBin) {
+        showFieldErrors({ ...fieldErrors, location_id: receiptFieldMessages.location_id });
         return;
       }
+      if (isReceipt && product && !product.inventory_initialized) {
+        setError("inventoryReceiptInitializeProduct");
+        return;
+      }
+      if (
+        !product?.inventory_initialized ||
+        invalidBin ||
+        (mode === "transfer" && (node.id === row.location_id || !sourcePage?.rows[0]))
+      ) {
+        setError(isReceipt ? "inventoryUnavailable" : "inventoryPreviewInvalid");
+        return;
+      }
+      setFieldErrors((previous) => ({ ...previous, location_id: undefined }));
       setPreview({ product, node, source: sourcePage?.rows[0], destination: targetPage.rows[0] });
     } catch (cause) {
       if (mounted.current && !abort.signal.aborted) {
@@ -156,18 +204,34 @@ export default function StockCommandDialog({
     if (busy.current) return;
     if (!sealed.current) {
       const count = Number(quantity);
+      const invalidQuantity = !Number.isInteger(count) || count <= 0 || count > 2147483647;
+      if (isReceipt) {
+        const errors: ReceiptErrors = {};
+        if (invalidQuantity) errors.quantity = receiptFieldMessages.quantity;
+        for (const [field, value, min, max] of [
+          ["reference", reference, 1, 120],
+          ["reason", reason, 10, 500],
+        ] as const) {
+          const length = [...value.trim()].length;
+          if (value.includes("\0")) errors[field] = "inventoryReceiptInvalidCharacters";
+          else if (length < min || length > max) errors[field] = receiptFieldMessages[field];
+        }
+        if (Object.keys(errors).length) {
+          showFieldErrors(errors);
+          return;
+        }
+      }
       if (
         !preview ||
-        !Number.isInteger(count) ||
-        count <= 0 ||
-        count > 2147483647 ||
-        reason.trim().length < 10 ||
-        reason.trim().length > 500 ||
-        !reference.trim() ||
-        reference.trim().length > 120 ||
-        [reason, reference].some((value) => value.includes("\0"))
+        (!isReceipt &&
+          (invalidQuantity ||
+            reason.trim().length < 10 ||
+            reason.trim().length > 500 ||
+            !reference.trim() ||
+            reference.trim().length > 120 ||
+            [reason, reference].some((value) => value.includes("\0"))))
       ) {
-        setError("inventoryInvalid");
+        setError(isReceipt ? "inventoryReceiptReviewRequired" : "inventoryInvalid");
         return;
       }
       if (
@@ -217,6 +281,7 @@ export default function StockCommandDialog({
     busy.current = true;
     setPending(true);
     setError(null);
+    setFieldErrors({});
     const abort = new AbortController();
     controller.current = abort;
     const intent = sealed.current;
@@ -242,23 +307,51 @@ export default function StockCommandDialog({
         onForbidden();
         return;
       }
-      if (cause instanceof RequestError && cause.status >= 400 && cause.status < 500) {
+      if (
+        cause instanceof RequestError &&
+        cause.status >= 400 &&
+        cause.status < 500 &&
+        !(isReceipt && cause.status === 408)
+      ) {
         sealed.current = null;
         client.setQueryData(draftKey, null);
         setPreview(null);
         setUncertain(false);
+        if (isReceipt && cause.status === 422) {
+          const errors: ReceiptErrors = {};
+          for (const entry of cause.fieldErrors) {
+            const field = receiptFields.find((name) => name === entry.field);
+            if (field) {
+              errors[field] =
+                entry.code === "INVALID_CHARACTERS"
+                  ? "inventoryReceiptInvalidCharacters"
+                  : receiptFieldMessages[field];
+            }
+          }
+          if (cause.code?.startsWith("LOCATION_")) {
+            errors.location_id = receiptFieldMessages.location_id;
+          }
+          if (Object.keys(errors).length) {
+            showFieldErrors(errors);
+            return;
+          }
+        }
         setError(
           cause.code === "INVENTORY_DISABLED"
             ? "inventoryTrackingDisabled"
             : cause.code === "INVENTORY_NOT_INITIALIZED"
-              ? "inventoryNotInitialized"
+              ? isReceipt
+                ? "inventoryReceiptInitializeProduct"
+                : "inventoryNotInitialized"
               : cause.code === "INSUFFICIENT_FREE_STOCK"
                 ? "inventoryInsufficient"
                 : cause.code?.startsWith("LOCATION_")
                   ? "inventoryPreviewInvalid"
                   : cause.status === 409
                     ? "inventoryConflict"
-                    : "inventoryInvalid",
+                    : isReceipt
+                      ? "inventoryReceiptRejected"
+                      : "inventoryInvalid",
         );
       } else {
         setUncertain(true);
@@ -274,6 +367,19 @@ export default function StockCommandDialog({
     if (dirty) setDiscard(true);
     else onClose();
   };
+  function fieldAccessibility(field: ReceiptField) {
+    return fieldErrors[field]
+      ? { "aria-invalid": true, "aria-describedby": `${fieldId}-${field}` }
+      : {};
+  }
+  function fieldMessage(field: ReceiptField) {
+    const message = fieldErrors[field];
+    return message ? (
+      <p id={`${fieldId}-${field}`} role="alert" className="text-sm text-red-700">
+        {t(message)}
+      </p>
+    ) : null;
+  }
   return (
     <>
       <Dialog
@@ -282,8 +388,10 @@ export default function StockCommandDialog({
         onClose={close}
       >
         <form
+          ref={form}
           className="min-w-0 space-y-4"
           aria-busy={pending}
+          noValidate={isReceipt}
           onSubmit={(event) => {
             event.preventDefault();
             void submit();
@@ -304,7 +412,8 @@ export default function StockCommandDialog({
               context={context}
               disabled={pending || uncertain}
               onForbidden={onForbidden}
-              onSelect={(node) => change(() => setDestination(node))}
+              error={fieldErrors.location_id ? t(fieldErrors.location_id) : undefined}
+              onSelect={(node) => change(() => setDestination(node), "location_id")}
             />
             <label className="block text-sm font-semibold">
               {t("inventoryQuantity")}
@@ -316,9 +425,11 @@ export default function StockCommandDialog({
                 step={1}
                 required
                 value={quantity}
-                onChange={(event) => change(() => setQuantity(event.target.value))}
+                {...fieldAccessibility("quantity")}
+                onChange={(event) => change(() => setQuantity(event.target.value), "quantity")}
               />
             </label>
+            {fieldMessage("quantity")}
             <label className="block text-sm font-semibold">
               {t("inventoryStockState")}
               <select
@@ -337,30 +448,42 @@ export default function StockCommandDialog({
               <input
                 className={`${control} mt-1`}
                 value={reference}
-                maxLength={120}
+                maxLength={isReceipt ? undefined : 120}
                 required
-                onChange={(event) => change(() => setReference(event.target.value))}
+                {...fieldAccessibility("reference")}
+                onChange={(event) => change(() => setReference(event.target.value), "reference")}
               />
             </label>
+            {fieldMessage("reference")}
             <label className="block text-sm font-semibold">
               {t("inventoryReason")}
               <textarea
                 className={`${control} mt-1`}
                 value={reason}
-                minLength={10}
-                maxLength={500}
+                minLength={isReceipt ? undefined : 10}
+                maxLength={isReceipt ? undefined : 500}
                 required
-                onChange={(event) => change(() => setReason(event.target.value))}
+                {...fieldAccessibility("reason")}
+                onChange={(event) => change(() => setReason(event.target.value), "reason")}
               />
             </label>
+            {fieldMessage("reason")}
             <button
               className={button}
               type="button"
-              disabled={!destination || pending || uncertain}
+              disabled={(!isReceipt && !destination) || pending || uncertain}
               onClick={() => void refreshPreview()}
             >
               {t("inventoryRefreshPreview")}
             </button>
+            {isReceipt &&
+              destination &&
+              !preview &&
+              !pending &&
+              !error &&
+              !fieldErrors.location_id && (
+                <p className="text-sm text-slate-600">{t("inventoryReceiptReviewRequired")}</p>
+              )}
           </fieldset>
           {preview && (
             <section

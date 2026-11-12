@@ -127,6 +127,18 @@ export const si = {
   inventorySellable: "විකිණිය හැකි / නිදහස්",
   inventoryReference: "යොමුව",
   inventoryReason: "හේතුව (අක්ෂර 10–500)",
+  inventoryReceiptQuantityInvalid:
+    "විකුණුම් ඒකක 1 සිට 2,147,483,647 දක්වා පූර්ණ සංඛ්‍යාවක් ඇතුළත් කරන්න.",
+  inventoryReceiptReferenceInvalid: "අක්ෂර 1–120 ක යොමුවක් ඇතුළත් කරන්න.",
+  inventoryReceiptReasonInvalid: "අක්ෂර 10–500 ක හේතුවක් ඇතුළත් කරන්න.",
+  inventoryReceiptInvalidCharacters: "මෙම ක්ෂේත්‍රයේ සහාය නොදක්වන අක්ෂරය ඉවත් කරන්න.",
+  inventoryReceiptChooseBin: "මෙම තොග ලැබීම සඳහා ගබඩා කොටසක් තෝරන්න.",
+  inventoryReceiptInvalidBin: "මෙම ගබඩා කොටස භාවිතයට ගත නොහැක. සක්‍රිය භෞතික ගබඩා කොටසක් තෝරන්න.",
+  inventoryReceiptInitializeProduct: "තොග ලැබීමට පෙර මෙම භාණ්ඩයේ ඉන්වෙන්ටරිය ආරම්භ කරන්න.",
+  inventoryReceiptReviewRequired:
+    "මෙම තොග ලැබීම තහවුරු කිරීමට පෙර පෙරදසුන යාවත්කාලීන කර පරීක්ෂා කරන්න.",
+  inventoryReceiptRejected:
+    "තොග ලැබීම ප්‍රතික්ෂේප විය. විස්තර පරීක්ෂා කර පෙරදසුන යාවත්කාලීන කරන්න.",
   inventoryRefreshPreview: "යාවත්කාලීන කර පෙරදසුන සමාලෝචනය කරන්න",
   inventoryPreview: "අනුවාදිත පෙරදසුන",
   inventoryDestinationVersion: "ගමනාන්ත ශේෂ අනුවාදය: {version} (0 = නව ශේෂය)",
