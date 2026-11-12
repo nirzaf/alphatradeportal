@@ -283,6 +283,10 @@ describe("T025 explicit counts and review", () => {
       lines: [{ product_id: "101", counted_sellable: 8, counted_non_sellable: 2 }],
     });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await screen.findByText("Observations recorded. Recording them did not change stock.");
+    expect(
+      screen.getByText("Record both quantities for each product before submitting the count."),
+    ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Submit complete count" })).toBeNull();
     expect(current.lines[1].counted_sellable).toBeNull();
   });
@@ -297,6 +301,7 @@ describe("T025 explicit counts and review", () => {
     preview(dialog);
     confirm(dialog);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await screen.findByText("Observations recorded. Recording them did not change stock.");
     expect(mocks.record.mock.calls[0][1].lines[1].counted_sellable).toBe(0);
     const submit = await open("Submit complete count");
     reason(submit);
@@ -308,6 +313,9 @@ describe("T025 explicit counts and review", () => {
       reason: "Reviewed synthetic physical count",
     });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await screen.findByText(
+      "Count submitted for independent review. Submission did not change stock.",
+    );
     expect(screen.getByText(/Submitted observations are locked/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Record observations" })).toBeNull();
   });
@@ -318,6 +326,13 @@ describe("T025 explicit counts and review", () => {
     expect(within(dialog).getByText(/cannot be below reserved/)).toBeTruthy();
     preview(dialog);
     expect(within(dialog).getAllByRole("alert").length).toBeGreaterThan(0);
+    const [sellable, nonSellable] = within(dialog).getAllByRole("textbox");
+    expect(document.activeElement).toBe(sellable);
+    expect(sellable.getAttribute("aria-invalid")).toBe("true");
+    expect(
+      document.getElementById(sellable.getAttribute("aria-describedby")!)?.textContent,
+    ).toMatch(/cannot be below reserved/);
+    expect(nonSellable.getAttribute("aria-invalid")).toBeNull();
     expect(mocks.record).not.toHaveBeenCalled();
     expect(within(dialog).queryByRole("button", { name: "Confirm" })).toBeNull();
   });
@@ -332,6 +347,62 @@ describe("T025 explicit counts and review", () => {
     preview(dialog);
     expect(within(dialog).getByRole("alert")).toBeTruthy();
     expect(mocks.record).not.toHaveBeenCalled();
+  });
+  it.each([
+    ["8", "", 1, /Enter both quantities/],
+    ["-1", "0", 0, /Enter a whole quantity/],
+    ["8", "2147483648", 1, /Enter a whole quantity/],
+    ["2147483647", "1", 1, /must total at most/],
+  ])(
+    "focuses the invalid observation for %s and %s",
+    async (sellable, nonSellable, column, message) => {
+      mount();
+      const dialog = await open("Record observations");
+      fill(dialog, [[sellable, nonSellable]]);
+      preview(dialog);
+      const input = within(dialog).getAllByRole("textbox")[column];
+      expect(document.activeElement).toBe(input);
+      expect(document.getElementById(input.getAttribute("aria-describedby")!)?.textContent).toMatch(
+        message,
+      );
+      expect(mocks.record).not.toHaveBeenCalled();
+    },
+  );
+  it("requires an explicit observation and accepts the supported maximum", async () => {
+    mount();
+    const dialog = await open("Record observations");
+    preview(dialog);
+    expect(within(dialog).getByRole("alert").textContent).toMatch(
+      /Enter or change at least one observation/,
+    );
+    fill(dialog, [["2147483647", "0"]]);
+    preview(dialog);
+    confirm(dialog);
+    await waitFor(() => expect(mocks.record).toHaveBeenCalledTimes(1));
+    expect(mocks.record.mock.calls[0][1].lines[0].counted_sellable).toBe(2147483647);
+  });
+  it("maps a rejected request row to the changed product without erasing observations", async () => {
+    current.lines[0] = { ...current.lines[0], counted_sellable: 8, counted_non_sellable: 2 };
+    mocks.record.mockRejectedValueOnce(
+      new RequestError("private", 422, "COUNT_BELOW_RESERVED", { row: 1 }, "count-ref"),
+    );
+    mount();
+    const dialog = await open("Record observations");
+    fill(dialog, [
+      ["8", "2"],
+      ["1", "0"],
+    ]);
+    preview(dialog);
+    confirm(dialog);
+    await within(dialog).findByText(/count-ref/);
+    const inputs = within(dialog).getAllByRole("textbox");
+    expect(document.activeElement).toBe(inputs[2]);
+    expect(inputs[0]).toHaveProperty("value", "8");
+    expect(inputs[2]).toHaveProperty("value", "1");
+    expect(inputs[2]).toHaveProperty("disabled", false);
+    expect(mocks.record.mock.calls[0][1].lines).toEqual([
+      { product_id: "102", counted_sellable: 1, counted_non_sellable: 0 },
+    ]);
   });
   it("count_grid_keyboard_and_360px_layout", async () => {
     mount();
@@ -398,6 +469,24 @@ describe("T025 explicit counts and review", () => {
     expect(screen.getAllByRole("link", { name: "Start a new count" }).length).toBeGreaterThan(0);
     expect(mocks.decide).toHaveBeenCalledTimes(1);
   });
+  it.each([
+    ["COUNT_TERMINAL", /locked for editing/],
+    ["INVALID_TRANSITION", /submit the completed count/],
+    ["VERSION_CONFLICT", /Read it again and review the current version/],
+    ["SELF_APPROVAL_FORBIDDEN", /reviewer who neither created nor counted/],
+  ])("explains %s before requiring a fresh count read", async (code, message) => {
+    submitted();
+    mocks.user = 15;
+    mocks.decide.mockRejectedValueOnce(new RequestError("private", 409, code));
+    mount();
+    const dialog = await open("Apply independently reviewed count");
+    reason(dialog);
+    preview(dialog);
+    confirm(dialog);
+    expect((await within(dialog).findByRole("alert")).textContent).toMatch(message);
+    expect(within(dialog).getByRole("button", { name: "Close and refresh record" })).toBeTruthy();
+    expect(screen.queryByText(/Count reviewed and applied/)).toBeNull();
+  });
   it("ambiguous_version_only_record_requires_read_and_never_replays", async () => {
     mocks.record.mockImplementationOnce(async () => {
       current = {
@@ -423,37 +512,51 @@ describe("T025 explicit counts and review", () => {
     expect(mocks.record).toHaveBeenCalledTimes(1);
     expect(screen.getByText(/Count version: 2/)).toBeTruthy();
   });
-  it("uncertain_uuid_decision_retains_identical_body_across_close", async () => {
-    submitted();
-    mocks.user = 15;
-    mocks.decide.mockRejectedValueOnce(new RequestError("Lost response"));
-    mount();
-    const dialog = await open("Apply independently reviewed count");
-    reason(dialog);
-    preview(dialog);
-    confirm(dialog);
-    await within(dialog).findByText(/unknown|uncertain/i);
-    const body = mocks.decide.mock.calls[0][1];
-    fireEvent.click(within(dialog).getAllByRole("button", { name: "Close" })[0]);
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    fireEvent.click(screen.getByRole("button", { name: /Resume/ }));
-    const resumed = screen.getByRole("dialog");
-    fireEvent.click(within(resumed).getByRole("button", { name: /Retry/ }));
-    await waitFor(() => expect(mocks.decide).toHaveBeenCalledTimes(2));
-    expect(mocks.decide.mock.calls[1][1]).toEqual(body);
-  });
+  it.each([0, 408])(
+    "an unconfirmed apply (%s) retains the exact body across close",
+    async (status) => {
+      submitted();
+      mocks.user = 15;
+      mocks.decide.mockRejectedValueOnce(new RequestError("Lost response", status));
+      mount();
+      const dialog = await open("Apply independently reviewed count");
+      reason(dialog);
+      preview(dialog);
+      confirm(dialog);
+      await within(dialog).findByText(/unknown|uncertain/i);
+      expect(screen.queryByText(/Count reviewed and applied/)).toBeNull();
+      const body = mocks.decide.mock.calls[0][1];
+      fireEvent.click(within(dialog).getAllByRole("button", { name: "Close" })[0]);
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      fireEvent.click(screen.getByRole("button", { name: /Resume/ }));
+      const resumed = screen.getByRole("dialog");
+      fireEvent.click(within(resumed).getByRole("button", { name: /Retry/ }));
+      await waitFor(() => expect(mocks.decide).toHaveBeenCalledTimes(2));
+      expect(mocks.decide.mock.calls[1][1]).toEqual(body);
+      await screen.findByText("Count reviewed and applied. See the reconciliation below.");
+    },
+  );
   it("creation_requires_explicit_one_bin_product_selection", async () => {
     mount("/?section=inventory&inventoryTab=counts&inventoryCountNew=true");
     const dialog = await open("Start a new count");
+    preview(dialog);
+    expect(document.activeElement).toBe(
+      within(dialog).getByRole("textbox", { name: "Reason (10–500 characters)" }),
+    );
     reason(dialog);
     preview(dialog);
     expect(mocks.create).not.toHaveBeenCalled();
+    expect(within(dialog).getByText("Select an active physical bin for the count.")).toBeTruthy();
     fireEvent.change(
       await within(dialog).findByRole("combobox", { name: "Choose the next location level" }),
       {
         target: { value: "104" },
       },
     );
+    preview(dialog);
+    expect(
+      within(dialog).getByText("Select between 1 and 500 active, initialized products."),
+    ).toBeTruthy();
     fireEvent.click(await within(dialog).findByRole("checkbox"));
     preview(dialog);
     confirm(dialog);
@@ -463,6 +566,7 @@ describe("T025 explicit counts and review", () => {
       product_ids: ["101"],
       operation_id: expect.any(String),
     });
+    await screen.findByText("Count opened. Record the observed quantities next.");
   });
   it.each(["support", "read-only"])("%s_view_has_no_count_writes", async (mode) => {
     submitted();
@@ -600,7 +704,42 @@ describe("T025 explicit counts and review", () => {
       reason: "Reviewed synthetic physical count",
     });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await screen.findByText("Count cancelled. Cancellation did not change stock.");
     expect(screen.queryByRole("link", { name: /Command ID/ })).toBeNull();
+  });
+  it("distinguishes independent rejection from creator cancellation", async () => {
+    submitted();
+    mocks.user = 15;
+    mount();
+    const dialog = await open("Reject count");
+    reason(dialog);
+    preview(dialog);
+    confirm(dialog);
+    await screen.findByText("Count rejected. The decision did not change stock.");
+    expect(screen.queryByText(/Count reviewed and applied/)).toBeNull();
+    expect(screen.queryByRole("link", { name: /Command ID/ })).toBeNull();
+  });
+  it("confirms a zero-variance application without claiming stock moved", async () => {
+    submitted();
+    mocks.user = 15;
+    mocks.decide.mockImplementationOnce(async () => {
+      current = {
+        ...current,
+        status: "applied",
+        command_id: "71",
+        lines: current.lines.map((line) => ({ ...line, delta_on_hand: 0, delta_non_sellable: 0 })),
+      };
+      return current;
+    });
+    mount();
+    const dialog = await open("Apply independently reviewed count");
+    reason(dialog);
+    preview(dialog);
+    confirm(dialog);
+    await screen.findByText("Count reviewed and applied. See the reconciliation below.");
+    await screen.findByText(/Zero variance.*without balance changes or movement rows/);
+    fireEvent.click(screen.getByRole("button", { name: "List test" }));
+    await waitFor(() => expect(screen.queryByText(/Count reviewed and applied/)).toBeNull());
   });
   it("disabled_tracking_reports_no_stock_change_without_retrying", async () => {
     submitted();

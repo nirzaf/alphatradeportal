@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Pagination, useLanguage } from "@alphatrade/shared";
+import { Pagination, useLanguage, type TranslationKey } from "@alphatrade/shared";
 import { useAuth } from "@alphatrade/shared/auth";
 import { getCount, getCounts, type InventoryCount } from "@/api/inventory";
 import { readAdminQuery, updateAdminQuery } from "../adminDashboardQuery";
@@ -20,6 +20,19 @@ export const countStatuses = {
   applied: "inventoryCorrectionApplied",
   cancelled: "inventoryCorrectionCancelled",
 } as const;
+function resultNotice(status: InventoryCount["status"], action: CountAction): TranslationKey {
+  switch (status) {
+    case "applied":
+      return "inventoryCountAppliedNotice";
+    case "submitted":
+      return "inventoryCountSubmittedNotice";
+    case "cancelled":
+      return action === "reject" ? "inventoryCountRejectedNotice" : "inventoryCountCancelledNotice";
+    default:
+      return action === "create" ? "inventoryCountCreatedNotice" : "inventoryCountRecorded";
+  }
+}
+
 export default function CountsPanel({
   context,
   writable,
@@ -81,7 +94,7 @@ export default function CountsPanel({
     record?: InventoryCount;
     saved?: CountIntent;
   } | null>(null);
-  const [notice, setNotice] = useState(false);
+  const [notice, setNotice] = useState<{ id: string; message: TranslationKey }>();
   const heading = useRef<HTMLHeadingElement>(null),
     resultHeading = useRef<HTMLHeadingElement>(null);
   const [focus, setFocus] = useState<string>();
@@ -142,6 +155,7 @@ export default function CountsPanel({
       staleTime: 0,
     });
     client.setQueryData(pendingKey, null);
+    setNotice(undefined);
     setEditor(null);
     setFocus(id);
     navigate(search({ inventoryCount: id, inventoryCountNew: undefined }));
@@ -154,9 +168,9 @@ export default function CountsPanel({
         {t("inventoryCounts")}
       </h2>
       <p className="text-sm text-slate-700">{t("inventoryCountNoStock")}</p>
-      {notice && (
+      {notice && !editor && notice.id === state.inventoryCount && (
         <p role="status" className="rounded-xl bg-slate-100 p-3 text-sm">
-          {t("inventoryCountRecorded")}
+          {t(notice.message)}
         </p>
       )}
       <div className="flex flex-wrap items-end gap-3">
@@ -375,6 +389,9 @@ export default function CountsPanel({
             record.lines.every(
               (line) => line.delta_on_hand === 0 && line.delta_non_sellable === 0,
             ) && <p className="text-sm">{t("inventoryCountZeroVariance")}</p>}
+          {owner && writable && record.status === "open" && !isStale && !complete && (
+            <p className="text-sm">{t("inventoryCountIncomplete")}</p>
+          )}
         </article>
       )}
       {editor && (
@@ -396,7 +413,7 @@ export default function CountsPanel({
           onRead={readCurrent}
           onSuccess={(result) => {
             setEditor(null);
-            setNotice(true);
+            setNotice({ id: result.id, message: resultNotice(result.status, editor.action) });
             setFocus(result.id);
             navigate(search({ inventoryCount: result.id, inventoryCountNew: undefined }));
           }}

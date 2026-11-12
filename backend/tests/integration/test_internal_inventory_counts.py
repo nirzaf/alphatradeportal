@@ -1346,15 +1346,40 @@ async def test_sale_racing_count_apply_either_precedes_or_invalidates_it(
 async def test_count_decision_replay_is_actor_body_and_hash_bound(
     api_client, counter_context, staff_headers, approvers, action
 ):
+    from app.main import app
+    from httpx import ASGITransport, AsyncClient, ReadTimeout
+
+    class TimeoutAfterCommit(ASGITransport):
+        receipt: dict[str, object] | None = None
+
+        async def handle_async_request(self, request):
+            response = await super().handle_async_request(request)
+            if response.status_code == 200:
+                await response.aread()
+                self.receipt = response.json()
+                raise ReadTimeout("Synthetic committed count decision timeout", request=request)
+            return response
+
     header = await submitted_count(api_client, counter_context, staff_headers["admin"])
     payload = count_decision(action)
     path = f"{COUNTS}/{header['id']}/decision"
-    original = await api_client.post(path, headers=approvers[0][1], json=payload)
-    assert original.status_code == 200, original.text
+    original_facts = await fixtures.stock_facts()
+    transport = TimeoutAfterCommit(app=app, raise_app_exceptions=False)
+    async with AsyncClient(
+        transport=transport, base_url="http://integration.test", headers=approvers[0][1]
+    ) as client:
+        with pytest.raises(ReadTimeout):
+            await client.post(path, json=payload)
+    original = transport.receipt
+    assert original is not None
     before = await fixtures.stock_facts(), await facts(int(header["id"]))
+    assert len(before[0]["commands"]) == len(original_facts["commands"]) + 1
+    assert len(before[0]["movements"]) == len(original_facts["movements"]) + (action == "apply")
+    assert before[0]["allocations"] == original_facts["allocations"]
+    assert before[0]["orders"] == original_facts["orders"]
     repeated = await api_client.post(path, headers=approvers[0][1], json=payload)
     assert repeated.status_code == 200 and repeated.json() == {
-        **original.json(),
+        **original,
         "replayed": True,
     }, repeated.text
     changed = await api_client.post(

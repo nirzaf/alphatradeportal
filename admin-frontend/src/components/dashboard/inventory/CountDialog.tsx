@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Dialog, useLanguage, type TranslationKey } from "@alphatrade/shared";
 import { RequestError } from "@alphatrade/shared/api";
@@ -15,7 +15,12 @@ import {
   type CountDecision,
   type InventoryLocation,
 } from "@/api/inventory";
-import CountReview, { countNumber, type CountValues } from "./CountReview";
+import CountReview, {
+  countNumber,
+  countObservationIssue,
+  type CountRowIssue,
+  type CountValues,
+} from "./CountReview";
 import CountScope from "./CountScope";
 import { button, control, denied } from "./inventoryUi";
 
@@ -36,6 +41,50 @@ export type CountIntent =
   | { action: "cancel"; body: CountSubmit; record: InventoryCount };
 export const countHasReplay = (intent: CountIntent) =>
   ["create", "apply", "reject"].includes(intent.action);
+
+type CountIssue =
+  CountRowIssue | { message: TranslationKey; field?: "reason"; requestId?: string | null };
+
+function rejectedCount(cause: RequestError, request: CountIntent): CountIssue {
+  const requestId = cause.requestId;
+  if (cause.code === "COUNT_BELOW_RESERVED" && request.action === "record") {
+    const row = cause.details?.row;
+    const line =
+      typeof row === "number" && Number.isInteger(row) && row > 0
+        ? request.body.lines[row - 1]
+        : undefined;
+    if (line) {
+      return {
+        productId: line.product_id,
+        column: 0,
+        message: "inventoryCountReservedViolation",
+        requestId,
+      };
+    }
+  }
+  const messages: Partial<Record<string, TranslationKey>> = {
+    COUNT_BASELINE_CHANGED: "inventoryCountConflict",
+    COUNT_BELOW_RESERVED: "inventoryCountReservedViolation",
+    COUNT_BIN_REQUIRED: "inventoryCountBinRequired",
+    COUNT_INCOMPLETE: "inventoryCountIncomplete",
+    COUNT_TERMINAL: "inventoryCountFrozen",
+    INVENTORY_CONSERVATION_VIOLATION: "inventoryCountConflict",
+    INVENTORY_DISABLED: "inventoryTrackingDisabled",
+    INVENTORY_NOT_INITIALIZED: "inventoryCountProductsRequired",
+    INVALID_TRANSITION: "inventoryCountMustSubmit",
+    LOCATION_INVALID: "inventoryCountBinRequired",
+    RESOURCE_NOT_FOUND: "inventoryReadNotFound",
+    SELF_APPROVAL_FORBIDDEN: "inventoryCountIndependent",
+    VERSION_CONFLICT: "inventoryCountStateConflict",
+  };
+  return {
+    message:
+      cause.code && Object.hasOwn(messages, cause.code)
+        ? (messages[cause.code] ?? "inventoryCountActionRejected")
+        : "inventoryCountActionRejected",
+    requestId,
+  };
+}
 
 export default function CountDialog({
   context,
@@ -62,6 +111,7 @@ export default function CountDialog({
 }) {
   const { t } = useLanguage();
   const client = useQueryClient();
+  const errorId = useId();
   const key = ["admin", "inventory", context, "pending-count"];
   const [location, setLocation] = useState<InventoryLocation | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
@@ -87,7 +137,9 @@ export default function CountDialog({
   const [reviewed, setReviewed] = useState(Boolean(saved));
   const [pending, setPending] = useState(false);
   const [blocked, setBlocked] = useState(false);
-  const [error, setError] = useState<TranslationKey>();
+  const [error, setError] = useState<CountIssue>();
+  const rowIssue = error && "productId" in error ? error : undefined;
+  const reasonError = error && "field" in error && error.field === "reason";
   const [discard, setDiscard] = useState(false);
   const sealed = useRef<CountIntent | null>(saved ?? null);
   const busy = useRef(false);
@@ -95,6 +147,7 @@ export default function CountDialog({
   const abort = useRef<AbortController | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const errorRef = useRef<HTMLParagraphElement>(null);
+  const reasonRef = useRef<HTMLTextAreaElement>(null);
   const dirty = Boolean(
     reason ||
     selected.length ||
@@ -125,8 +178,10 @@ export default function CountDialog({
     if (reviewed) heading.current?.focus();
   }, [reviewed]);
   useEffect(() => {
-    if (error) errorRef.current?.focus();
-  }, [error]);
+    if (!error || pending || rowIssue) return;
+    if (reasonError) reasonRef.current?.focus();
+    else errorRef.current?.focus();
+  }, [error, pending, reasonError, rowIssue]);
   const lines = (record?.lines ?? []).flatMap((line) => {
     const pair = values[line.product_id];
     if (!pair || pair.every((value) => value === "")) return [];
@@ -149,37 +204,40 @@ export default function CountDialog({
       line.counted_non_sellable !== old.counted_non_sellable
     );
   });
-  function valid() {
-    if (action === "record")
-      return (
-        changed.length > 0 &&
-        record?.status === "open" &&
-        record.lines.every((line) => {
-          const pair = values[line.product_id];
-          if (pair.every((value) => value === "")) return line.counted_sellable === null;
-          const sellable = countNumber(pair[0]),
-            nonSellable = countNumber(pair[1]);
-          return (
-            sellable !== null &&
-            nonSellable !== null &&
-            sellable >= line.baseline_reserved &&
-            sellable + nonSellable <= 2147483647
-          );
-        })
-      );
-    if (reason.trim().length < 10 || reason.trim().length > 500 || reason.includes("\0"))
-      return false;
-    if (action === "create") return Boolean(location && selected.length && selected.length <= 500);
-    if (action === "submit")
-      return (
-        record?.status === "open" &&
-        record.lines.every(
-          (line) => line.counted_sellable !== null && line.counted_non_sellable !== null,
+  function validationIssue(): CountIssue | undefined {
+    if (action === "record") {
+      if (record?.status !== "open") return { message: "inventoryCountFrozen" };
+      for (const line of record.lines) {
+        const issue = countObservationIssue(line, values[line.product_id]);
+        if (issue) return { ...issue, productId: line.product_id };
+      }
+      if (!changed.length) return { message: "inventoryCountObservationChange" };
+      return;
+    }
+    if (reason.includes("\0"))
+      return { field: "reason", message: "inventoryReceiptInvalidCharacters" };
+    const reasonLength = [...reason.trim()].length;
+    if (reasonLength < 10 || reasonLength > 500)
+      return { field: "reason", message: "inventoryReceiptReasonInvalid" };
+    if (action === "create") {
+      if (!location) return { message: "inventoryCountBinRequired" };
+      if (!selected.length || selected.length > 500)
+        return { message: "inventoryCountProductsRequired" };
+      return;
+    }
+    if (!record || record.status === "applied" || record.status === "cancelled")
+      return { message: "inventoryCountFrozen" };
+    if (action === "submit") {
+      if (record.status !== "open") return { message: "inventoryCountFrozen" };
+      if (
+        record.lines.some(
+          (line) => line.counted_sellable === null || line.counted_non_sellable === null,
         )
-      );
-    return action === "cancel"
-      ? ["open", "submitted"].includes(record?.status ?? "")
-      : record?.status === "submitted";
+      )
+        return { message: "inventoryCountIncomplete" };
+    } else if (action !== "cancel" && record.status !== "submitted") {
+      return { message: "inventoryCountMustSubmit" };
+    }
   }
   function intent(): CountIntent {
     if (action === "create")
@@ -218,8 +276,10 @@ export default function CountDialog({
   async function send() {
     if (busy.current || blocked) return;
     if (!sealed.current) {
-      if (!reviewed || !valid()) {
-        setError("inventoryInvalid");
+      const issue = validationIssue();
+      if (!reviewed || issue) {
+        setReviewed(false);
+        setError(issue);
         return;
       }
       sealed.current = intent();
@@ -263,20 +323,17 @@ export default function CountDialog({
       ) {
         sealed.current = null;
         client.setQueryData(key, null);
-        setBlocked(true);
-        if (cause.code === "COUNT_BASELINE_CHANGED") {
-          onStale(record!.id);
-          setError("inventoryCountConflict");
-        } else
-          setError(
-            cause.code === "INVENTORY_DISABLED"
-              ? "inventoryTrackingDisabled"
-              : cause.status === 409
-                ? "inventoryCountStateConflict"
-                : "inventoryInvalid",
-          );
-      } else
-        setError(countHasReplay(request) ? "inventoryUnknown" : "inventoryCountReadBeforeWrite");
+        const issue = rejectedCount(cause, request);
+        setBlocked(!("productId" in issue));
+        setReviewed(false);
+        setError(issue);
+        if (cause.code === "COUNT_BASELINE_CHANGED" && request.record) onStale(request.record.id);
+      } else {
+        setError({
+          message: countHasReplay(request) ? "inventoryUnknown" : "inventoryCountReadBeforeWrite",
+          requestId: cause instanceof RequestError ? cause.requestId : null,
+        });
+      }
     } finally {
       busy.current = false;
       if (mounted.current) setPending(false);
@@ -290,7 +347,11 @@ export default function CountDialog({
       await onRead(sealed.current.record.id);
     } catch (cause) {
       if (denied(cause)) onForbidden();
-      else setError("inventoryUnavailable");
+      else
+        setError({
+          message: "inventoryUnavailable",
+          requestId: cause instanceof RequestError ? cause.requestId : null,
+        });
     } finally {
       busy.current = false;
       if (mounted.current) setPending(false);
@@ -302,6 +363,10 @@ export default function CountDialog({
     else onClose();
   }
   const editable = !pending && !sealed.current && !blocked;
+  function edit() {
+    setReviewed(false);
+    setError(undefined);
+  }
   return (
     <Dialog title={t(countActions[action])} closeLabel={t("close")} onClose={close}>
       <div className="min-w-0 space-y-4">
@@ -314,11 +379,11 @@ export default function CountDialog({
             selected={selected}
             onLocation={(node) => {
               setLocation(node);
-              setReviewed(false);
+              edit();
             }}
             onSelect={(ids) => {
               setSelected(ids);
-              setReviewed(false);
+              edit();
             }}
             onForbidden={onForbidden}
           />
@@ -334,14 +399,17 @@ export default function CountDialog({
             {t("inventoryReason")}
             <textarea
               className={control}
+              ref={reasonRef}
               rows={3}
               minLength={10}
               maxLength={500}
               value={reason}
               disabled={!editable}
+              aria-invalid={reasonError || undefined}
+              aria-describedby={reasonError ? errorId : undefined}
               onChange={(event) => {
                 setReason(event.target.value);
-                setReviewed(false);
+                edit();
               }}
             />
           </label>
@@ -350,6 +418,7 @@ export default function CountDialog({
           <CountReview
             record={record}
             values={action === "record" ? values : undefined}
+            issue={rowIssue}
             disabled={!editable}
             onChange={
               action === "record"
@@ -360,20 +429,22 @@ export default function CountDialog({
                         index === column ? value : previous,
                       ) as [string, string],
                     }));
-                    setReviewed(false);
+                    edit();
                   }
                 : undefined
             }
           />
         )}
-        {error && (
+        {error && !rowIssue && (
           <p
+            id={errorId}
             ref={errorRef}
             tabIndex={-1}
             role="alert"
             className="rounded-xl bg-amber-50 p-3 text-sm text-amber-950"
           >
-            {t(error)}
+            {t(error.message)}
+            {error.requestId && <> {t("readFailureReference", { requestId: error.requestId })}</>}
           </p>
         )}
         {reviewed && action === "create" && !sealed.current && (
@@ -402,10 +473,9 @@ export default function CountDialog({
               type="button"
               disabled={pending}
               onClick={() => {
-                if (valid()) {
-                  setReviewed(true);
-                  setError(undefined);
-                } else setError("inventoryInvalid");
+                const issue = validationIssue();
+                setError(issue);
+                if (!issue) setReviewed(true);
               }}
             >
               {t("inventoryPreview")}

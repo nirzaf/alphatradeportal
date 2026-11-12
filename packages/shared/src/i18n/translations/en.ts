@@ -18,7 +18,24 @@ export const en = {
   inventoryCountUnknown: "Unknown",
   inventoryCountVariance: "Variance: on-hand {hand} · non-sellable {ns}",
   inventoryCountReservedViolation:
-    "Counted sellable cannot be below reserved stock. Total must fit the supported quantity range. Do not release orders to force a count.",
+    "Counted sellable cannot be below reserved stock. Recount with the existing reservations in place.",
+  inventoryCountObservationRequired:
+    "Enter both quantities for this product. Use 0 for an observed quantity of zero.",
+  inventoryCountObservationChange:
+    "Enter or change at least one observation. Leave products you have yet to count blank.",
+  inventoryCountQuantityInvalid: "Enter a whole quantity from 0 to 2,147,483,647 selling units.",
+  inventoryCountTotalInvalid:
+    "Sellable and non-sellable quantities must total at most 2,147,483,647 selling units.",
+  inventoryCountBinRequired: "Select an active physical bin for the count.",
+  inventoryCountProductsRequired: "Select between 1 and 500 active, initialized products.",
+  inventoryCountIncomplete: "Record both quantities for each product before submitting the count.",
+  inventoryCountFrozen: "This count is locked for editing. Refresh to see its current status.",
+  inventoryCountMustSubmit:
+    "Ask the count owner to submit the completed count for independent review.",
+  inventoryCountIndependent:
+    "Ask an authorized reviewer who neither created nor counted this inventory count.",
+  inventoryCountActionRejected:
+    "The count action was rejected. Refresh and review the current details before trying again.",
   inventoryCountSelection: "{count} products explicitly selected (maximum 500)",
   inventoryCountSelectionHelp:
     "Choose one physical bin and initialized active products. Selection is retained across pages. The server captures that bin’s quantities when you confirm creation.",
@@ -32,8 +49,13 @@ export const en = {
   inventoryCountReadBeforeWrite:
     "The result is uncertain. This action has no UUID replay. Read the current count before preparing another write; nothing will be resubmitted automatically.",
   inventoryCountReadCurrent: "Read current count",
-  inventoryCountRecorded:
-    "Count request recorded. Review its current status below; only an applied count changes stock.",
+  inventoryCountRecorded: "Observations recorded. Recording them did not change stock.",
+  inventoryCountCreatedNotice: "Count opened. Record the observed quantities next.",
+  inventoryCountSubmittedNotice:
+    "Count submitted for independent review. Submission did not change stock.",
+  inventoryCountAppliedNotice: "Count reviewed and applied. See the reconciliation below.",
+  inventoryCountRejectedNotice: "Count rejected. The decision did not change stock.",
+  inventoryCountCancelledNotice: "Count cancelled. Cancellation did not change stock.",
   inventoryCountStatus: "Count status",
   inventoryCountOpen: "Open — observations editable",
   inventoryCountSubmitted: "Submitted — intent locked",
