@@ -14,6 +14,7 @@ const orderApi = vi.hoisted(() => ({
   updateFulfillment: vi.fn(),
   updateOrderStatus: vi.fn(),
 }));
+const accessState = vi.hoisted(() => ({ canManage: true }));
 vi.mock("@/api/adminOrderDetail", () => orderApi);
 // These domain panels have their own query-provider and permission tests.
 vi.mock("@/components/dashboard/orders/PhysicalReturnsPanel", () => ({ default: () => null }));
@@ -68,6 +69,7 @@ const approvedOrder = { ...submittedOrder, status: "approved" };
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  accessState.canManage = true;
 });
 
 describe("admin order detail", () => {
@@ -135,7 +137,7 @@ describe("admin order detail", () => {
     );
 
     const summary = await screen.findByRole("region", {
-      name: "The server rejected one or more order fields. Review the order details and try again.",
+      name: /Apply modifications.*The server rejected one or more order fields/i,
     });
     expect(summary.textContent).toContain(
       "The server rejected one or more order fields. Review the order details and try again.",
@@ -168,7 +170,7 @@ describe("admin order detail", () => {
       .mockRejectedValueOnce(
         new RequestError("Read failed", 503, "SERVICE_UNAVAILABLE", null, "order-read-17"),
       );
-    orderApi.approveOrder.mockResolvedValue(undefined);
+    orderApi.approveOrder.mockResolvedValue({ status: "approved" });
     render(
       <LanguageProvider>
         <AdminOrderDetailModal orderId={21} onClose={vi.fn()} onMutated={vi.fn()} />
@@ -181,9 +183,11 @@ describe("admin order detail", () => {
       name: /order update succeeded/i,
     });
     expect(notice.textContent).toContain("The order update succeeded");
+    expect(notice.textContent).toContain("Approve");
     expect(notice.textContent).toContain("order-read-17");
     expect(notice.textContent).not.toContain("Read failed");
     expect(document.activeElement).not.toBe(notice);
+    expect(screen.getByRole("dialog", { name: /AT-TEST-21.*Approved/i })).toBeTruthy();
   });
 
   it("separates an unconfirmed order write from a confirmed validation rejection", async () => {
@@ -211,6 +215,13 @@ describe("admin order detail", () => {
     const uncertain = await screen.findByRole("region", { name: /status is not confirmed/i });
     expect(uncertain.textContent).toContain("order-write-9");
     expect(uncertain.textContent).not.toContain("private server detail");
+    expect(screen.getByRole("button", { name: /^Approve$/i })).toHaveProperty("disabled", true);
+    expect(orderApi.approveOrder).toHaveBeenCalledOnce();
+    fireEvent.click(within(uncertain).getByRole("button", { name: "Refresh" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /^Approve$/i })).toHaveProperty("disabled", false),
+    );
+    expect(orderApi.approveOrder).toHaveBeenCalledOnce();
 
     fireEvent.click(screen.getByRole("button", { name: /^Approve$/i }));
     const rejected = await screen.findByRole("region", { name: /update was rejected/i });
@@ -267,6 +278,146 @@ describe("admin order detail", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: /^Reject$/i }));
     expect(screen.getByRole("dialog", { name: /^Reject$/i })).toBeTruthy();
+  });
+
+  it.each([
+    [409, "INVALID_ORDER_STATUS_TRANSITION", /order’s current state/i],
+    [403, "INSUFFICIENT_PERMISSION", /no longer have permission/i],
+    [409, "FULFILLMENT_UNKNOWN", /save the fulfillment quantities/i],
+    [409, "INVENTORY_ALLOCATION_MISMATCH", /inventory allocations could not be reconciled/i],
+  ])(
+    "labels a failed order status operation with its verified server outcome (%s, %s)",
+    async (status, code, reason) => {
+      orderApi.getAdminOrder.mockResolvedValue({ ...approvedOrder, status: "processing" });
+      orderApi.updateOrderStatus.mockRejectedValueOnce(
+        new RequestError("Private order details", status, code, null, "status-error-42"),
+      );
+      render(
+        <LanguageProvider>
+          <AdminOrderDetailModal orderId={21} onClose={vi.fn()} onMutated={vi.fn()} />
+        </LanguageProvider>,
+      );
+      fireEvent.change(await screen.findByRole("combobox", { name: "Update status" }), {
+        target: { value: "dispatched" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Update status" }));
+      const feedback = await screen.findByRole("region", { name: /Update status —/i });
+      expect(feedback.textContent).toMatch(reason);
+      expect(feedback.textContent).toContain("status-error-42");
+      expect(feedback.textContent).not.toContain("Private order details");
+      expect(orderApi.updateOrderStatus).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("associates fulfillment errors with the submitted line ID instead of display position", async () => {
+    orderApi.getAdminOrder.mockResolvedValue({
+      ...approvedOrder,
+      items: [{ ...approvedOrder.items[0], id: 31, name: "Coffee" }, approvedOrder.items[0]],
+    });
+    orderApi.updateFulfillment.mockRejectedValueOnce(
+      new RequestError("Rejected", 422, "VALIDATION_ERROR", {
+        errors: [{ field: "items.0.fulfilled_quantity" }],
+      }),
+    );
+    render(
+      <LanguageProvider>
+        <AdminOrderDetailModal orderId={21} onClose={vi.fn()} onMutated={vi.fn()} />
+      </LanguageProvider>,
+    );
+    const tea = await screen.findByRole("spinbutton", { name: /Fulfilled Ceylon Tea/i });
+    const coffee = screen.getByRole("spinbutton", { name: /Fulfilled Coffee/i });
+    fireEvent.click(screen.getByRole("button", { name: "Save fulfillment" }));
+    await screen.findByRole("region", { name: /Save fulfillment —/i });
+    expect(tea.getAttribute("aria-describedby")).toBe("order-fulfilled-error-7");
+    expect(coffee.getAttribute("aria-invalid")).toBe("false");
+  });
+
+  it("associates a rejection reason error with its notes and retains the draft", async () => {
+    orderApi.getAdminOrder.mockResolvedValue(submittedOrder);
+    orderApi.rejectOrder.mockRejectedValueOnce(
+      new RequestError("Rejected", 422, "VALIDATION_ERROR", { errors: [{ field: "reason" }] }),
+    );
+    render(
+      <LanguageProvider>
+        <AdminOrderDetailModal orderId={21} onClose={vi.fn()} onMutated={vi.fn()} />
+      </LanguageProvider>,
+    );
+    const notes = await screen.findByRole("textbox", { name: /Notes/i });
+    fireEvent.change(notes, { target: { value: "Draft reason" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Reject$/i }));
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "Reject" })).getByRole("button", {
+        name: "Confirm",
+      }),
+    );
+    await screen.findByRole("region", { name: /Reject —/i });
+    expect(notes.getAttribute("aria-describedby")).toBe("order-rejectReason-error");
+    expect(notes).toHaveProperty("value", "Draft reason");
+  });
+
+  it("blocks a confirmed rejection if permission changed while the prompt was open", async () => {
+    orderApi.getAdminOrder.mockResolvedValue(submittedOrder);
+    const dialog = (
+      <LanguageProvider>
+        <AdminOrderDetailModal orderId={21} onClose={vi.fn()} onMutated={vi.fn()} />
+      </LanguageProvider>
+    );
+    const view = render(dialog);
+    fireEvent.click(await screen.findByRole("button", { name: /^Reject$/i }));
+    accessState.canManage = false;
+    view.rerender(
+      <LanguageProvider>
+        <AdminOrderDetailModal orderId={21} onClose={vi.fn()} onMutated={vi.fn()} />
+      </LanguageProvider>,
+    );
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "Reject" })).getByRole("button", {
+        name: "Confirm",
+      }),
+    );
+    expect(
+      await screen.findByRole("region", { name: /Reject.*no longer have permission/i }),
+    ).toBeTruthy();
+    expect(orderApi.rejectOrder).not.toHaveBeenCalled();
+  });
+
+  it("associates shipment validation with its carrier and tracking controls", async () => {
+    orderApi.getAdminOrder.mockResolvedValue({ ...approvedOrder, status: "dispatched" });
+    orderApi.recordShipment.mockRejectedValueOnce(
+      new RequestError("Rejected", 422, "VALIDATION_ERROR", {
+        errors: [{ field: "carrier" }, { field: "tracking_reference" }],
+      }),
+    );
+    render(
+      <LanguageProvider>
+        <AdminOrderDetailModal orderId={21} onClose={vi.fn()} onMutated={vi.fn()} />
+      </LanguageProvider>,
+    );
+    const tracking = await screen.findByRole("textbox", { name: "Tracking reference" });
+    fireEvent.click(screen.getByRole("button", { name: "Record shipment" }));
+    await screen.findByRole("region", { name: /Record shipment —/i });
+    expect(screen.getByRole("textbox", { name: "Carrier" }).getAttribute("aria-invalid")).toBe(
+      "true",
+    );
+    expect(tracking.getAttribute("aria-describedby")).toBe("order-tracking-error");
+    fireEvent.change(tracking, { target: { value: "corrected" } });
+    expect(tracking.getAttribute("aria-invalid")).toBeNull();
+  });
+
+  it("shows the reference and lets the Admin retry an unavailable first read", async () => {
+    orderApi.getAdminOrder
+      .mockRejectedValueOnce(new RequestError("Private", 403, null, null, "read-denied-21"))
+      .mockResolvedValueOnce(submittedOrder);
+    render(
+      <LanguageProvider>
+        <AdminOrderDetailModal orderId={21} onClose={vi.fn()} onMutated={vi.fn()} />
+      </LanguageProvider>,
+    );
+    const feedback = await screen.findByRole("alert");
+    expect(feedback.textContent).toContain("This order is unavailable");
+    expect(feedback.textContent).toContain("read-denied-21");
+    fireEvent.click(within(feedback).getByRole("button", { name: "Try again" }));
+    await screen.findByText("Ceylon Tea");
   });
 
   it("submits a structured rejection only after confirmation", async () => {
@@ -388,6 +539,14 @@ describe("admin order detail", () => {
 });
 
 vi.mock("../../../packages/shared/src/hooks/useEffectiveAccess", async () => {
-  const { accessFixture } = await import("../../../packages/shared/test/accessFixture");
-  return { useEffectiveAccess: () => accessFixture() };
+  const { accessFixture, baselineAdminPermissions } =
+    await import("../../../packages/shared/test/accessFixture");
+  return {
+    useEffectiveAccess: () =>
+      accessFixture(
+        accessState.canManage
+          ? baselineAdminPermissions
+          : baselineAdminPermissions.filter((key) => key !== "orders.manage"),
+      ),
+  };
 });

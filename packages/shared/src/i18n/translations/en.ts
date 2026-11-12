@@ -1080,6 +1080,21 @@ export const en = {
   buyerCancelObserved: "The latest order status is Cancelled.",
   orderDetailLoadFailed:
     "Order details could not be refreshed. Reopen the order and check its status.",
+  adminOrderUnavailable: "This order is unavailable. Refresh or return to Orders.",
+  adminOrderPermissionChanged:
+    "You no longer have permission to make this order change. Refresh the order to check your access.",
+  adminOrderStateChanged:
+    "This change is unavailable in the order’s current state. Refresh the order before continuing.",
+  adminOrderLineChanged:
+    "This line no longer matches the order. Refresh the order before continuing.",
+  adminOrderReasonChoiceInvalid: "Choose a supported reason.",
+  adminOrderReasonInvalid: "Enter a valid reason for this change.",
+  adminOrderCarrierInvalid: "Enter a carrier name of at most 80 characters.",
+  adminOrderTrackingInvalid: "Enter a tracking reference of at most 120 characters.",
+  adminOrderFulfillmentUnknown:
+    "Check and save the fulfillment quantities before dispatching the order.",
+  adminOrderInventoryMismatch:
+    "The order’s inventory allocations could not be reconciled. Check the order’s stock allocations before trying again.",
   orderActionCompletedRefreshFailed:
     "The order update succeeded, but its details could not be refreshed. Reopen the order to verify its current status.",
   orderActionRejected: "The order update was rejected. Review the order and try again.",

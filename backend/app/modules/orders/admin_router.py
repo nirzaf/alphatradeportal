@@ -85,18 +85,25 @@ def _resolve_item_reason(
     return code, custom
 
 
-def _validate_reason(code: str | None, custom: str | None, *, label: str) -> None:
+def _order_field_error(detail: str, field: str) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        detail={"detail": detail, "code": "VALIDATION_ERROR", "errors": [{"field": field}]},
+    )
+
+
+def _validate_reason(
+    code: str | None, custom: str | None, *, label: str, field_prefix: str = ""
+) -> None:
     """Rejects unknown reason codes and requires an explanation for 'other'."""
     code = (code or "").strip()
     if code and code not in REASON_LABELS:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=f"{label}: reason code '{code}' is not supported",
+        raise _order_field_error(
+            f"{label}: reason code '{code}' is not supported", f"{field_prefix}reason_code"
         )
     if code == "other" and not (custom or "").strip():
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=f"{label}: a custom explanation is required for 'other'",
+        raise _order_field_error(
+            f"{label}: a custom explanation is required for 'other'", f"{field_prefix}custom_reason"
         )
 
 
@@ -309,10 +316,7 @@ async def reject_order(
         body.reason_code, body.custom_reason, body.reason
     )
     if not formatted_reason or len(formatted_reason.strip()) < 3:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="A rejection reason is required",
-        )
+        raise _order_field_error("A rejection reason is required", "reason")
     await fence_order_inventory_effects(db, [order_id], actor_id=admin.id, action="release")
     result = await db.execute(
         select(Order)
@@ -366,10 +370,7 @@ async def alter_order(
         body.reason_code, body.custom_reason, body.reason
     )
     if not formatted_reason or len(formatted_reason.strip()) < 3:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="A modification reason is required",
-        )
+        raise _order_field_error("A modification reason is required", "reason")
 
     items_result = await db.execute(
         select(OrderItem)
@@ -393,24 +394,26 @@ async def alter_order(
     # Validate the complete request before mutating any ORM objects. This keeps
     # direct service callers and transaction wrappers from observing a partial
     # alteration when a later line is invalid.
-    for alt in body.items:
+    for index, alt in enumerate(body.items):
         item = items_by_id.get(alt.item_id)
         if item is None:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail=f"Unknown item {alt.item_id}",
-            )
+            raise _order_field_error(f"Unknown item {alt.item_id}", f"items.{index}.item_id")
         if alt.quantity > item.quantity:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail=f"Quantity cannot be increased for item {item.product_name or item.id} (max {item.quantity})",
+            raise _order_field_error(
+                f"Quantity cannot be increased for item {item.product_name or item.id} (max {item.quantity})",
+                f"items.{index}.quantity",
             )
         if alt.quantity == item.quantity:
             continue
         item_code, item_custom = _resolve_item_reason(
             alt.reason_code, alt.custom_reason, body.reason_code, body.custom_reason or body.reason
         )
-        _validate_reason(item_code, item_custom, label=f"Item '{item.product_name or item.sku}'")
+        _validate_reason(
+            item_code,
+            item_custom,
+            label=f"Item '{item.product_name or item.sku}'",
+            field_prefix=f"items.{index}.",
+        )
 
     released_items = [
         {
@@ -702,7 +705,10 @@ async def update_fulfillment(
     if order.status not in {"approved", "processing"}:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Fulfillment can only be edited on approved or processing orders",
+            detail={
+                "detail": "Fulfillment can only be edited on approved or processing orders",
+                "code": "ORDER_FULFILLMENT_STATE_CHANGED",
+            },
         )
 
     items_result = await db.execute(
@@ -721,14 +727,16 @@ async def update_fulfillment(
 
     # Validate the complete request while holding the order and item locks so
     # no item is partially mutated if a later line is invalid.
-    for update in body.items:
+    for index, update in enumerate(body.items):
         item = items_by_id.get(update.item_id)
         if item is None:
-            raise HTTPException(status_code=422, detail=f"Unknown order item {update.item_id}")
+            raise _order_field_error(
+                f"Unknown order item {update.item_id}", f"items.{index}.item_id"
+            )
         if update.fulfilled_quantity > item.quantity:
-            raise HTTPException(
-                status_code=422,
-                detail=f"Fulfilled quantity cannot exceed ordered quantity for item {update.item_id}",
+            raise _order_field_error(
+                f"Fulfilled quantity cannot exceed ordered quantity for item {update.item_id}",
+                f"items.{index}.fulfilled_quantity",
             )
 
     for update in body.items:

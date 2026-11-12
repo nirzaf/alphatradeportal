@@ -391,6 +391,38 @@ test("@navigation @regression [NAV-ADMIN-003] typed Admin notifications open the
   await expect(page.getByText("No unread notifications")).toBeVisible();
 });
 
+test("@navigation @regression Admin checks the latest order after an unconfirmed approval without resending", async ({
+  page,
+}) => {
+  await browserAdminSignIn(page, ADMIN_EMAIL);
+  let approvals = 0;
+  await page.route(/\/api\/v1\/admin\/orders\/\d+$/, async (route) => {
+    const response = await route.fetch();
+    const order = await response.json();
+    if (order.order_number !== "E2E-OVERRIDE-001") return route.fulfill({ response });
+    return route.fulfill({
+      response,
+      json: { ...order, status: approvals ? "approved" : "submitted" },
+    });
+  });
+  await page.route(/\/api\/v1\/admin\/orders\/\d+\/approve$/, (route) => {
+    approvals += 1;
+    return route.abort("failed");
+  });
+  await page.goto(`${ADMIN_URL}/?section=orders&orderNumber=E2E-OVERRIDE-001`);
+  const dialog = page.getByRole("dialog", { name: /#E2E-OVERRIDE-001/ });
+  const approve = dialog.getByRole("button", { name: "Approve", exact: true });
+  await approve.click();
+  const feedback = dialog.getByRole("region", { name: /Approve.*status is not confirmed/i });
+  await expect(feedback).toBeVisible();
+  await expect(approve).toBeDisabled();
+  expect(approvals).toBe(1);
+  await feedback.getByRole("button", { name: "Refresh", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: /#E2E-OVERRIDE-001.*Approved/i })).toBeVisible();
+  await expect(approve).toHaveCount(0);
+  expect(approvals).toBe(1);
+});
+
 test("@navigation @regression [NAV-SUPER-001 NAV-SUPER-005] Super Admin URL state follows two-step Back and Forward history", async ({
   page,
 }) => {

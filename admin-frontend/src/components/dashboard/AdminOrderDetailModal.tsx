@@ -21,8 +21,11 @@ import {
   useLanguage,
   type TranslationKey,
 } from "@alphatrade/shared";
-import { RequestError } from "@alphatrade/shared/api";
-import { resolveErrorPresentation, type ErrorTranslation } from "@alphatrade/shared/api";
+import {
+  RequestError,
+  resolveErrorPresentation,
+  type ErrorTranslation,
+} from "@alphatrade/shared/api";
 import { AlertCircle, Check, Edit3, RotateCcw, Trash2, X } from "lucide-react";
 
 type Props = {
@@ -50,6 +53,62 @@ const KNOWN_ORDER_STATUSES = new Set([
   "delivered",
   "cancelled",
 ]);
+
+type OrderAction =
+  | "approve"
+  | "reject"
+  | "applyModifications"
+  | "saveFulfillment"
+  | "recordShipment"
+  | "updateStatus"
+  | "cancel";
+type OrderField =
+  | "modifyReasonCode"
+  | "modifyReason"
+  | "rejectReasonCode"
+  | "rejectReason"
+  | "cancelReason"
+  | "status"
+  | "carrier"
+  | "tracking";
+
+const ORDER_STATE_ERRORS = new Set([
+  "INVALID_ORDER_STATUS_TRANSITION",
+  "ORDER_ITEMS_FROZEN_AFTER_APPROVAL",
+  "ORDER_FULFILLMENT_STATE_CHANGED",
+]);
+const ORDER_DOMAIN_ERRORS = new Map<string, TranslationKey>([
+  ["FULFILLMENT_UNKNOWN", "adminOrderFulfillmentUnknown"],
+  ["INVENTORY_ALLOCATION_MISMATCH", "adminOrderInventoryMismatch"],
+]);
+const ORDER_FIELD_MESSAGES: Record<OrderField, TranslationKey> = {
+  modifyReasonCode: "adminOrderReasonChoiceInvalid",
+  modifyReason: "adminOrderReasonInvalid",
+  rejectReasonCode: "adminOrderReasonChoiceInvalid",
+  rejectReason: "adminOrderReasonInvalid",
+  cancelReason: "adminOrderReasonInvalid",
+  status: "adminOrderStateChanged",
+  carrier: "adminOrderCarrierInvalid",
+  tracking: "adminOrderTrackingInvalid",
+};
+
+function orderField(action: OrderAction, field: string): OrderField | undefined {
+  if (action === "applyModifications" || action === "reject") {
+    const name = field.replace(/^items\.\d+\./, "");
+    if (name === "reason_code")
+      return action === "reject" ? "rejectReasonCode" : "modifyReasonCode";
+    if (name === "reason" || name === "custom_reason") {
+      return action === "reject" ? "rejectReason" : "modifyReason";
+    }
+  }
+  if (field === "reason" && action === "cancel") return "cancelReason";
+  if (field === "status" && (action === "updateStatus" || action === "cancel")) return "status";
+  if (action === "recordShipment") {
+    if (field === "carrier") return "carrier";
+    if (field === "tracking_reference") return "tracking";
+  }
+  return undefined;
+}
 
 const MODIFICATION_REASONS = [
   { code: "out_of_stock", labelKey: "reasonOutOfStock" },
@@ -132,6 +191,10 @@ export default function AdminOrderDetailModal({
   );
   const [detail, setDetail] = useState<OrderDetail | null>(null);
   const [error, setError] = useState<string | ErrorTranslation>("");
+  const [errorAction, setErrorAction] = useState<OrderAction | null>(null);
+  const [formFieldErrors, setFormFieldErrors] = useState<
+    Partial<Record<OrderField, TranslationKey>>
+  >({});
   const [lineFieldErrors, setLineFieldErrors] = useState<{
     quantity: Record<number, TranslationKey>;
     fulfilled: Record<number, TranslationKey>;
@@ -143,6 +206,8 @@ export default function AdminOrderDetailModal({
   const errorSummaryRef = useRef<HTMLDivElement>(null);
   const [loadingDetail, setLoadingDetail] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [refreshRequired, setRefreshRequired] = useState(false);
+  const writeDisabled = busy || loadingDetail || refreshRequired;
   const detailRequestSequence = useRef(0);
   const lastMutationStatus = useRef<string | null>(null);
 
@@ -166,14 +231,18 @@ export default function AdminOrderDetailModal({
   const [fulfillment, setFulfillment] = useState<Record<number, number>>({});
   const [shipment, setShipment] = useState({ carrier: "", tracking_reference: "" });
   const [pendingAction, setPendingAction] = useState<{
-    label: string;
+    label: OrderAction;
     action: () => Promise<unknown>;
+    lineIds?: readonly number[];
   } | null>(null);
 
   const loadDetail = useCallback(async (): Promise<boolean | null> => {
     const requestSequence = ++detailRequestSequence.current;
     setLoadingDetail(true);
     setUserActionError(false);
+    setErrorAction(null);
+    setErrorRequestId(null);
+    setReferenceCopied(false);
     try {
       setError("");
       const data = await getAdminOrder(orderId);
@@ -183,13 +252,11 @@ export default function AdminOrderDetailModal({
       // dependency is committing; do not regress the visible state in that
       // window or strand the operator on the old set of controls.
       const mutationStatus = lastMutationStatus.current;
-      if (mutationStatus && data.status !== mutationStatus) {
-        data.status = mutationStatus;
-      } else if (mutationStatus) {
-        lastMutationStatus.current = null;
-      }
-      setDetail(data);
+      if (mutationStatus === data.status) lastMutationStatus.current = null;
+      setDetail(mutationStatus ? { ...data, status: mutationStatus } : data);
+      setRefreshRequired(false);
       setLineFieldErrors({ quantity: {}, fulfilled: {} });
+      setFormFieldErrors({});
       setEditedQuantities(Object.fromEntries(data.items.map((item) => [item.id, item.quantity])));
       setFulfillment(
         Object.fromEntries(
@@ -210,10 +277,12 @@ export default function AdminOrderDetailModal({
       return true;
     } catch (err) {
       if (requestSequence !== detailRequestSequence.current) return null;
+      const inaccessible = err instanceof RequestError && [401, 403, 404].includes(err.status);
+      if (inaccessible) setDetail(null);
       const presentation = resolveErrorPresentation(err, {
         operation: "read",
         language: languageRef.current,
-        fallback: "orderDetailLoadFailed",
+        fallback: inaccessible ? "adminOrderUnavailable" : "orderDetailLoadFailed",
       });
       setError(presentation.translation);
       setErrorRequestId(presentation.requestId);
@@ -227,16 +296,87 @@ export default function AdminOrderDetailModal({
     void loadDetail();
   }, [loadDetail]);
 
-  async function run(action: () => Promise<unknown>) {
-    if (!access.can("orders.manage")) return;
+  function showActionFailure(label: OrderAction, err: unknown, lineIds: readonly number[]) {
+    const request = err instanceof RequestError ? err : null;
+    const status = request?.status ?? 0;
+    const code = request?.code ?? "";
+    const rejected = status >= 400 && status < 500 && status !== 408 && status !== 429;
+    const denied =
+      status === 401 || status === 403 || (rejected && code === "INSUFFICIENT_PERMISSION");
+    const stale = rejected && ORDER_STATE_ERRORS.has(code);
+    setErrorAction(label);
+    setErrorRequestId(request?.requestId ?? null);
+    setUserActionError(true);
+    setUserActionErrorAttempt((attempt) => attempt + 1);
+    setRefreshRequired(!rejected || stale || denied || status === 404);
+    if (status === 422 && request?.fieldErrors.length) {
+      const quantity: Record<number, TranslationKey> = {};
+      const fulfilled: Record<number, TranslationKey> = {};
+      const fields: Partial<Record<OrderField, TranslationKey>> = {};
+      for (const fieldError of request.fieldErrors) {
+        const match = /^items\.(\d+)\.(quantity|fulfilled_quantity|item_id)$/.exec(
+          fieldError.field,
+        );
+        const lineId = match ? lineIds[Number(match[1])] : undefined;
+        if (lineId !== undefined && match) {
+          const errors = label === "saveFulfillment" ? fulfilled : quantity;
+          errors[lineId] =
+            match[2] === "item_id" ? "adminOrderLineChanged" : "orderLineQuantityRejected";
+          if (match[2] === "item_id") setRefreshRequired(true);
+        }
+        const field = orderField(label, fieldError.field);
+        if (field) fields[field] = ORDER_FIELD_MESSAGES[field];
+      }
+      setLineFieldErrors({ quantity, fulfilled });
+      setFormFieldErrors(fields);
+      setError({ key: "orderFieldRejectionSummary", values: {} });
+      return;
+    }
+    const specific: TranslationKey | undefined = denied
+      ? "adminOrderPermissionChanged"
+      : status === 404
+        ? "adminOrderUnavailable"
+        : stale
+          ? "adminOrderStateChanged"
+          : rejected
+            ? ORDER_DOMAIN_ERRORS.get(code)
+            : undefined;
+    const presentation = resolveErrorPresentation(err, {
+      operation: "write",
+      outcome: rejected ? "rejected" : "unknown",
+      language,
+      fallback: "orderActionRejected",
+      unknownOutcomeFallback: "orderActionOutcomeUnknown",
+    });
+    setError(specific ? { key: specific, values: {} } : presentation.translation);
+  }
+
+  async function run(
+    label: OrderAction,
+    action: () => Promise<unknown>,
+    lineIds: readonly number[] = [],
+  ) {
+    if (writeDisabled) return;
+    if (!access.can("orders.manage")) {
+      showActionFailure(label, new RequestError("", 403), lineIds);
+      return;
+    }
     setBusy(true);
     setError("");
+    setErrorAction(null);
     setUserActionError(false);
     setErrorRequestId(null);
     setReferenceCopied(false);
     setLineFieldErrors({ quantity: {}, fulfilled: {} });
+    setFormFieldErrors({});
     try {
-      const result = await action();
+      let result: unknown;
+      try {
+        result = await action();
+      } catch (err) {
+        showActionFailure(label, err, lineIds);
+        return;
+      }
       if (result && typeof result === "object" && "status" in result) {
         const mutationStatus = (result as { status?: unknown }).status;
         if (typeof mutationStatus === "string" && KNOWN_ORDER_STATUSES.has(mutationStatus)) {
@@ -244,56 +384,35 @@ export default function AdminOrderDetailModal({
           setDetail((current) => (current ? { ...current, status: mutationStatus } : current));
         }
       }
-      const refreshed = await loadDetail();
-      if (refreshed === false) setError({ key: "orderActionCompletedRefreshFailed", values: {} });
-      onMutated();
-    } catch (err) {
-      setErrorRequestId(err instanceof RequestError ? err.requestId : null);
-      setReferenceCopied(false);
-      if (err instanceof RequestError && err.fieldErrors.length) {
-        const quantity: Record<number, TranslationKey> = {};
-        const fulfilled: Record<number, TranslationKey> = {};
-        for (const fieldError of err.fieldErrors) {
-          const match = /^items\.(\d+)\.(quantity|fulfilled_quantity)$/.exec(fieldError.field);
-          const item = match ? detail?.items[Number(match[1])] : undefined;
-          if (!item || !match) continue;
-          if (match[2] === "quantity") quantity[item.id] = "orderLineQuantityRejected";
-          else fulfilled[item.id] = "orderLineQuantityRejected";
-        }
-        setLineFieldErrors({ quantity, fulfilled });
-        setError({ key: "orderFieldRejectionSummary", values: {} });
-      } else {
-        const confirmedRejection =
-          err instanceof RequestError &&
-          err.status >= 400 &&
-          err.status < 500 &&
-          err.status !== 408 &&
-          err.status !== 429;
-        const presentation = resolveErrorPresentation(err, {
-          operation: "write",
-          outcome: confirmedRejection ? "rejected" : "unknown",
-          language,
-          fallback: "orderActionRejected",
-          unknownOutcomeFallback: "orderActionOutcomeUnknown",
-        });
-        setError(presentation.translation);
+      let refreshed = await loadDetail();
+      try {
+        onMutated();
+      } catch {
+        refreshed = false;
       }
-      setUserActionError(true);
-      setUserActionErrorAttempt((attempt) => attempt + 1);
+      if (refreshed === false) {
+        setErrorAction(label);
+        setError({ key: "orderActionCompletedRefreshFailed", values: {} });
+        setRefreshRequired(true);
+      }
     } finally {
       setBusy(false);
     }
   }
 
-  function requestConfirmation(label: string, action: () => Promise<unknown>) {
-    setPendingAction({ label, action });
+  function requestConfirmation(
+    label: OrderAction,
+    action: () => Promise<unknown>,
+    lineIds?: readonly number[],
+  ) {
+    setPendingAction({ label, action, lineIds });
   }
 
   async function confirmPendingAction() {
     if (!pendingAction) return;
-    const action = pendingAction.action;
+    const { label, action, lineIds } = pendingAction;
     setPendingAction(null);
-    await run(action);
+    await run(label, action, lineIds);
   }
 
   // Calculate if items have been modified and new totals
@@ -324,7 +443,29 @@ export default function AdminOrderDetailModal({
     return { total, items, removedCount, reducedCount };
   }, [detail, editedQuantities]);
 
-  const errorText = typeof error === "string" ? error : t(error.key, error.values);
+  const message = typeof error === "string" ? error : t(error.key, error.values);
+  const errorText = errorAction ? `${t(errorAction)} — ${message}` : message;
+  function fieldProps(field: OrderField) {
+    return {
+      "aria-invalid": formFieldErrors[field] ? true : undefined,
+      "aria-describedby": formFieldErrors[field] ? `order-${field}-error` : undefined,
+    };
+  }
+  function fieldMessage(field: OrderField) {
+    const key = formFieldErrors[field];
+    return (
+      key && (
+        <small id={`order-${field}-error`} className="block text-xs text-red-700">
+          {t(key)}
+        </small>
+      )
+    );
+  }
+  function clearFieldError(field: OrderField) {
+    setFormFieldErrors((current) =>
+      current[field] ? { ...current, [field]: undefined } : current,
+    );
+  }
 
   if (!detail) {
     return (
@@ -334,7 +475,18 @@ export default function AdminOrderDetailModal({
           role={error ? "alert" : "status"}
           aria-live="polite"
         >
-          {errorText || t("loadingOrders")}
+          <p>{errorText || t("loadingOrders")}</p>
+          {errorRequestId && <p>{t("readFailureReference", { requestId: errorRequestId })}</p>}
+          {error && (
+            <button
+              type="button"
+              className="min-h-11 px-3 font-bold underline"
+              disabled={loadingDetail}
+              onClick={() => void loadDetail()}
+            >
+              {t("retry")}
+            </button>
+          )}
         </div>
       </Dialog>
     );
@@ -359,7 +511,11 @@ export default function AdminOrderDetailModal({
         reason_code: modifyReasonCode,
         custom_reason: modifyCustomReason.trim() || undefined,
       });
-    requestConfirmation(t("applyModifications"), action);
+    requestConfirmation(
+      "applyModifications",
+      action,
+      payloadItems.map((item) => item.item_id),
+    );
   }
 
   function handleRejectOrder() {
@@ -372,7 +528,7 @@ export default function AdminOrderDetailModal({
         reason_code: rejectReasonCode,
         custom_reason: rejectCustomReason.trim() || undefined,
       });
-    requestConfirmation(t("reject"), action);
+    requestConfirmation("reject", action);
   }
 
   return (
@@ -403,6 +559,16 @@ export default function AdminOrderDetailModal({
               aria-live={userActionError ? undefined : "polite"}
             >
               <span>{errorText}</span>
+              {refreshRequired && (
+                <button
+                  type="button"
+                  className="min-h-11 px-2 font-bold underline"
+                  disabled={busy || loadingDetail}
+                  onClick={() => void loadDetail()}
+                >
+                  {t("refresh")}
+                </button>
+              )}
               {errorRequestId && (
                 <div className="flex flex-wrap items-center gap-2">
                   <span>{errorRequestId}</span>
@@ -783,8 +949,13 @@ export default function AdminOrderDetailModal({
                     <span>{t("selectReason")} *</span>
                     <select
                       name="modification-reason"
+                      aria-label={t("selectReason")}
                       value={modifyReasonCode}
-                      onChange={(e) => setModifyReasonCode(e.target.value)}
+                      onChange={(e) => {
+                        setModifyReasonCode(e.target.value);
+                        clearFieldError("modifyReasonCode");
+                      }}
+                      {...fieldProps("modifyReasonCode")}
                       className="w-full h-11 rounded-xl border border-amber-300 bg-white px-3 text-xs font-semibold text-ink focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                     >
                       {MODIFICATION_REASONS.map((reason) => (
@@ -793,6 +964,7 @@ export default function AdminOrderDetailModal({
                         </option>
                       ))}
                     </select>
+                    {fieldMessage("modifyReasonCode")}
                   </label>
 
                   <label className="block text-xs font-bold text-amber-950 space-y-1">
@@ -802,12 +974,18 @@ export default function AdminOrderDetailModal({
                     <input
                       type="text"
                       name="modification-notes"
+                      aria-label={t("notes")}
                       maxLength={500}
                       value={modifyCustomReason}
-                      onChange={(e) => setModifyCustomReason(e.target.value)}
+                      onChange={(e) => {
+                        setModifyCustomReason(e.target.value);
+                        clearFieldError("modifyReason");
+                      }}
+                      {...fieldProps("modifyReason")}
                       placeholder={t("customReasonPlaceholder")}
                       className="w-full h-11 rounded-xl border border-amber-300 bg-white px-3 text-xs text-ink focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                     />
+                    {fieldMessage("modifyReason")}
                   </label>
                 </div>
 
@@ -828,7 +1006,8 @@ export default function AdminOrderDetailModal({
                     type="button"
                     className="min-h-11 px-4 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600"
                     disabled={
-                      busy || (modifyReasonCode === "other" && modifyCustomReason.trim().length < 3)
+                      writeDisabled ||
+                      (modifyReasonCode === "other" && modifyCustomReason.trim().length < 3)
                     }
                     onClick={handleSaveAlterations}
                   >
@@ -849,18 +1028,18 @@ export default function AdminOrderDetailModal({
               <button
                 type="button"
                 className="min-h-11 px-4 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-                disabled={busy}
-                onClick={() =>
-                  void run(() =>
-                    updateFulfillment(
-                      orderId,
-                      Object.entries(fulfillment).map(([id, qty]) => ({
-                        item_id: Number(id),
-                        fulfilled_quantity: qty,
-                      })),
-                    ),
-                  )
-                }
+                disabled={writeDisabled}
+                onClick={() => {
+                  const items = Object.entries(fulfillment).map(([id, qty]) => ({
+                    item_id: Number(id),
+                    fulfilled_quantity: qty,
+                  }));
+                  void run(
+                    "saveFulfillment",
+                    () => updateFulfillment(orderId, items),
+                    items.map((item) => item.item_id),
+                  );
+                }}
               >
                 <Check size={14} aria-hidden="true" /> {t("saveFulfillment")}
               </button>
@@ -875,8 +1054,8 @@ export default function AdminOrderDetailModal({
                 <button
                   type="button"
                   className="min-h-11 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
-                  disabled={busy || isItemsModified}
-                  onClick={() => void run(() => approveOrder(orderId))}
+                  disabled={writeDisabled || isItemsModified}
+                  onClick={() => void run("approve", () => approveOrder(orderId))}
                 >
                   <Check size={14} aria-hidden="true" /> {t("approve")}
                 </button>
@@ -893,8 +1072,13 @@ export default function AdminOrderDetailModal({
                     <span>{t("selectReason")} *</span>
                     <select
                       name="reject-reason-code"
+                      aria-label={t("selectReason")}
                       value={rejectReasonCode}
-                      onChange={(e) => setRejectReasonCode(e.target.value)}
+                      onChange={(e) => {
+                        setRejectReasonCode(e.target.value);
+                        clearFieldError("rejectReasonCode");
+                      }}
+                      {...fieldProps("rejectReasonCode")}
                       className="w-full h-11 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                     >
                       {MODIFICATION_REASONS.map((reason) => (
@@ -903,6 +1087,7 @@ export default function AdminOrderDetailModal({
                         </option>
                       ))}
                     </select>
+                    {fieldMessage("rejectReasonCode")}
                   </label>
 
                   <label className="block text-xs font-bold text-slate-700 space-y-1">
@@ -912,15 +1097,19 @@ export default function AdminOrderDetailModal({
                     <input
                       type="text"
                       name="reject-reason"
+                      aria-label={t("notes")}
                       maxLength={500}
                       value={rejectCustomReason || rejectLegacyReason}
                       onChange={(e) => {
                         setRejectCustomReason(e.target.value);
                         setRejectLegacyReason(e.target.value);
+                        clearFieldError("rejectReason");
                       }}
+                      {...fieldProps("rejectReason")}
                       placeholder={t("customReasonPlaceholder")}
                       className="w-full h-11 rounded-xl border border-slate-300 bg-white px-3 text-xs text-ink focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                     />
+                    {fieldMessage("rejectReason")}
                   </label>
                 </div>
 
@@ -929,7 +1118,7 @@ export default function AdminOrderDetailModal({
                     type="button"
                     className="min-h-11 px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
                     disabled={
-                      busy ||
+                      writeDisabled ||
                       (rejectReasonCode === "other" &&
                         (rejectCustomReason || rejectLegacyReason).trim().length < 3)
                     }
@@ -952,9 +1141,13 @@ export default function AdminOrderDetailModal({
                 <select
                   name="next-status"
                   value={nextStatus}
-                  onChange={(e) => setNextStatus(e.target.value)}
+                  onChange={(e) => {
+                    setNextStatus(e.target.value);
+                    clearFieldError("status");
+                  }}
                   aria-label={t("updateStatus")}
-                  disabled={busy || loadingDetail}
+                  disabled={writeDisabled}
+                  {...fieldProps("status")}
                   className="h-11 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                 >
                   <option value="">{t("status")}…</option>
@@ -981,21 +1174,26 @@ export default function AdminOrderDetailModal({
                       placeholder={t("rejectReason")}
                       maxLength={500}
                       value={cancelReason}
-                      onChange={(e) => setCancelReason(e.target.value)}
+                      onChange={(e) => {
+                        setCancelReason(e.target.value);
+                        clearFieldError("cancelReason");
+                      }}
+                      {...fieldProps("cancelReason")}
                       required
                       aria-required="true"
                       className="h-11 rounded-xl border border-slate-300 bg-white px-3 text-xs text-ink focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                     />
+                    {fieldMessage("cancelReason")}
                   </div>
                 )}
               </div>
+              {fieldMessage("status")}
               <div className="flex justify-end">
                 <button
                   type="button"
                   className="min-h-11 px-4 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer disabled:opacity-50 transition-colors shadow-2xs"
                   disabled={
-                    busy ||
-                    loadingDetail ||
+                    writeDisabled ||
                     !nextStatus ||
                     (nextStatus === "cancelled" && !cancelReason.trim())
                   }
@@ -1006,8 +1204,8 @@ export default function AdminOrderDetailModal({
                         nextStatus as "processing" | "dispatched" | "delivered" | "cancelled",
                         nextStatus === "cancelled" ? cancelReason.trim() : undefined,
                       );
-                    if (nextStatus === "cancelled") requestConfirmation(t("cancel"), action);
-                    else void run(action);
+                    if (nextStatus === "cancelled") requestConfirmation("cancel", action);
+                    else void run("updateStatus", action);
                   }}
                 >
                   {t("updateStatus")}
@@ -1022,7 +1220,7 @@ export default function AdminOrderDetailModal({
               className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 space-y-3"
               onSubmit={(e) => {
                 e.preventDefault();
-                void run(() =>
+                void run("recordShipment", () =>
                   recordShipment(orderId, {
                     carrier: shipment.carrier || undefined,
                     tracking_reference: shipment.tracking_reference || undefined,
@@ -1038,29 +1236,39 @@ export default function AdminOrderDetailModal({
                   <span>{t("carrier")}</span>
                   <input
                     name="carrier"
+                    aria-label={t("carrier")}
                     maxLength={80}
                     value={shipment.carrier}
-                    onChange={(e) => setShipment((s) => ({ ...s, carrier: e.target.value }))}
+                    onChange={(e) => {
+                      setShipment((s) => ({ ...s, carrier: e.target.value }));
+                      clearFieldError("carrier");
+                    }}
+                    {...fieldProps("carrier")}
                     className="w-full h-11 rounded-xl border border-slate-300 bg-white px-3 text-xs text-ink focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                   />
+                  {fieldMessage("carrier")}
                 </label>
                 <label className="block text-xs font-bold text-slate-700 space-y-1">
                   <span>{t("trackingRef")}</span>
                   <input
                     name="tracking-reference"
+                    aria-label={t("trackingRef")}
                     maxLength={120}
                     value={shipment.tracking_reference}
-                    onChange={(e) =>
-                      setShipment((s) => ({ ...s, tracking_reference: e.target.value }))
-                    }
+                    onChange={(e) => {
+                      setShipment((s) => ({ ...s, tracking_reference: e.target.value }));
+                      clearFieldError("tracking");
+                    }}
+                    {...fieldProps("tracking")}
                     className="w-full h-11 rounded-xl border border-slate-300 bg-white px-3 text-xs text-ink focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                   />
+                  {fieldMessage("tracking")}
                 </label>
               </div>
               <div className="flex justify-end">
                 <button
                   type="submit"
-                  disabled={busy}
+                  disabled={writeDisabled}
                   className="min-h-11 px-4 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer disabled:opacity-50 transition-colors shadow-2xs"
                 >
                   {t("recordShipment")}
@@ -1129,7 +1337,7 @@ export default function AdminOrderDetailModal({
       {pendingAction && (
         <Dialog
           kicker={t("confirmAction")}
-          title={pendingAction.label}
+          title={t(pendingAction.label)}
           closeLabel={t("close")}
           onClose={() => setPendingAction(null)}
         >

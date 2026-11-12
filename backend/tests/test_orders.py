@@ -730,6 +730,7 @@ def test_reject_requires_reason(client, admin_identity):
     )
 
     assert response.status_code == 422
+    assert response.json()["data"]["errors"] == [{"field": "reason"}]
     assert order.status == "submitted"
 
 
@@ -1045,6 +1046,38 @@ def test_admin_alter_order_rejects_increasing_quantity(client, admin_identity):
     )
 
     assert response.status_code == 422
+    error = response.json()
+    assert error["detail"].startswith("Quantity cannot be increased")
+    assert error["code"] == "VALIDATION_ERROR"
+    assert error["data"]["errors"] == [{"field": "items.0.quantity"}]
+    assert item.quantity == 5
+
+
+@pytest.mark.parametrize(
+    ("item_id", "field"),
+    [(7, "items.0.fulfilled_quantity"), (999, "items.0.item_id")],
+)
+def test_admin_fulfillment_returns_the_submitted_field_on_rejection(
+    client, admin_identity, item_id, field
+):
+    admin = make_user(user_id=9, role="admin")
+    order = make_order(order_id=42, buyer_id=1, status="approved")
+    item = OrderItem(id=7, order_id=order.id, product_id=10, quantity=5, fulfilled_quantity=2)
+    queue(
+        client,
+        FakeSession([FakeResult(admin), FakeResult("admin-session")]),
+        FakeSession([FakeResult(order), FakeResult(rows=[item])]),
+    )
+
+    response = client.put(
+        f"/api/v1/admin/orders/{order.id}/items",
+        headers=AUTH,
+        json={"items": [{"item_id": item_id, "fulfilled_quantity": 6}]},
+    )
+
+    assert response.status_code == 422
+    assert response.json()["data"]["errors"] == [{"field": field}]
+    assert item.fulfilled_quantity == 2
 
 
 def test_buyer_cancel_submitted_order_releases_inventory_and_notifies_admins(

@@ -234,14 +234,21 @@ async def test_per_item_reason_overrides_request_reason():
 
 
 @pytest.mark.asyncio
-async def test_other_reason_requires_custom_explanation():
+@pytest.mark.parametrize(
+    ("request_reason", "item_reason", "field"),
+    [
+        ("other", None, "custom_reason"),
+        ("out_of_stock", "other", "items.0.custom_reason"),
+    ],
+)
+async def test_other_reason_requires_custom_explanation(request_reason, item_reason, field):
     admin = make_admin()
     order = make_order()
     item1 = make_item()
 
     body = OrderAlterationRequest(
-        items=[OrderItemAlteration(item_id=101, quantity=3, reason_code="other")],
-        reason_code="other",
+        items=[OrderItemAlteration(item_id=101, quantity=3, reason_code=item_reason)],
+        reason_code=request_reason,
     )
 
     mock_db = AlterMockDB(order, [item1])
@@ -250,18 +257,27 @@ async def test_other_reason_requires_custom_explanation():
     with pytest.raises(HTTPException) as exc:
         await alter_order(order_id=1, body=body, request=MockRequest(), db=mock_db, admin=admin)
     assert exc.value.status_code == 422
-    assert "custom explanation is required" in exc.value.detail
+    assert "custom explanation is required" in exc.value.detail["detail"]
+    assert exc.value.detail["code"] == "VALIDATION_ERROR"
+    assert exc.value.detail["errors"] == [{"field": field}]
 
 
 @pytest.mark.asyncio
-async def test_unknown_reason_code_rejected():
+@pytest.mark.parametrize(
+    ("request_reason", "item_reason", "field"),
+    [
+        ("made_up_code", None, "reason_code"),
+        ("out_of_stock", "made_up_code", "items.0.reason_code"),
+    ],
+)
+async def test_unknown_reason_code_rejected(request_reason, item_reason, field):
     admin = make_admin()
     order = make_order()
     item1 = make_item()
 
     body = OrderAlterationRequest(
-        items=[OrderItemAlteration(item_id=101, quantity=3)],
-        reason_code="made_up_code",
+        items=[OrderItemAlteration(item_id=101, quantity=3, reason_code=item_reason)],
+        reason_code=request_reason,
     )
 
     mock_db = AlterMockDB(order, [item1])
@@ -270,7 +286,9 @@ async def test_unknown_reason_code_rejected():
     with pytest.raises(HTTPException) as exc:
         await alter_order(order_id=1, body=body, request=MockRequest(), db=mock_db, admin=admin)
     assert exc.value.status_code == 422
-    assert "not supported" in exc.value.detail
+    assert "not supported" in exc.value.detail["detail"]
+    assert exc.value.detail["code"] == "VALIDATION_ERROR"
+    assert exc.value.detail["errors"] == [{"field": field}]
 
 
 @pytest.mark.asyncio
