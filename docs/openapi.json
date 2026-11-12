@@ -674,9 +674,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Update Buyer Status Api V1 Admin Buyers  Buyer Id  Status Patch"
+                  "$ref": "#/components/schemas/BuyerStatusResult"
                 }
               }
             }
@@ -19483,6 +19481,29 @@
         ],
         "title": "BuyerOut"
       },
+      "BuyerStatusResult": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "cleanup_status": {
+            "type": "string",
+            "title": "Cleanup Status"
+          },
+          "notification_queued": {
+            "type": "boolean",
+            "title": "Notification Queued"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "cleanup_status",
+          "notification_queued"
+        ],
+        "title": "BuyerStatusResult"
+      },
       "BuyerStatusUpdate": {
         "properties": {
           "id": {
@@ -19510,6 +19531,18 @@
               }
             ],
             "title": "Reason"
+          },
+          "expected_status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Status"
           }
         },
         "type": "object",

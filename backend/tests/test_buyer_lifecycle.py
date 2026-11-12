@@ -139,11 +139,12 @@ async def test_required_buyer_transition_reasons(previous, current):
 
 
 @pytest.mark.asyncio
-async def test_phone_only_buyer_queues_sms_without_email():
+@pytest.mark.parametrize("phone", [None, "+94770000001"])
+async def test_buyer_transition_reports_email_or_sms_queue_only_when_present(phone):
     buyer = make_user(status="pending_approval", email="auth-1@phone.invalid")
-    buyer.phone = "+94770000001"
+    buyer.phone = phone
     session = FakeSession([FakeResult(rows=[])])
-    await transition_buyer_account(
+    result = await transition_buyer_account(
         session,
         buyer=buyer,
         to_status="active",
@@ -151,7 +152,10 @@ async def test_phone_only_buyer_queues_sms_without_email():
         actor_role="admin",
     )
     assert not any(isinstance(entry, EmailOutbox) for entry in session.added)
-    assert len([entry for entry in session.added if isinstance(entry, SmsOutbox)]) == 1
+    assert len([entry for entry in session.added if isinstance(entry, SmsOutbox)]) == int(
+        bool(phone)
+    )
+    assert result.notification_queued is bool(phone)
     assert [entry.user_id for entry in session.added if isinstance(entry, Notification)] == [
         buyer.id
     ]

@@ -8,6 +8,7 @@ import jwt
 import pytest
 from app.modules.administration import access_service
 from app.modules.administration.access_schemas import RoleCreate, RolePatch
+from app.modules.buyers import lifecycle as buyer_lifecycle
 from app.modules.buyers.models import User
 from app.platform.auth import jwt_verifier
 from app.platform.auth.permissions import evaluate_permissions
@@ -42,6 +43,57 @@ async def assign_role(grants, subject="integration-admin", base="admin"):
             {"role": role, "subject": subject},
         )
     return role
+
+
+@pytest.mark.asyncio
+async def test_buyer_status_feedback_reports_staleness_validation_and_committed_work(
+    api_client, monkeypatch
+):
+    async def unavailable(*args, **kwargs):
+        raise RuntimeError("synthetic offline cleanup")
+
+    monkeypatch.setattr(buyer_lifecycle, "auth_invoke", unavailable)
+    async with engine.connect() as db:
+        buyer_id = await db.scalar(select(User.id).where(User.auth_user_id == "integration-buyer"))
+    path = f"/api/v1/admin/buyers/{buyer_id}/status"
+    headers = {"Authorization": "Bearer admin-token"}
+    payload = {"id": buyer_id, "status": "suspended", "expected_status": "active"}
+
+    stale = await api_client.patch(
+        path,
+        headers=headers,
+        json={**payload, "expected_status": "pending_approval", "reason": "Reviewed account"},
+    )
+    assert stale.status_code == 409
+    assert stale.json()["code"] == "BUYER_STATUS_CHANGED"
+    missing = await api_client.patch(path, headers=headers, json={**payload, "reason": "   "})
+    assert missing.status_code == 422
+    assert missing.json()["code"] == "BUYER_STATUS_REASON_REQUIRED"
+    long = await api_client.patch(path, headers=headers, json={**payload, "reason": "a" * 501})
+    assert long.status_code == 422
+    assert long.json()["errors"][0]["field"] == "reason"
+
+    confirmed = await api_client.patch(
+        path, headers=headers, json={**payload, "reason": " Reviewed account "}
+    )
+    assert confirmed.status_code == 200, confirmed.text
+    assert confirmed.json() == {
+        "ok": True,
+        "cleanup_status": "cleanup_pending",
+        "notification_queued": True,
+    }
+    await assign_role(["buyers.read"])
+    forbidden = await api_client.patch(
+        path,
+        headers=headers,
+        json={"id": buyer_id, "status": "active", "expected_status": "suspended"},
+    )
+    assert forbidden.status_code == 403
+    async with engine.connect() as db:
+        status, reason = (
+            await db.execute(select(User.status, User.status_reason).where(User.id == buyer_id))
+        ).one()
+    assert (status, reason) == ("suspended", "Reviewed account")
 
 
 def install_real_verifier(monkeypatch):

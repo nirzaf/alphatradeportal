@@ -22,6 +22,7 @@ class BuyerStatusUpdate(BaseModel):
     id: int
     status: Literal["active", "suspended", "disabled", "rejected"]
     reason: str | None = Field(default=None, max_length=500)
+    expected_status: str | None = Field(default=None, max_length=32)
 
     @field_validator("reason", mode="before")
     @classmethod

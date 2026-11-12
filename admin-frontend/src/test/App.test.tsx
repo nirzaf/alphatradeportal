@@ -604,7 +604,9 @@ describe("admin application workflows", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Buyer management" })[0]);
     await screen.findByRole("table", { name: "Buyer management" });
     fireEvent.click(await screen.findByRole("button", { name: /^Approve$/ }));
-    await waitFor(() => expect(updateBuyerStatus).toHaveBeenCalledWith(2, "active", undefined));
+    await waitFor(() =>
+      expect(updateBuyerStatus).toHaveBeenCalledWith(2, "active", undefined, "pending_approval"),
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Order management" }));
     await screen.findByRole("table", { name: "Order management" });
@@ -883,14 +885,144 @@ describe("admin application workflows", () => {
     );
     fireEvent.click(await screen.findByRole("button", { name: /^Reject$/ }));
     const confirm = screen.getAllByRole("button", { name: "Confirm" }).at(-1)!;
-    expect((confirm as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText("Reason"), {
+    const reason = screen.getByRole("textbox", { name: "Reason" });
+    fireEvent.change(reason, { target: { value: "   " } });
+    fireEvent.click(confirm);
+    expect(screen.getByText("Enter a reason for this status change.")).toBeTruthy();
+    expect(reason.getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(reason);
+    expect(updateBuyerStatus).not.toHaveBeenCalled();
+    fireEvent.change(reason, { target: { value: "a".repeat(501) } });
+    fireEvent.click(confirm);
+    expect(screen.getByText("Use 500 characters or fewer for the reason.")).toBeTruthy();
+    expect(updateBuyerStatus).not.toHaveBeenCalled();
+    fireEvent.change(reason, {
       target: { value: "Incomplete registration" },
     });
     fireEvent.click(confirm);
     await waitFor(() =>
-      expect(updateBuyerStatus).toHaveBeenCalledWith(2, "rejected", "Incomplete registration"),
+      expect(updateBuyerStatus).toHaveBeenCalledWith(
+        2,
+        "rejected",
+        "Incomplete registration",
+        "pending_approval",
+      ),
     );
+  });
+
+  it("keeps the Buyer reason and focuses its field after a server validation error", async () => {
+    window.history.replaceState(null, "", "/?section=buyers");
+    vi.mocked(updateBuyerStatus).mockRejectedValueOnce(
+      new RequestError("raw validation detail", 422, "VALIDATION_ERROR", {
+        errors: [{ field: "reason" }],
+      }),
+    );
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: /^Reject$/ }));
+    const reason = screen.getByRole("textbox", { name: "Reason" }) as HTMLTextAreaElement;
+    fireEvent.change(reason, { target: { value: "Registration incomplete" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Confirm$/ }));
+    expect(await screen.findByText("Use 500 characters or fewer for the reason.")).toBeTruthy();
+    expect(reason.value).toBe("Registration incomplete");
+    await waitFor(() => expect(document.activeElement).toBe(reason));
+    expect(screen.queryByText("raw validation detail")).toBeNull();
+  });
+
+  it("keeps a confirmed Buyer approval and queued delivery visible if the list refresh fails", async () => {
+    window.history.replaceState(null, "", "/?section=buyers");
+    vi.mocked(updateBuyerStatus).mockResolvedValueOnce({
+      ok: true,
+      cleanup_status: "not_required",
+      notification_queued: true,
+    });
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+    const approve = await screen.findByRole("button", { name: /^Approve$/ });
+    vi.mocked(getBuyers).mockRejectedValueOnce(new Error("offline"));
+    fireEvent.click(approve);
+    expect(await screen.findByText("Buyer approved")).toBeTruthy();
+    expect(screen.getByText("Email or SMS notification queued for delivery.")).toBeTruthy();
+    expect(await screen.findByText(/The status change is confirmed. The Buyer list/)).toBeTruthy();
+    expect(updateBuyerStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [
+      new RequestError("raw status conflict", 409, "BUYER_STATUS_CHANGED"),
+      /status may have changed/,
+    ],
+    [new Error("lost response"), /status change could not be confirmed/],
+  ])("requires a read after a stale or unconfirmed Buyer write (%s)", async (error, message) => {
+    window.history.replaceState(null, "", "/?section=buyers");
+    vi.mocked(updateBuyerStatus).mockRejectedValueOnce(error);
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: /^Approve$/ }));
+    expect(await screen.findByText(message)).toBeTruthy();
+    expect((screen.getByRole("button", { name: /^Approve$/ }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    vi.mocked(getBuyers).mockRejectedValueOnce(new Error("read unavailable"));
+    fireEvent.click(screen.getByRole("button", { name: "Check current status" }));
+    expect(
+      await screen.findByText("The current status could not be checked. Try checking again."),
+    ).toBeTruthy();
+    const reviewed = {
+      buyers: [
+        {
+          id: 2,
+          business: "Pending Shop",
+          contact: "Buyer",
+          district: null,
+          type: null,
+          status: "active",
+          spend: 0,
+          orders: 0,
+          lastActive: "",
+        },
+      ],
+      page: 1,
+      limit: 10,
+      totalCount: 1,
+      nextPage: null,
+    };
+    vi.mocked(getBuyers).mockResolvedValueOnce(reviewed).mockResolvedValueOnce(reviewed);
+    fireEvent.click(screen.getByRole("button", { name: "Check current status" }));
+    expect(await screen.findByText("Current status: Active")).toBeTruthy();
+    expect(getBuyers).toHaveBeenCalledWith({ buyerId: 2 });
+    expect(updateBuyerStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports lost permission without exposing the Buyer status API error", async () => {
+    window.history.replaceState(null, "", "/?section=buyers");
+    vi.mocked(updateBuyerStatus).mockRejectedValueOnce(
+      new RequestError(
+        "raw permission detail",
+        403,
+        "INSUFFICIENT_PERMISSION",
+        null,
+        "req-buyer-status",
+      ),
+    );
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: /^Approve$/ }));
+    expect(await screen.findByText(/Your permission to change this Buyer/)).toBeTruthy();
+    expect(screen.getByText("Reference: req-buyer-status")).toBeTruthy();
+    expect(screen.queryByText("raw permission detail")).toBeNull();
   });
 
   it("keeps explicit catalog selection when a display filter changes", async () => {

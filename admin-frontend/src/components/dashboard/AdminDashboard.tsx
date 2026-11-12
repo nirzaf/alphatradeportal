@@ -17,15 +17,23 @@ import {
   isAbortError,
   isPriceUnit,
   localizeErrorCode,
+  localizeStatus,
   queryKeys,
   resolvePortalUrl,
   sellingUnitLabel,
   useUpdateBlocker,
 } from "@alphatrade/shared";
-import type { Language, PortalData, ProductImageAsset, PriceUnit, User } from "@alphatrade/shared";
+import type {
+  Language,
+  PortalData,
+  ProductImageAsset,
+  PriceUnit,
+  TranslationKey,
+  User,
+} from "@alphatrade/shared";
 import { RequestError } from "@alphatrade/shared/api";
 import { getAccessTokenClaims } from "@alphatrade/shared/auth";
-import { updateBuyerStatus } from "@/api/buyers";
+import { getBuyers, updateBuyerStatus } from "@/api/buyers";
 import {
   checkSkuAvailability,
   createCategory,
@@ -85,6 +93,43 @@ const loadOverviewSection = () => import("./OverviewSection");
 const loadMediaSection = () => import("./MediaSection");
 const loadBusinessContentSection = () => import("./BusinessContentSection");
 const BuyersSection = lazy(loadBuyersSection);
+
+type BuyerStatusRequest = {
+  id: number;
+  status: "active" | "suspended" | "disabled" | "rejected";
+  business: string;
+  currentStatus: string;
+};
+
+const buyerActionFeedback = {
+  approve: "notificationBuyerApprovedTitle",
+  reject: "notificationBuyerRejectedTitle",
+  suspend: "notificationBuyerSuspendedTitle",
+  disable: "notificationBuyerDisabledTitle",
+  reactivate: "notificationBuyerReactivatedTitle",
+} as const;
+
+function buyerStatusAction({
+  status,
+  currentStatus,
+}: BuyerStatusRequest): keyof typeof buyerActionFeedback {
+  if (status === "rejected") return "reject";
+  if (status === "suspended") return "suspend";
+  if (status === "disabled") return "disable";
+  return ["suspended", "disabled", "rejected"].includes(currentStatus) ? "reactivate" : "approve";
+}
+
+type BuyerStatusFeedback = { request: BuyerStatusRequest } & (
+  | { kind: "confirmed"; queued: boolean; cleanupPending: boolean; refreshFailed?: boolean }
+  | {
+      kind: "error";
+      message: TranslationKey;
+      requestId?: string | null;
+      review?: boolean;
+      reviewFailed?: boolean;
+    }
+  | { kind: "reviewed"; status: string | null }
+);
 const CatalogSection = lazy(loadCatalogSection);
 const CatalogImportDialog = lazy(() => import("./catalog/CatalogImportDialog"));
 const CatalogBulkEditDialog = lazy(() => import("./catalog/CatalogBulkEditDialog"));
@@ -488,8 +533,9 @@ function AdminDashboardContent({
     ta: "",
   });
   const [buyerActionId, setBuyerActionId] = useState<number | null>(null);
-  const [actionError, setActionError] = useState("");
-  const [buyerCleanupPending, setBuyerCleanupPending] = useState(false);
+  const buyerActionInFlight = useRef(false);
+  const [buyerFeedback, setBuyerFeedback] = useState<BuyerStatusFeedback | null>(null);
+  const buyerStatusNeedsReview = buyerFeedback?.kind === "error" && buyerFeedback.review === true;
   const [catalogError, setCatalogError] = useState("");
   const [productEditorRequestId, setProductEditorRequestId] = useState<string | null>(null);
   const [productReferenceCopied, setProductReferenceCopied] = useState(false);
@@ -508,12 +554,13 @@ function AdminDashboardContent({
   const reviewActionRef = useRef<HTMLButtonElement | null>(null);
 
   const [selectedOrderId, setSelectedOrderId] = useState<number | null>(null);
-  const [statusRequest, setStatusRequest] = useState<{
-    id: number;
-    status: "active" | "suspended" | "disabled" | "rejected";
-    business: string;
-  } | null>(null);
+  const [statusRequest, setStatusRequest] = useState<BuyerStatusRequest | null>(null);
   const [statusReason, setStatusReason] = useState("");
+  const [statusReasonError, setStatusReasonError] = useState<TranslationKey | null>(null);
+  const statusReasonRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (statusReasonError && buyerActionId === null) statusReasonRef.current?.focus();
+  }, [statusReasonError, buyerActionId]);
   const [productStatusRequest, setProductStatusRequest] = useState<{
     product: AdminProductDetail;
     active: boolean;
@@ -600,10 +647,10 @@ function AdminDashboardContent({
   const orderTotalCount = orderQuery.data?.totalCount ?? 0;
   const buyerListError = buyerQuery.error
     ? catalogErrorMessage(buyerQuery.error, t("unableLoadBuyers"))
-    : actionError;
+    : "";
   const orderListError = orderQuery.error
     ? catalogErrorMessage(orderQuery.error, t("unableLoad"))
-    : actionError;
+    : "";
   const catalogListError = catalogQuery.error
     ? catalogErrorMessage(catalogQuery.error, t("unableLoad"))
     : categoriesQuery.error
@@ -933,30 +980,99 @@ function AdminDashboardContent({
     canWriteCatalog,
   ]);
 
-  async function applyBuyerStatus(
-    id: number,
-    status: "active" | "suspended" | "disabled" | "rejected",
-    reason?: string,
-  ) {
-    if (!access.can("buyers.manage")) return;
-    if (buyerActionId !== null) return;
-    setBuyerActionId(id);
+  async function applyBuyerStatus(request: BuyerStatusRequest, reason?: string) {
+    if (buyerActionInFlight.current || buyerStatusNeedsReview) return;
+    if (!access.can("buyers.manage")) {
+      setStatusRequest(null);
+      setBuyerFeedback({ request, kind: "error", message: "buyerStatusPermissionChanged" });
+      return;
+    }
+    buyerActionInFlight.current = true;
+    setBuyerActionId(request.id);
+    setBuyerFeedback(null);
+    setStatusReasonError(null);
     try {
-      setActionError("");
-      setBuyerCleanupPending(false);
-      const result = await updateBuyerStatus(id, status, reason);
-      if (
-        result &&
-        typeof result === "object" &&
-        "cleanup_status" in result &&
-        result.cleanup_status === "cleanup_pending"
-      )
-        setBuyerCleanupPending(true);
-      await buyerQuery.refetch();
-      await onPortalRefresh();
-    } catch (error) {
-      setActionError(error instanceof Error ? error.message : t("unableUpdateBuyer"));
+      let result: Awaited<ReturnType<typeof updateBuyerStatus>>;
+      try {
+        result = await updateBuyerStatus(request.id, request.status, reason, request.currentStatus);
+      } catch (cause) {
+        const error = cause instanceof RequestError ? cause : null;
+        const status = error?.status ?? 0;
+        if (statusRequest && status === 422) {
+          if (error?.code === "BUYER_STATUS_REASON_REQUIRED") {
+            setStatusReasonError("buyerStatusReasonRequired");
+            return;
+          }
+          if (
+            error?.code === "BUYER_STATUS_REASON_TOO_LONG" ||
+            error?.fieldErrors.some(({ field }) => field === "reason")
+          ) {
+            setStatusReasonError("buyerStatusReasonTooLong");
+            return;
+          }
+        }
+        const unknown = status < 400 || status >= 500 || status === 408 || status === 429;
+        const stale =
+          status === 409 || status === 404 || error?.code === "BUYER_STATUS_REASON_REQUIRED";
+        setStatusRequest(null);
+        setBuyerFeedback({
+          request,
+          kind: "error",
+          requestId: error?.requestId,
+          review: unknown || stale,
+          message: unknown
+            ? "buyerStatusUnconfirmed"
+            : status === 401 || status === 403
+              ? "buyerStatusPermissionChanged"
+              : stale
+                ? "buyerStatusChanged"
+                : "unableUpdateBuyer",
+        });
+        return;
+      }
+      setStatusRequest(null);
+      setStatusReason("");
+      const feedback: BuyerStatusFeedback = {
+        request,
+        kind: "confirmed",
+        queued: result.notification_queued === true,
+        cleanupPending: result.cleanup_status === "cleanup_pending",
+      };
+      setBuyerFeedback(feedback);
+      const refreshed = await Promise.allSettled([
+        buyerQuery.refetch({ throwOnError: true }),
+        Promise.resolve().then(onPortalRefresh),
+      ]);
+      if (refreshed.some(({ status }) => status === "rejected")) {
+        setBuyerFeedback({ ...feedback, refreshFailed: true });
+      }
     } finally {
+      buyerActionInFlight.current = false;
+      setBuyerActionId(null);
+    }
+  }
+
+  async function reviewBuyerStatus() {
+    if (buyerActionInFlight.current || buyerFeedback?.kind !== "error" || !buyerFeedback.review)
+      return;
+    const feedback = buyerFeedback;
+    buyerActionInFlight.current = true;
+    setBuyerActionId(feedback.request.id);
+    try {
+      const [result] = await Promise.all([
+        getBuyers({ buyerId: feedback.request.id }),
+        buyerQuery.refetch({ throwOnError: true }),
+      ]);
+      const buyer = result.buyers.find(({ id }) => id === feedback.request.id);
+      setBuyerFeedback({
+        request: feedback.request,
+        kind: "reviewed",
+        status: buyer?.status ?? null,
+      });
+    } catch {
+      setBuyerFeedback({ ...feedback, reviewFailed: true });
+    } finally {
+      buyerActionInFlight.current = false;
       setBuyerActionId(null);
     }
   }
@@ -965,25 +1081,30 @@ function AdminDashboardContent({
     id: number,
     status: "active" | "suspended" | "disabled" | "rejected",
     business: string,
-    currentStatus = "",
+    currentStatus: string,
   ) {
+    const request = { id, status, business, currentStatus };
+    if (buyerActionInFlight.current || buyerStatusNeedsReview) return;
     const reapprovingRejectedBuyer = status === "active" && currentStatus === "rejected";
     if (status === "active" && !reapprovingRejectedBuyer) {
-      void applyBuyerStatus(id, status);
+      void applyBuyerStatus(request);
       return;
     }
+    setBuyerFeedback(null);
     setStatusReason("");
-    setStatusRequest({ id, status, business });
+    setStatusReasonError(null);
+    setStatusRequest(request);
   }
 
   async function confirmBuyerStatus(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!access.can("buyers.manage")) return;
-    if (!statusRequest || !statusReason.trim()) return;
-    const request = statusRequest;
-    setStatusRequest(null);
-    await applyBuyerStatus(request.id, request.status, statusReason.trim());
-    setStatusReason("");
+    if (!statusRequest) return;
+    const reason = statusReason.trim();
+    if (!reason || reason.length > 500) {
+      setStatusReasonError(reason ? "buyerStatusReasonTooLong" : "buyerStatusReasonRequired");
+      return;
+    }
+    await applyBuyerStatus(statusRequest, reason);
   }
 
   async function handleAddProduct(e: React.SubmitEvent<HTMLFormElement>) {
@@ -2755,16 +2876,58 @@ function AdminDashboardContent({
             />
           )}
 
-          {sectionAllowed && section === "buyers" && buyerCleanupPending && (
-            <p
-              role="status"
-              className="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950"
-            >
-              {t("sessionCleanupPending")}
-            </p>
-          )}
           {sectionAllowed && section === "buyers" && (
             <>
+              {buyerFeedback && (
+                <div className="mb-4 space-y-2 rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-800">
+                  <div role={buyerFeedback.kind === "error" ? "alert" : "status"}>
+                    <strong>{buyerFeedback.request.business}</strong>
+                    {buyerFeedback.kind === "confirmed" && (
+                      <>
+                        <p>{t(buyerActionFeedback[buyerStatusAction(buyerFeedback.request)])}</p>
+                        {buyerFeedback.queued && <p>{t("buyerStatusNotificationQueued")}</p>}
+                        {buyerFeedback.cleanupPending && (
+                          <p>{t("buyerStatusSessionCleanupPending")}</p>
+                        )}
+                        {buyerFeedback.refreshFailed && (
+                          <p>{t("buyerStatusConfirmedRefreshFailed")}</p>
+                        )}
+                      </>
+                    )}
+                    {buyerFeedback.kind === "error" && (
+                      <>
+                        <p>
+                          {t(buyerStatusAction(buyerFeedback.request))} — {t(buyerFeedback.message)}
+                        </p>
+                        {buyerFeedback.requestId && (
+                          <p>{t("readFailureReference", { requestId: buyerFeedback.requestId })}</p>
+                        )}
+                        {buyerFeedback.reviewFailed && <p>{t("buyerStatusReviewFailed")}</p>}
+                      </>
+                    )}
+                    {buyerFeedback.kind === "reviewed" && (
+                      <p>
+                        {buyerFeedback.status
+                          ? t("buyerStatusReviewed", {
+                              status: localizeStatus(buyerFeedback.status, language),
+                            })
+                          : t("buyerStatusUnavailable")}
+                      </p>
+                    )}
+                  </div>
+                  {buyerStatusNeedsReview && (
+                    <AsyncButton
+                      type="button"
+                      className="min-h-11 px-2 font-bold underline"
+                      pending={buyerActionId !== null}
+                      pendingLabel={t("refresh")}
+                      onClick={() => void reviewBuyerStatus()}
+                    >
+                      {t("buyerStatusReviewAction")}
+                    </AsyncButton>
+                  )}
+                </div>
+              )}
               {buyerId !== null && (
                 <div className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-brand/20 bg-brand/5 p-3 text-sm font-semibold text-slate-800">
                   <span>{t("notificationSelectedBuyer", { id: buyerId })}</span>
@@ -2788,6 +2951,7 @@ function AdminDashboardContent({
                 search={buyerSearch}
                 status={buyerStatus}
                 actionId={buyerActionId}
+                statusBlocked={buyerStatusNeedsReview}
                 onSearch={setBuyerSearch}
                 onStatus={setBuyerStatus}
                 onPage={(page) => {
@@ -3631,48 +3795,57 @@ function AdminDashboardContent({
         {statusRequest && (
           <Dialog
             kicker={t("confirmStatusChange")}
-            title={`${
-              statusRequest.status === "rejected"
-                ? t("reject")
-                : statusRequest.status === "suspended"
-                  ? t("suspend")
-                  : statusRequest.status === "disabled"
-                    ? t("disable")
-                    : t("reactivate")
-            }: ${statusRequest.business}`}
+            title={`${t(buyerStatusAction(statusRequest))}: ${statusRequest.business}`}
             closeLabel={t("close")}
-            onClose={() => setStatusRequest(null)}
+            onClose={() => {
+              if (!buyerActionInFlight.current) setStatusRequest(null);
+            }}
           >
-            <form onSubmit={confirmBuyerStatus} className="space-y-4">
+            <form noValidate onSubmit={confirmBuyerStatus} className="space-y-4">
               <p className="text-xs text-slate-600">{t("statusChangeWarning")}</p>
               <label className="block space-y-1 text-xs font-bold text-slate-700">
                 {t("rejectReason")}
                 <textarea
+                  ref={statusReasonRef}
                   name="status-reason"
+                  aria-label={t("rejectReason")}
+                  aria-invalid={statusReasonError ? true : undefined}
+                  aria-describedby={statusReasonError ? "buyer-status-reason-error" : undefined}
                   value={statusReason}
-                  onChange={(event) => setStatusReason(event.target.value)}
+                  onChange={(event) => {
+                    setStatusReason(event.target.value);
+                    setStatusReasonError(null);
+                  }}
                   required
+                  disabled={buyerActionId !== null}
                   maxLength={500}
                   rows={4}
                   placeholder={t("reasonPlaceholder")}
                   className="w-full rounded-xl border border-slate-300 p-3 text-xs focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                 />
               </label>
+              {statusReasonError && (
+                <p id="buyer-status-reason-error" role="alert" className="text-xs text-red-700">
+                  {t(statusReasonError)}
+                </p>
+              )}
               <div className="flex items-center justify-end gap-2.5 pt-2">
                 <button
                   type="button"
+                  disabled={buyerActionId !== null}
                   className="min-h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                   onClick={() => setStatusRequest(null)}
                 >
                   {t("cancel")}
                 </button>
-                <button
+                <AsyncButton
                   type="submit"
                   className="min-h-11 px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
-                  disabled={!statusReason.trim()}
+                  pending={buyerActionId !== null}
+                  pendingLabel={t("submitting")}
                 >
                   {t("confirm")}
-                </button>
+                </AsyncButton>
               </div>
             </form>
           </Dialog>

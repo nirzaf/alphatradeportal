@@ -34,7 +34,7 @@ def test_buyer_status_email_includes_decision_reason(client, monkeypatch):
     )
 
     assert response.status_code == 200
-    assert response.json() == {"ok": True, "cleanup_status": "success"}
+    assert response.json() == {"ok": True, "cleanup_status": "success", "notification_queued": True}
     revoke.assert_awaited_once_with(
         buyer.auth_user_id,
         "revoke-sessions",
@@ -176,7 +176,7 @@ def test_previously_suspended_buyer_receives_reactivation_email(client, monkeypa
     )
 
     assert response.status_code == 200
-    assert response.json() == {"ok": True, "cleanup_status": "success"}
+    assert response.json() == {"ok": True, "cleanup_status": "success", "notification_queued": True}
     revoke.assert_awaited_once_with(
         buyer.auth_user_id,
         "revoke-sessions",
@@ -207,7 +207,11 @@ def test_initial_buyer_approval_does_not_mark_auth_email_verified(client, monkey
     )
 
     assert response.status_code == 200
-    assert response.json() == {"ok": True, "cleanup_status": "not_required"}
+    assert response.json() == {
+        "ok": True,
+        "cleanup_status": "not_required",
+        "notification_queued": True,
+    }
     assert buyer.status == "active"
     assert auth_actions == []
     assert any(

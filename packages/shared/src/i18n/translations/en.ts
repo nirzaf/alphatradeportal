@@ -2529,6 +2529,22 @@ export const en = {
   sessionConfirmation: "Type {confirmation} to confirm",
   sessionEmpty: "No sessions on this page.",
   sessionCount: "Active sessions: {count}",
+  buyerStatusReasonRequired: "Enter a reason for this status change.",
+  buyerStatusReasonTooLong: "Use 500 characters or fewer for the reason.",
+  buyerStatusPermissionChanged:
+    "Your permission to change this Buyer’s status is unavailable. Check your access.",
+  buyerStatusChanged:
+    "This Buyer’s status may have changed. Check the current status before trying again.",
+  buyerStatusUnconfirmed:
+    "The status change could not be confirmed. Check the current status before trying again.",
+  buyerStatusNotificationQueued: "Email or SMS notification queued for delivery.",
+  buyerStatusSessionCleanupPending: "The status change is confirmed. Session cleanup is pending.",
+  buyerStatusConfirmedRefreshFailed:
+    "The status change is confirmed. The Buyer list or overview could not be refreshed.",
+  buyerStatusReviewFailed: "The current status could not be checked. Try checking again.",
+  buyerStatusReviewed: "Current status: {status}",
+  buyerStatusUnavailable: "This Buyer is no longer available in the list.",
+  buyerStatusReviewAction: "Check current status",
   sessionCleanupPending:
     "Access was restricted; session cleanup is pending. Refresh to check progress.",
   sessionUnknown:

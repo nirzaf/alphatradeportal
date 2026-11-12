@@ -5354,6 +5354,15 @@ export interface components {
              */
             lastActive: string;
         };
+        /** BuyerStatusResult */
+        BuyerStatusResult: {
+            /** Ok */
+            ok: boolean;
+            /** Cleanup Status */
+            cleanup_status: string;
+            /** Notification Queued */
+            notification_queued: boolean;
+        };
         /** BuyerStatusUpdate */
         BuyerStatusUpdate: {
             /** Id */
@@ -5365,6 +5374,8 @@ export interface components {
             status: "active" | "suspended" | "disabled" | "rejected";
             /** Reason */
             reason?: string | null;
+            /** Expected Status */
+            expected_status?: string | null;
         };
         /** BuyerSummary */
         BuyerSummary: {
@@ -12056,9 +12067,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["BuyerStatusResult"];
                 };
             };
             /** @description Validation Error */

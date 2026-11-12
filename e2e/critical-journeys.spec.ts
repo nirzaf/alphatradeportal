@@ -347,7 +347,9 @@ test("@regression @agent-critical admin completes OTP, rejects a buyer with a re
     await statusDialog.getByRole("button", { name: "Confirm", exact: true }).click();
     const buyerStatusResult = await buyerStatusResponse;
     await expect(buyerStatusResult.status()).toBe(200);
-    await expect((await buyerStatusResult.json()).ok).toBeTruthy();
+    expect(await buyerStatusResult.json()).toMatchObject({ ok: true, notification_queued: true });
+    await expect(page.getByText("Buyer application rejected", { exact: true })).toBeVisible();
+    await expect(page.getByText("Email or SMS notification queued for delivery.")).toBeVisible();
     await page.reload();
     await page
       .getByLabel("ADMIN CONSOLE")
