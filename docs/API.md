@@ -1572,6 +1572,12 @@ Reject/cancel post no stock effects. States are terminal; errors include
 SELF_APPROVAL_FORBIDDEN, ADJUSTMENT_BASELINE_CHANGED, ADJUSTMENT_TERMINAL and
 VERSION_CONFLICT (409). Safe correction after stale review requires a new proposal.
 
+Adjustment mutation validation keeps the `INPUT_INVALID` response and can add
+`data.errors` with known fields, one-based proposal line numbers and the
+`INVALID_CHARACTERS` code for unsupported reason characters. Domain conflicts
+can include `data.row` for the affected request or stored review line. These
+responses carry no submitted values or validation internals.
+
 Every decision retry rechecks current authority before matching the exact actor,
 UUID, resource, action and canonical body. An identical successful retry returns
 its terminal receipt with replayed=true; changed intent/actor or cross-command UUID

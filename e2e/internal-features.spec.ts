@@ -391,9 +391,19 @@ test("@regression internal feature real operator sessions", async ({ browser }) 
     await manager.getByRole("button", { name: "Propose correction" }).click();
     const proposalDialog = manager.getByRole("dialog", { name: "Propose correction" });
     await proposalDialog.getByRole("textbox", { name: "On-hand signed change" }).fill("3");
-    await proposalDialog
-      .getByRole("textbox", { name: "Reason (10–500 characters)" })
-      .fill("Document a synthetic count correction");
+    const proposalReason = proposalDialog.getByRole("textbox", {
+      name: "Reason (10–500 characters)",
+    });
+    await proposalReason.fill("short");
+    await proposalDialog.getByRole("button", { name: "Versioned preview" }).click();
+    await expect(proposalReason).toBeFocused();
+    await expect(proposalReason).toHaveAccessibleDescription(
+      "Enter a reason of 10–500 characters.",
+    );
+    await expect(proposalDialog.getByRole("button", { name: "Confirm", exact: true })).toHaveCount(
+      0,
+    );
+    await proposalReason.fill("Document a synthetic count correction");
     await proposalDialog.getByRole("button", { name: "Versioned preview" }).click();
     const proposed = manager.waitForResponse(
       (response) =>
@@ -403,6 +413,9 @@ test("@regression internal feature real operator sessions", async ({ browser }) 
     await proposalDialog.getByRole("button", { name: "Confirm", exact: true }).click();
     const proposalResponse = await proposed;
     expect(proposalResponse.status()).toBe(200);
+    await expect(
+      manager.getByRole("status").filter({ hasText: "Proposal submitted for independent review." }),
+    ).toBeVisible();
     const adjustment = (await proposalResponse.json()) as { id: string };
     await reviewer.goto(
       `${ADMIN_URL}/?section=inventory&inventoryTab=adjustments&inventoryAdjustment=${adjustment.id}`,
@@ -420,6 +433,9 @@ test("@regression internal feature real operator sessions", async ({ browser }) 
     );
     await applyDialog.getByRole("button", { name: "Confirm", exact: true }).click();
     expect((await applied).status()).toBe(200);
+    await expect(
+      reviewer.getByRole("status").filter({ hasText: "Applied to stock" }),
+    ).toBeVisible();
     rows = await balances();
     expect(rows.reduce((sum, row) => sum + row.on_hand, 0)).toBe(16);
     const unchanged = await api<{ total: number }>(manager, `/admin/orders/${orderId}`);

@@ -67,8 +67,28 @@ export const en = {
   inventoryCorrectionConflict:
     "This request conflicts with current stock, scope or request state. Refresh the record. A stale baseline requires an explicit new proposal; do not apply it automatically.",
   inventoryCorrectionRefresh: "Close and refresh record",
-  inventoryCorrectionRecorded:
-    "Request recorded. Read its current status below; submitted proposals have not changed stock.",
+  inventoryCorrectionRecorded: "Proposal submitted for independent review. Stock is unchanged.",
+  inventoryAdjustmentReasonCodeInvalid: "Choose a correction reason from the list.",
+  inventoryAdjustmentSignedInvalid:
+    "Enter a whole signed change between −2,147,483,647 and 2,147,483,647 selling units.",
+  inventoryAdjustmentNonZero: "Enter a change other than zero in at least one quantity.",
+  inventoryAdjustmentQuantityLimit:
+    "Adjust the signed changes so the new quantities stay in range and cover reserved stock.",
+  inventoryAdjustmentBalanceRequired:
+    "Choose an available product balance in an active physical bin.",
+  inventoryAdjustmentLocationInvalid:
+    "This bin is no longer available for the adjustment. Choose an active physical bin.",
+  inventoryAdjustmentInitialize:
+    "Initialize the product’s inventory before proposing a correction.",
+  inventoryAdjustmentVersionChanged:
+    "The balance or proposal version changed. Refresh and review the current record before continuing.",
+  inventoryAdjustmentBaselineChanged:
+    "Stock, selling units, or the bin changed after submission. Review the current balance and prepare a new proposal.",
+  inventoryAdjustmentIndependentReviewer:
+    "Another authorized reviewer must apply or reject this proposal.",
+  inventoryAdjustmentAlreadyDecided:
+    "This proposal has already been decided. Refresh to see the current status.",
+  inventoryAdjustmentLineError: "Line {row} · {message}",
   inventoryCorrectionStatus: "Proposal status",
   inventoryCorrectionSubmitted: "Submitted — awaiting review",
   inventoryCorrectionApplied: "Applied to stock",

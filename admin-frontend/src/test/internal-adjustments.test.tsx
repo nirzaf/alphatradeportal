@@ -181,6 +181,28 @@ async function openApply() {
   fireEvent.click(within(dialog).getByRole("button", { name: "Versioned preview" }));
   return dialog;
 }
+async function openProposal() {
+  mount(
+    "/?section=inventory&inventoryTab=adjustments&inventoryProposal=true&inventoryProduct=101&inventoryLocation=104",
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Propose correction" }));
+  return within(screen.getByRole("dialog", { name: "Propose correction" }));
+}
+async function reviewProposal() {
+  const dialog = await openProposal();
+  fireEvent.change(dialog.getByRole("textbox", { name: "Reason (10–500 characters)" }), {
+    target: { value: "Documented synthetic correction" },
+  });
+  fireEvent.change(dialog.getByRole("textbox", { name: "On-hand signed change" }), {
+    target: { value: "-1" },
+  });
+  fireEvent.click(dialog.getByRole("button", { name: "Versioned preview" }));
+  return dialog;
+}
+function describedError(input: HTMLElement) {
+  expect(input.getAttribute("aria-invalid")).toBe("true");
+  return document.getElementById(input.getAttribute("aria-describedby") ?? "")?.textContent;
+}
 describe("T021 adjustment review and recovery", () => {
   it("hides cached adjustments when a detail denial follows a temporary list failure", async () => {
     mount();
@@ -227,7 +249,9 @@ describe("T021 adjustment review and recovery", () => {
       expected_balance_version: 3,
     });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(screen.getByText(/Request recorded/)).toBeTruthy();
+    expect(
+      await screen.findByText(/Proposal submitted for independent review. Stock is unchanged/),
+    ).toBeTruthy();
     expect(
       await screen.findByRole("heading", { name: "Proposal #41 · Submitted — awaiting review" }),
     ).toBeTruthy();
@@ -245,7 +269,7 @@ describe("T021 adjustment review and recovery", () => {
     mount();
     const dialog = await openApply();
     fireEvent.click(within(dialog).getByRole("button", { name: "Confirm" }));
-    await within(dialog).findByText(/A stale baseline requires an explicit new proposal/);
+    await within(dialog).findByText(/Review the current balance and prepare a new proposal/);
     expect(within(dialog).queryByRole("button", { name: "Confirm" })).toBeNull();
     fireEvent.click(within(dialog).getByRole("button", { name: "Close and refresh record" }));
     await waitFor(() => expect(mocks.detail.mock.calls.length).toBeGreaterThan(1));
@@ -256,9 +280,9 @@ describe("T021 adjustment review and recovery", () => {
         .getAttribute("href"),
     ).toContain("inventoryTab=balances");
   });
-  it("lost_apply_response_reuses_same_uuid", async () => {
+  it.each([0, 408])("an unconfirmed apply (%s) retains the exact request", async (status) => {
     mocks.decide
-      .mockRejectedValueOnce(new RequestError("network", 0))
+      .mockRejectedValueOnce(new RequestError("network", status, null, null, "trace-adjustment"))
       .mockImplementationOnce(async () => ({
         ...record,
         status: "applied",
@@ -270,6 +294,7 @@ describe("T021 adjustment review and recovery", () => {
     const dialog = await openApply();
     fireEvent.click(within(dialog).getByRole("button", { name: "Confirm" }));
     await within(dialog).findByRole("button", { name: "Retry exact request" });
+    expect(within(dialog).getByRole("alert").textContent).toContain("trace-adjustment");
     expect(
       within(dialog).getByRole("textbox", { name: "Reason (10–500 characters)" }),
     ).toHaveProperty("disabled", true);
@@ -277,6 +302,7 @@ describe("T021 adjustment review and recovery", () => {
     await waitFor(() => expect(mocks.decide).toHaveBeenCalledTimes(2));
     expect(mocks.decide.mock.calls[1].slice(0, 2)).toEqual(mocks.decide.mock.calls[0].slice(0, 2));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByText("Applied to stock", { selector: '[role="status"]' })).toBeTruthy();
     expect(
       client
         .getQueriesData({ queryKey: ["admin", "inventory"] })
@@ -335,6 +361,14 @@ describe("T021 adjustment review and recovery", () => {
     ).toBeNull();
   });
   it("retains unknown exact intent across closing and inventory navigation", async () => {
+    const other = { ...record, id: "42" };
+    mocks.list.mockImplementation(async () => ({
+      rows: [current, other].map((item) => ({ ...item, line_count: 1 })),
+      total_count: 2,
+      page: 1,
+      limit: 25,
+    }));
+    mocks.detail.mockImplementation(async (id: string) => (id === other.id ? other : current));
     mocks.decide.mockRejectedValueOnce(new RequestError("network", 0));
     mount();
     const dialog = await openApply();
@@ -352,6 +386,12 @@ describe("T021 adjustment review and recovery", () => {
     expect(mocks.decide.mock.calls[1].slice(0, 2)).toEqual(mocks.decide.mock.calls[0].slice(0, 2));
     const result = await screen.findByRole("heading", { name: "Proposal #41 · Applied to stock" });
     await waitFor(() => expect(document.activeElement).toBe(result));
+    expect(screen.getByText("Applied to stock", { selector: '[role="status"]' })).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("link", { name: "Proposal #42 · Submitted — awaiting review" }),
+    );
+    await screen.findByRole("heading", { name: "Proposal #42 · Submitted — awaiting review" });
+    expect(screen.queryByText("Applied to stock", { selector: '[role="status"]' })).toBeNull();
   });
   it("server denial removes private review and pending intent", async () => {
     mocks.decide.mockRejectedValue(new RequestError("denied", 403, "INSUFFICIENT_PERMISSION"));
@@ -382,20 +422,173 @@ describe("T021 adjustment review and recovery", () => {
     );
   });
   it("refuses a signed proposal that consumes reserved or non-sellable stock", async () => {
-    mount(
-      "/?section=inventory&inventoryTab=adjustments&inventoryProposal=true&inventoryProduct=101&inventoryLocation=104",
-    );
-    fireEvent.click(await screen.findByRole("button", { name: "Propose correction" }));
-    const dialog = screen.getByRole("dialog", { name: "Propose correction" });
-    fireEvent.change(within(dialog).getByRole("textbox", { name: "On-hand signed change" }), {
+    const dialog = await openProposal();
+    const hand = dialog.getByRole("textbox", { name: "On-hand signed change" });
+    fireEvent.change(hand, {
       target: { value: "-3" },
     });
-    fireEvent.change(within(dialog).getByRole("textbox", { name: "Reason (10–500 characters)" }), {
+    fireEvent.change(dialog.getByRole("textbox", { name: "Reason (10–500 characters)" }), {
       target: { value: "Synthetic unsafe correction" },
     });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Versioned preview" }));
-    expect(within(dialog).getByRole("alert")).toBeTruthy();
-    expect(within(dialog).queryByRole("button", { name: "Confirm" })).toBeNull();
+    fireEvent.click(dialog.getByRole("button", { name: "Versioned preview" }));
+    expect(document.activeElement).toBe(hand);
+    expect(describedError(hand)).toMatch(/cover reserved stock/);
+    expect(dialog.queryByRole("button", { name: "Confirm" })).toBeNull();
     expect(mocks.propose).not.toHaveBeenCalled();
+  });
+  it("focuses the invalid reason and then the signed change without losing either field", async () => {
+    const dialog = await openProposal();
+    const reason = dialog.getByRole("textbox", { name: "Reason (10–500 characters)" });
+    const hand = dialog.getByRole("textbox", { name: "On-hand signed change" });
+    const preview = dialog.getByRole("button", { name: "Versioned preview" });
+    fireEvent.change(hand, { target: { value: "-0.5" } });
+    fireEvent.change(reason, { target: { value: "short" } });
+    fireEvent.click(preview);
+    expect(document.activeElement).toBe(reason);
+    expect(describedError(reason)).toMatch(/Enter a reason of 10–500 characters/);
+    fireEvent.change(reason, { target: { value: "Documented synthetic correction" } });
+    fireEvent.click(preview);
+    expect(document.activeElement).toBe(hand);
+    expect(describedError(hand)).toMatch(/Enter a whole signed change/);
+    expect(hand).toHaveProperty("value", "-0.5");
+    expect(reason).toHaveProperty("value", "Documented synthetic correction");
+    expect(mocks.propose).not.toHaveBeenCalled();
+  });
+  it.each([
+    ["audit_correction", "0", "0", "On-hand signed change", /other than zero/],
+    ["restock", "1", "-1", "On-hand signed change", /Restock/],
+    ["write_off", "-1", "0", "Non-sellable signed change", /Write-off/],
+    ["audit_correction", "-11", "0", "On-hand signed change", /new quantities stay in range/],
+    ["audit_correction", "0", "-3", "Non-sellable signed change", /new quantities stay in range/],
+  ])("identifies invalid signed quantities for %s", async (code, hand, ns, field, message) => {
+    const dialog = await openProposal();
+    fireEvent.change(dialog.getByRole("combobox", { name: "Correction type" }), {
+      target: { value: code },
+    });
+    fireEvent.change(dialog.getByRole("textbox", { name: "Reason (10–500 characters)" }), {
+      target: { value: "Documented synthetic correction" },
+    });
+    fireEvent.change(dialog.getByRole("textbox", { name: "On-hand signed change" }), {
+      target: { value: hand },
+    });
+    fireEvent.change(dialog.getByRole("textbox", { name: "Non-sellable signed change" }), {
+      target: { value: ns },
+    });
+    fireEvent.click(dialog.getByRole("button", { name: "Versioned preview" }));
+    const input = dialog.getByRole("textbox", { name: field });
+    expect(document.activeElement).toBe(input);
+    expect(describedError(input)).toMatch(message);
+    expect(mocks.propose).not.toHaveBeenCalled();
+  });
+  it.each([
+    ["reason", "INVALID_CHARACTERS", "Reason (10–500 characters)", /unsupported character/],
+    ["reason_code", undefined, "Correction type", /Choose a correction reason/],
+    ["delta_non_sellable", undefined, "Non-sellable signed change", /Enter a whole signed change/],
+  ])("maps server field %s to its editable control", async (field, code, label, message) => {
+    mocks.propose.mockRejectedValueOnce(
+      new RequestError("private API input", 422, "INPUT_INVALID", { errors: [{ field, code }] }),
+    );
+    const dialog = await reviewProposal();
+    const reason = dialog.getByRole("textbox", { name: "Reason (10–500 characters)" });
+    fireEvent.click(dialog.getByRole("button", { name: "Confirm" }));
+    const input = dialog.getByLabelText(label, { exact: false });
+    await waitFor(() => expect(describedError(input)).toMatch(message));
+    expect(document.activeElement).toBe(input);
+    expect(input).toHaveProperty("disabled", false);
+    expect(reason).toHaveProperty("value", "Documented synthetic correction");
+    expect(dialog.queryByText("private API input")).toBeNull();
+  });
+  it.each([
+    ["location_id", /Line 1.*bin is no longer available/],
+    ["product_id", /Line 1.*Choose an available product balance/],
+    ["expected_balance_version", /Line 1.*version changed/],
+  ])("identifies the proposal line for %s", async (field, message) => {
+    mocks.propose.mockRejectedValueOnce(
+      new RequestError("private", 422, "INPUT_INVALID", { errors: [{ field, row: 1 }] }),
+    );
+    const dialog = await reviewProposal();
+    fireEvent.click(dialog.getByRole("button", { name: "Confirm" }));
+    expect((await dialog.findByRole("alert")).textContent).toMatch(message);
+    expect(dialog.getByRole("button", { name: "Close and refresh record" })).toBeTruthy();
+  });
+  it.each([
+    ["INVENTORY_DISABLED", /Stock operations are disabled/, true],
+    ["INVENTORY_NOT_INITIALIZED", /Initialize the product’s inventory/, true],
+    ["LOCATION_INVALID", /bin is no longer available/, true],
+    ["PRODUCT_INACTIVE", /Choose an available product balance/, true],
+    ["OPERATION_CONFLICT", /conflicts with current stock/, true],
+    ["INVENTORY_CONSERVATION_VIOLATION", /Line 1.*cover reserved stock/, false],
+    ["INPUT_INVALID", /Line 1.*Enter signed changes/, false],
+  ])("gives a safe next step for %s", async (code, message, refresh) => {
+    const status = code === "INPUT_INVALID" || code === "LOCATION_INVALID" ? 422 : 409;
+    mocks.propose.mockRejectedValueOnce(new RequestError("private", status, code, { row: 1 }));
+    const dialog = await reviewProposal();
+    fireEvent.click(dialog.getByRole("button", { name: "Confirm" }));
+    expect((await dialog.findByRole("alert")).textContent).toMatch(message);
+    expect(
+      dialog.getByRole("button", {
+        name: refresh ? "Close and refresh record" : "Versioned preview",
+      }),
+    ).toBeTruthy();
+    expect(mocks.propose).toHaveBeenCalledTimes(1);
+  });
+  it.each([
+    ["SELF_APPROVAL_FORBIDDEN", /Another authorized reviewer/],
+    ["ADJUSTMENT_TERMINAL", /already been decided/],
+    ["VERSION_CONFLICT", /version changed/],
+    ["ADJUSTMENT_BASELINE_CHANGED", /Line 1.*prepare a new proposal/],
+  ])("explains %s and requires a fresh read", async (code, message) => {
+    mocks.decide.mockRejectedValueOnce(new RequestError("private", 409, code, { row: 1 }));
+    mount();
+    const dialog = within(await openApply());
+    fireEvent.click(dialog.getByRole("button", { name: "Confirm" }));
+    expect((await dialog.findByRole("alert")).textContent).toMatch(message);
+    expect(dialog.getByRole("button", { name: "Close and refresh record" })).toHaveProperty(
+      "disabled",
+      false,
+    );
+    expect(dialog.queryByRole("button", { name: "Retry exact request" })).toBeNull();
+  });
+  it.each([
+    ["Reject proposal", "rejected", "Rejected"],
+    ["Cancel own proposal", "cancelled", "Cancelled"],
+  ] as const)("reports the actual decision from %s", async (action, status, notice) => {
+    if (status === "cancelled") mocks.user = 9;
+    const command = status === "cancelled" ? mocks.cancel : mocks.decide;
+    command.mockImplementationOnce(async () => {
+      current = { ...current, status, version: 2 };
+      return current;
+    });
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: action }));
+    const dialog = within(screen.getByRole("dialog", { name: action }));
+    fireEvent.change(dialog.getByRole("textbox", { name: "Reason (10–500 characters)" }), {
+      target: { value: "Documented synthetic decision" },
+    });
+    fireEvent.click(dialog.getByRole("button", { name: "Versioned preview" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Confirm" }));
+    await screen.findByText(notice, { selector: '[role="status"]' });
+    expect(command).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Applied to stock", { selector: '[role="status"]' })).toBeNull();
+  });
+  it("keeps a rejected replay tied to the current record refresh", async () => {
+    mocks.decide
+      .mockRejectedValueOnce(new RequestError("timeout", 408))
+      .mockRejectedValueOnce(
+        new RequestError("bad reason", 422, "INPUT_INVALID", { errors: [{ field: "reason" }] }),
+      );
+    mount();
+    const dialog = within(await openApply());
+    fireEvent.click(dialog.getByRole("button", { name: "Confirm" }));
+    await dialog.findByRole("button", { name: "Retry exact request" });
+    fireEvent.click(dialog.getAllByRole("button", { name: "Close" })[1]);
+    fireEvent.click(await screen.findByRole("button", { name: "Resume exact request" }));
+    const resumed = within(screen.getByRole("dialog", { name: "Apply reviewed correction" }));
+    fireEvent.click(resumed.getByRole("button", { name: "Retry exact request" }));
+    expect((await resumed.findByRole("alert")).textContent).toMatch(/Enter a reason of 10–500/);
+    expect(resumed.queryByRole("button", { name: "Confirm" })).toBeNull();
+    fireEvent.click(resumed.getByRole("button", { name: "Close and refresh record" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(mocks.decide.mock.calls[1].slice(0, 2)).toEqual(mocks.decide.mock.calls[0].slice(0, 2));
   });
 });
