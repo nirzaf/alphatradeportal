@@ -131,8 +131,15 @@ export function AppContent() {
   const [favoriteIdsError, setFavoriteIdsError] = useState(false);
   const [favoriteIdsLoadedFor, setFavoriteIdsLoadedFor] = useState<number | null>(null);
   const [favoriteIdsLoadAttempt, setFavoriteIdsLoadAttempt] = useState(0);
+  const [favoriteWriteFailure, setFavoriteWriteFailure] = useState<{
+    buyerId: number;
+    productId: number;
+    sequence: number;
+    added: boolean;
+  } | null>(null);
   const favoriteState = useRef<number[]>([]);
   const favoriteGeneration = useRef(0);
+  const favoriteWriteSequence = useRef(0);
   const favoritesReady = useRef(false);
   const favoriteQueues = useRef(new Map<number, Promise<void>>());
   const favoriteMutations = useRef(new Map<number, number>());
@@ -172,14 +179,15 @@ export function AppContent() {
   const productDetailQuery = useCatalogProduct(canLoadBuyerPortal ? productId : null);
   const canLoadFavoriteProducts =
     canLoadBuyerPortal && user?.status === "active" && user.role === "buyer";
-  const favoriteProductsQuery = useCatalogProductsByIds(favoriteIds, canLoadFavoriteProducts);
-  const favoriteProducts = favoriteProductsQuery.products;
   const favoriteIdsAvailable =
     canLoadFavoriteProducts &&
     user?.id != null &&
     favoriteIdsLoadedFor === user.id &&
     !favoriteIdsLoading &&
     !favoriteIdsError;
+  const visibleFavoriteIds = favoriteIdsAvailable ? favoriteIds : [];
+  const favoriteProductsQuery = useCatalogProductsByIds(visibleFavoriteIds, favoriteIdsAvailable);
+  const favoriteProducts = favoriteProductsQuery.products;
   const favoriteProductsLoading =
     canLoadFavoriteProducts &&
     !favoriteIdsError &&
@@ -393,6 +401,7 @@ export function AppContent() {
     setFavoriteIdsLoadedFor(null);
     setFavoriteIdsLoading(canLoadFavoriteProducts);
     setFavoriteIdsError(false);
+    setFavoriteWriteFailure(null);
     favoriteState.current = [];
     setFavoriteIds([]);
     favoriteQueues.current.clear();
@@ -509,9 +518,12 @@ export function AppContent() {
         : { id: trackingOrderId };
   const toggleFavorite = useCallback(
     (productId: number) => {
-      if (!canLoadFavoriteProducts || !favoritesReady.current) return;
+      const buyerId = user?.id;
+      if (!favoriteIdsAvailable || buyerId == null || !favoritesReady.current) return;
+      setFavoriteWriteFailure((current) => (current?.productId === productId ? null : current));
       const added = !favoriteState.current.includes(productId);
       const generation = favoriteGeneration.current;
+      const sequence = ++favoriteWriteSequence.current;
       const mutation = (favoriteMutations.current.get(productId) ?? 0) + 1;
       favoriteMutations.current.set(productId, mutation);
       favoriteState.current = added
@@ -539,12 +551,16 @@ export function AppContent() {
             ? [...new Set([...favoriteState.current, productId])]
             : favoriteState.current.filter((id) => id !== productId);
           setFavoriteIds(favoriteState.current);
-          showToast(t("unableSave"));
+          setFavoriteWriteFailure((current) =>
+            current && current.sequence > sequence
+              ? current
+              : { buyerId, productId, sequence, added },
+          );
         }
       });
       favoriteQueues.current.set(productId, queued);
     },
-    [canLoadFavoriteProducts, showToast, t],
+    [favoriteIdsAvailable, user?.id],
   );
 
   if (location.pathname === "/reset-password")
@@ -688,7 +704,7 @@ export function AppContent() {
                 setSearchQuery={setSearchQuery}
                 onCatalogProductsLoaded={appendCatalogProducts}
                 onProductClick={openProduct}
-                favoriteIds={favoriteIds}
+                favoriteIds={visibleFavoriteIds}
                 favoriteProducts={favoriteProducts}
                 favoriteProductsLoading={favoriteProductsLoading}
                 favoriteProductsError={favoriteProductsError}
@@ -730,13 +746,14 @@ export function AppContent() {
 
             {view === "buyer" && (
               <BuyerDashboard
+                key={`${user.role}:${user.id}`}
                 user={user}
                 portalData={portalData}
                 isFetching={isFetching && lastSuccessfulFetchAt == null}
                 overviewUnavailable={Boolean(readFailure && readFailure.state !== "stale")}
                 setTrackingOrder={openTrackingOrder}
                 onOpenCart={openCart}
-                favoriteIds={favoriteIds}
+                favoriteIds={visibleFavoriteIds}
                 favoriteProducts={favoriteProducts}
                 favoriteProductsLoading={favoriteProductsLoading}
                 favoriteProductsError={favoriteProductsError}
@@ -840,6 +857,20 @@ export function AppContent() {
               />
             )}
           </Suspense>
+          {!toast && favoriteIdsAvailable && favoriteWriteFailure?.buyerId === user.id && (
+            <div className="fixed bottom-[calc(84px+env(safe-area-inset-bottom,0px))] left-6 right-6 z-[100] flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-white px-4 text-sm text-ink shadow-lg md:bottom-6 md:left-auto md:max-w-sm">
+              <p role="status">
+                {t(favoriteWriteFailure.added ? "favoriteSaveFailed" : "favoriteRemoveFailed")}
+              </p>
+              <button
+                type="button"
+                className="min-h-11 px-2 underline"
+                onClick={() => setFavoriteWriteFailure(null)}
+              >
+                {t("close")}
+              </button>
+            </div>
+          )}
           {toast && <Toast message={toast} aboveMobileNavigation />}
         </main>
         {showFeedbackDialog && (

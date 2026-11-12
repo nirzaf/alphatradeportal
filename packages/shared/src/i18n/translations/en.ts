@@ -1040,7 +1040,14 @@ export const en = {
   broadcastSelectedBuyers: "Broadcast to selected Buyers",
   campaignDeliveryEligibility:
     "Send to the confirmed audience. Account status and communication preferences may reduce actual deliveries.",
-  draftSaveFailed: "Your cart could not be saved. Your local items have been kept.",
+  draftSaveFailed: "We couldn’t confirm the cart save. Your local items are still here.",
+  draftLoadFailed: "The saved cart couldn’t be loaded. Your local items are still here.",
+  draftDetailsFailed: "Some product details in your cart couldn’t be loaded.",
+  draftSaving: "Saving your cart…",
+  favoriteSaveFailed:
+    "We couldn’t confirm that the product was saved. Your last confirmed favorites are shown.",
+  favoriteRemoveFailed:
+    "We couldn’t confirm that the product was removed. Your last confirmed favorites are shown.",
   draftConflict: "Your saved cart changed in another session. Choose which cart to keep.",
   draftAdjusted: "Some restored items were adjusted or removed to match current product rules.",
   reloadSavedCart: "Reload saved cart",
@@ -1368,7 +1375,9 @@ export const en = {
     "These choices apply to future status alerts. Order confirmations and invoice messages remain enabled.",
   savePreferences: "Save preferences",
   preferencesSaved: "Notification preferences saved.",
-  preferencesFailed: "Notification preferences could not be saved.",
+  preferencesFailed:
+    "We couldn’t confirm the save. Your last confirmed notification preferences are shown.",
+  preferencesLoadFailed: "Notification preferences couldn’t be loaded.",
   notificationPreferences: "Notification preferences",
   inAppNotifications: "In-app",
   emailNotifications: "Email",

@@ -361,7 +361,7 @@ describe("buyer catalog and cart", () => {
       expect.any(AbortSignal),
     );
     fireEvent.change(screen.getByLabelText("Sort by"), { target: { value: "Price: high to low" } });
-    fireEvent.click(screen.getAllByRole("button", { name: /Beverages [0-9]+/ })[0]);
+    fireEvent.click((await screen.findAllByRole("button", { name: /Beverages [0-9]+/ }))[0]);
     fireEvent.click(screen.getByRole("button", { name: "Supplier assurance" }));
     fireEvent.click(screen.getByRole("button", { name: /View delivery policy/i }));
     expect(screen.getAllByRole("button", { name: /Beverages/ }).length).toBeGreaterThan(0);
@@ -370,12 +370,13 @@ describe("buyer catalog and cart", () => {
     expect(onDeliveryPolicy).toHaveBeenCalledOnce();
     expect(setSearchQuery).toHaveBeenCalledWith("");
 
-    await waitFor(() => expect(mockedGetCatalogPage).toHaveBeenCalled());
-    expect(mockedGetCatalogPage).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        sort: "-price",
-      }),
-      expect.any(AbortSignal),
+    await waitFor(() =>
+      expect(mockedGetCatalogPage).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          sort: "-price",
+        }),
+        expect.any(AbortSignal),
+      ),
     );
     expect(window.location.search).toContain("category=Beverages");
     expect(window.location.search).toContain("sort=Price%3A+high+to+low");

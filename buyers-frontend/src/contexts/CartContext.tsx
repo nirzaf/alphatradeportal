@@ -78,6 +78,12 @@ export type PendingBuyerSubmission = {
 
 const CartContext = createContext<CartContextType | null>(null);
 const DRAFT_LOAD_RETRY_DELAYS_MS = [150, 400] as const;
+const draftErrorMessages = {
+  failed: "draftSaveFailed",
+  conflict: "draftConflict",
+  load: "draftLoadFailed",
+  details: "draftDetailsFailed",
+} as const;
 
 export function CartProvider({
   products,
@@ -104,6 +110,7 @@ export function CartProvider({
   const [orderReceipt, setOrderReceipt] = useState<string | null>(null);
   const checkoutLockedRef = useRef(false);
   const checkoutIdentity = useRef(buyerId);
+  const identityMatches = checkoutIdentity.current === buyerId;
   const [draftLoaded, setDraftLoaded] = useState(!buyerId);
   const [draftProducts, setDraftProducts] = useState<Product[]>([]);
   const [quotedProducts, setQuotedProducts] = useState<Product[]>([]);
@@ -114,13 +121,15 @@ export function CartProvider({
     ]);
   }, []);
   const { t } = useLanguage();
-  const [draftError, setDraftError] = useState<"failed" | "conflict" | null>(null);
+  const [draftError, setDraftError] = useState<keyof typeof draftErrorMessages | null>(null);
+  const [draftPending, setDraftPending] = useState(false);
   const [draftAdjusted, setDraftAdjusted] = useState(false);
   const [reload, setReload] = useState(0);
   const version = useRef(0);
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
   const saveBlocked = useRef(false);
   const identityGeneration = useRef(0);
+  const draftOwner = useRef<number | undefined>(undefined);
   const localCartEdited = useRef(false);
   const saveSequence = useRef(0);
   const skipNextDraftSave = useRef(false);
@@ -154,24 +163,31 @@ export function CartProvider({
 
   useEffect(() => {
     const generation = ++identityGeneration.current;
+    const ownerChanged = draftOwner.current !== buyerId;
+    draftOwner.current = buyerId;
     version.current = 0;
     saveBlocked.current = true;
     localCartEdited.current = false;
     setDraftError(null);
+    setDraftPending(false);
     setDraftAdjusted(false);
     skipNextDraftSave.current = false;
-    setCart({});
-    setDraftProducts([]);
-    setQuotedProducts([]);
+    if (ownerChanged) {
+      saveQueue.current = Promise.resolve();
+      setCart({});
+      setDraftProducts([]);
+      setQuotedProducts([]);
+    }
     setDraftLoaded(!buyerId);
     if (!buyerId) return;
     const controller = new AbortController();
     let retryTimer: number | undefined;
     let attempts = 0;
     const loadDraft = async () => {
+      if (generation !== identityGeneration.current || controller.signal.aborted) return;
       try {
         const snapshot = await getDraftCart(controller.signal);
-        if (generation !== identityGeneration.current) return;
+        if (generation !== identityGeneration.current || controller.signal.aborted) return;
         version.current = snapshot.version;
         saveBlocked.current = false;
         setDraftError(null);
@@ -194,14 +210,14 @@ export function CartProvider({
         const retryable =
           !(error instanceof RequestError) || error.status < 400 || error.status >= 500;
         if (retryable && attempts < DRAFT_LOAD_RETRY_DELAYS_MS.length) {
-          setDraftError("failed");
+          setDraftError("load");
           const delay = DRAFT_LOAD_RETRY_DELAYS_MS[attempts];
           attempts += 1;
           retryTimer = window.setTimeout(() => void loadDraft(), delay);
           return;
         }
         saveBlocked.current = true;
-        setDraftError("failed");
+        setDraftError("load");
       }
     };
     void loadDraft();
@@ -241,19 +257,22 @@ export function CartProvider({
   }, []);
 
   useEffect(() => {
-    if (!buyerId || !draftLoaded || !cart) return;
+    if (!identityMatches || !buyerId || !draftLoaded) return;
     const unknownIds = Object.keys(cart)
       .map(Number)
       .filter((id) => !productsById.has(id));
-    if (!unknownIds.length) return;
+    if (!unknownIds.length) {
+      setDraftError((current) => (current === "details" ? null : current));
+      return;
+    }
     const generation = identityGeneration.current;
     const controller = new AbortController();
     void Promise.all(
       unknownIds.map((id) => getCatalogProduct(id, controller.signal).catch(() => null)),
     ).then((loaded) => {
-      if (generation !== identityGeneration.current) return;
+      if (generation !== identityGeneration.current || controller.signal.aborted) return;
       if (!loaded.some(Boolean)) {
-        setDraftError("failed");
+        setDraftError((current) => current ?? "details");
         return;
       }
       setDraftProducts((current) => {
@@ -263,14 +282,15 @@ export function CartProvider({
       });
     });
     return () => controller.abort();
-  }, [buyerId, cart, draftLoaded, productsById]);
+  }, [buyerId, cart, draftLoaded, identityMatches, productsById]);
 
   useEffect(() => {
-    if (!buyerId || !draftLoaded) return;
+    if (!identityMatches || !buyerId || !draftLoaded || saveBlocked.current) return;
     if (skipNextDraftSave.current) {
       skipNextDraftSave.current = false;
       return;
     }
+    setDraftPending(true);
     const generation = identityGeneration.current;
     const sequence = ++saveSequence.current;
     const items = Object.entries(cart).map(([productId, quantity]) => ({
@@ -291,6 +311,8 @@ export function CartProvider({
           version.current = snapshot.version;
           setDraftAdjusted(Boolean(snapshot.notices?.length));
           if (sequence === saveSequence.current) {
+            setDraftPending(false);
+            setDraftError((current) => (current === "details" ? current : null));
             localCartEdited.current = false;
             skipNextDraftSave.current = true;
             setCart(
@@ -309,7 +331,7 @@ export function CartProvider({
       });
     }, 450);
     return () => window.clearTimeout(timer);
-  }, [buyerId, cart, draftLoaded]);
+  }, [buyerId, cart, draftLoaded, identityMatches]);
 
   const add = useCallback(
     (id: number, amount?: number) => {
@@ -418,6 +440,7 @@ export function CartProvider({
     ++identityGeneration.current;
     ++saveSequence.current;
     saveBlocked.current = true;
+    setDraftPending(false);
     skipNextDraftSave.current = true;
     setCart({});
     if (buyerId) {
@@ -431,13 +454,14 @@ export function CartProvider({
           setCart((current) => ({ ...current }));
         })
         .catch(() => {
-          if (generation === identityGeneration.current) setDraftError("failed");
+          if (generation === identityGeneration.current) setDraftError("load");
         });
     }
   }, [buyerId]);
 
   async function keepLocalCart() {
-    const generation = identityGeneration.current;
+    const generation = ++identityGeneration.current;
+    saveBlocked.current = true;
     try {
       const snapshot = await getDraftCart();
       if (generation !== identityGeneration.current) return;
@@ -448,7 +472,7 @@ export function CartProvider({
       setDraftLoaded(true);
       setCart((current) => ({ ...current }));
     } catch {
-      if (generation === identityGeneration.current) setDraftError("failed");
+      if (generation === identityGeneration.current) setDraftError("load");
     }
   }
 
@@ -498,7 +522,6 @@ export function CartProvider({
     return { cartCount: count, productCount: productsCount, cartTotal: total };
   }, [cart, productsById]);
 
-  const identityMatches = checkoutIdentity.current === buyerId;
   const checkoutDraftDirty = Object.entries(checkoutDraft).some(
     ([key, value]) => value !== checkoutDraftBaseline[key as keyof CheckoutDraft],
   );
@@ -562,9 +585,9 @@ export function CartProvider({
 
   return (
     <CartContext.Provider value={value}>
-      {buyerId && draftError && (
+      {identityMatches && buyerId && draftError && (
         <div role="alert" className="p-4">
-          <p>{t(draftError === "conflict" ? "draftConflict" : "draftSaveFailed")}</p>
+          <p>{t(draftErrorMessages[draftError])}</p>
           <button className="min-h-11 px-3" onClick={() => setReload((value) => value + 1)}>
             {t("reloadSavedCart")}
           </button>
@@ -573,7 +596,12 @@ export function CartProvider({
           </button>
         </div>
       )}
-      {buyerId && draftAdjusted && (
+      {identityMatches && buyerId && draftPending && !draftError && (
+        <p role="status" className="px-4 py-2">
+          {t("draftSaving")}
+        </p>
+      )}
+      {identityMatches && buyerId && draftAdjusted && (
         <p role="status" className="p-4">
           {t("draftAdjusted")}
         </p>

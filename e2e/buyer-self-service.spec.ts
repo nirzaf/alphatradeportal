@@ -28,6 +28,39 @@ test("@regression saved products persist across reload and can be removed", asyn
   await expect(favorite).toHaveAttribute("aria-pressed", "false");
 });
 
+test("@regression Buyer write errors restore confirmed favorites and notification settings", async ({
+  page,
+}) => {
+  const favorite = page.getByRole("button", { name: /Favorite: E2E Ceylon Tea/i });
+  await expect(favorite).toHaveAttribute("aria-pressed", "false");
+  await page.route(/\/buyer\/saved-products\/\d+$/, (route) => route.abort("failed"));
+  await favorite.click();
+  const favoriteError = page.getByText(/couldn’t confirm that the product was saved/);
+  await expect(favoriteError).toBeVisible();
+  await expect(favorite).toHaveAttribute("aria-pressed", "false");
+  await favoriteError.locator("..").getByRole("button", { name: "Close" }).click();
+  await expect(favoriteError).toHaveCount(0);
+
+  await page.goto(`${BUYER_URL}/?view=buyer`);
+  await page.getByText("Notification preferences", { exact: true }).click();
+  const save = page.getByRole("button", { name: "Save preferences" });
+  await expect(save).toBeEnabled();
+  const inApp = page.getByRole("group", { name: "Order status updates" }).getByRole("checkbox", {
+    name: "In-app",
+    exact: true,
+  });
+  const confirmed = await inApp.isChecked();
+  await inApp.setChecked(!confirmed);
+  await page.route("**/buyer/notification-preferences", (route) =>
+    route.request().method() === "PATCH" ? route.abort("failed") : route.continue(),
+  );
+  await save.click();
+  await expect(
+    page.getByRole("status").filter({ hasText: /last confirmed notification preferences/ }),
+  ).toBeVisible();
+  await expect(inApp).toBeChecked({ checked: confirmed });
+});
+
 test("@regression stock subscription survives reload and can be cancelled", async ({ page }) => {
   await page
     .getByRole("button", { name: "View details: E2E Stock Alert Product", exact: true })
