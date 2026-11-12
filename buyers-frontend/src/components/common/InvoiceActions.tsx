@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Download, Eye, LoaderCircle } from "lucide-react";
 import { useLanguage } from "@alphatrade/shared";
+import { RequestError } from "@alphatrade/shared/api";
 import { getInvoicePdf } from "@/api/orders";
 
 type Props = {
@@ -9,30 +10,63 @@ type Props = {
 };
 
 type InvoiceAction = "view" | "download";
+type InvoiceFailure = {
+  key:
+    | "invoiceLoadError"
+    | "invoiceSignInRequired"
+    | "invoiceAccessDenied"
+    | "invoiceMissing"
+    | "invoiceInvalidPdf"
+    | "invoicePreviewError"
+    | "invoiceDownloadError";
+  requestId?: string | null;
+};
+
+function retrievalFailure(cause: unknown): InvoiceFailure {
+  if (!(cause instanceof RequestError)) return { key: "invoiceLoadError" };
+  const requestId = cause.requestId;
+  if (cause.status === 401) return { key: "invoiceSignInRequired", requestId };
+  if (cause.status === 403) return { key: "invoiceAccessDenied", requestId };
+  if (cause.status === 404) return { key: "invoiceMissing", requestId };
+  if (cause.code === "INVALID_INVOICE_PDF") return { key: "invoiceInvalidPdf", requestId };
+  return { key: "invoiceLoadError", requestId };
+}
 
 export default function InvoiceActions({ orderNumber, compact = false }: Props) {
   const { t } = useLanguage();
-  const [busyAction, setBusyAction] = useState<InvoiceAction | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState({ view: false, download: false });
+  const [errors, setErrors] = useState<Partial<Record<InvoiceAction, InvoiceFailure>>>({});
 
   async function handleInvoice(action: InvoiceAction) {
-    if (busyAction) return;
-    setBusyAction(action);
-    setError(null);
+    if (busy[action]) return;
+    setBusy((current) => ({ ...current, [action]: true }));
+    setErrors((current) => ({ ...current, [action]: undefined }));
 
-    const previewWindow = action === "view" ? window.open("about:blank", "_blank") : null;
-
+    let previewWindow: Window | null = null;
+    let requestId: string | null | undefined;
     try {
-      const { blob, filename } = await getInvoicePdf(orderNumber);
+      if (action === "view") {
+        previewWindow = window.open("about:blank", "_blank");
+        if (previewWindow) previewWindow.opener = null;
+      }
+      const file = await getInvoicePdf(orderNumber).catch((cause: unknown) => {
+        setErrors((current) => ({ ...current, [action]: retrievalFailure(cause) }));
+        return null;
+      });
+      if (!file) {
+        previewWindow?.close();
+        return;
+      }
+      const { blob, filename } = file;
+      requestId = file.requestId;
       const objectUrl = URL.createObjectURL(blob);
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), action === "view" ? 60_000 : 1_000);
       if (action === "view") {
         if (previewWindow) {
           previewWindow.location.href = objectUrl;
-          previewWindow.opener = null;
         } else {
           window.open(objectUrl, "_blank", "noopener,noreferrer");
         }
-        window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
       } else {
         const link = document.createElement("a");
         link.href = objectUrl;
@@ -40,13 +74,13 @@ export default function InvoiceActions({ orderNumber, compact = false }: Props) 
         document.body.appendChild(link);
         link.click();
         link.remove();
-        window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1_000);
       }
     } catch {
       previewWindow?.close();
-      setError(t("invoiceLoadError"));
+      const key = action === "view" ? "invoicePreviewError" : "invoiceDownloadError";
+      setErrors((current) => ({ ...current, [action]: { key, requestId } }));
     } finally {
-      setBusyAction(null);
+      setBusy((current) => ({ ...current, [action]: false }));
     }
   }
 
@@ -59,11 +93,12 @@ export default function InvoiceActions({ orderNumber, compact = false }: Props) 
       <button
         type="button"
         className={buttonClass}
-        disabled={busyAction !== null}
+        disabled={busy.view}
+        aria-busy={busy.view}
         aria-label={`${t("viewInvoice")} ${orderNumber}`}
         onClick={() => void handleInvoice("view")}
       >
-        {busyAction === "view" ? (
+        {busy.view ? (
           <LoaderCircle size={15} className="animate-spin" aria-hidden="true" />
         ) : (
           <Eye size={15} aria-hidden="true" />
@@ -73,22 +108,40 @@ export default function InvoiceActions({ orderNumber, compact = false }: Props) 
       <button
         type="button"
         className={buttonClass}
-        disabled={busyAction !== null}
+        disabled={busy.download}
+        aria-busy={busy.download}
         aria-label={`${t("downloadInvoice")} ${orderNumber}`}
         onClick={() => void handleInvoice("download")}
       >
-        {busyAction === "download" ? (
+        {busy.download ? (
           <LoaderCircle size={15} className="animate-spin" aria-hidden="true" />
         ) : (
           <Download size={15} aria-hidden="true" />
         )}
         {!compact && <span>{t("downloadPdf")}</span>}
       </button>
-      {error && (
-        <span className="w-full text-[11px] font-semibold text-red-700" role="alert">
-          {error}
-        </span>
-      )}
+      {(["view", "download"] as const).map((action) => {
+        const failure = errors[action];
+        if (!failure) return null;
+        return (
+          <div key={action} className="w-full text-xs text-red-700">
+            <p role="alert">
+              {t(failure.key)}
+              {failure.requestId && (
+                <> {t("readFailureReference", { requestId: failure.requestId })}</>
+              )}
+            </p>
+            <button
+              type="button"
+              className="min-h-11 px-2 font-semibold underline"
+              aria-label={`${t("retry")} · ${t(action === "view" ? "viewInvoice" : "downloadInvoice")} ${orderNumber}`}
+              onClick={() => void handleInvoice(action)}
+            >
+              {t("retry")}
+            </button>
+          </div>
+        );
+      })}
     </div>
   );
 }

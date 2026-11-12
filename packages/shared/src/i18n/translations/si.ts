@@ -2414,6 +2414,13 @@ export const si = {
   invoiceAvailable: "නිල ඉන්වොයිසිය බාගත කිරීම සඳහා සූදානම්",
   invoiceUnavailable: "ලබා ගත නොහැක",
   invoiceLoadError: "ඉන්වොයිසිය පූරණය කළ නොහැක. නැවත උත්සාහ කරන්න.",
+  invoiceSignInRequired: "මෙම ඉන්වොයිසිය ලබා ගැනීමට නැවත පිවිසෙන්න.",
+  invoiceAccessDenied: "මෙම ඉන්වොයිසිය බැලීමට ඔබට අවසර නැත.",
+  invoiceMissing: "මෙම ඉන්වොයිසිය දැන් ලබා ගත නොහැක. වත්මන් තත්ත්වය බැලීමට ඇණවුම නැවත පූරණය කරන්න.",
+  invoiceInvalidPdf: "භාවිත කළ හැකි ඉන්වොයිස් PDF ගොනුවක් සේවාදායකයෙන් ලැබුණේ නැත.",
+  invoicePreviewError:
+    "බ්‍රවුසරයට ඉන්වොයිසියේ පෙරදසුන විවෘත කළ නොහැකි විය. ඔබට PDF ගොනුව බාගත කළ හැක.",
+  invoiceDownloadError: "PDF ගොනුව ලැබුණත් බ්‍රවුසරයට බාගැනීම ආරම්භ කළ නොහැකි විය.",
   invoiceGenerating: "අනුමැතියේදී ජනනය කරන ලද ඉන්වොයිසිය",
   invoice: "ඉන්වොයිසිය",
   cancelOrder: "ඇණවුම අවලංගු කරන්න",

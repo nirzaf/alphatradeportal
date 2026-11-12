@@ -1,4 +1,10 @@
-import { mapOrderDetail, request, requestFile, type OrderDetailWire } from "@alphatrade/shared/api";
+import {
+  mapOrderDetail,
+  request,
+  requestFile,
+  RequestError,
+  type OrderDetailWire,
+} from "@alphatrade/shared/api";
 import type { OrderRow } from "@alphatrade/shared";
 import type { components } from "@alphatrade/shared";
 
@@ -73,6 +79,10 @@ export function cancelMyOrder(orderNumber: string, reason?: string) {
   );
 }
 
-export function getInvoicePdf(orderNumber: string) {
-  return requestFile(`/orders/${encodeURIComponent(orderNumber)}/invoice`);
+export async function getInvoicePdf(orderNumber: string) {
+  const file = await requestFile(`/orders/${encodeURIComponent(orderNumber)}/invoice`);
+  if (file.blob.type !== "application/pdf" || (await file.blob.slice(0, 5).text()) !== "%PDF-") {
+    throw new RequestError("Invalid invoice PDF", 200, "INVALID_INVOICE_PDF", null, file.requestId);
+  }
+  return file;
 }
