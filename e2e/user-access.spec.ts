@@ -247,7 +247,7 @@ test("@regression Group1 complete delegated staff journey, stale permissions, fr
     await expect(staff.getByRole("button", { name: "Add product", exact: true })).toBeVisible();
     const access = await command(page, `/super-admin/users/${person.id}/access`);
     expect(access.status).toBe(200);
-    // Restrict a live principal in a separate authorized session, then let an actual denied UI request revalidate access.
+    // Restrict a live principal, then revalidate the same open session as it returns to the foreground.
     const restricted = await command(page, `/super-admin/users/${person.id}/access`, "PUT", {
       expected_version: access.body.access_version,
       access_role_id: role.body.id,
@@ -261,7 +261,8 @@ test("@regression Group1 complete delegated staff journey, stale permissions, fr
       reason: "Verify stale permission invalidation across principals",
     });
     expect(restricted.status).toBe(200);
-    await staff.getByPlaceholder("Search catalog").fill("permission-revalidation");
+    await staff.bringToFront();
+    await staff.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
     await expect(staff.getByRole("alert")).toContainText("You do not have access to this section");
     await expect(staff.getByRole("button", { name: "Add product", exact: true })).toHaveCount(0);
     expect((await command(staff, "/admin/products")).status).toBe(403);
