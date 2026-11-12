@@ -2869,7 +2869,10 @@ read/review; UUID-backed creation/review retains the exact manual retry. No dura
 business cache, auto-save, reservation release or forced overwrite is introduced.
 Stale intent offers a new count. Creator/counter self apply/reject is hidden; applied
 receipts retain exact command links and UTC attribution. A zero-variance command
-honestly explains the absence of movements. Elevated Super Admin UI inventory
+honestly explains the absence of movements. UX-041 associates missing and invalid
+observations with the affected cells, explains stale versions and reviewer restrictions,
+and reports recording, submission and stock application as separate outcomes.
+Elevated Super Admin UI inventory
 capabilities now mirror existing live-elevation backend policy without changing
 registry defaults or support authority. The 506 PG/1,841 backend-unit/100 Admin and
 6 access-hook test evidence plus real synthetic browser checks and limits are in

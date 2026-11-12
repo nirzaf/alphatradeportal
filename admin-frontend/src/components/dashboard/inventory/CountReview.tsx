@@ -1,27 +1,57 @@
-import { useRef, type KeyboardEvent } from "react";
-import { useLanguage } from "@alphatrade/shared";
+import { useEffect, useId, useRef, type KeyboardEvent } from "react";
+import { useLanguage, type TranslationKey } from "@alphatrade/shared";
 import type { InventoryCount } from "@/api/inventory";
 import { control, UnitBasis } from "./inventoryUi";
 
 export type CountValues = Record<string, [string, string]>;
+type ObservationIssue = { column: 0 | 1; message: TranslationKey };
+export type CountRowIssue = ObservationIssue & { productId: string; requestId?: string | null };
+const maxQuantity = 2_147_483_647;
+
 export function countNumber(value: string): number | null {
   if (!/^\d+$/.test(value)) return null;
   const number = Number(value);
-  return Number.isSafeInteger(number) && number <= 2147483647 ? number : null;
+  return Number.isSafeInteger(number) && number <= maxQuantity ? number : null;
 }
+
+export function countObservationIssue(
+  line: InventoryCount["lines"][number],
+  pair: CountValues[string],
+): ObservationIssue | undefined {
+  if (pair[0] === "" && pair[1] === "" && line.counted_sellable === null) return;
+  for (const column of [0, 1] as const) {
+    if (pair[column] === "") return { column, message: "inventoryCountObservationRequired" };
+    if (countNumber(pair[column]) === null)
+      return { column, message: "inventoryCountQuantityInvalid" };
+  }
+  const sellable = Number(pair[0]);
+  if (sellable < line.baseline_reserved)
+    return { column: 0, message: "inventoryCountReservedViolation" };
+  if (sellable + Number(pair[1]) > maxQuantity)
+    return { column: 1, message: "inventoryCountTotalInvalid" };
+}
+
 export default function CountReview({
   record,
   values,
   onChange,
   disabled = false,
+  issue,
 }: {
   record: InventoryCount;
   values?: CountValues;
-  onChange?: (product: string, column: number, value: string) => void;
+  onChange?: (product: string, column: 0 | 1, value: string) => void;
   disabled?: boolean;
+  issue?: CountRowIssue;
 }) {
   const { t, formatNumber } = useLanguage();
+  const fieldId = useId();
   const inputs = useRef<(HTMLInputElement | null)[]>([]);
+  useEffect(() => {
+    if (!issue || disabled) return;
+    const row = record.lines.findIndex((line) => line.product_id === issue.productId);
+    if (row >= 0) inputs.current[row * 2 + issue.column]?.focus();
+  }, [issue, disabled, record.lines]);
   function move(event: KeyboardEvent<HTMLInputElement>, index: number) {
     if (!["Enter", "ArrowDown", "ArrowUp"].includes(event.key)) return;
     event.preventDefault();
@@ -32,7 +62,9 @@ export default function CountReview({
   const known = record.lines.filter((line) => {
     const pair = values?.[line.product_id];
     return pair
-      ? pair.every((value) => countNumber(value) !== null)
+      ? pair.every((value) => value !== "") &&
+          issue?.productId !== line.product_id &&
+          !countObservationIssue(line, pair)
       : line.counted_sellable !== null && line.counted_non_sellable !== null;
   }).length;
   return (
@@ -46,9 +78,18 @@ export default function CountReview({
         const sellable = pair ? countNumber(pair[0]) : line.counted_sellable;
         const nonSellable = pair ? countNumber(pair[1]) : line.counted_non_sellable;
         const total = sellable !== null && nonSellable !== null ? sellable + nonSellable : null;
-        const invalid =
-          (sellable !== null && sellable < line.baseline_reserved) ||
-          (total !== null && total > 2147483647);
+        const observations: CountValues[string] | undefined =
+          pair ??
+          (sellable !== null && nonSellable !== null
+            ? [String(sellable), String(nonSellable)]
+            : undefined);
+        const rowIssue =
+          issue?.productId === line.product_id
+            ? issue
+            : observations?.every((value) => value !== "")
+              ? countObservationIssue(line, observations)
+              : undefined;
+        const errorId = `${fieldId}-${index}`;
         return (
           <fieldset
             key={line.product_id}
@@ -71,8 +112,10 @@ export default function CountReview({
               })}
             </p>
             <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-              {(["inventoryCountSellable", "inventoryCountNonSellable"] as const).map(
-                (label, column) => (
+              {([0, 1] as const).map((column) => {
+                const label = column === 0 ? "inventoryCountSellable" : "inventoryCountNonSellable";
+                const invalid = rowIssue?.column === column;
+                return (
                   <label className="min-w-0 text-sm font-semibold" key={label}>
                     {t(label)}
                     {onChange && pair ? (
@@ -84,6 +127,7 @@ export default function CountReview({
                         disabled={disabled}
                         value={pair[column]}
                         aria-invalid={invalid || undefined}
+                        aria-describedby={invalid ? errorId : undefined}
                         ref={(node) => {
                           inputs.current[index * 2 + column] = node;
                         }}
@@ -98,8 +142,8 @@ export default function CountReview({
                       </span>
                     )}
                   </label>
-                ),
-              )}
+                );
+              })}
             </div>
             <p className="text-sm">
               {t("inventoryCountVariance", {
@@ -113,9 +157,12 @@ export default function CountReview({
                     : formatNumber(nonSellable - line.baseline_non_sellable),
               })}
             </p>
-            {invalid && (
-              <p role="alert" className="text-sm text-red-900">
-                {t("inventoryCountReservedViolation")}
+            {rowIssue && (
+              <p id={errorId} role="alert" className="text-sm text-red-900">
+                {t(rowIssue.message)}
+                {issue?.productId === line.product_id && issue.requestId && (
+                  <> {t("readFailureReference", { requestId: issue.requestId })}</>
+                )}
               </p>
             )}
           </fieldset>
