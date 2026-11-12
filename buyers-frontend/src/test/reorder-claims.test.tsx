@@ -2,9 +2,9 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { BrowserRouter } from "react-router-dom";
 import { LanguageProvider, QueryProvider, type Product } from "@alphatrade/shared";
-import { getCatalogProduct } from "@alphatrade/shared/api";
+import { getCatalogProduct, RequestError } from "@alphatrade/shared/api";
 import { getMyOrders } from "@/api/orders";
-import { createClaim, getReorderPreview } from "@/api/buyerFeatures";
+import { createClaim, getReorderPreview, uploadClaimAttachment } from "@/api/buyerFeatures";
 import { CartProvider, useCart } from "@/contexts/CartContext";
 import BuyerOrders from "@/components/dashboard/buyer/BuyerOrders";
 vi.mock("@/api/orders", () => ({ getMyOrders: vi.fn(), getInvoicePdf: vi.fn() }));
@@ -167,26 +167,81 @@ it("reports product load failures without partially replacing a cart", async () 
   await screen.findByText("This order cannot be reordered right now.");
 });
 
-it("keeps a claim retry key for unchanged payloads and replaces it after an edit", async () => {
-  vi.mocked(createClaim).mockRejectedValue(new Error("offline"));
+it("retries the exact claim after a lost response and unlocks editing after a definitive rejection", async () => {
+  vi.mocked(createClaim)
+    .mockRejectedValueOnce(new RequestError("offline", 0, null, null, "claim-reference"))
+    .mockRejectedValue(
+      new RequestError("private details", 409, "CLAIM_QUANTITY_EXCEEDS_FULFILLED"),
+    );
   mount();
   fireEvent.click(await screen.findByRole("button", { name: "Submit claim" }));
-  await screen.findByLabelText("Claim reason");
+  const notes = await screen.findByLabelText(/Claim notes/);
   const submit = () =>
     fireEvent.click(screen.getAllByRole("button", { name: "Submit claim" }).at(-1)!);
   submit();
-  await waitFor(() => expect(createClaim).toHaveBeenCalledOnce());
-  await waitFor(() =>
-    expect(screen.getAllByRole("button", { name: "Submit claim" }).at(-1)).toHaveProperty(
-      "disabled",
-      false,
-    ),
-  );
-  submit();
-  await waitFor(() => expect(createClaim).toHaveBeenCalledTimes(2));
-  expect(vi.mocked(createClaim).mock.calls[1][2]).toBe(vi.mocked(createClaim).mock.calls[0][2]);
-  fireEvent.change(screen.getByLabelText(/Claim notes/), { target: { value: "New details" } });
+  const retry = await screen.findByRole("button", { name: "Retry same claim" });
+  expect(notes).toHaveProperty("disabled", true);
+  expect(screen.getByText(/claim-reference/)).toBeTruthy();
+  fireEvent.click(retry);
+  await screen.findByText(/fulfilled quantity remaining/i);
+  expect(vi.mocked(createClaim).mock.calls[1]).toEqual(vi.mocked(createClaim).mock.calls[0]);
+  expect(screen.queryByText("private details")).toBeNull();
+  expect(notes).toHaveProperty("disabled", false);
+  fireEvent.change(notes, { target: { value: "New details" } });
   submit();
   await waitFor(() => expect(createClaim).toHaveBeenCalledTimes(3));
   expect(vi.mocked(createClaim).mock.calls[2][2]).not.toBe(vi.mocked(createClaim).mock.calls[1][2]);
+});
+
+it("shows evidence limits before submission and distinguishes a failed upload from claim acceptance", async () => {
+  vi.mocked(createClaim).mockResolvedValue({ id: 17 } as Awaited<ReturnType<typeof createClaim>>);
+  vi.mocked(uploadClaimAttachment).mockRejectedValueOnce(
+    new RequestError("internal", 422, "IMAGE_TOO_LARGE"),
+  );
+  mount();
+  fireEvent.click(await screen.findByRole("button", { name: "Submit claim" }));
+  const evidence = await screen.findByLabelText(/evidence/i);
+  const image = new File(["image"], "photo.png", { type: "image/png" });
+  const submit = () =>
+    fireEvent.click(screen.getAllByRole("button", { name: "Submit claim" }).at(-1)!);
+  fireEvent.change(evidence, { target: { files: [image, image, image, image, image] } });
+  submit();
+  expect(evidence.getAttribute("aria-invalid")).toBe("true");
+  expect(createClaim).not.toHaveBeenCalled();
+  fireEvent.change(evidence, { target: { files: [image] } });
+  submit();
+  expect(await screen.findByText("Your claim was accepted for review.")).toBeTruthy();
+  expect(screen.getByText(/photo.png.*smaller evidence image/i)).toBeTruthy();
+  expect(uploadClaimAttachment).toHaveBeenCalledWith(17, image);
+});
+
+it("keeps missing or denied order details private", async () => {
+  vi.mocked(createClaim).mockRejectedValueOnce(new RequestError("private", 404, "ORDER_NOT_FOUND"));
+  mount();
+  fireEvent.click(await screen.findByRole("button", { name: "Submit claim" }));
+  await screen.findByLabelText("Claim reason");
+  fireEvent.click(screen.getAllByRole("button", { name: "Submit claim" }).at(-1)!);
+  expect(await screen.findByText(/Return to My Orders/)).toBeTruthy();
+  expect(screen.queryByText("private")).toBeNull();
+  expect(uploadClaimAttachment).not.toHaveBeenCalled();
+});
+
+it("associates recognized server validation errors with the claim fields", async () => {
+  vi.mocked(createClaim).mockRejectedValueOnce(
+    new RequestError("private", 422, "VALIDATION_ERROR", {
+      errors: ["items.0.order_item_id", "items.0.quantity", "notes", "reason"].map((field) => ({
+        field,
+      })),
+    }),
+  );
+  mount();
+  fireEvent.click(await screen.findByRole("button", { name: "Submit claim" }));
+  await screen.findByLabelText("Claim reason");
+  fireEvent.click(screen.getAllByRole("button", { name: "Submit claim" }).at(-1)!);
+  expect(await screen.findByText("Correct the highlighted claim fields.")).toBeTruthy();
+  for (const name of [/Claim item/i, /Claim reason/i, /Quantity/i, /Claim notes/i]) {
+    const control = screen.getByLabelText(name);
+    expect(control.getAttribute("aria-invalid")).toBe("true");
+    expect(document.getElementById(control.getAttribute("aria-describedby")!)).toBeTruthy();
+  }
 });

@@ -1331,6 +1331,25 @@ export const en = {
   claimNotes: "Claim notes",
   claimItem: "Claim item",
   claimAttachments: "Evidence images",
+  claimQuantityInvalid: "Enter a whole quantity within the limits shown.",
+  claimNotesTooLong: "Use up to 2,000 characters for claim notes.",
+  claimEvidenceLimit: "Select up to four evidence images.",
+  claimCorrectFields: "Correct the highlighted claim fields.",
+  claimEvidenceTooLarge: "Use a smaller evidence image.",
+  claimEvidenceInvalid: "Choose a valid evidence image.",
+  claimEvidenceUnconfirmed:
+    "Upload status is unconfirmed. Check the claim before uploading this file again.",
+  claimAcceptedForReview: "Your claim was accepted for review.",
+  claimQuantityCapacity:
+    "Reduce the quantity. It exceeds the fulfilled quantity remaining after existing claims.",
+  claimItemInvalid: "Select an item from this order.",
+  claimReasonInvalid: "Select a valid claim reason.",
+  claimOutcomeUnknown:
+    "Claim submission is unconfirmed. Retry the same claim to recover its result.",
+  claimRequiresDelivery: "You can submit a claim after the order has been delivered.",
+  claimAlreadyRecorded:
+    "This submission reference was used for a different claim. Check your existing claims.",
+  claimRetrySame: "Retry same claim",
   claimAttachmentFailed: "Some evidence images could not be uploaded.",
   claimSubmitted: "Your claim was submitted.",
   noClaims: "No claims yet",

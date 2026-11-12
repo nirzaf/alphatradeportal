@@ -24,6 +24,13 @@ test("@regression buyer submits a claim, Admin reviews it, and Buyer sees the up
     .getByLabel("Evidence images")
     .setInputFiles(resolve("packages/shared/src/assets/atc-logo-transparent.png"));
 
+  const quantity = page.getByRole("spinbutton", { name: "Quantity" });
+  await quantity.fill("0");
+  await page.getByRole("button", { name: "Submit claim", exact: true }).last().click();
+  await expect(quantity).toHaveAttribute("aria-invalid", "true");
+  await quantity.fill("1");
+  await expect(quantity).not.toHaveAttribute("aria-invalid", "true");
+
   const claimResponse = page.waitForResponse(
     (response) =>
       response.request().method() === "POST" &&
@@ -34,7 +41,9 @@ test("@regression buyer submits a claim, Admin reviews it, and Buyer sees the up
   const response = await claimResponse;
   expect(response.status()).toBe(201);
   const submitted = await response.json();
-  await expect(page.getByText("Your claim was submitted.", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("Your claim was accepted for review.", { exact: true }),
+  ).toBeVisible();
   await expect(page.getByLabel("Claim reason")).toHaveCount(0);
   const adminContext = await browser.newContext();
   try {

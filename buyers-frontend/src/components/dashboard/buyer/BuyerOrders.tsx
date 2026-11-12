@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Link } from "react-router-dom";
 import {
@@ -10,13 +10,16 @@ import {
   ResponsiveTable,
   useLanguage,
   useUpdateBlocker,
+  type TranslationKey,
 } from "@alphatrade/shared";
-import { getCatalogProduct } from "@alphatrade/shared/api";
+import { getCatalogProduct, RequestError } from "@alphatrade/shared/api";
 import { createClaim, getReorderPreview, uploadClaimAttachment } from "@/api/buyerFeatures";
 import { getMyOrders } from "@/api/orders";
 import { useCart } from "@/contexts/CartContext";
 import InvoiceActions from "@/components/common/InvoiceActions";
 import { normalizeManualPurchaseQuantity } from "@/components/catalog/productRules";
+
+type ClaimField = "item" | "quantity" | "reason" | "notes" | "evidence";
 
 export default function BuyerOrders({
   deliveredOnly = false,
@@ -53,12 +56,23 @@ export default function BuyerOrders({
   const [claimOrder, setClaimOrder] = useState<string | null>(null);
   const [claimItemId, setClaimItemId] = useState<number | null>(null);
   const [claimReason, setClaimReason] = useState("damaged");
-  const [claimQuantity, setClaimQuantity] = useState(1);
+  const [claimQuantity, setClaimQuantity] = useState("1");
   const [claimNotes, setClaimNotes] = useState("");
   const [claimFiles, setClaimFiles] = useState<File[]>([]);
   const [claimSaving, setClaimSaving] = useState(false);
   const [claimMessage, setClaimMessage] = useState("");
-  const claimRequest = useRef<{ fingerprint: string; key: string } | null>(null);
+  const claimFeedbackId = useId();
+  const [claimErrors, setClaimErrors] = useState<Partial<Record<ClaimField, TranslationKey>>>({});
+  const [claimUncertain, setClaimUncertain] = useState(false);
+  const claimLocked = claimSaving || claimUncertain;
+  const [evidenceWarnings, setEvidenceWarnings] = useState<
+    Array<{ name: string; key: TranslationKey }>
+  >([]);
+  const claimRequest = useRef<{
+    fingerprint: string;
+    key: string;
+    body: Parameters<typeof createClaim>[1];
+  } | null>(null);
   useUpdateBlocker(
     reorderOrder !== null && reorderMode === "replace",
     "volatile_work",
@@ -66,12 +80,13 @@ export default function BuyerOrders({
   );
   useUpdateBlocker(
     Boolean(
-      claimSaving ||
-      claimItemId !== null ||
-      claimReason !== "damaged" ||
-      claimQuantity !== 1 ||
-      claimNotes.trim() ||
-      claimFiles.length,
+      claimOrder &&
+      (claimLocked ||
+        claimItemId !== null ||
+        claimReason !== "damaged" ||
+        claimQuantity !== "1" ||
+        claimNotes.trim() ||
+        claimFiles.length),
     ),
     "volatile_work",
     "buyer_claim",
@@ -111,6 +126,8 @@ export default function BuyerOrders({
     claimItems.find((item) => item.order_item_id === claimItemId) ?? claimItems[0];
 
   function openReorder(orderNumber: string) {
+    if (claimLocked) return;
+    setEvidenceWarnings([]);
     setReorderMode("merge");
     setReorderOrder(orderNumber);
     setClaimOrder(null);
@@ -121,11 +138,16 @@ export default function BuyerOrders({
   }
 
   function openClaim(orderNumber: string) {
+    if (claimLocked) return;
+    setClaimErrors({});
+    setEvidenceWarnings([]);
     claimRequest.current = null;
     setClaimOrder(orderNumber);
     setReorderOrder(orderNumber);
     setClaimItemId(null);
-    setClaimQuantity(1);
+    setClaimQuantity("1");
+    setClaimReason("damaged");
+    setClaimNotes("");
     setClaimMessage("");
     setClaimFiles([]);
   }
@@ -194,39 +216,115 @@ export default function BuyerOrders({
     setReorderResult(null);
   }
 
+  function claimFieldProps(field: ClaimField) {
+    return {
+      "aria-invalid": claimErrors[field] ? true : undefined,
+      "aria-describedby": claimErrors[field] ? `${claimFeedbackId}-${field}` : undefined,
+      onChangeCapture: () => setClaimErrors((errors) => ({ ...errors, [field]: undefined })),
+    };
+  }
+
+  function claimFieldError(field: ClaimField) {
+    const key = claimErrors[field];
+    return key ? (
+      <span id={`${claimFeedbackId}-${field}`} className="block text-xs text-red-700">
+        {t(key)}
+      </span>
+    ) : null;
+  }
+
   async function submitClaim(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!claimOrder || !selectedClaimItem || claimSaving) return;
+    if (!claimOrder || claimSaving || (!selectedClaimItem && !claimUncertain)) return;
+    const quantity = Number(claimQuantity);
+    const errors: Partial<Record<ClaimField, TranslationKey>> = {};
+    if (
+      !claimUncertain &&
+      (!Number.isSafeInteger(quantity) ||
+        quantity < 1 ||
+        quantity > Math.min(100000, selectedClaimItem!.requested_quantity))
+    )
+      errors.quantity = "claimQuantityInvalid";
+    if (Array.from(claimNotes.trim()).length > 2000) errors.notes = "claimNotesTooLong";
+    if (claimFiles.length > 4) errors.evidence = "claimEvidenceLimit";
+    setClaimErrors(errors);
+    if (Object.keys(errors).length) {
+      setClaimMessage(t("claimCorrectFields"));
+      return;
+    }
     setClaimSaving(true);
     setClaimMessage("");
     const body = {
       reason: claimReason,
       notes: claimNotes.trim() || undefined,
-      items: [{ order_item_id: selectedClaimItem.order_item_id, quantity: claimQuantity }],
+      items: [{ order_item_id: selectedClaimItem?.order_item_id ?? 0, quantity }],
     };
     const fingerprint = JSON.stringify([claimOrder, body]);
-    if (claimRequest.current?.fingerprint !== fingerprint) {
-      claimRequest.current = { fingerprint, key: `buyer-claim-${crypto.randomUUID()}` };
+    if (!claimUncertain && claimRequest.current?.fingerprint !== fingerprint) {
+      claimRequest.current = { fingerprint, key: `buyer-claim-${crypto.randomUUID()}`, body };
     }
+    const submission = claimRequest.current;
     try {
-      const claim = await createClaim(claimOrder, body, claimRequest.current.key);
-      let attachmentFailed = false;
+      if (!submission) return;
+      const claim = await createClaim(claimOrder, submission.body, submission.key);
+      const warnings: Array<{ name: string; key: TranslationKey }> = [];
       for (const file of claimFiles) {
         try {
           await uploadClaimAttachment(claim.id, file);
-        } catch {
-          attachmentFailed = true;
+        } catch (cause) {
+          const code = cause instanceof RequestError ? cause.code : null;
+          warnings.push({
+            name: file.name,
+            key:
+              code === "IMAGE_TOO_LARGE"
+                ? "claimEvidenceTooLarge"
+                : code === "IMAGE_INVALID"
+                  ? "claimEvidenceInvalid"
+                  : code === "CLAIM_ATTACHMENT_LIMIT"
+                    ? "claimEvidenceLimit"
+                    : code === "CLAIM_ATTACHMENT_STORAGE_UNAVAILABLE"
+                      ? "claimAttachmentFailed"
+                      : "claimEvidenceUnconfirmed",
+          });
         }
       }
-      setClaimMessage(
-        attachmentFailed
-          ? `${t("claimSubmitted")} ${t("claimAttachmentFailed")}`
-          : t("claimSubmitted"),
-      );
+      setEvidenceWarnings(warnings);
+      setClaimMessage(t("claimAcceptedForReview"));
       setClaimFiles([]);
+      setClaimUncertain(false);
       setClaimOrder(null);
-    } catch {
-      setClaimMessage(t("unableSave"));
+      setReorderOrder(null);
+    } catch (cause) {
+      const error = cause instanceof RequestError ? cause : null;
+      const uncertain = !error || [0, 408, 429].includes(error.status) || error.status >= 500;
+      setClaimUncertain(uncertain);
+      const fieldErrors: Partial<Record<ClaimField, TranslationKey>> = {};
+      if (error?.code === "CLAIM_QUANTITY_EXCEEDS_FULFILLED")
+        fieldErrors.quantity = "claimQuantityCapacity";
+      if (error?.code === "CLAIM_ITEM_NOT_IN_ORDER" || error?.code === "CLAIM_ITEMS_MUST_BE_UNIQUE")
+        fieldErrors.item = "claimItemInvalid";
+      for (const { field } of error?.fieldErrors ?? []) {
+        if (field === "items.0.order_item_id" || field === "items")
+          fieldErrors.item = "claimItemInvalid";
+        if (field === "items.0.quantity") fieldErrors.quantity = "claimQuantityInvalid";
+        if (field === "reason") fieldErrors.reason = "claimReasonInvalid";
+        if (field === "notes") fieldErrors.notes = "claimNotesTooLong";
+      }
+      setClaimErrors(fieldErrors);
+      const message = uncertain
+        ? "claimOutcomeUnknown"
+        : error?.code === "CLAIMS_REQUIRE_DELIVERED_ORDER"
+          ? "claimRequiresDelivery"
+          : error?.code === "IDEMPOTENCY_KEY_REUSED"
+            ? "claimAlreadyRecorded"
+            : error && [401, 403, 404].includes(error.status)
+              ? "buyerTrackingInaccessible"
+              : Object.keys(fieldErrors).length
+                ? "claimCorrectFields"
+                : "unableSave";
+      setClaimMessage(
+        error?.requestId ? `${t(message)} ${t("errorReference")}: ${error.requestId}` : t(message),
+      );
     } finally {
       setClaimSaving(false);
     }
@@ -327,6 +425,7 @@ export default function BuyerOrders({
                       <button
                         type="button"
                         className="min-h-11 rounded-xl border border-slate-200 px-3 text-xs font-bold text-slate-700 hover:border-brand/40 hover:bg-brand-soft/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                        disabled={claimLocked}
                         onClick={() => openReorder(order.id)}
                       >
                         {t("buyAgain")}
@@ -334,6 +433,7 @@ export default function BuyerOrders({
                       <button
                         type="button"
                         className="min-h-11 rounded-xl border border-slate-200 px-3 text-xs font-bold text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                        disabled={claimLocked}
                         onClick={() => openClaim(order.id)}
                       >
                         {t("submitClaim")}
@@ -363,14 +463,17 @@ export default function BuyerOrders({
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <h3 className="font-display text-sm font-extrabold text-ink">
-                    {claimOrder ? t("submitClaim") : t("reorderCurrent")}
+                    {reorderOrder && !claimOrder ? t("reorderCurrent") : t("submitClaim")}
                   </h3>
                   {reorderOrder && <p className="mt-1 text-xs text-slate-600">#{reorderOrder}</p>}
                 </div>
                 <button
                   type="button"
                   className="min-h-11 rounded-xl px-3 text-xs font-bold text-slate-600 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                  disabled={claimLocked}
                   onClick={() => {
+                    setClaimMessage("");
+                    setEvidenceWarnings([]);
                     setReorderOrder(null);
                     setClaimOrder(null);
                   }}
@@ -378,7 +481,7 @@ export default function BuyerOrders({
                   {t("close")}
                 </button>
               </div>
-              {reorderQuery.isPending ? (
+              {!reorderOrder ? null : reorderQuery.isPending ? (
                 <p role="status" className="text-xs font-semibold text-slate-600">
                   {t("reorderLoading")}
                 </p>
@@ -540,97 +643,129 @@ export default function BuyerOrders({
                       )}
                     </section>
                   )}
-                  {claimOrder && claimItems.length > 0 && (
-                    <form
-                      className="space-y-3 border-t border-brand/15 pt-3"
-                      onSubmit={(event) => void submitClaim(event)}
-                    >
-                      {claimItems.length > 1 && (
-                        <label className="block text-xs font-bold text-slate-700">
-                          {t("claimItem")}
-                          <select
-                            className="mt-1 block min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink"
-                            value={selectedClaimItem?.order_item_id ?? ""}
-                            onChange={(event) => {
-                              const itemId = Number(event.target.value);
-                              setClaimItemId(itemId);
-                              const item = claimItems.find(
-                                (candidate) => candidate.order_item_id === itemId,
-                              );
-                              setClaimQuantity(
-                                Math.min(claimQuantity, item?.requested_quantity ?? 1),
-                              );
-                            }}
-                          >
-                            {claimItems.map((item) => (
-                              <option key={item.order_item_id} value={item.order_item_id}>
-                                {item.name || item.sku || item.product_id}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                      )}
-                      <label className="block text-xs font-bold text-slate-700">
-                        {t("claimReason")}
-                        <select
-                          className="mt-1 block min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink"
-                          value={claimReason}
-                          onChange={(event) => setClaimReason(event.target.value)}
-                        >
-                          <option value="damaged">{t("claimDamaged")}</option>
-                          <option value="missing">{t("claimMissing")}</option>
-                          <option value="wrong_item">{t("claimWrongItem")}</option>
-                          <option value="quality_issue">{t("claimQualityIssue")}</option>
-                          <option value="other">{t("claimOther")}</option>
-                        </select>
-                      </label>
-                      <label className="block text-xs font-bold text-slate-700">
-                        {t("claimQuantity")}
-                        <input
-                          type="number"
-                          min={1}
-                          max={selectedClaimItem?.requested_quantity ?? 1}
-                          className="mt-1 block min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink"
-                          value={claimQuantity}
-                          onChange={(event) =>
-                            setClaimQuantity(Math.max(1, Number(event.target.value) || 1))
-                          }
-                        />
-                      </label>
-                      <label className="block text-xs font-bold text-slate-700">
-                        {t("claimAttachments")}
-                        <input
-                          type="file"
-                          accept="image/jpeg,image/png,image/webp"
-                          multiple
-                          className="mt-1 block min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-normal text-ink"
-                          onChange={(event) =>
-                            setClaimFiles(Array.from(event.target.files ?? []).slice(0, 4))
-                          }
-                        />
-                      </label>
-                      <label className="block text-xs font-bold text-slate-700">
-                        {t("claimNotes")}{" "}
-                        <span className="font-normal text-slate-500">({t("optional")})</span>
-                        <textarea
-                          className="mt-1 block min-h-20 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-ink"
-                          value={claimNotes}
-                          onChange={(event) => setClaimNotes(event.target.value)}
-                        />
-                      </label>
-                      <button
-                        type="submit"
-                        disabled={claimSaving}
-                        className="min-h-11 rounded-xl bg-brand px-4 text-xs font-bold text-white hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-60"
-                      >
-                        {claimSaving ? t("submitting") : t("submitClaim")}
-                      </button>
-                    </form>
-                  )}
                 </>
               )}
+              {claimOrder && (claimItems.length > 0 || claimUncertain) && (
+                <form
+                  className="space-y-3 border-t border-brand/15 pt-3"
+                  noValidate
+                  onSubmit={(event) => void submitClaim(event)}
+                >
+                  {(claimItems.length > 1 || claimErrors.item) && (
+                    <label className="block text-xs font-bold text-slate-700">
+                      {t("claimItem")}
+                      <select
+                        className="mt-1 block min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink"
+                        {...claimFieldProps("item")}
+                        disabled={claimLocked}
+                        value={selectedClaimItem?.order_item_id ?? ""}
+                        onChange={(event) => {
+                          const itemId = Number(event.target.value);
+                          setClaimItemId(itemId);
+                          const item = claimItems.find(
+                            (candidate) => candidate.order_item_id === itemId,
+                          );
+                          setClaimQuantity(
+                            String(
+                              Math.min(Number(claimQuantity) || 1, item?.requested_quantity ?? 1),
+                            ),
+                          );
+                        }}
+                      >
+                        {claimItems.map((item) => (
+                          <option key={item.order_item_id} value={item.order_item_id}>
+                            {item.name || item.sku || item.product_id}
+                          </option>
+                        ))}
+                      </select>
+                      {claimFieldError("item")}
+                    </label>
+                  )}
+                  <label className="block text-xs font-bold text-slate-700">
+                    {t("claimReason")}
+                    <select
+                      className="mt-1 block min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink"
+                      {...claimFieldProps("reason")}
+                      disabled={claimLocked}
+                      value={claimReason}
+                      onChange={(event) => setClaimReason(event.target.value)}
+                    >
+                      <option value="damaged">{t("claimDamaged")}</option>
+                      <option value="missing">{t("claimMissing")}</option>
+                      <option value="wrong_item">{t("claimWrongItem")}</option>
+                      <option value="quality_issue">{t("claimQualityIssue")}</option>
+                      <option value="other">{t("claimOther")}</option>
+                    </select>
+                    {claimFieldError("reason")}
+                  </label>
+                  <label className="block text-xs font-bold text-slate-700">
+                    {t("claimQuantity")}
+                    <input
+                      type="number"
+                      min={1}
+                      max={Math.min(100000, selectedClaimItem?.requested_quantity ?? 1)}
+                      className="mt-1 block min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink"
+                      {...claimFieldProps("quantity")}
+                      disabled={claimLocked}
+                      value={claimQuantity}
+                      onChange={(event) => setClaimQuantity(event.target.value)}
+                    />
+                    {claimFieldError("quantity")}
+                  </label>
+                  <label className="block text-xs font-bold text-slate-700">
+                    {t("claimAttachments")}
+                    <input
+                      type="file"
+                      {...claimFieldProps("evidence")}
+                      disabled={claimLocked}
+                      accept="image/jpeg,image/png,image/webp"
+                      multiple
+                      className="mt-1 block min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-normal text-ink"
+                      onChange={(event) => setClaimFiles(Array.from(event.target.files ?? []))}
+                    />
+                    {claimFieldError("evidence")}
+                  </label>
+                  <label className="block text-xs font-bold text-slate-700">
+                    {t("claimNotes")}{" "}
+                    <span className="font-normal text-slate-500">({t("optional")})</span>
+                    <textarea
+                      className="mt-1 block min-h-20 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-ink"
+                      {...claimFieldProps("notes")}
+                      disabled={claimLocked}
+                      value={claimNotes}
+                      onChange={(event) => setClaimNotes(event.target.value)}
+                    />
+                    {claimFieldError("notes")}
+                  </label>
+                  <button
+                    type="submit"
+                    disabled={claimSaving}
+                    className="min-h-11 rounded-xl bg-brand px-4 text-xs font-bold text-white hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {claimSaving
+                      ? t("submitting")
+                      : claimUncertain
+                        ? t("claimRetrySame")
+                        : t("submitClaim")}
+                  </button>
+                </form>
+              )}
               {claimMessage && (
-                <p className="text-xs font-semibold text-slate-700">{claimMessage}</p>
+                <p
+                  role={claimOrder ? "alert" : "status"}
+                  className="text-xs font-semibold text-slate-700"
+                >
+                  {claimMessage}
+                </p>
+              )}
+              {evidenceWarnings.length > 0 && (
+                <ul className="space-y-1 text-xs text-red-700">
+                  {evidenceWarnings.map(({ name, key }, index) => (
+                    <li key={index}>
+                      {name}: {t(key)}
+                    </li>
+                  ))}
+                </ul>
               )}
             </section>
           )}
