@@ -1279,6 +1279,12 @@ and destination feedback, explain inventory initialization and stale previews,
 and retain the original command after an unconfirmed write. The preview and
 version checks still apply to new receipts.
 
+Admin stock transfers (UX-039) explain invalid bins, missing balances, disabled
+or uninitialized inventory, insufficient stock in the selected state, and
+version conflicts. A timeout keeps the exact transfer for retry. Inventory
+reads distinguish failed requests from empty results, show support references,
+and label any authorized data retained after a temporary failure.
+
 Local inventory activation safeguard: the Super Admin settings endpoint rejects
 an attempt to switch inventory on through an ordinary settings update. A request
 that retains an already-enabled value can still update other settings. A dedicated
@@ -2221,6 +2227,11 @@ under `admin-frontend/src/components/dashboard/inventory/` own validation,
 focus and exact retry. `backend/app/modules/inventory/movement_router.py`
 exposes sanitized receipt validation fields and delegates stock posting to
 `movement_service.py`.
+
+Admin transfer and inventory reads (UX-039): `StockCommandDialog.tsx` owns
+transfer preview and retry. `inventoryUi.tsx` renders read failures and
+references. The inventory and order-return panels own retained rows, cache
+cleanup and authorization handling.
 
 Admin selling-unit correction: `products_router.py` and the shared inventory
 eligibility guard own the audited correction endpoint. In

@@ -182,7 +182,7 @@ export default function InventorySection({
       </nav>
       {canManageLowStockAlerts && (
         <LowStockAlertsPanel
-          key={context}
+          key={`low-stock-alerts:${context}`}
           context={context}
           onForbidden={onForbidden}
           onDirtyChange={reportLowStockDirty}

@@ -412,6 +412,22 @@ describe("physical returns", () => {
     await screen.findByRole("alert");
     expect(screen.queryByText(/Authorized 5/)).toBeNull();
   });
+  it("labels retained return details as stale and disables stock writes until refreshed", async () => {
+    render(tree());
+    await openReturn();
+    mocks.detail.mockRejectedValueOnce(
+      new RequestError("Temporary failure", 503, null, null, "return-trace"),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    const notice = await screen.findByText(/Showing the last authorized result/);
+    expect(notice.textContent).toContain("Reference: return-trace");
+    expect(screen.getByText(/Authorized 5/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Receive into quarantine" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    expect(mocks.execute).not.toHaveBeenCalled();
+  });
   it("requires explicit discard confirmation for an unsent dirty form", async () => {
     const dirty = vi.fn();
     render(tree(dirty));

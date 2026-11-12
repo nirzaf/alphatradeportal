@@ -5,7 +5,14 @@ import { Pagination, useLanguage } from "@alphatrade/shared";
 import { getMovements } from "@/api/inventory";
 import { readAdminQuery, updateAdminQuery } from "../adminDashboardQuery";
 import InventoryFilters from "./InventoryFilters";
-import { button, denied, InventoryError, kinds, UnitBasis } from "./inventoryUi";
+import {
+  button,
+  canRetainInventoryRead,
+  denied,
+  InventoryError,
+  kinds,
+  UnitBasis,
+} from "./inventoryUi";
 
 export default function MovementsPanel({
   context,
@@ -52,6 +59,7 @@ export default function MovementsPanel({
     navigate({ pathname: route.pathname, search: `?${orderSearch(number)}` });
   };
   if (denied(query.error)) return <InventoryError error={query.error} />;
+  const data = canRetainInventoryRead(query.error) ? query.data : undefined;
   return (
     <section aria-label={t("inventoryMovements")} className="min-w-0 space-y-4">
       <p className="text-sm text-slate-600">{t("inventoryHistoryHelp")}</p>
@@ -65,16 +73,15 @@ export default function MovementsPanel({
         {t("refresh")}
       </button>
       {query.isPending && <p role="status">{t("loading")}</p>}
-      <InventoryError error={query.error} />
-      {query.isError && query.data && <p role="status">{t("inventoryStale")}</p>}
-      {query.data && (
+      <InventoryError error={query.error} stale={Boolean(data)} />
+      {data && (
         <>
-          {!query.data.rows.length && <p>{t("inventoryEmpty")}</p>}
-          {!query.data.order_references_visible && (
+          {!query.isError && !data.rows.length && <p>{t("inventoryEmpty")}</p>}
+          {!data.order_references_visible && (
             <p className="text-sm text-slate-600">{t("inventoryOrderRestricted")}</p>
           )}
           <ul className="min-w-0 space-y-3">
-            {query.data.rows.map((row) => (
+            {data.rows.map((row) => (
               <li
                 key={row.id}
                 className="min-w-0 space-y-3 rounded-2xl border border-slate-200 bg-white p-4"
@@ -141,7 +148,7 @@ export default function MovementsPanel({
                     {t("inventoryReference")}: {row.reference}
                   </p>
                 )}
-                {ordersReadable && query.data?.order_references_visible && row.order_number && (
+                {ordersReadable && data?.order_references_visible && row.order_number && (
                   <a
                     className={`${button} inline-flex max-w-full items-center break-all`}
                     href={`?${orderSearch(row.order_number)}`}
@@ -155,8 +162,8 @@ export default function MovementsPanel({
           </ul>
           <Pagination
             page={state.inventoryPage}
-            pageSize={query.data.limit}
-            totalCount={query.data.total_count}
+            pageSize={data.limit}
+            totalCount={data.total_count}
             disabled={query.isFetching}
             onPageChange={(page) =>
               navigate({

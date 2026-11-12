@@ -182,6 +182,25 @@ async function openApply() {
   return dialog;
 }
 describe("T021 adjustment review and recovery", () => {
+  it("hides cached adjustments when a detail denial follows a temporary list failure", async () => {
+    mount();
+    await screen.findByRole("button", { name: "Apply reviewed correction" });
+    mocks.list.mockRejectedValueOnce(new RequestError("List unavailable", 503));
+    let rejectDetail!: (reason: unknown) => void;
+    mocks.detail.mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          rejectDetail = reject;
+        }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await screen.findByText(/Showing the last authorized result/);
+    rejectDetail(new RequestError("Detail denied", 403));
+    await screen.findByText(/You do not have access to this section/);
+    expect(screen.queryByText(record.reason)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Apply reviewed correction" })).toBeNull();
+  });
+
   it("proposal_screen_never_claims_stock_already_changed", async () => {
     mount(
       "/?section=inventory&inventoryTab=adjustments&inventoryProposal=true&inventoryProduct=101&inventoryLocation=104",

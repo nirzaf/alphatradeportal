@@ -17,7 +17,7 @@ import AdjustmentDialog, {
   actionKeys,
 } from "./AdjustmentDialog";
 import AdjustmentReview from "./AdjustmentReview";
-import { button, control, denied, InventoryError } from "./inventoryUi";
+import { button, canRetainInventoryRead, control, denied, InventoryError } from "./inventoryUi";
 
 export const adjustmentStatuses = {
   submitted: "inventoryCorrectionSubmitted",
@@ -113,9 +113,10 @@ export default function AdjustmentsPanel({
     }
   }, [editor, focusResult, detail.data?.id]);
   const error = list.error || detail.error || baseline.error;
+  const accessError = [list.error, detail.error, baseline.error].find(denied);
   useEffect(() => {
-    if (denied(error)) onForbidden();
-  }, [error, onForbidden]);
+    if (accessError) onForbidden();
+  }, [accessError, onForbidden]);
   const search = (updates: Parameters<typeof updateAdminQuery>[1]) =>
     `?${updateAdminQuery(route.search, updates)}`;
   function follow(event: MouseEvent<HTMLAnchorElement>, url: string) {
@@ -129,7 +130,8 @@ export default function AdjustmentsPanel({
     if (state.inventoryProposal && writable) void baseline.refetch();
   }
   const record = detail.data;
-  const stock = baseline.data?.rows[0];
+  const listData = canRetainInventoryRead(list.error) ? list.data : undefined;
+  const stock = canRetainInventoryRead(baseline.error) ? baseline.data?.rows[0] : undefined;
   const subject = user ? String(user.id) : null;
   const allowed =
     record?.status === "submitted"
@@ -145,7 +147,7 @@ export default function AdjustmentsPanel({
     inventoryAdjustment: undefined,
     inventoryProposal: undefined,
   });
-  if (denied(error)) return <InventoryError error={error} />;
+  if (accessError) return <InventoryError error={accessError} />;
   return (
     <section aria-label={t("inventoryAdjustments")} className="min-w-0 space-y-4">
       <h2 ref={panelHeading} tabIndex={-1} className="font-semibold">
@@ -193,7 +195,8 @@ export default function AdjustmentsPanel({
           </a>
         )}
       </div>
-      <InventoryError error={error} />
+      <InventoryError error={list.error} stale={Boolean(listData)} />
+      <InventoryError error={detail.error} />
       {saved.data && (
         <div role="status" className="space-y-2 rounded-xl bg-amber-50 p-3 text-sm">
           <p>{t("inventoryResumeHelp")}</p>
@@ -209,6 +212,7 @@ export default function AdjustmentsPanel({
       {state.inventoryProposal && writable && (
         <div className="space-y-2 rounded-xl border p-3">
           <h2 className="font-semibold">{t("inventoryProposeCorrection")}</h2>
+          <InventoryError error={baseline.error} stale={Boolean(stock)} />
           {baseline.isFetching ? (
             <p role="status">{t("loading")}</p>
           ) : stock?.inventory_initialized &&
@@ -227,16 +231,16 @@ export default function AdjustmentsPanel({
                 {t("inventoryProposeCorrection")}
               </button>
             </>
-          ) : (
+          ) : !baseline.error ? (
             <p className="text-sm">{t("inventoryPreviewInvalid")}</p>
-          )}
+          ) : null}
         </div>
       )}
       {list.isPending && <p role="status">{t("loading")}</p>}
-      {list.data && (
+      {listData && (
         <>
           <ul className="space-y-2">
-            {list.data.rows.map((row) => {
+            {listData.rows.map((row) => {
               const url = search({ inventoryAdjustment: row.id, inventoryProposal: undefined });
               return (
                 <li className="min-w-0 rounded-xl border border-slate-200 p-3" key={row.id}>
@@ -253,11 +257,11 @@ export default function AdjustmentsPanel({
               );
             })}
           </ul>
-          {!list.data.rows.length && <p>{t("inventoryEmpty")}</p>}
+          {!list.isError && !listData.rows.length && <p>{t("inventoryEmpty")}</p>}
           <Pagination
             page={state.inventoryPage}
-            pageSize={list.data.limit}
-            totalCount={list.data.total_count}
+            pageSize={listData.limit}
+            totalCount={listData.total_count}
             disabled={list.isFetching}
             onPageChange={(page) => navigate(search({ inventoryPage: page }))}
           />

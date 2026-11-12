@@ -7,7 +7,7 @@ import {
   updateLowStockAlertSettings,
   type LowStockAlertRecipient,
 } from "@/api/lowStockAlerts";
-import { button, control, denied } from "./inventoryUi";
+import { button, canRetainInventoryRead, control, denied, InventoryError } from "./inventoryUi";
 
 const MAX_RECIPIENTS = 100;
 
@@ -163,6 +163,8 @@ export default function LowStockAlertsPanel({
             ? t("lowStockAlertsLoadError")
             : null;
 
+  if (denied(query.error)) return <InventoryError error={query.error} />;
+  const data = canRetainInventoryRead(query.error) ? query.data : undefined;
   return (
     <section
       aria-labelledby="low-stock-alerts-heading"
@@ -180,13 +182,15 @@ export default function LowStockAlertsPanel({
           {t("loading")}
         </p>
       )}
-      {query.isError && !denied(query.error) && (
-        <div role="alert" className="space-y-2 rounded-xl border border-red-200 bg-red-50 p-3">
-          <p className="text-sm text-red-900">{t("lowStockAlertsLoadError")}</p>
-          <button className={button} type="button" onClick={() => void query.refetch()}>
-            {t("retry")}
-          </button>
-        </div>
+      <InventoryError
+        error={query.error}
+        stale={Boolean(data)}
+        fallback="lowStockAlertsLoadError"
+      />
+      {query.isError && (
+        <button className={button} type="button" onClick={() => void query.refetch()}>
+          {t("retry")}
+        </button>
       )}
       {query.data && query.isFetching && (
         <p role="status" className="text-sm text-slate-600">
@@ -194,7 +198,7 @@ export default function LowStockAlertsPanel({
         </p>
       )}
 
-      {query.data && (
+      {data && (
         <>
           <label className="block space-y-1 text-sm font-semibold text-slate-800">
             <span>{t("lowStockAlertsSearch")}</span>
@@ -248,7 +252,9 @@ export default function LowStockAlertsPanel({
             <fieldset className="min-w-0 space-y-2">
               <legend className="font-semibold text-ink">{t("lowStockAlertsEligible")}</legend>
               {eligibleUnselected.length === 0 ? (
-                <p className="text-sm text-slate-600">{t("lowStockAlertsNoEligible")}</p>
+                !query.isError && (
+                  <p className="text-sm text-slate-600">{t("lowStockAlertsNoEligible")}</p>
+                )
               ) : (
                 <ul className="max-h-72 space-y-1 overflow-y-auto">
                   {eligibleUnselected.map((recipient) => (
@@ -271,7 +277,7 @@ export default function LowStockAlertsPanel({
                   ))}
                 </ul>
               )}
-              {query.data.eligibleTruncated && (
+              {data.eligibleTruncated && (
                 <p className="text-xs text-slate-600">{t("lowStockAlertsSearchTruncated")}</p>
               )}
               {selectedIds.length >= MAX_RECIPIENTS && (
@@ -294,7 +300,7 @@ export default function LowStockAlertsPanel({
             >
               {t("lowStockAlertsSave")}
             </button>
-            {selectedIds.length === 0 && (
+            {!query.isError && selectedIds.length === 0 && (
               <span className="text-sm text-slate-600" aria-live="polite">
                 {t(hasChanges ? "lowStockAlertsNoneSelectedDraft" : "lowStockAlertsNoneSelected")}
               </span>

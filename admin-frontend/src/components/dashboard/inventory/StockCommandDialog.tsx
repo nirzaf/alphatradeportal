@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Dialog, useLanguage, type TranslationKey } from "@alphatrade/shared";
 import { RequestError } from "@alphatrade/shared/api";
@@ -87,7 +87,7 @@ export default function StockCommandDialog({
   const controller = useRef<AbortController | null>(null);
   const previewHeading = useRef<HTMLHeadingElement>(null);
   const form = useRef<HTMLFormElement>(null);
-  const focusInvalid = useRef(false);
+  const focusTarget = useRef<"preview" | "invalid" | null>(saved ? "preview" : null);
   const dirty = Boolean(
     quantity || reason || reference || destination || pending || sealed.current,
   );
@@ -110,16 +110,17 @@ export default function StockCommandDialog({
       controller.current?.abort();
     };
   }, []);
-  useEffect(() => {
-    if (preview) previewHeading.current?.focus();
-  }, [preview]);
-  useEffect(() => {
-    if (pending || !focusInvalid.current) return;
-    focusInvalid.current = false;
-    form.current?.querySelector<HTMLElement>('[aria-invalid="true"]:not([disabled])')?.focus();
-  }, [fieldErrors, pending]);
+  useLayoutEffect(() => {
+    if (pending || !focusTarget.current) return;
+    const target =
+      focusTarget.current === "invalid"
+        ? form.current?.querySelector<HTMLElement>('[aria-invalid="true"]:not(:disabled)')
+        : previewHeading.current;
+    focusTarget.current = null;
+    target?.focus();
+  }, [fieldErrors, pending, preview]);
   function showFieldErrors(errors: ReceiptErrors) {
-    focusInvalid.current = true;
+    focusTarget.current = "invalid";
     setFieldErrors(errors);
   }
   function change(action: () => void, field?: ReceiptField) {
@@ -135,6 +136,10 @@ export default function StockCommandDialog({
       if (isReceipt) {
         showFieldErrors({ ...fieldErrors, location_id: "inventoryReceiptChooseBin" });
       }
+      return;
+    }
+    if (!isReceipt && destination.id === row.location_id) {
+      setError("inventoryTransferSameBin");
       return;
     }
     busy.current = true;
@@ -158,7 +163,7 @@ export default function StockCommandDialog({
           : Promise.resolve(null),
         getLocations({ parent: destination.id, search: "", page: 1 }, abort.signal).catch(
           (cause: unknown) => {
-            if (isReceipt && cause instanceof RequestError && cause.status === 404) return null;
+            if (cause instanceof RequestError && cause.status === 404) return null;
             throw cause;
           },
         ),
@@ -168,28 +173,37 @@ export default function StockCommandDialog({
       const node = locationPage?.parent;
       const invalidBin =
         !node ||
-        (isReceipt && node.id !== destination.id) ||
+        node.id !== destination.id ||
         !node.active ||
         node.kind !== "bin" ||
         node.is_system_unallocated;
-      if (isReceipt && invalidBin) {
-        showFieldErrors({ ...fieldErrors, location_id: receiptFieldMessages.location_id });
+      if (invalidBin) {
+        if (isReceipt) {
+          showFieldErrors({ ...fieldErrors, location_id: receiptFieldMessages.location_id });
+        } else setError("inventoryTransferInvalidDestination");
         return;
       }
-      if (isReceipt && product && !product.inventory_initialized) {
-        setError("inventoryReceiptInitializeProduct");
+      if (!product) {
+        setError("inventoryUnavailable");
         return;
       }
+      if (!product.inventory_initialized) {
+        setError(
+          isReceipt ? "inventoryReceiptInitializeProduct" : "inventoryTransferInitializeProduct",
+        );
+        return;
+      }
+      const source = sourcePage?.rows[0];
       if (
-        !product?.inventory_initialized ||
-        invalidBin ||
-        (mode === "transfer" && (node.id === row.location_id || !sourcePage?.rows[0]))
+        !isReceipt &&
+        (!source || source.location_id !== row.location_id || source.balance_version === null)
       ) {
-        setError(isReceipt ? "inventoryUnavailable" : "inventoryPreviewInvalid");
+        setError("inventoryTransferMissingSource");
         return;
       }
       setFieldErrors((previous) => ({ ...previous, location_id: undefined }));
-      setPreview({ product, node, source: sourcePage?.rows[0], destination: targetPage.rows[0] });
+      focusTarget.current = "preview";
+      setPreview({ product, node, source, destination: targetPage.rows[0] });
     } catch (cause) {
       if (mounted.current && !abort.signal.aborted) {
         if (denied(cause)) onForbidden();
@@ -231,16 +245,28 @@ export default function StockCommandDialog({
             reference.trim().length > 120 ||
             [reason, reference].some((value) => value.includes("\0"))))
       ) {
-        setError(isReceipt ? "inventoryReceiptReviewRequired" : "inventoryInvalid");
+        setError(
+          !preview
+            ? isReceipt
+              ? "inventoryReceiptReviewRequired"
+              : "inventoryTransferReviewRequired"
+            : "inventoryInvalid",
+        );
         return;
       }
-      if (
-        mode === "transfer" &&
-        (!preview.source ||
-          count > (nonSellable ? preview.source.non_sellable : preview.source.available))
-      ) {
-        setError("inventoryInsufficient");
-        return;
+      if (mode === "transfer") {
+        if (!preview.source) {
+          setError("inventoryTransferMissingSource");
+          return;
+        }
+        if (count > (nonSellable ? preview.source.non_sellable : preview.source.available)) {
+          setError(
+            nonSellable
+              ? "inventoryTransferInsufficientNonSellable"
+              : "inventoryTransferInsufficientSellable",
+          );
+          return;
+        }
       }
       const base = {
         operation_id: crypto.randomUUID(),
@@ -311,7 +337,7 @@ export default function StockCommandDialog({
         cause instanceof RequestError &&
         cause.status >= 400 &&
         cause.status < 500 &&
-        !(isReceipt && cause.status === 408)
+        cause.status !== 408
       ) {
         sealed.current = null;
         client.setQueryData(draftKey, null);
@@ -336,22 +362,44 @@ export default function StockCommandDialog({
             return;
           }
         }
+        if (!isReceipt) {
+          switch (cause.code) {
+            case "INVENTORY_DISABLED":
+              setError("inventoryTrackingDisabled");
+              break;
+            case "INVENTORY_NOT_INITIALIZED":
+              setError("inventoryTransferInitializeProduct");
+              break;
+            case "INSUFFICIENT_FREE_STOCK":
+              setError(
+                nonSellable
+                  ? "inventoryTransferInsufficientNonSellable"
+                  : "inventoryTransferInsufficientSellable",
+              );
+              break;
+            case "LOCATION_INVALID":
+              setError("inventoryTransferLocationChanged");
+              break;
+            case "VERSION_CONFLICT":
+              setError("inventoryConflict");
+              break;
+            default:
+              setError("inventoryTransferRejected");
+          }
+          return;
+        }
         setError(
           cause.code === "INVENTORY_DISABLED"
             ? "inventoryTrackingDisabled"
             : cause.code === "INVENTORY_NOT_INITIALIZED"
-              ? isReceipt
-                ? "inventoryReceiptInitializeProduct"
-                : "inventoryNotInitialized"
+              ? "inventoryReceiptInitializeProduct"
               : cause.code === "INSUFFICIENT_FREE_STOCK"
                 ? "inventoryInsufficient"
                 : cause.code?.startsWith("LOCATION_")
                   ? "inventoryPreviewInvalid"
                   : cause.status === 409
                     ? "inventoryConflict"
-                    : isReceipt
-                      ? "inventoryReceiptRejected"
-                      : "inventoryInvalid",
+                    : "inventoryReceiptRejected",
         );
       } else {
         setUncertain(true);
@@ -476,14 +524,13 @@ export default function StockCommandDialog({
             >
               {t("inventoryRefreshPreview")}
             </button>
-            {isReceipt &&
-              destination &&
-              !preview &&
-              !pending &&
-              !error &&
-              !fieldErrors.location_id && (
-                <p className="text-sm text-slate-600">{t("inventoryReceiptReviewRequired")}</p>
-              )}
+            {destination && !preview && !pending && !error && !fieldErrors.location_id && (
+              <p className="text-sm text-slate-600">
+                {t(
+                  isReceipt ? "inventoryReceiptReviewRequired" : "inventoryTransferReviewRequired",
+                )}
+              </p>
+            )}
           </fieldset>
           {preview && (
             <section

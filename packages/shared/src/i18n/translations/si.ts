@@ -111,11 +111,30 @@ export const si = {
   inventoryInvalid:
     "අංක, ප්‍රමාණ, යොමුව හා හේතුව පරීක්ෂා කරන්න. UTC දින යුගලයක් අනුපිළිවෙළට, දින 366ක් දක්වා භාවිතා කරන්න.",
   inventoryUnavailable: "තොග දත්ත ලබාගත නොහැකි විය. නැවත උත්සාහ කිරීමට යාවත්කාලීන කරන්න.",
+  inventoryReadInvalid: "තොග දත්ත ඉල්ලීම වලංගු නැත. තේරීම සහ පෙරහන් පරීක්ෂා කර නැවත උත්සාහ කරන්න.",
+  inventoryReadNotFound:
+    "තෝරාගත් තොග වාර්තාව ලබාගත නොහැක. යාවත්කාලීන කරන්න හෝ වෙනත් වාර්තාවක් තෝරන්න.",
   inventoryStale:
     "යාවත්කාලීන කිරීම අසාර්ථකයි. අවසන් අවසර ලත් ප්‍රතිඵලය පෙන්වයි; ක්‍රියා කිරීමට පෙර තහවුරු කරන්න.",
   inventoryEmpty: "ගැළපෙන තොග සටහන් නැත.",
   inventoryReceipt: "තොගය භාරගන්න",
   inventoryTransfer: "නිදහස් තොගය මාරු කරන්න",
+  inventoryTransferSameBin: "මූලාශ්‍රයට වඩා වෙනස් ගමනාන්ත ගබඩා කොටසක් තෝරන්න.",
+  inventoryTransferInvalidDestination:
+    "මෙම ගමනාන්තය භාවිතයට ගත නොහැක. සක්‍රිය භෞතික ගබඩා කොටසක් තෝරන්න.",
+  inventoryTransferInitializeProduct: "තොගය මාරු කිරීමට පෙර මෙම භාණ්ඩයේ ඉන්වෙන්ටරිය ආරම්භ කරන්න.",
+  inventoryTransferMissingSource:
+    "මෙම භාණ්ඩයට වත්මන් මූලාශ්‍ර ශේෂයක් නැත. ශේෂ යාවත්කාලීන කර වෙනත් මූලාශ්‍රයක් තෝරන්න.",
+  inventoryTransferInsufficientSellable:
+    "මූලාශ්‍රයේ ඉල්ලූ ප්‍රමාණයට වඩා අඩු නිදහස් විකිණිය හැකි ඒකක තිබේ. ප්‍රමාණය අඩු කර පෙරදසුන පරීක්ෂා කරන්න.",
+  inventoryTransferInsufficientNonSellable:
+    "මූලාශ්‍රයේ ඉල්ලූ ප්‍රමාණයට වඩා අඩු විකිණිය නොහැකි ඒකක තිබේ. ප්‍රමාණය අඩු කර පෙරදසුන පරීක්ෂා කරන්න.",
+  inventoryTransferLocationChanged:
+    "මාරුවේ ගබඩා කොටසක් භාවිතයට ගත නොහැක. මූලාශ්‍රය සහ ගමනාන්තය පරීක්ෂා කර පෙරදසුන යාවත්කාලීන කරන්න.",
+  inventoryTransferReviewRequired:
+    "මෙම මාරුව තහවුරු කිරීමට පෙර පෙරදසුන යාවත්කාලීන කර පරීක්ෂා කරන්න.",
+  inventoryTransferRejected:
+    "තොග මාරුව ප්‍රතික්ෂේප විය. විස්තර පරීක්ෂා කර පෙරදසුන යාවත්කාලීන කරන්න.",
   inventoryDestination: "ගමනාන්ත බඳුන",
   inventorySource: "මූලාශ්‍ර බඳුන",
   inventoryChooseLocation: "ඊළඟ ස්ථාන මට්ටම තෝරන්න",
