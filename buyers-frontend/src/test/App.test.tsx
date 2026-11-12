@@ -163,6 +163,13 @@ vi.mock("@/components/catalog/CatalogView", () => {
         >
           Favorite item
         </button>
+        <button
+          aria-pressed={favoriteIds.includes(42)}
+          disabled={!favoriteIdsAvailable}
+          onClick={() => onToggleFavorite(42)}
+        >
+          Favorite other item
+        </button>
         {favoriteProductsError && (
           <button type="button" onClick={() => void favoriteProductsRefetch()}>
             Retry favorites
@@ -519,6 +526,7 @@ describe("Buyer app workflow navigation", () => {
     reject(new Error("offline"));
     await waitFor(() => expect(removeSavedProduct).toHaveBeenCalledOnce());
     expect(favorite.getAttribute("aria-pressed")).toBe("false");
+    expect(screen.queryByText("favoriteSaveFailed")).toBeNull();
   });
 
   it("rolls back multiple failed toggles to confirmed state and fences a Buyer switch", async () => {
@@ -532,6 +540,8 @@ describe("Buyer app workflow navigation", () => {
     fireEvent.click(favorite);
     await waitFor(() => expect(removeSavedProduct).toHaveBeenCalledOnce());
     await waitFor(() => expect(favorite.getAttribute("aria-pressed")).toBe("false"));
+    expect(await screen.findByText("favoriteRemoveFailed")).toBeTruthy();
+    expect(screen.queryByText("favoriteSaveFailed")).toBeNull();
     let fail!: (error: Error) => void;
     vi.mocked(saveProduct).mockImplementationOnce(
       () =>
@@ -547,6 +557,40 @@ describe("Buyer app workflow navigation", () => {
     await waitFor(() => expect(getSavedProductIds).toHaveBeenCalledTimes(2));
     fail(new Error("old Buyer failure"));
     await waitFor(() => expect(favorite.getAttribute("aria-pressed")).toBe("true"));
+    expect(screen.queryByText("favoriteSaveFailed")).toBeNull();
+    expect(screen.queryByText("favoriteRemoveFailed")).toBeNull();
+  });
+  it("explains a failed favorite save and lets the Buyer dismiss it", async () => {
+    vi.mocked(saveProduct).mockRejectedValueOnce(new Error("offline"));
+    render(<App />);
+    const favorite = await screen.findByRole("button", { name: "Favorite item" });
+    await waitFor(() => expect(favorite).toHaveProperty("disabled", false));
+    fireEvent.click(favorite);
+    const notice = await screen.findByText("favoriteSaveFailed");
+    expect(favorite.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(within(notice.parentElement!).getByRole("button", { name: "close" }));
+    expect(screen.queryByText("favoriteSaveFailed")).toBeNull();
+  });
+  it("keeps the latest favorite failure visible when an older product request fails last", async () => {
+    vi.mocked(getSavedProductIds).mockResolvedValueOnce([42]);
+    let failOlder!: (error: Error) => void;
+    vi.mocked(saveProduct).mockImplementationOnce(
+      () => new Promise((_, reject) => (failOlder = reject)),
+    );
+    vi.mocked(removeSavedProduct).mockRejectedValueOnce(new Error("offline"));
+    render(<App />);
+    const favorite = await screen.findByRole("button", { name: "Favorite item" });
+    const other = screen.getByRole("button", { name: "Favorite other item" });
+    await waitFor(() => expect(other).toHaveProperty("disabled", false));
+    fireEvent.click(favorite);
+    await waitFor(() => expect(saveProduct).toHaveBeenCalledOnce());
+    fireEvent.click(other);
+    await screen.findByText("favoriteRemoveFailed");
+    failOlder(new Error("earlier request failed"));
+    await waitFor(() => expect(favorite.getAttribute("aria-pressed")).toBe("false"));
+    expect(other.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByText("favoriteRemoveFailed")).toBeTruthy();
+    expect(screen.queryByText("favoriteSaveFailed")).toBeNull();
   });
   it("[NAV-BUYER-001] opens the URL-backed My Orders section from the header workflow action", async () => {
     window.history.replaceState({}, "", "/");

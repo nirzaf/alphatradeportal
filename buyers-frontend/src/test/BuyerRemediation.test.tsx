@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BrowserRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -26,7 +26,7 @@ const portal: PortalData = {
   orders: [order()],
 };
 function mount(data = portal, extra = {}, queryClient?: QueryClient) {
-  const dashboard = (
+  const dashboard = (props: typeof extra) => (
     <CartProvider products={data.products}>
       <BuyerDashboard
         user={{ name: "Buyer", role: "buyer" }}
@@ -34,22 +34,35 @@ function mount(data = portal, extra = {}, queryClient?: QueryClient) {
         isFetching={false}
         setTrackingOrder={vi.fn()}
         businessContent={{} as never}
-        {...extra}
+        {...props}
       />
     </CartProvider>
   );
-  return render(
+  const view = (props: typeof extra) => (
     <BrowserRouter>
       <LanguageProvider>
         {queryClient ? (
-          <QueryClientProvider client={queryClient}>{dashboard}</QueryClientProvider>
+          <QueryClientProvider client={queryClient}>{dashboard(props)}</QueryClientProvider>
         ) : (
-          <QueryProvider>{dashboard}</QueryProvider>
+          <QueryProvider>{dashboard(props)}</QueryProvider>
         )}
       </LanguageProvider>
-    </BrowserRouter>,
+    </BrowserRouter>
   );
+  const result = render(view(extra));
+  return { ...result, updateDashboard: (props: typeof extra) => result.rerender(view(props)) };
 }
+const preferenceValues: buyerFeatures.BuyerNotificationPreferences = {
+  promotionalInApp: true,
+  promotionalEmail: false,
+  promotionalSms: false,
+  stockAlertInApp: true,
+  stockAlertEmail: false,
+  stockAlertSms: false,
+  orderUpdateInApp: true,
+  orderUpdateEmail: true,
+  orderUpdateSms: false,
+};
 beforeEach(() => {
   getMyOrders.mockReset();
   window.history.replaceState(null, "", "/");
@@ -126,6 +139,55 @@ describe("buyer UI remediation", () => {
       expect(save).toHaveBeenCalledWith({ ...preferences, orderUpdateEmail: false }),
     );
   });
+  it("restores confirmed preferences after a rejected write without replaying it", async () => {
+    vi.spyOn(buyerFeatures, "getBuyerNotificationPreferences").mockResolvedValue(preferenceValues);
+    const save = vi
+      .spyOn(buyerFeatures, "patchBuyerNotificationPreferences")
+      .mockRejectedValueOnce(new Error("offline"));
+    mount(portal, { user: { id: 1, name: "Buyer", role: "buyer" } });
+    const email = within(screen.getAllByRole("group").at(-1)!).getByRole("checkbox", {
+      name: "Email",
+    });
+    await waitFor(() => expect(email).toHaveProperty("checked", true));
+    fireEvent.click(email);
+    expect(email).toHaveProperty("checked", false);
+    fireEvent.click(screen.getByRole("button", { name: "Save preferences" }));
+    await screen.findByText(/last confirmed notification preferences are shown/);
+    expect(email).toHaveProperty("checked", true);
+    expect(save).toHaveBeenCalledOnce();
+  });
+  it.each([true, false])(
+    "ignores a previous Buyer's late save (rejected: %s)",
+    async (rejected) => {
+      vi.spyOn(buyerFeatures, "getBuyerNotificationPreferences")
+        .mockResolvedValueOnce(preferenceValues)
+        .mockResolvedValueOnce({ ...preferenceValues, orderUpdateEmail: false });
+      let completeSave!: () => void;
+      const save = vi
+        .spyOn(buyerFeatures, "patchBuyerNotificationPreferences")
+        .mockImplementationOnce(
+          () =>
+            new Promise((resolve, reject) => {
+              completeSave = () =>
+                rejected ? reject(new Error("offline")) : resolve(preferenceValues);
+            }),
+        );
+      const view = mount(portal, { user: { id: 1, name: "Buyer", role: "buyer" } });
+      const button = () => screen.getByRole("button", { name: "Save preferences" });
+      await waitFor(() => expect(button()).toHaveProperty("disabled", false));
+      fireEvent.click(button());
+      expect(save).toHaveBeenCalledOnce();
+      view.updateDashboard({ user: { id: 2, name: "Other buyer", role: "buyer" } });
+      await waitFor(() => expect(button()).toHaveProperty("disabled", false));
+      await act(async () => completeSave());
+      const email = within(screen.getAllByRole("group").at(-1)!).getByRole("checkbox", {
+        name: "Email",
+      });
+      expect(email).toHaveProperty("checked", false);
+      expect(screen.queryByText(/last confirmed notification preferences are shown/)).toBeNull();
+      expect(screen.queryByText("Notification preferences saved.")).toBeNull();
+    },
+  );
   it.each([
     "submitted",
     "approved",

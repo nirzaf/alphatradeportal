@@ -132,8 +132,11 @@ export default function BuyerDashboard({
   const isSuperAdminSupport = user.role === "super_admin";
   const [preferences, setPreferences] = useState<BuyerNotificationPreferences | null>(null);
   const preferencesBaseline = useRef<BuyerNotificationPreferences | null>(null);
+  const preferencesScope = useRef<AbortSignal | null>(null);
   const [preferencesSaving, setPreferencesSaving] = useState(false);
-  const [preferencesMessage, setPreferencesMessage] = useState("");
+  const [preferencesMessage, setPreferencesMessage] = useState<
+    "preferencesSaved" | "preferencesFailed" | null
+  >(null);
   const [preferencesLoadAttempt, setPreferencesLoadAttempt] = useState(0);
   const [preferencesLoadError, setPreferencesLoadError] = useState(false);
   useUpdateBlocker(
@@ -155,12 +158,14 @@ export default function BuyerDashboard({
   useEffect(() => {
     preferencesBaseline.current = null;
     setPreferences(null);
-    setPreferencesMessage("");
+    setPreferencesSaving(false);
+    setPreferencesMessage(null);
     setPreferencesLoadError(false);
     if (!user.id || user.role !== "buyer") {
       return;
     }
     const controller = new AbortController();
+    preferencesScope.current = controller.signal;
     void getBuyerNotificationPreferences(controller.signal)
       .then((value) => {
         if (!controller.signal.aborted) {
@@ -175,18 +180,22 @@ export default function BuyerDashboard({
   }, [user.id, user.role, preferencesLoadAttempt]);
 
   async function savePreferences() {
-    if (!preferences || preferencesSaving) return;
+    const scope = preferencesScope.current;
+    if (!preferences || preferencesSaving || !scope || scope.aborted) return;
     setPreferencesSaving(true);
-    setPreferencesMessage("");
+    setPreferencesMessage(null);
     try {
       const saved = await patchBuyerNotificationPreferences(preferences);
+      if (scope.aborted) return;
       preferencesBaseline.current = saved;
       setPreferences(saved);
-      setPreferencesMessage(t("preferencesSaved"));
+      setPreferencesMessage("preferencesSaved");
     } catch {
-      setPreferencesMessage(t("preferencesFailed"));
+      if (scope.aborted) return;
+      setPreferences(preferencesBaseline.current);
+      setPreferencesMessage("preferencesFailed");
     } finally {
-      setPreferencesSaving(false);
+      if (!scope.aborted) setPreferencesSaving(false);
     }
   }
 
@@ -508,7 +517,9 @@ export default function BuyerDashboard({
                     </button>
                     {(preferencesMessage || preferencesLoadError) && (
                       <span className="text-xs font-semibold text-slate-600" role="status">
-                        {preferencesLoadError ? t("preferencesFailed") : preferencesMessage}
+                        {preferencesLoadError
+                          ? t("preferencesLoadFailed")
+                          : preferencesMessage && t(preferencesMessage)}
                       </span>
                     )}
                   </div>

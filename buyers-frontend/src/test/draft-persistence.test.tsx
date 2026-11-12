@@ -1,11 +1,15 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LanguageProvider, type Product } from "@alphatrade/shared";
-import { RequestError } from "@alphatrade/shared/api";
+import { getCatalogProduct, RequestError } from "@alphatrade/shared/api";
 import { CartProvider, useCart } from "@/contexts/CartContext";
 import { getDraftCart, saveDraftCart, type DraftCartSnapshot } from "@/api/buyerFeatures";
 
 vi.mock("@/api/buyerFeatures", () => ({ getDraftCart: vi.fn(), saveDraftCart: vi.fn() }));
+vi.mock("@alphatrade/shared/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@alphatrade/shared/api")>()),
+  getCatalogProduct: vi.fn(),
+}));
 const products: Product[] = [
   {
     id: 1,
@@ -29,10 +33,16 @@ function Controls() {
     </>
   );
 }
-function View({ buyerId }: { buyerId?: number }) {
+function View({
+  buyerId,
+  visibleProducts = products,
+}: {
+  buyerId?: number;
+  visibleProducts?: Product[];
+}) {
   return (
     <LanguageProvider>
-      <CartProvider products={products} buyerId={buyerId}>
+      <CartProvider products={visibleProducts} buyerId={buyerId}>
         <Controls />
       </CartProvider>
     </LanguageProvider>
@@ -93,6 +103,7 @@ describe("versioned draft persistence", () => {
     await waitFor(() => expect(getDraftCart).toHaveBeenCalledOnce());
     await act(async () => {});
     fireEvent.click(screen.getByText("Add"));
+    expect(screen.getByText("Saving your cart…")).toBeTruthy();
     await waitFor(() => expect(saveDraftCart).toHaveBeenCalledOnce());
     fireEvent.click(screen.getByText("Add"));
     fireEvent.click(screen.getByText("Add"));
@@ -131,5 +142,69 @@ describe("versioned draft persistence", () => {
       await new Promise((resolve) => setTimeout(resolve, 500));
     });
     expect(saveDraftCart).not.toHaveBeenCalled();
+  });
+
+  it("keeps offline edits when reloading fails and saves them only after explicit recovery", async () => {
+    vi.mocked(saveDraftCart).mockRejectedValueOnce(new Error("offline"));
+    render(<View buyerId={1} />);
+    await act(async () => {});
+    fireEvent.click(screen.getByText("Add"));
+    await screen.findByText(/couldn’t confirm the cart save/);
+    fireEvent.click(screen.getByText("Add"));
+    expect(saveDraftCart).toHaveBeenCalledOnce();
+
+    vi.mocked(getDraftCart).mockRejectedValueOnce(new RequestError("unavailable", 403));
+    fireEvent.click(screen.getByText("Reload saved cart"));
+    await screen.findByText(/saved cart couldn’t be loaded/);
+    expect(screen.getByTestId("quantity").textContent).toBe("2");
+    expect(saveDraftCart).toHaveBeenCalledOnce();
+
+    vi.mocked(getDraftCart).mockRejectedValueOnce(new Error("still offline"));
+    fireEvent.click(screen.getByText("Keep my cart"));
+    await waitFor(() => expect(getDraftCart).toHaveBeenCalledTimes(3));
+    expect(screen.getByTestId("quantity").textContent).toBe("2");
+    expect(saveDraftCart).toHaveBeenCalledOnce();
+
+    vi.mocked(getDraftCart).mockResolvedValueOnce({ items: [], version: 5 });
+    fireEvent.click(screen.getByText("Keep my cart"));
+    await waitFor(() =>
+      expect(saveDraftCart).toHaveBeenLastCalledWith([{ productId: 1, quantity: 2 }], 5),
+    );
+    await waitFor(() => expect(screen.queryByText("Saving your cart…")).toBeNull());
+  });
+
+  it("distinguishes a product detail read failure from a cart write failure", async () => {
+    vi.mocked(getDraftCart).mockResolvedValueOnce({
+      items: [{ productId: 2, quantity: 1 }],
+      version: 7,
+    });
+    vi.mocked(getCatalogProduct).mockRejectedValueOnce(new Error("offline"));
+    const view = render(<View buyerId={1} />);
+    await screen.findByText(/product details in your cart couldn’t be loaded/);
+    view.rerender(<View buyerId={1} visibleProducts={[...products, { ...products[0], id: 2 }]} />);
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(saveDraftCart).not.toHaveBeenCalled();
+  });
+
+  it("lets a new Buyer save while the old Buyer's write is still pending", async () => {
+    let rejectOldSave!: (error: Error) => void;
+    vi.mocked(saveDraftCart).mockImplementationOnce(
+      () => new Promise((_, reject) => (rejectOldSave = reject)),
+    );
+    const view = render(<View buyerId={1} />);
+    await act(async () => {});
+    fireEvent.click(screen.getByText("Add"));
+    await waitFor(() => expect(saveDraftCart).toHaveBeenCalledOnce());
+
+    vi.mocked(getDraftCart).mockResolvedValueOnce({ items: [], version: 12 });
+    view.rerender(<View buyerId={2} />);
+    await act(async () => {});
+    fireEvent.click(screen.getByText("Add"));
+    await waitFor(() =>
+      expect(saveDraftCart).toHaveBeenLastCalledWith([{ productId: 1, quantity: 1 }], 12),
+    );
+    await act(async () => rejectOldSave(new Error("old account offline")));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByTestId("quantity").textContent).toBe("1");
   });
 });
