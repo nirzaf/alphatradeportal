@@ -56,11 +56,16 @@ describe("admin buyers API client", () => {
   it("uses the generated status request contract", async () => {
     vi.mocked(request).mockResolvedValue({ ok: true });
 
-    await updateBuyerStatus(7, "suspended", "Payment review");
+    await updateBuyerStatus(7, "suspended", "Payment review", "active");
 
     expect(request).toHaveBeenCalledWith("/admin/buyers/7/status", {
       method: "PATCH",
-      body: JSON.stringify({ id: 7, status: "suspended", reason: "Payment review" }),
+      body: JSON.stringify({
+        id: 7,
+        status: "suspended",
+        reason: "Payment review",
+        expected_status: "active",
+      }),
     });
   });
 });

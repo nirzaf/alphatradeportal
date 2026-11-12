@@ -25,6 +25,7 @@ type Props = {
   search: string;
   status: string;
   actionId: number | null;
+  statusBlocked?: boolean;
   onSearch: (value: string) => void;
   onStatus: (value: string) => void;
   onPage: (page: number) => void;
@@ -47,6 +48,7 @@ export default function BuyersSection({
   search,
   status,
   actionId,
+  statusBlocked = false,
   onSearch,
   onStatus,
   onPage,
@@ -228,7 +230,7 @@ export default function BuyersSection({
                           <button
                             type="button"
                             className="inline-flex min-h-11 items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
-                            disabled={actionId !== null}
+                            disabled={actionId !== null || statusBlocked}
                             onClick={() =>
                               onBuyerStatus(buyer.id, "active", buyer.business, buyer.status)
                             }
@@ -247,7 +249,7 @@ export default function BuyersSection({
                           <button
                             type="button"
                             className="inline-flex min-h-11 items-center gap-1 px-3 py-1.5 rounded-xl bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
-                            disabled={actionId !== null}
+                            disabled={actionId !== null || statusBlocked}
                             onClick={() =>
                               onBuyerStatus(buyer.id, "rejected", buyer.business, buyer.status)
                             }
@@ -265,7 +267,7 @@ export default function BuyersSection({
                         <button
                           type="button"
                           className="size-11 rounded-xl bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 grid place-items-center cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
-                          disabled={actionId !== null}
+                          disabled={actionId !== null || statusBlocked}
                           onClick={() =>
                             onBuyerStatus(buyer.id, "suspended", buyer.business, buyer.status)
                           }
@@ -289,7 +291,7 @@ export default function BuyersSection({
                       <button
                         type="button"
                         className="min-h-11 rounded-xl border border-slate-300 px-3 text-xs font-bold text-slate-700 hover:bg-slate-100 cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-                        disabled={actionId !== null}
+                        disabled={actionId !== null || statusBlocked}
                         onClick={() =>
                           onBuyerStatus(buyer.id, "disabled", buyer.business, buyer.status)
                         }
@@ -304,7 +306,7 @@ export default function BuyersSection({
                         <button
                           type="button"
                           className="size-11 rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 grid place-items-center cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
-                          disabled={actionId !== null}
+                          disabled={actionId !== null || statusBlocked}
                           onClick={() =>
                             onBuyerStatus(buyer.id, "active", buyer.business, buyer.status)
                           }

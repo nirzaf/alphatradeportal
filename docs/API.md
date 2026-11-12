@@ -627,6 +627,12 @@ or Catalog Staff session; support sessions cannot export. Text cells are
 protected against spreadsheet formula interpretation on initial import.
 Filters and pagination do not limit the download.
 
+Admin Buyer status updates can include `expected_status` from the current
+Buyer row. If it differs from the locked account, the API returns
+`409 BUYER_STATUS_CHANGED` before writing. A successful response reports
+`notification_queued` when an email or SMS was queued and `cleanup_status`
+for the separate session cleanup. A queued message has no delivery confirmation.
+
 | Method       | Path                                                            | Purpose                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | ------------ | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | GET          | `/api/v1/admin/buyers`                                          | List buyers with status                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |

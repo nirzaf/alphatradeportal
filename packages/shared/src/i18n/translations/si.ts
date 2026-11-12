@@ -2522,6 +2522,23 @@ export const si = {
   sessionConfirmation: "තහවුරු කිරීමට {confirmation} ඇතුළත් කරන්න",
   sessionEmpty: "මෙම පිටුවේ සැසි නැත.",
   sessionCount: "සක්‍රිය සැසි: {count}",
+  buyerStatusReasonRequired: "මෙම තත්ත්ව වෙනස සඳහා හේතුවක් ඇතුළත් කරන්න.",
+  buyerStatusReasonTooLong: "හේතුව අක්ෂර 500කට සීමා කරන්න.",
+  buyerStatusPermissionChanged:
+    "මෙම ගැනුම්කරුගේ තත්ත්වය වෙනස් කිරීමට ඔබට දැනට අවසර නැත. ඔබේ ප්‍රවේශය පරීක්ෂා කරන්න.",
+  buyerStatusChanged:
+    "මෙම ගැනුම්කරුගේ තත්ත්වය වෙනස් වී තිබිය හැක. නැවත උත්සාහ කිරීමට පෙර වත්මන් තත්ත්වය පරීක්ෂා කරන්න.",
+  buyerStatusUnconfirmed:
+    "තත්ත්ව වෙනස තහවුරු කළ නොහැකි විය. නැවත උත්සාහ කිරීමට පෙර වත්මන් තත්ත්වය පරීක්ෂා කරන්න.",
+  buyerStatusNotificationQueued: "ඊමේල් හෝ SMS දැනුම්දීම යැවීමට පෝලිමට එක් කළා.",
+  buyerStatusSessionCleanupPending:
+    "තත්ත්ව වෙනස තහවුරු කර ඇත. සැසි අවසන් කිරීම තවමත් සිදු වෙමින් පවතී.",
+  buyerStatusConfirmedRefreshFailed:
+    "තත්ත්ව වෙනස තහවුරු කර ඇත. ගැනුම්කරු ලැයිස්තුව හෝ දළ විශ්ලේෂණය යාවත්කාලීන කළ නොහැකි විය.",
+  buyerStatusReviewFailed: "වත්මන් තත්ත්වය පරීක්ෂා කළ නොහැකි විය. නැවත පරීක්ෂා කරන්න.",
+  buyerStatusReviewed: "වත්මන් තත්ත්වය: {status}",
+  buyerStatusUnavailable: "මෙම ගැනුම්කරු තවදුරටත් ලැයිස්තුවේ නොමැත.",
+  buyerStatusReviewAction: "වත්මන් තත්ත්වය පරීක්ෂා කරන්න",
   sessionCleanupPending:
     "ප්‍රවේශය සීමා කෙරිණි; සැසි ඉවත් කිරීම තවම සිදුවෙමින් පවතී. ප්‍රගතිය පරීක්ෂා කිරීමට යාවත්කාලීන කරන්න.",
   sessionUnknown:

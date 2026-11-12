@@ -391,6 +391,48 @@ test("@navigation @regression [NAV-ADMIN-003] typed Admin notifications open the
   await expect(page.getByText("No unread notifications")).toBeVisible();
 });
 
+test("@navigation @regression Admin checks Buyer status after an unconfirmed reactivation without resending", async ({
+  page,
+}) => {
+  await browserAdminSignIn(page, ADMIN_EMAIL);
+  const writes: string[] = [];
+  const statusReads: string[] = [];
+  let showCommittedStatus = false;
+  await page.route(/\/api\/v1\/admin\/buyers\/\d+\/status$/, async (route) => {
+    writes.push(new URL(route.request().url()).pathname.split("/").at(-2)!);
+    expect(route.request().postDataJSON()).toMatchObject({
+      status: "active",
+      expected_status: "disabled",
+    });
+    await route.abort("failed");
+  });
+  await page.route(/\/api\/v1\/admin\/buyers\?/, async (route) => {
+    const buyerId = new URL(route.request().url()).searchParams.get("buyerId");
+    if (buyerId) statusReads.push(buyerId);
+    const response = await route.fetch();
+    const data = await response.json();
+    if (showCommittedStatus) {
+      for (const buyer of data.buyers) {
+        if (String(buyer.id) === writes[0]) buyer.status = "active";
+      }
+    }
+    await route.fulfill({ response, json: data });
+  });
+  await page.goto(`${ADMIN_URL}/?section=buyers`);
+  const row = page.getByRole("row").filter({ hasText: "E2E Disabled Buyer" });
+  const reactivate = row.getByRole("button", { name: /Reactivate/ });
+  await reactivate.click();
+  await expect(page.getByText(/status change could not be confirmed/)).toBeVisible();
+  await expect(reactivate).toBeDisabled();
+  expect(statusReads).toEqual([]);
+  showCommittedStatus = true;
+  await page.getByRole("button", { name: "Check current status" }).click();
+  await expect(page.getByText("Current status: Active")).toBeVisible();
+  await expect(reactivate).toHaveCount(0);
+  expect(writes).toHaveLength(1);
+  expect(statusReads).toEqual(writes);
+});
+
 test("@navigation @regression Admin checks the latest order after an unconfirmed approval without resending", async ({
   page,
 }) => {

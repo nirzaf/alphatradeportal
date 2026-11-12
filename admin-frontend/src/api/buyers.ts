@@ -57,8 +57,9 @@ export function updateBuyerStatus(
   id: number,
   status: BuyerStatusUpdate["status"],
   reason?: string,
+  expectedStatus?: string,
 ) {
-  const body: BuyerStatusUpdate = { id, status, ...(reason ? { reason } : {}) };
+  const body: BuyerStatusUpdate = { id, status, reason, expected_status: expectedStatus };
   return request<BuyerStatusResponse>(`/admin/buyers/${id}/status`, {
     method: "PATCH",
     body: JSON.stringify(body),

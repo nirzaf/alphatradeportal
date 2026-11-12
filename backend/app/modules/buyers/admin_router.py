@@ -1,4 +1,4 @@
-from typing import Annotated, Any
+from typing import Annotated, TypedDict
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,6 +17,12 @@ from app.platform.auth.security import authorize_security_actor
 from app.platform.database.database import get_commit_before_response_db
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
+
+
+class BuyerStatusResult(TypedDict):
+    ok: bool
+    cleanup_status: str
+    notification_queued: bool
 
 
 def _lifecycle_http_error(error: BuyerLifecycleError) -> HTTPException:
@@ -43,7 +49,7 @@ async def update_buyer_status(
     db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
     identity: CurrentIdentity,
-) -> dict[str, Any]:
+) -> BuyerStatusResult:
     if body.id != buyer_id:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -54,6 +60,8 @@ async def update_buyer_status(
     buyer = users.get(buyer_id)
     if buyer is None or buyer.role != "buyer":
         raise HTTPException(status_code=404, detail="BUYER_NOT_FOUND")
+    if body.expected_status is not None and buyer.status != body.expected_status:
+        raise HTTPException(status_code=409, detail="BUYER_STATUS_CHANGED")
 
     request_id = request.headers.get("x-request-id")
     try:
@@ -78,4 +86,8 @@ async def update_buyer_status(
         buyer_id=buyer.id,
         request_id=request_id,
     )
-    return {"ok": True, "cleanup_status": cleanup}
+    return {
+        "ok": True,
+        "cleanup_status": cleanup,
+        "notification_queued": transition.notification_queued,
+    }

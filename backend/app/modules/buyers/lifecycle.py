@@ -57,6 +57,7 @@ class BuyerTransitionResult:
     auth_user_id: str | None
     revoke_sessions: bool
     sessions_valid_after: datetime | None = None
+    notification_queued: bool = False
 
 
 @dataclass(frozen=True)
@@ -285,7 +286,7 @@ async def transition_buyer_account(
     language = (
         buyer.language_preference if buyer.language_preference in {"en", "si", "ta"} else "en"
     )
-    await queue_email(
+    email = await queue_email(
         db,
         message.email_template,
         _usable_email(buyer.email),
@@ -298,7 +299,7 @@ async def transition_buyer_account(
         entity_type="buyer",
         entity_id=buyer.id,
     )
-    await queue_sms(
+    sms = await queue_sms(
         db,
         buyer.phone,
         buyer_account_status_sms(to_status, normalized_reason, language),
@@ -328,6 +329,7 @@ async def transition_buyer_account(
         buyer.auth_user_id,
         cutoff is not None,
         cutoff,
+        notification_queued=email is not None or sms is not None,
     )
 
 
