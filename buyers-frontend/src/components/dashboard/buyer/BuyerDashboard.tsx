@@ -713,7 +713,7 @@ export default function BuyerDashboard({
               (isSuperAdminSupport ? (
                 <p role="status">{t("superAdminSupportViewDesc")}</p>
               ) : (
-                <BuyerOrders onOpenCart={onOpenCart} />
+                <BuyerOrders key={user.id} onOpenCart={onOpenCart} />
               ))}
             {section === "claims" &&
               (isSuperAdminSupport ? (
@@ -815,7 +815,7 @@ export default function BuyerDashboard({
               (isSuperAdminSupport ? (
                 <p role="status">{t("superAdminSupportViewDesc")}</p>
               ) : (
-                <BuyerOrders deliveredOnly onOpenCart={onOpenCart} />
+                <BuyerOrders key={user.id} deliveredOnly onOpenCart={onOpenCart} />
               ))}
           </div>
         ) : null}
