@@ -98,6 +98,7 @@ export default function TargetsTab({
   const [creating, setCreating] = useState(false);
   const [creation, setCreation] = useState<TargetCreateContext | null>(null);
   const [editDirty, setEditDirty] = useState(false);
+  const [saved, setSaved] = useState<TranslationKey>();
   useSalesDirty(Boolean(creation?.dirty || creation?.unresolved || editDirty), onDirtyChange);
   const filter = (updates: Record<string, AdminQueryUpdate>) =>
     update({ ...updates, targetPage: 1 });
@@ -186,6 +187,7 @@ export default function TargetsTab({
         </div>
       </section>
       {query.isPending && valid && <p role="status">{t("loading")}</p>}
+      {saved && <p role="status">{t(saved)}</p>}
       {query.isError && (
         <p role="alert">
           {t(query.data ? "salesStale" : "salesUnavailable")} {query.data?.as_of_utc}
@@ -241,6 +243,7 @@ export default function TargetsTab({
             if (!creation.unresolved) setCreation(null);
           }}
           onSuccess={() => {
+            setSaved("salesTargetCreated");
             setCreation(null);
             setCreating(false);
           }}
@@ -253,7 +256,10 @@ export default function TargetsTab({
           kind={editing.period_kind}
           start={editing.period_start}
           onClose={() => setEditing(null)}
-          onSuccess={() => setEditing(null)}
+          onSuccess={() => {
+            setSaved("salesTargetAmended");
+            setEditing(null);
+          }}
         />
       )}
     </div>
@@ -361,6 +367,16 @@ function TargetForm({
   const end = periodEnd(periodKind, period);
   const closed = !!initial && initial.period_end_exclusive <= colomboToday();
   const writable = access.writable && access.can("sales.targets.manage") && !closed;
+  const error = validation ?? command.error;
+  const fieldError = (key: TranslationKey) => (error === key ? key : undefined);
+  const periodError =
+    fieldError("salesTargetPeriodInvalid") ?? fieldError("salesTargetPeriodTooFar");
+  const inlineError =
+    error === "salesReasonInvalid" ||
+    error === "salesTargetValueInvalid" ||
+    error === "salesTargetPiecesInvalid" ||
+    (initial && error === "salesTargetStatusInvalid") ||
+    (!initial && (error === "salesEligibleOwner" || Boolean(periodError)));
   const close = () => {
     if (command.pending) return;
     if (creation?.unresolved) onClose();
@@ -368,10 +384,14 @@ function TargetForm({
     else onClose();
   };
   const change = (fn: () => void) => {
+    setValidation(null);
+    command.clearError();
     setDirty(true);
     fn();
   };
   const changeDraft = (updates: Partial<TargetDraft>) => {
+    setValidation(null);
+    command.clearError();
     if (creation) {
       if (!creation.unresolved)
         onCreationChange?.({ ...creation, draft: { ...creation.draft, ...updates }, dirty: true });
@@ -398,7 +418,12 @@ function TargetForm({
               (error.status === 409 &&
                 ["SALES_TARGET_EXISTS", "SALES_TARGET_PERIOD_CLOSED"].includes(error.code ?? "")));
           if (rejected && !signal.aborted)
-            onCreationChange({ ...context, submitted: null, unresolved: false });
+            onCreationChange({
+              ...context,
+              operationId: crypto.randomUUID(),
+              submitted: null,
+              unresolved: false,
+            });
           throw error;
         }
       },
@@ -415,25 +440,24 @@ function TargetForm({
       >
         <form
           className="space-y-4"
+          noValidate
           onSubmit={(e) => {
             e.preventDefault();
             setValidation(null);
             if (creation?.unresolved) return;
-            if (
-              (!value && !pieces) ||
-              (value && !validMoney(value)) ||
-              (pieces && !validPieces(pieces))
-            ) {
-              setValidation("salesGoalInvalid");
+            if (!value && !pieces) return setValidation("salesGoalInvalid");
+            if (value && !validMoney(value)) return setValidation("salesTargetValueInvalid");
+            if (pieces && !validPieces(pieces)) return setValidation("salesTargetPiecesInvalid");
+            if (!owner) {
+              setValidation("salesEligibleOwner");
               return;
             }
-            if (
-              !owner ||
-              !validDate(period) ||
-              periodStart(periodKind, period) !== period ||
-              reason.trim().length < 10
-            ) {
-              setValidation("salesInvalidFilter");
+            if (!validDate(period) || periodStart(periodKind, period) !== period) {
+              setValidation("salesTargetPeriodInvalid");
+              return;
+            }
+            if (reason.trim().length < 10 || reason.trim().length > 500) {
+              setValidation("salesReasonInvalid");
               return;
             }
             if (initial)
@@ -482,6 +506,7 @@ function TargetForm({
                   onChange={(owner) => changeDraft({ owner })}
                   assignable
                   allowEmpty={false}
+                  error={fieldError("salesEligibleOwner")}
                 />
                 <Field label={t("salesTargets")}>
                   <select
@@ -498,7 +523,7 @@ function TargetForm({
                     <option value="monthly">{t("salesMonthly")}</option>
                   </select>
                 </Field>
-                <Field label={t("salesPeriod")}>
+                <Field label={t("salesPeriod")} error={periodError}>
                   <input
                     className={controlClass}
                     value={period}
@@ -513,7 +538,7 @@ function TargetForm({
                 {initial.staff_name} · {t("salesVersion")}: {version}
               </p>
             )}
-            <Field label={t("salesValueGoal")}>
+            <Field label={t("salesValueGoal")} error={fieldError("salesTargetValueInvalid")}>
               <input
                 className={controlClass}
                 value={value}
@@ -522,7 +547,7 @@ function TargetForm({
                 onChange={(e) => changeDraft({ value: e.target.value })}
               />
             </Field>
-            <Field label={t("salesPieceGoal")}>
+            <Field label={t("salesPieceGoal")} error={fieldError("salesTargetPiecesInvalid")}>
               <input
                 className={controlClass}
                 value={pieces}
@@ -532,7 +557,7 @@ function TargetForm({
               />
             </Field>
             {initial && (
-              <Field label={t("filterByStatus")}>
+              <Field label={t("filterByStatus")} error={fieldError("salesTargetStatusInvalid")}>
                 <select
                   className={controlClass}
                   value={status}
@@ -543,16 +568,21 @@ function TargetForm({
                 </select>
               </Field>
             )}
-            <ReasonField value={reason} onChange={(reason) => changeDraft({ reason })} />
+            <ReasonField
+              value={reason}
+              onChange={(reason) => changeDraft({ reason })}
+              error={fieldError("salesReasonInvalid")}
+            />
           </fieldset>
           <SalesError
             message={
-              validation ??
-              (command.error && command.error !== "salesUnknownOutcome"
-                ? command.error
-                : creation?.unresolved && !command.pending
-                  ? "salesTargetUnconfirmed"
-                  : command.error)
+              inlineError
+                ? null
+                : error && error !== "salesUnknownOutcome"
+                  ? error
+                  : creation?.unresolved && !command.pending
+                    ? "salesTargetUnconfirmed"
+                    : command.error
             }
           />
           {initial && (
@@ -562,7 +592,7 @@ function TargetForm({
               disabled={command.pending}
               onClick={async () => {
                 const result = await detail.refetch();
-                if (result.data) {
+                if (!result.isError && result.data) {
                   setVersion(result.data.version);
                   setEditDraft((current) => ({
                     ...current,
@@ -588,9 +618,7 @@ function TargetForm({
               }
               pending={command.pending}
               pendingLabel={t("saving")}
-              disabled={
-                !creation?.unresolved && (!(creation?.dirty ?? dirty) || reason.trim().length < 10)
-              }
+              disabled={!creation?.unresolved && !(creation?.dirty ?? dirty)}
             >
               {t(creation?.unresolved ? "salesRetryTargetCreate" : "saveChanges")}
             </AsyncButton>

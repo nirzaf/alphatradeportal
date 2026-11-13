@@ -56,6 +56,7 @@ export default function BuyersSection({
 }: Props) {
   const { t, language, formatNumber } = useLanguage();
   const [salesBuyer, setSalesBuyer] = useState<number | null>(null);
+  const [salesOwnerSaved, setSalesOwnerSaved] = useState(false);
 
   const getStatusBadge = (buyerStatus: string) => {
     switch (buyerStatus) {
@@ -222,7 +223,13 @@ export default function BuyersSection({
               label: t("actions"),
               render: (buyer) => (
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <BuyerSalesOwner buyerId={buyer.id} onOpen={() => setSalesBuyer(buyer.id)} />
+                  <BuyerSalesOwner
+                    buyerId={buyer.id}
+                    onOpen={() => {
+                      setSalesOwnerSaved(false);
+                      setSalesBuyer(buyer.id);
+                    }}
+                  />
                   {isPendingApproval(buyer.status) && (
                     <>
                       <Tooltip label={t("approveBuyerAction", { name: buyer.business })}>
@@ -338,10 +345,12 @@ export default function BuyersSection({
           onPageChange={onPage}
         />
       </section>
+      {salesOwnerSaved && <p role="status">{t("salesBuyerOwnerSaved")}</p>}
       {salesBuyer !== null && (
         <BuyerSalesOwnerDialog
           buyerId={salesBuyer}
           onClose={() => setSalesBuyer(null)}
+          onSaved={() => setSalesOwnerSaved(true)}
           onDirtyChange={onDirtyChange}
         />
       )}

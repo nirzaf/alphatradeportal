@@ -186,9 +186,92 @@ describe("versioned ownership editors", () => {
       expected_version: 2,
       reason: "Clear future-order assignment",
     });
+    await screen.findByText("Sales owner saved for future Buyer orders.");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+  it("keeps confirmed order attribution visible when the subsequent read fails", async () => {
+    mocks.setAttribution.mockImplementationOnce(async () => {
+      mocks.getAttribution.mockRejectedValue(new Error("Offline after write"));
+      return { sales_owner_id: 17, sales_attribution_version: 4 };
+    });
+    mount(<SalesAttributionPanel orderId={9} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Set sales owner" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    const reason = await dialog.findByLabelText("Reason (10–500 characters)");
+    fireEvent.change(reason, { target: { value: "too short" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Save changes" }));
+    expect(reason.getAttribute("aria-invalid")).toBe("true");
+    expect(mocks.setAttribution).not.toHaveBeenCalled();
+    fireEvent.change(reason, { target: { value: "Correct the agreed sales attribution" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Save changes" }));
+    await screen.findByText("Order sales attribution updated.");
+    await screen.findByText("Sales data unavailable. Try refreshing.");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByText(/outcome is unconfirmed/i)).toBeNull();
   });
 });
 describe("target creation and adjustment operation identity", () => {
+  it("identifies the missing owner, misaligned period and short reason before creating a target", async () => {
+    mount(
+      <TargetsTab
+        state={readSalesQuery(new URLSearchParams("salesTab=targets"))}
+        update={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Create target" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Create target" }));
+    const owner = dialog.getByLabelText("Credited salesperson");
+    await waitFor(() => expect(owner).toHaveProperty("disabled", false));
+    fireEvent.change(dialog.getByLabelText("Value goal (LKR)"), { target: { value: "250.00" } });
+    const save = dialog.getByRole("button", { name: "Save changes" });
+    fireEvent.click(save);
+    expect(owner.getAttribute("aria-invalid")).toBe("true");
+    fireEvent.change(owner, { target: { value: "17" } });
+    const period = dialog.getByLabelText("Period start");
+    const original = (period as HTMLInputElement).value;
+    fireEvent.change(period, { target: { value: "2026-11-12" } });
+    fireEvent.click(save);
+    expect(period.getAttribute("aria-invalid")).toBe("true");
+    fireEvent.change(period, { target: { value: original } });
+    fireEvent.click(save);
+    expect(dialog.getByLabelText("Reason (10–500 characters)").getAttribute("aria-invalid")).toBe(
+      "true",
+    );
+    expect(mocks.createTarget).not.toHaveBeenCalled();
+  });
+  it("associates rejected target reasons with the field and uses a fresh operation after correction", async () => {
+    mocks.createTarget
+      .mockRejectedValueOnce(
+        new RequestError("Private diagnostic", 422, "VALIDATION_ERROR", {
+          errors: [{ field: "reason" }],
+        }),
+      )
+      .mockResolvedValueOnce({ target_id: 42 });
+    mount(
+      <TargetsTab
+        state={readSalesQuery(new URLSearchParams("salesTab=targets"))}
+        update={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Create target" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Create target" }));
+    const owner = await dialog.findByLabelText("Credited salesperson");
+    await waitFor(() => expect(owner).toHaveProperty("disabled", false));
+    fireEvent.change(owner, { target: { value: "17" } });
+    fireEvent.change(dialog.getByLabelText("Value goal (LKR)"), { target: { value: "250.00" } });
+    const reason = dialog.getByLabelText("Reason (10–500 characters)");
+    fireEvent.change(reason, { target: { value: "Initial target reason" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Save changes" }));
+    const alert = await dialog.findByText("Enter a reason of 10 to 500 characters.");
+    expect(reason.getAttribute("aria-describedby")).toBe(alert.id);
+    expect(reason).toHaveProperty("value", "Initial target reason");
+    fireEvent.change(reason, { target: { value: "Corrected target reason" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Save changes" }));
+    await screen.findByText("Sales target created.");
+    expect(mocks.createTarget.mock.calls[1][0].operation_id).not.toBe(
+      mocks.createTarget.mock.calls[0][0].operation_id,
+    );
+  });
   it("keeps a closed unresolved create dirty when another target editor opens and closes", async () => {
     const state = readSalesQuery(new URLSearchParams("salesTab=targets"));
     const target = {
@@ -426,5 +509,118 @@ describe("target creation and adjustment operation identity", () => {
       screen.getByText("Reporting performance only. No refund, restock or invoice change."),
     ).toBeTruthy();
     await act(async () => finish({ id: 1 }));
+    await screen.findByText("Sales reduction recorded.");
+  });
+  it("associates a rejected reduction line and preserves the reviewed reduction values", async () => {
+    mocks.createAdjustment.mockRejectedValueOnce(
+      new RequestError("Private order detail", 422, "ORDER_LINE_MISMATCH"),
+    );
+    mount(
+      <SalesAdjustmentsPanel
+        orderId={9}
+        currency="LKR"
+        items={[{ id: 8, name: "Pack snapshot" }]}
+      />,
+    );
+    const line = await screen.findByLabelText("Order line");
+    fireEvent.change(line, { target: { value: "8" } });
+    fireEvent.change(screen.getByLabelText("Returned selling units"), { target: { value: "1" } });
+    const value = screen.getByLabelText("Confirmed value reduction (LKR)");
+    fireEvent.change(value, { target: { value: "100.00" } });
+    fireEvent.change(screen.getByLabelText("Reason (10–500 characters)"), {
+      target: { value: "Confirmed one pack returned intact" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    const alert = await screen.findByText("Choose a line from this order.");
+    expect(line.getAttribute("aria-describedby")).toBe(alert.id);
+    expect(value).toHaveProperty("value", "100.00");
+    expect(screen.queryByText("Sales reduction recorded.")).toBeNull();
+  });
+  it("identifies each missing reduction field and reconciles a lost response by operation identity", async () => {
+    mocks.createAdjustment.mockRejectedValueOnce(new Error("response lost"));
+    mount(
+      <SalesAdjustmentsPanel
+        orderId={9}
+        currency="LKR"
+        items={[{ id: 8, name: "Pack snapshot" }]}
+      />,
+    );
+    const line = await screen.findByLabelText("Order line");
+    const save = screen.getByRole("button", { name: "Save changes" });
+    fireEvent.click(save);
+    expect(line.getAttribute("aria-invalid")).toBe("true");
+    fireEvent.change(line, { target: { value: "8" } });
+    const units = screen.getByLabelText("Returned selling units");
+    fireEvent.click(save);
+    expect(units.getAttribute("aria-invalid")).toBe("true");
+    fireEvent.change(units, { target: { value: "1" } });
+    const value = screen.getByLabelText("Confirmed value reduction (LKR)");
+    fireEvent.click(save);
+    expect(value.getAttribute("aria-invalid")).toBe("true");
+    fireEvent.change(value, { target: { value: "100.00" } });
+    const reason = screen.getByLabelText("Reason (10–500 characters)");
+    fireEvent.click(save);
+    expect(reason.getAttribute("aria-invalid")).toBe("true");
+    expect(mocks.createAdjustment).not.toHaveBeenCalled();
+    fireEvent.change(reason, { target: { value: "Confirmed one pack returned intact" } });
+    fireEvent.click(save);
+    await screen.findByText(/outcome is unconfirmed/i);
+    const submitted = mocks.createAdjustment.mock.calls[0][1];
+    mocks.getAdjustments.mockResolvedValue({
+      items: [{ ...submitted, id: 72, created_at: "2026-11-13T00:00:00Z" }],
+      lines: [],
+      page: 1,
+      limit: 25,
+      total: 1,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await screen.findByText("Sales reduction recorded.");
+    expect(mocks.createAdjustment).toHaveBeenCalledTimes(1);
+    expect(reason).toHaveProperty("value", "");
+  });
+  it("names reversal rejection and only confirms a successful reversal", async () => {
+    mocks.getAdjustments.mockResolvedValue({
+      items: [
+        {
+          id: 72,
+          kind: "return",
+          order_item_id: 8,
+          currency: "LKR",
+          value_reduction: "100.00",
+          selling_units_reduction: 1,
+          reason: "Original reduction",
+          created_at: "2026-11-13T00:00:00Z",
+        },
+      ],
+      lines: [],
+      page: 1,
+      limit: 25,
+      total: 1,
+    });
+    mocks.reverseAdjustment
+      .mockRejectedValueOnce(
+        new RequestError("Private detail", 409, "SALES_ADJUSTMENT_ALREADY_REVERSED"),
+      )
+      .mockResolvedValueOnce({ id: 73 });
+    mount(<SalesAdjustmentsPanel orderId={9} currency="LKR" items={[]} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Exact reversal" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Exact reversal #72" }));
+    const reason = dialog.getByLabelText("Reason (10–500 characters)");
+    const confirm = dialog.getByRole("button", { name: "Confirm" });
+    fireEvent.click(confirm);
+    expect(reason.getAttribute("aria-invalid")).toBe("true");
+    fireEvent.change(reason, { target: { value: "Correcting the prior reduction" } });
+    fireEvent.click(confirm);
+    await dialog.findByText("This reduction has already been reversed. Refresh its history.");
+    expect(screen.queryByText("Sales reduction reversed.")).toBeNull();
+    fireEvent.click(confirm);
+    await screen.findByText("Sales reduction reversed.");
+    expect(screen.queryByRole("dialog", { name: "Exact reversal #72" })).toBeNull();
+    expect(mocks.reverseAdjustment).toHaveBeenLastCalledWith(
+      9,
+      72,
+      expect.objectContaining({ reason: "Correcting the prior reduction" }),
+      expect.any(AbortSignal),
+    );
   });
 });

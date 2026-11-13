@@ -270,6 +270,12 @@ export permissions, size limits and download failures. Changing filters,
 projection or access cancels the old request and clears its feedback. A failed
 export leaves report data and sales records untouched.
 
+Target, attribution and reduction forms show the relevant field or lifecycle
+reason when a command is rejected. Confirmed saves and reversals have their own
+status messages. If a later report refresh fails, its read error remains visible
+alongside the confirmed result. An unconfirmed create retains the original
+operation and submitted values for deliberate retry.
+
 ## Atomic task dispositions and acceptance mapping
 
 Each row retains exactly one disposition. `IMPLEMENT` identifies new behavior;

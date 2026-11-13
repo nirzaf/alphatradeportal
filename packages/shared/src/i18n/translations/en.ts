@@ -2716,6 +2716,41 @@ export const en = {
   salesExportFailed: "The sales CSV could not be downloaded. Try exporting again.",
   salesReportFiltersRejected:
     "The report filters were rejected. Review the selection and try again.",
+  salesEligibleOwner: "Choose an eligible active salesperson.",
+  salesTargetExists:
+    "This salesperson already has a target for the selected period. Open the existing target to review it.",
+  salesTargetPeriodInvalid:
+    "Use a Monday for a weekly target or the first day of the month for a monthly target.",
+  salesTargetValueInvalid: "Enter a positive value with up to two decimal places.",
+  salesTargetPeriodTooFar: "Choose a target start within the next 366 days.",
+  salesTargetPiecesInvalid: "Enter a whole-piece goal from 1 to 2,147,483,647.",
+  salesTargetStatusInvalid: "Choose a target status allowed for the current period.",
+  salesReasonInvalid: "Enter a reason of 10 to 500 characters.",
+  salesAdjustmentLineInvalid: "Choose a line from this order.",
+  salesAdjustmentUnitsInvalid: "Enter a positive whole number of returned selling units.",
+  salesAdjustmentValueInvalid:
+    "Enter a reduction with up to two decimal places. A value credit must be greater than zero.",
+  salesAdjustmentCurrencyInvalid:
+    "Use the original order currency. Reload the order before retrying.",
+  salesAdjustmentClaimInvalid: "Use an approved claim for this order.",
+  salesAdjustmentReasonInvalid: "Choose a valid reduction reason category.",
+  salesAdjustmentReferenceInvalid: "Use up to 120 characters for the reference.",
+  salesAdjustmentFulfillmentUnknown:
+    "This line is missing confirmed fulfillment values. Review the order before recording a reduction.",
+  salesAdjustmentDeliveredOnly: "Sales reductions and reversals require a delivered order.",
+  salesAdjustmentLimitExceeded:
+    "The reduction exceeds the remaining value or quantity. Refresh the order line and review the limits.",
+  salesAdjustmentAlreadyReversed: "This reduction has already been reversed. Refresh its history.",
+  salesAdjustmentReversalInvalid: "Choose an original reduction to reverse.",
+  salesOperationConflict:
+    "This request could not be reused. Refresh the current record before taking another action.",
+  salesMutationMissing: "The sales record is unavailable. Reload it before continuing.",
+  salesTargetCreated: "Sales target created.",
+  salesTargetAmended: "Sales target amended.",
+  salesBuyerOwnerSaved: "Sales owner saved for future Buyer orders.",
+  salesOrderOwnerSaved: "Order sales attribution updated.",
+  salesAdjustmentSaved: "Sales reduction recorded.",
+  salesReversalSaved: "Sales reduction reversed.",
   salesTargetEmpty: "Not configured for this period.",
   salesWeekly: "Weekly",
   salesMonthly: "Monthly",

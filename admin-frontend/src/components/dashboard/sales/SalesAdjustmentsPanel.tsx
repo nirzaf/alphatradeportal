@@ -1,5 +1,11 @@
 import { useRef, useState } from "react";
-import { AsyncButton, Dialog, Pagination, useLanguage } from "@alphatrade/shared";
+import {
+  AsyncButton,
+  Dialog,
+  Pagination,
+  useLanguage,
+  type TranslationKey,
+} from "@alphatrade/shared";
 import {
   createAdjustment,
   getAdjustments,
@@ -30,7 +36,7 @@ export default function SalesAdjustmentsPanel(props: {
 }) {
   const access = useSalesAccess();
   if (!access.canAll("reports.read", "orders.read")) return null;
-  return <Adjustments key={access.context} {...props} />;
+  return <Adjustments key={`${access.context}:${props.orderId}`} {...props} />;
 }
 function Adjustments({
   orderId,
@@ -62,9 +68,12 @@ function Adjustments({
   const operation = useRef(crypto.randomUUID());
   const submitted = useRef<AdjustmentCreate | null>(null);
   const command = useSalesCommand();
-  const [invalid, setInvalid] = useState(false);
+  const [validation, setValidation] = useState<TranslationKey>();
+  const [saved, setSaved] = useState<TranslationKey>();
   const [reversing, setReversing] = useState<AdjustmentHistory["items"][number] | null>(null);
   const uncertain = command.error === "salesUnknownOutcome";
+  const error = validation ?? command.error;
+  const fieldError = (key: TranslationKey) => (error === key ? key : undefined);
   useSalesDirty(!!reason || !!value || !!units || !!reference || command.pending, onDirtyChange);
   const selected = query.data?.lines.find((l) => String(l.order_item_id) === line);
   const reset = () => {
@@ -73,11 +82,15 @@ function Adjustments({
     setReason("");
     setUnits("");
     setValue("");
+    setReference("");
     command.clearError();
   };
   const reconcile = async () => {
     const fresh = await query.refetch();
-    if (fresh.data?.items.some((a) => a.operation_id === operation.current)) reset();
+    if (fresh.data?.items.some((a) => a.operation_id === operation.current)) {
+      reset();
+      setSaved("salesAdjustmentSaved");
+    }
   };
   return (
     <section className={cardClass} aria-label={t("salesAdjustments")}>
@@ -87,6 +100,7 @@ function Adjustments({
       </p>
       <p className="text-sm">{t("salesRestatement")}</p>
       {query.isPending && <p role="status">{t("loading")}</p>}
+      {saved && <p role="status">{t(saved)}</p>}
       {query.isError && <SalesError message="salesUnavailable" />}
       <button
         type="button"
@@ -142,18 +156,31 @@ function Adjustments({
           {access.writable && access.can("sales.adjustments.manage") && (
             <form
               className="space-y-4 border-t border-slate-200 pt-4"
+              noValidate
+              onChange={() => {
+                if (!uncertain) {
+                  setValidation(undefined);
+                  setSaved(undefined);
+                  command.clearError();
+                }
+              }}
               onSubmit={(e) => {
                 e.preventDefault();
-                setInvalid(false);
-                if (
-                  !uncertain &&
-                  (!line ||
-                    !validMoney(value, kind === "value_credit") ||
-                    (kind === "return" && !validPieces(units)) ||
-                    reason.trim().length < 10)
-                ) {
-                  setInvalid(true);
-                  return;
+                setValidation(undefined);
+                setSaved(undefined);
+                if (!uncertain) {
+                  if (!selected) return setValidation("salesAdjustmentLineInvalid");
+                  if (
+                    selected.remaining_value === null ||
+                    (kind === "return" && selected.remaining_selling_units === null)
+                  )
+                    return setValidation("salesAdjustmentFulfillmentUnknown");
+                  if (kind === "return" && !validPieces(units))
+                    return setValidation("salesAdjustmentUnitsInvalid");
+                  if (!validMoney(value, kind === "value_credit"))
+                    return setValidation("salesAdjustmentValueInvalid");
+                  if (reason.trim().length < 10 || reason.trim().length > 500)
+                    return setValidation("salesReasonInvalid");
                 }
                 const body: AdjustmentCreate =
                   uncertain && submitted.current
@@ -173,12 +200,15 @@ function Adjustments({
                 void command.run(
                   "sales.adjustments.manage",
                   (signal) => createAdjustment(orderId, body, signal),
-                  reset,
+                  () => {
+                    reset();
+                    setSaved("salesAdjustmentSaved");
+                  },
                 );
               }}
             >
               <fieldset disabled={command.pending || uncertain} className="space-y-3">
-                <Field label={t("salesLine")}>
+                <Field label={t("salesLine")} error={fieldError("salesAdjustmentLineInvalid")}>
                   <select
                     className={controlClass}
                     required
@@ -218,7 +248,7 @@ function Adjustments({
                   </select>
                 </Field>
                 {kind === "return" && (
-                  <Field label={t("salesUnits")}>
+                  <Field label={t("salesUnits")} error={fieldError("salesAdjustmentUnitsInvalid")}>
                     <input
                       className={controlClass}
                       value={units}
@@ -230,7 +260,10 @@ function Adjustments({
                     />
                   </Field>
                 )}
-                <Field label={`${t("salesValueReduction")} (${currency})`}>
+                <Field
+                  label={`${t("salesValueReduction")} (${currency})`}
+                  error={fieldError("salesAdjustmentValueInvalid")}
+                >
                   <input
                     className={controlClass}
                     value={value}
@@ -241,7 +274,10 @@ function Adjustments({
                     disabled={selected?.remaining_value == null}
                   />
                 </Field>
-                <Field label={t("salesReasonCategory")}>
+                <Field
+                  label={t("salesReasonCategory")}
+                  error={fieldError("salesAdjustmentReasonInvalid")}
+                >
                   <select
                     className={controlClass}
                     value={code}
@@ -253,8 +289,15 @@ function Adjustments({
                     <option value="other">{t("reasonOther")}</option>
                   </select>
                 </Field>
-                <ReasonField value={reason} onChange={setReason} />
-                <Field label={t("salesReference")}>
+                <ReasonField
+                  value={reason}
+                  onChange={setReason}
+                  error={fieldError("salesReasonInvalid")}
+                />
+                <Field
+                  label={t("salesReference")}
+                  error={fieldError("salesAdjustmentReferenceInvalid")}
+                >
                   <input
                     className={controlClass}
                     value={reference}
@@ -263,20 +306,27 @@ function Adjustments({
                   />
                 </Field>
               </fieldset>
-              <SalesError message={invalid ? "salesGoalInvalid" : command.error} />
+              <SalesError
+                message={
+                  error &&
+                  [
+                    "salesAdjustmentLineInvalid",
+                    "salesAdjustmentUnitsInvalid",
+                    "salesAdjustmentValueInvalid",
+                    "salesAdjustmentReasonInvalid",
+                    "salesReasonInvalid",
+                    "salesAdjustmentReferenceInvalid",
+                  ].includes(error)
+                    ? undefined
+                    : error
+                }
+              />
               <AsyncButton
                 className={buttonClass}
                 type="submit"
                 pending={command.pending}
                 pendingLabel={t("saving")}
-                disabled={
-                  query.isError ||
-                  (!uncertain &&
-                    (reason.trim().length < 10 ||
-                      !selected ||
-                      selected.remaining_value === null ||
-                      (kind === "return" && selected.remaining_selling_units === null)))
-                }
+                disabled={query.isError}
               >
                 {t("saveChanges")}
               </AsyncButton>
@@ -285,7 +335,12 @@ function Adjustments({
         </>
       )}
       {reversing && (
-        <Reversal orderId={orderId} original={reversing} onClose={() => setReversing(null)} />
+        <Reversal
+          orderId={orderId}
+          original={reversing}
+          onClose={() => setReversing(null)}
+          onSaved={() => setSaved("salesReversalSaved")}
+        />
       )}
     </section>
   );
@@ -294,18 +349,22 @@ function Reversal({
   orderId,
   original,
   onClose,
+  onSaved,
 }: {
   onDirtyChange?: (dirty: boolean) => void;
   orderId: number;
   original: AdjustmentHistory["items"][number];
   onClose: () => void;
+  onSaved: () => void;
 }) {
   const { t, language } = useLanguage();
   const [reason, setReason] = useState("");
+  const [reasonInvalid, setReasonInvalid] = useState(false);
   const operation = useRef(crypto.randomUUID());
   const command = useSalesCommand();
   const sealed = useRef("");
   const uncertain = command.error === "salesUnknownOutcome";
+  const reasonError = reasonInvalid || command.error === "salesReasonInvalid";
   return (
     <Dialog
       title={`${t("salesReversal")} #${original.id}`}
@@ -316,8 +375,13 @@ function Reversal({
     >
       <form
         className="space-y-4"
+        noValidate
         onSubmit={(e) => {
           e.preventDefault();
+          if (!uncertain && (reason.trim().length < 10 || reason.trim().length > 500)) {
+            setReasonInvalid(true);
+            return;
+          }
           sealed.current = uncertain ? sealed.current : reason.trim();
           void command.run(
             "sales.adjustments.manage",
@@ -328,7 +392,10 @@ function Reversal({
                 { reason: sealed.current, operation_id: operation.current },
                 signal,
               ),
-            onClose,
+            () => {
+              onSaved();
+              onClose();
+            },
           );
         }}
       >
@@ -337,14 +404,22 @@ function Reversal({
           {original.currency} {exactNumber(original.value_reduction, language, 2)} ·{" "}
           {original.selling_units_reduction} {t("salesUnits")}
         </p>
-        <ReasonField value={reason} onChange={setReason} disabled={command.pending || uncertain} />
-        <SalesError message={command.error} />
+        <ReasonField
+          value={reason}
+          onChange={(value) => {
+            setReason(value);
+            setReasonInvalid(false);
+            command.clearError();
+          }}
+          disabled={command.pending || uncertain}
+          error={reasonError ? "salesReasonInvalid" : undefined}
+        />
+        <SalesError message={reasonError ? null : command.error} />
         <AsyncButton
           className={buttonClass}
           type="submit"
           pending={command.pending}
           pendingLabel={t("saving")}
-          disabled={reason.trim().length < 10}
         >
           {t("confirm")}
         </AsyncButton>
