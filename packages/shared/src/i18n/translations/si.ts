@@ -1,4 +1,8 @@
 export const si = {
+  securityReasonInvalid: "අක්ෂර 10 සිට 500 දක්වා හේතුවක් ඇතුළත් කරන්න.",
+  securityConfirmationInvalid: "තහවුරු කිරීම පෙන්වා ඇති ආකාරයටම ඇතුළත් කරන්න.",
+  securityValidationRejected:
+    "ආරක්ෂක ඉල්ලීම ප්‍රතික්ෂේප විය. නැවත උත්සාහ කිරීමට පෙර ඇතුළත් කළ අගයන් පරීක්ෂා කරන්න.",
   businessContentReadFailed: "ව්‍යාපාර අන්තර්ගතය පූරණය කළ නොහැකි විය. නැවත උත්සාහ කරන්න.",
   businessContentRejected:
     "ව්‍යාපාර අන්තර්ගතය ප්‍රතික්ෂේප විය. නැවත සුරැකීමට පෙර ඇතුළත් කළ සැකසුම් පරීක්ෂා කරන්න.",

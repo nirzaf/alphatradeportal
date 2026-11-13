@@ -107,10 +107,14 @@ describe("safe session panel", () => {
     fireEvent.click(await screen.findByRole("button", { name: "End session" }));
     const dialog = screen.getByRole("dialog");
     const button = within(dialog).getByRole("button", { name: "End session" });
-    expect((button as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(button);
+    expect(within(dialog).getByText("Enter a reason of 10 to 500 characters.")).toBeTruthy();
     fireEvent.change(within(dialog).getByLabelText("Reason (10–500 characters)"), {
       target: { value: "Requested by account owner" },
     });
+    fireEvent.click(button);
+    expect(within(dialog).getByText("Enter the confirmation exactly as shown.")).toBeTruthy();
+    expect(api.revoke).not.toHaveBeenCalled();
     fireEvent.change(within(dialog).getByLabelText("Type USER 9 to confirm"), {
       target: { value: "USER 9" },
     });
@@ -120,6 +124,61 @@ describe("safe session panel", () => {
       reason: "Requested by account owner",
       confirmation: "USER 9",
     });
+    expect(api.logout).not.toHaveBeenCalled();
+  });
+  it("identifies confirmed validation failure and releases the sealed fields for correction", async () => {
+    api.revoke.mockRejectedValueOnce(
+      new RequestError("Private validation detail", 422, "VALIDATION_ERROR", {
+        errors: [{ field: "reason" }],
+      }),
+    );
+    mount({ target: { kind: "staff", id: 11 } });
+    fireEvent.click(await screen.findByRole("button", { name: "End session" }));
+    const dialog = within(screen.getByRole("dialog"));
+    const reason = dialog.getByLabelText("Reason (10–500 characters)");
+    fireEvent.change(reason, { target: { value: "Requested by the account owner" } });
+    const submit = dialog.getByRole("button", { name: "End session" });
+    fireEvent.click(submit);
+    const error = await dialog.findByText("Enter a reason of 10 to 500 characters.");
+    expect(reason.getAttribute("aria-describedby")).toBe(error.id);
+    expect(reason).toHaveProperty("disabled", false);
+    expect(dialog.queryByText(/Termination could not be confirmed/)).toBeNull();
+    fireEvent.change(reason, { target: { value: "Confirmed reason for termination" } });
+    fireEvent.click(submit);
+    await screen.findByText("Session termination confirmed.");
+    expect(api.revoke.mock.calls[1][2].operation_id).not.toBe(
+      api.revoke.mock.calls[0][2].operation_id,
+    );
+    expect(api.logout).not.toHaveBeenCalled();
+  });
+  it("shows the actionable reason message for the auth service validation code", async () => {
+    api.revoke.mockRejectedValueOnce(
+      new RequestError("Private validation detail", 422, "INVALID_SECURITY_REASON"),
+    );
+    mount({ target: { kind: "staff", id: 11 } });
+    fireEvent.click(await screen.findByRole("button", { name: "End session" }));
+    const dialog = within(screen.getByRole("dialog"));
+    const reason = dialog.getByLabelText("Reason (10–500 characters)");
+    fireEvent.change(reason, { target: { value: "Requested by the account owner" } });
+    fireEvent.click(dialog.getByRole("button", { name: "End session" }));
+    expect(await dialog.findByText("Enter a reason of 10 to 500 characters.")).toBeTruthy();
+    expect(reason).toHaveProperty("disabled", false);
+  });
+  it("explains a server confirmation rejection and allows correcting the confirmation", async () => {
+    api.revoke.mockRejectedValueOnce(
+      new RequestError("Private validation detail", 422, "CONFIRMATION_MISMATCH"),
+    );
+    mount({ target: { kind: "super-admin", id: 9 } });
+    fireEvent.click(await screen.findByRole("button", { name: "End session" }));
+    const dialog = within(screen.getByRole("dialog"));
+    fireEvent.change(dialog.getByLabelText("Reason (10–500 characters)"), {
+      target: { value: "Requested by the account owner" },
+    });
+    const confirmation = dialog.getByLabelText("Type USER 9 to confirm");
+    fireEvent.change(confirmation, { target: { value: "USER 9" } });
+    fireEvent.click(dialog.getByRole("button", { name: "End session" }));
+    expect(await dialog.findByText("Enter the confirmation exactly as shown.")).toBeTruthy();
+    expect(confirmation).toHaveProperty("disabled", false);
     expect(api.logout).not.toHaveBeenCalled();
   });
   it("keeps the operation ID and exact reason across unknown outcomes, close and deliberate retry", async () => {
