@@ -1134,7 +1134,7 @@ describe("super-admin portal", () => {
     await screen.findByRole("heading", { name: "All users", level: 1 });
   });
 
-  it("announces failed privileged actions inside the dialog, retains input, and permits retry", async () => {
+  it("explains an unconfirmed privileged action, retains input, and names the successful retry", async () => {
     vi.mocked(api.saveSettings).mockRejectedValueOnce(new Error("Save failed; retry the request."));
     window.history.replaceState(null, "", "/?section=settings");
     render(
@@ -1157,7 +1157,7 @@ describe("super-admin portal", () => {
     fireEvent.change(confirmation, { target: { value: "APPLY SETTINGS" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Confirm" }));
     expect((await within(dialog).findByRole("alert")).textContent).toContain(
-      "Save failed; retry the request.",
+      "We could not confirm whether Save settings completed. Refresh the current state before trying again.",
     );
     expect(reason.value).toBe("Approved runtime configuration update");
     expect(confirmation.value).toBe("APPLY SETTINGS");
@@ -1166,6 +1166,7 @@ describe("super-admin portal", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Confirm" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(api.saveSettings).toHaveBeenCalledTimes(2);
+    expect(await screen.findByText("Save settings completed successfully.")).toBeTruthy();
     expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
     expect(within(screen.getByRole("dialog")).queryByRole("alert")).toBeNull();
