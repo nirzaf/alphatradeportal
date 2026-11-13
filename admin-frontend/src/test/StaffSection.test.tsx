@@ -18,6 +18,17 @@ const staffApi = vi.hoisted(() => ({
 }));
 
 vi.mock("@/api/staff", () => staffApi);
+vi.mock("@alphatrade/shared", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@alphatrade/shared")>();
+  return {
+    ...actual,
+    SecurityStepUp: ({ onVerified }: { onVerified: () => void }) => (
+      <button type="button" onClick={onVerified}>
+        Complete verification
+      </button>
+    ),
+  };
+});
 
 const activeStaff: CatalogStaff = {
   id: 7,
@@ -192,6 +203,26 @@ describe("Catalog Staff account management", () => {
     );
     expect(within(dialog).getByRole("alert").textContent).toContain("Account service unavailable.");
     expect(screen.getByTestId("route-location").textContent).not.toContain("staffTab=create");
+  });
+
+  it("offers fresh verification after an edit is rejected for an expired security check", async () => {
+    staffApi.updateStaff.mockRejectedValueOnce(
+      new RequestError("verification required", 428, "ADMIN_STEP_UP_REQUIRED"),
+    );
+    renderStaff();
+    const row = (await screen.findByText(activeStaff.email!)).closest("article");
+    fireEvent.click(within(row as HTMLElement).getByRole("button", { name: "Edit" }));
+    const dialog = screen.getByRole("dialog", { name: "Edit staff account" });
+    const nameInput = within(dialog).getByLabelText("Staff name");
+    fireEvent.change(nameInput, { target: { value: "Updated Operator" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save changes" }));
+
+    expect(
+      await within(dialog).findByText(/Admin verification is required or expired/),
+    ).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Complete verification" }));
+    expect(within(dialog).queryByText(/Admin verification is required or expired/)).toBeNull();
+    expect((nameInput as HTMLInputElement).value).toBe("Updated Operator");
   });
 
   it("uses the password-reset endpoint for disabled accounts and states it will not reactivate them", async () => {

@@ -13,6 +13,17 @@ const api = vi.hoisted(() => ({
   archiveAccessRole: vi.fn(),
 }));
 vi.mock("@/api/access", () => api);
+vi.mock("@alphatrade/shared", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@alphatrade/shared")>();
+  return {
+    ...actual,
+    SecurityStepUp: ({ onVerified }: { onVerified: () => void }) => (
+      <button type="button" onClick={onVerified}>
+        Complete verification
+      </button>
+    ),
+  };
+});
 vi.mock("../../../packages/shared/src/hooks/useEffectiveAccess", () => ({
   useEffectiveAccess: () => ({ principalKey: "super:1" }),
 }));
@@ -78,7 +89,7 @@ describe("access role editor", () => {
     });
     fireEvent.click(screen.getByLabelText("I reviewed the permission changes and affected users."));
     fireEvent.click(screen.getByRole("button", { name: "Save role" }));
-    await screen.findByText(/The role changed elsewhere/);
+    await screen.findByText(/Access changed elsewhere/);
     expect((name as HTMLInputElement).value).toBe("Reviewed catalog role");
     expect(api.patchAccessRole).toHaveBeenCalledWith(
       3,
@@ -105,6 +116,54 @@ describe("access role editor", () => {
     expect((screen.getByRole("button", { name: "Save role" }) as HTMLButtonElement).disabled).toBe(
       true,
     );
+  });
+  it("preserves the access-role draft when the save outcome is unconfirmed", async () => {
+    api.patchAccessRole.mockRejectedValueOnce(
+      new RequestError("unavailable", 503, "ROLE_SERVICE_UNAVAILABLE"),
+    );
+    mount();
+    const name = await screen.findByLabelText("Name");
+    fireEvent.change(name, { target: { value: "Reviewed catalog role" } });
+    fireEvent.change(screen.getByLabelText("Reason (10–500 characters)"), {
+      target: { value: "Restrict access after review" },
+    });
+    fireEvent.click(screen.getByLabelText("I reviewed the permission changes and affected users."));
+    fireEvent.click(screen.getByRole("button", { name: "Save role" }));
+
+    expect(await screen.findByText(/The result is unconfirmed/)).toBeTruthy();
+    expect((name as HTMLInputElement).value).toBe("Reviewed catalog role");
+    expect(
+      (
+        screen.getByLabelText(
+          "I reviewed the permission changes and affected users.",
+        ) as HTMLInputElement
+      ).checked,
+    ).toBe(false);
+  });
+  it("keeps the draft but requires fresh review after step-up verification", async () => {
+    api.patchAccessRole.mockRejectedValueOnce(
+      new RequestError("verification required", 428, "ADMIN_STEP_UP_REQUIRED"),
+    );
+    mount();
+    const name = await screen.findByLabelText("Name");
+    fireEvent.change(name, { target: { value: "Reviewed catalog role" } });
+    fireEvent.change(screen.getByLabelText("Reason (10–500 characters)"), {
+      target: { value: "Restrict access after review" },
+    });
+    fireEvent.click(screen.getByLabelText("I reviewed the permission changes and affected users."));
+    fireEvent.click(screen.getByRole("button", { name: "Save role" }));
+
+    expect(await screen.findByText(/Fresh email verification is required/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Complete verification" }));
+    expect(screen.queryByText(/Fresh email verification is required/)).toBeNull();
+    expect((name as HTMLInputElement).value).toBe("Reviewed catalog role");
+    expect(
+      (
+        screen.getByLabelText(
+          "I reviewed the permission changes and affected users.",
+        ) as HTMLInputElement
+      ).checked,
+    ).toBe(false);
   });
   it("prevents a permission save when a prerequisite is unchecked", async () => {
     mount();
