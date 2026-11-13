@@ -155,6 +155,61 @@ it("unassigned_label_does_not_imply_retail", async () => {
   expect(screen.queryByText(/retail/i)).toBeNull();
   expect(screen.getByText("Version 0")).toBeTruthy();
 });
+it("links pricing category and assignment validation to the actual fields", async () => {
+  setup();
+  fireEvent.click(await screen.findByRole("button", { name: "Create pricing category" }));
+  const code = screen.getByLabelText("Permanent category code");
+  const name = screen.getByLabelText("English category name");
+  const tamil = screen.getByLabelText("Tamil category name (optional)");
+  const sinhala = screen.getByLabelText("Sinhala category name (optional)");
+  fireEvent.change(code, { target: { value: "INVALID CODE" } });
+  fireEvent.change(name, { target: { value: "    " } });
+  fireEvent.change(tamil, { target: { value: "a".repeat(81) } });
+  fireEvent.change(sinhala, { target: { value: "a".repeat(81) } });
+  fireEvent.click(screen.getByRole("button", { name: "Review pricing-category change" }));
+  for (const field of [code, name, tamil, sinhala]) {
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    const message = document.getElementById(field.getAttribute("aria-describedby")!);
+    expect(message?.getAttribute("role")).toBe("alert");
+  }
+  expect(screen.queryByRole("dialog")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  fireEvent.click(screen.getByRole("button", { name: "Discard pricing draft" }));
+  await chooseBuyer();
+  fireEvent.click(screen.getByRole("button", { name: "Change pricing category" }));
+  const reason = screen.getByLabelText("Reason (10–500 characters)");
+  fireEvent.change(reason, { target: { value: "Too short" } });
+  fireEvent.click(screen.getByRole("button", { name: "Review pricing-category change" }));
+  const reasonError = screen.getByText("Enter an assignment reason of 10 to 500 characters.");
+  expect(reason.getAttribute("aria-describedby")).toBe(reasonError.id);
+  expect(mocks.execute).not.toHaveBeenCalled();
+});
+it("names a duplicate code, then lets the manager review a corrected draft", async () => {
+  setup();
+  mocks.execute.mockRejectedValueOnce(
+    new RequestError("Private diagnostic", 409, "CATEGORY_CODE_EXISTS"),
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Create pricing category" }));
+  const code = screen.getByLabelText("Permanent category code");
+  fireEvent.change(code, { target: { value: "TRADE" } });
+  fireEvent.change(screen.getByLabelText("English category name"), {
+    target: { value: "Trade QA" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Review pricing-category change" }));
+  await confirm();
+  await screen.findByText("A pricing category already uses this code. Choose a different code.");
+  expect(screen.queryByText("Private diagnostic")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Retry exact operation" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Refresh evidence and keep draft" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(code).toHaveProperty("value", "TRADE");
+  fireEvent.change(code, { target: { value: "TRADE_2" } });
+  fireEvent.click(screen.getByRole("button", { name: "Review pricing-category change" }));
+  mocks.execute.mockResolvedValueOnce({ status: "created", version: 1 });
+  await confirm();
+  await screen.findByText("Pricing category created.");
+  expect(mocks.execute.mock.calls[1][0].body.code).toBe("TRADE_2");
+});
 it("assignment_conflict_preserves_choice", async () => {
   setup();
   await assignment();
@@ -171,7 +226,7 @@ it("assignment_conflict_preserves_choice", async () => {
   expect(screen.getAllByText(/Version 4/).length).toBeGreaterThan(0);
   fireEvent.click(screen.getByRole("button", { name: "Review pricing-category change" }));
   await confirm();
-  await screen.findByText("Pricing-category action recorded");
+  await screen.findByText("Buyer pricing-category assignment saved.");
   expect(mocks.execute.mock.calls[1][0].body.expected_version).toBe(4);
   expect(mocks.execute.mock.calls[1][0].body.operation_id).not.toBe(
     mocks.execute.mock.calls[0][0].body.operation_id,
@@ -203,7 +258,7 @@ it("retains exact assignment UUID after a lost response across ordinary unmount"
   view.unmount();
   setup("en", view.client);
   fireEvent.click(await screen.findByRole("button", { name: "Retry exact operation" }));
-  await screen.findByText("Pricing-category action recorded");
+  await screen.findByText("Buyer pricing-category assignment saved.");
   expect(mocks.execute.mock.calls[1][0]).toEqual(sent);
 });
 it("retains exact category-create operation without automatically retrying", async () => {
@@ -214,12 +269,14 @@ it("retains exact category-create operation without automatically retrying", asy
     target: { value: "New category" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Review pricing-category change" }));
-  mocks.execute.mockRejectedValueOnce(new RequestError("lost", 0));
+  mocks.execute
+    .mockRejectedValueOnce(new RequestError("lost", 0))
+    .mockResolvedValueOnce({ status: "created", version: 1 });
   await confirm();
   await screen.findByRole("button", { name: "Retry exact operation" });
   expect(mocks.execute).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole("button", { name: "Retry exact operation" }));
-  await screen.findByText("Pricing-category action recorded");
+  await screen.findByText("Pricing category created.");
   expect(mocks.execute.mock.calls[1][0]).toEqual(mocks.execute.mock.calls[0][0]);
 });
 it("version-only edit reads fresh evidence before another review after uncertain response", async () => {
@@ -229,7 +286,9 @@ it("version-only edit reads fresh evidence before another review after uncertain
     target: { value: "Changed name QA" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Review pricing-category change" }));
-  mocks.execute.mockRejectedValueOnce(new RequestError("lost", 0));
+  mocks.execute
+    .mockRejectedValueOnce(new RequestError("lost", 0))
+    .mockResolvedValueOnce({ status: "updated", version: 10 });
   await confirm();
   expect(
     await screen.findByRole("button", { name: "Refresh evidence and keep draft" }),
@@ -243,7 +302,7 @@ it("version-only edit reads fresh evidence before another review after uncertain
   );
   fireEvent.click(screen.getByRole("button", { name: "Review pricing-category change" }));
   await confirm();
-  await screen.findByText("Pricing-category action recorded");
+  await screen.findByText("Pricing category updated.");
   expect(mocks.execute.mock.calls[1][0]).toMatchObject({
     action: "edit",
     body: { expected_version: 9, name: "Changed name QA" },
@@ -258,8 +317,9 @@ it("archive requires shared confirmation and inactive status remains visible", a
     within(screen.getByRole("dialog")).getByText(/Archive this pricing category/),
   ).toBeTruthy();
   expect(mocks.execute).not.toHaveBeenCalled();
+  mocks.execute.mockResolvedValueOnce({ status: "updated", version: 3 });
   await confirm();
-  await screen.findByText("Pricing-category action recorded");
+  await screen.findByText("Pricing category archived.");
   expect(mocks.execute.mock.calls[0][0].body.active).toBe(false);
 });
 it.each([401, 403])("hides private data on %s without keeping stale success", async (status) => {
@@ -346,7 +406,7 @@ it("closing uncertain review retains exact pending operation for explicit resump
   expect(screen.queryByRole("dialog")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Resume pricing review" }));
   fireEvent.click(await screen.findByRole("button", { name: "Retry exact operation" }));
-  await screen.findByText("Pricing-category action recorded");
+  await screen.findByText("Buyer pricing-category assignment saved.");
   expect(mocks.execute.mock.calls[1][0]).toEqual(mocks.execute.mock.calls[0][0]);
 });
 

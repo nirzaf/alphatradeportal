@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AccessState,
@@ -6,6 +6,7 @@ import {
   Pagination,
   useEffectiveAccess,
   useLanguage,
+  type TranslationKey,
 } from "@alphatrade/shared";
 import { getAccessTokenClaims } from "@alphatrade/shared/auth";
 import { RequestError } from "@alphatrade/shared/api";
@@ -22,6 +23,7 @@ import { button, control, denied } from "../inventory/inventoryUi";
 
 type Props = { onDirtyChange?: (dirty: boolean) => void };
 type Saved = { command: CategoryCommand; attempted: boolean; rejected: boolean; draft?: Draft };
+type PricingField = "code" | "name" | "ta" | "si" | "reason";
 type Draft =
   | { action: "create"; code: string; name: string; ta: string; si: string }
   | {
@@ -108,14 +110,16 @@ function Categories({
   const [forbidden, setForbidden] = useState(false);
   const [discard, setDiscard] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(true);
-  const [error, setError] = useState<unknown>(null);
+  const [error, setError] = useState<TranslationKey | null>(null);
+  const [invalid, setInvalid] = useState<Partial<Record<PricingField, TranslationKey>>>({});
+  const fieldErrorId = useId();
   const [stale, setStale] = useState(
     Boolean(
       retained.data?.rejected ||
       (retained.data?.attempted && retained.data.command.action === "edit"),
     ),
   );
-  const [recorded, setRecorded] = useState(false);
+  const [recorded, setRecorded] = useState<TranslationKey | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const formHeading = useRef<HTMLHeadingElement>(null);
   const resultHeading = useRef<HTMLHeadingElement>(null);
@@ -149,7 +153,7 @@ function Categories({
     setSaved(null);
     setDraft(null);
     setBuyer(null);
-    setRecorded(false);
+    setRecorded(null);
     void client.cancelQueries({ queryKey: prefix });
     client.removeQueries({ queryKey: prefix });
   }, [client, prefix]);
@@ -194,7 +198,8 @@ function Categories({
     setDraft(value);
     setError(null);
     setStale(false);
-    setRecorded(false);
+    setInvalid({});
+    setRecorded(null);
   }
   function edit(row: PriceCategory) {
     begin({
@@ -212,8 +217,9 @@ function Categories({
     if (!draft || saved || busy || stale) return;
     setError(null);
     if (draft.action === "assign") {
-      if (draft.reason.trim().length < 10 || draft.reason.trim().length > 500) {
-        setError(new Error());
+      const reason = draft.reason.trim();
+      if (reason.includes("\0") || [...reason].length < 10 || [...reason].length > 500) {
+        setInvalid({ reason: "pricingReasonInvalid" });
         return;
       }
       save({
@@ -224,7 +230,7 @@ function Categories({
             operation_id: crypto.randomUUID(),
             expected_version: draft.version,
             category_id: draft.category || null,
-            reason: draft.reason.trim(),
+            reason,
           },
         },
         attempted: false,
@@ -234,16 +240,14 @@ function Categories({
       const name = draft.name.trim();
       const ta = draft.ta.trim();
       const si = draft.si.trim();
-      if (
-        !name ||
-        name.length > 80 ||
-        ta.length > 80 ||
-        si.length > 80 ||
-        !/^[A-Za-z0-9_-]{1,30}$/.test(draft.code.trim())
-      ) {
-        setError(new Error());
-        return;
-      }
+      const errors: typeof invalid = {};
+      if (draft.action === "create" && !/^[A-Za-z0-9_-]{1,30}$/.test(draft.code.trim()))
+        errors.code = "pricingCodeInvalid";
+      if (!name || name.includes("\0") || [...name].length > 80) errors.name = "pricingNameInvalid";
+      if (ta.includes("\0") || [...ta].length > 80) errors.ta = "pricingLocalizedNameInvalid";
+      if (si.includes("\0") || [...si].length > 80) errors.si = "pricingLocalizedNameInvalid";
+      setInvalid(errors);
+      if (Object.keys(errors).length) return;
       const localized = { ...(ta ? { ta } : {}), ...(si ? { si } : {}) };
       save({
         command:
@@ -277,11 +281,21 @@ function Categories({
     const abort = new AbortController();
     controller.current = abort;
     try {
-      await executeCategory(saved.command, abort.signal);
+      const result = await executeCategory(saved.command, abort.signal);
       if (!mounted.current || abort.signal.aborted) return;
       save(null);
       setDraft(null);
-      setRecorded(true);
+      const outcome: Record<typeof result.status, TranslationKey> = {
+        created: "pricingCategoryCreated",
+        updated:
+          saved.command.action === "edit" && saved.command.body.active === false
+            ? "pricingCategoryArchived"
+            : "pricingCategoryUpdated",
+        assigned: "pricingAssignmentSaved",
+        cleared: "pricingAssignmentCleared",
+        noop: "pricingNoChanges",
+      };
+      setRecorded(outcome[result.status]);
       setStale(false);
       await client.invalidateQueries({
         queryKey: prefix,
@@ -294,7 +308,17 @@ function Categories({
         const rejected =
           cause instanceof RequestError && [400, 404, 409, 422].includes(cause.status);
         save({ ...saved, attempted: true, rejected });
-        setError(cause);
+        if (rejected) {
+          const messages: Partial<Record<string, TranslationKey>> = {
+            CATEGORY_CODE_EXISTS: "pricingCodeExists",
+            CATEGORY_IN_USE: "pricingCategoryInUse",
+            CATEGORY_TARGET_INVALID: "pricingCategoryUnavailable",
+            CATEGORY_BUYER_INELIGIBLE: "pricingBuyerIneligible",
+            VERSION_CONFLICT: "pricingStale",
+          };
+          const code = cause.code;
+          setError(code && Object.hasOwn(messages, code) ? messages[code]! : "pricingRejected");
+        }
         setStale(rejected || saved.command.action === "edit");
       }
     } finally {
@@ -310,7 +334,10 @@ function Categories({
       if (draft.action === "assign") {
         const fresh = await detail.refetch();
         if (fresh.error) throw fresh.error;
-        if (!fresh.data?.eligible) throw new Error();
+        if (!fresh.data?.eligible) {
+          setError("pricingBuyerIneligible");
+          return;
+        }
         if (!mounted.current) return;
         setDraft({ ...draft, version: fresh.data.version });
       } else if (draft.action === "edit") {
@@ -327,7 +354,7 @@ function Categories({
     } catch (cause) {
       if (mounted.current) {
         if (denied(cause)) failClosed();
-        else setError(cause);
+        else setError("pricingReadFailed");
       }
     } finally {
       if (mounted.current) setBusy(false);
@@ -339,9 +366,22 @@ function Categories({
     setDraft(null);
     setDiscard(false);
     setError(null);
+    setInvalid({});
     setStale(false);
     heading.current?.focus();
   }
+  const invalidProps = (field: PricingField) => ({
+    "aria-invalid": invalid[field] ? true : undefined,
+    "aria-describedby": invalid[field] ? `${fieldErrorId}-${field}` : undefined,
+  });
+  const fieldMessage = (field: PricingField) => {
+    const message = invalid[field];
+    return message ? (
+      <p id={`${fieldErrorId}-${field}`} role="alert" className="text-sm text-red-800">
+        {t(message)}
+      </p>
+    ) : null;
+  };
   const categoryName = (row: PriceCategory) =>
     language === "en" ? row.name : row.localized[language] || row.name;
   const blocked = dirty || list.isFetching || list.isError;
@@ -368,7 +408,7 @@ function Categories({
           role="status"
           className="rounded-xl bg-green-50 p-3 font-semibold text-green-900"
         >
-          {t("pricingRecorded")}
+          {t(recorded)}
         </h2>
       )}
       {readError && (
@@ -561,6 +601,10 @@ function Categories({
       {draft && (
         <form
           className="space-y-4 rounded-xl border border-slate-300 p-4"
+          noValidate
+          onChange={() => {
+            if (Object.keys(invalid).length) setInvalid({});
+          }}
           onSubmit={(event) => {
             event.preventDefault();
             review();
@@ -617,9 +661,11 @@ function Categories({
                     name="pricing-assignment-reason"
                     autoComplete="off"
                     value={draft.reason}
+                    {...invalidProps("reason")}
                     onChange={(event) => setDraft({ ...draft, reason: event.target.value })}
                   />
                 </label>
+                {fieldMessage("reason")}
               </>
             ) : (
               <>
@@ -635,9 +681,11 @@ function Categories({
                     autoComplete="off"
                     spellCheck={false}
                     value={draft.code}
+                    {...invalidProps("code")}
                     onChange={(event) => setDraft({ ...draft, code: event.target.value })}
                   />
                 </label>
+                {fieldMessage("code")}
                 <label className="block text-sm">
                   {t("pricingName")}
                   <input
@@ -647,9 +695,11 @@ function Categories({
                     name="pricing-category-name"
                     autoComplete="off"
                     value={draft.name}
+                    {...invalidProps("name")}
                     onChange={(event) => setDraft({ ...draft, name: event.target.value })}
                   />
                 </label>
+                {fieldMessage("name")}
                 <label className="block text-sm">
                   {t("pricingNameTa")}
                   <input
@@ -659,9 +709,11 @@ function Categories({
                     name="pricing-category-ta"
                     autoComplete="off"
                     value={draft.ta}
+                    {...invalidProps("ta")}
                     onChange={(event) => setDraft({ ...draft, ta: event.target.value })}
                   />
                 </label>
+                {fieldMessage("ta")}
                 <label className="block text-sm">
                   {t("pricingNameSi")}
                   <input
@@ -671,9 +723,11 @@ function Categories({
                     name="pricing-category-si"
                     autoComplete="off"
                     value={draft.si}
+                    {...invalidProps("si")}
                     onChange={(event) => setDraft({ ...draft, si: event.target.value })}
                   />
                 </label>
+                {fieldMessage("si")}
                 {draft.action === "edit" && (
                   <>
                     <p>{t("pricingVersion", { version: draft.version })}</p>
@@ -690,7 +744,6 @@ function Categories({
               </>
             )}
           </fieldset>
-          {Boolean(error) && !saved && <p role="alert">{t("pricingInvalid")}</p>}
           <div className="flex flex-wrap gap-2">
             <button className={button} type="submit" disabled={Boolean(saved) || busy || stale}>
               {t("pricingReview")}
@@ -772,9 +825,8 @@ function Categories({
               <p className="font-semibold">{t("pricingArchiveConfirm")}</p>
             )}
             {saved.attempted && (
-              <p role="alert">{t(stale ? "pricingStale" : "pricingUncertain")}</p>
+              <p role="alert">{t(error ?? (stale ? "pricingStale" : "pricingUncertain"))}</p>
             )}
-            {Boolean(error) && saved.rejected && <p role="alert">{t("pricingRejected")}</p>}
             <div className="flex flex-wrap gap-2">
               {!stale && (
                 <button

@@ -1,4 +1,18 @@
 export const en = {
+  pricingCategoryCreated: "Pricing category created.",
+  pricingCategoryUpdated: "Pricing category updated.",
+  pricingCategoryArchived: "Pricing category archived.",
+  pricingAssignmentSaved: "Buyer pricing-category assignment saved.",
+  pricingAssignmentCleared: "Buyer pricing-category assignment cleared.",
+  pricingNoChanges: "The saved pricing category already matches your request.",
+  pricingCodeInvalid: "Use 1 to 30 letters, digits, underscores or hyphens for the code.",
+  pricingNameInvalid: "Enter an English name of 1 to 80 characters.",
+  pricingLocalizedNameInvalid: "Use up to 80 characters for this name.",
+  pricingReasonInvalid: "Enter an assignment reason of 10 to 500 characters.",
+  pricingCodeExists: "A pricing category already uses this code. Choose a different code.",
+  pricingCategoryInUse:
+    "This category is assigned to buyers or used by active pricing rules. Review its usage before archiving.",
+  pricingCategoryUnavailable: "Choose a current active pricing category, or clear the assignment.",
   inventoryCountReviewUnknown: "Review uncertain result",
   inventoryCounts: "Physical counts",
   inventoryCountNew: "Start a new count",
@@ -2902,7 +2916,6 @@ export const en = {
   commercialPricing: "Pricing",
   pricingCategoryScope:
     "Pricing category is separate from business type and salesperson assignment. Existing buyer labels stay unchanged. Category assignment alone does not set prices.",
-  pricingRecorded: "Pricing-category action recorded",
   pricingReadFailed: "Unable to verify current pricing categories. Try again.",
   pricingCategories: "Pricing categories",
   pricingCategorySearch: "Search category code or name",
@@ -2928,7 +2941,6 @@ export const en = {
   pricingName: "English category name",
   pricingNameTa: "Tamil category name (optional)",
   pricingNameSi: "Sinhala category name (optional)",
-  pricingInvalid: "Check the code, names and reason before continuing.",
   pricingReview: "Review pricing-category change",
   pricingFreshVersion: "This change will check the displayed version before recording.",
   pricingArchiveConfirm:

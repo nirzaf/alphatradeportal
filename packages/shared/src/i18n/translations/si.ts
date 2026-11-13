@@ -1,4 +1,18 @@
 export const si = {
+  pricingCategoryCreated: "මිල කාණ්ඩය නිර්මාණය කරන ලදී.",
+  pricingCategoryUpdated: "මිල කාණ්ඩය යාවත්කාලීන කරන ලදී.",
+  pricingCategoryArchived: "මිල කාණ්ඩය සංරක්ෂණය කරන ලදී.",
+  pricingAssignmentSaved: "ගැනුම්කරුගේ මිල කාණ්ඩ පැවරුම සුරකින ලදී.",
+  pricingAssignmentCleared: "ගැනුම්කරුගේ මිල කාණ්ඩ පැවරුම ඉවත් කරන ලදී.",
+  pricingNoChanges: "මිල කාණ්ඩය දැනටමත් ඔබගේ තේරීමට ගැළපේ.",
+  pricingCodeInvalid: "කේතයට අකුරු, ඉලක්කම්, යටි ඉරි හෝ යා ඉරි 1 සිට 30 දක්වා භාවිත කරන්න.",
+  pricingNameInvalid: "අක්ෂර 1 සිට 80 දක්වා ඉංග්‍රීසි නමක් ඇතුළත් කරන්න.",
+  pricingLocalizedNameInvalid: "මෙම නම සඳහා අක්ෂර 80ක් දක්වා භාවිත කරන්න.",
+  pricingReasonInvalid: "පැවරුම සඳහා අක්ෂර 10 සිට 500 දක්වා හේතුවක් ඇතුළත් කරන්න.",
+  pricingCodeExists: "මෙම කේතය දැනටමත් මිල කාණ්ඩයක් භාවිත කරයි. වෙනත් කේතයක් තෝරන්න.",
+  pricingCategoryInUse:
+    "මෙම කාණ්ඩය ගැනුම්කරුවන්ට පවරා ඇත හෝ සක්‍රිය මිල නීති භාවිත කරයි. සංරක්ෂණයට පෙර භාවිතය පරීක්ෂා කරන්න.",
+  pricingCategoryUnavailable: "දැනට සක්‍රිය මිල කාණ්ඩයක් තෝරන්න හෝ පැවරුම ඉවත් කරන්න.",
   inventoryCountReviewUnknown: "අවිනිශ්චිත ප්‍රතිඵලය සමාලෝචනය කරන්න",
   inventoryCounts: "භෞතික තොග ගණන්",
   inventoryCountNew: "නව ගණනයක් අරඹන්න",
@@ -2892,7 +2906,6 @@ export const si = {
   commercialPricing: "මිල නියම කිරීම",
   pricingCategoryScope:
     "මිල කාණ්ඩය ව්‍යාපාර වර්ගයෙන් සහ විකුණුම්කරු පැවරීමෙන් වෙන්ව පවතී. ගැනුම්කරුගේ පවතින ලේබල වෙනස් නොවේ. කාණ්ඩයක් පැවරීමෙන් පමණක් මිල නියම නොවේ.",
-  pricingRecorded: "මිල කාණ්ඩ ක්‍රියාව සටහන් විය",
   pricingReadFailed: "වත්මන් මිල කාණ්ඩ තහවුරු කළ නොහැක. නැවත උත්සාහ කරන්න.",
   pricingCategories: "මිල කාණ්ඩ",
   pricingCategorySearch: "කාණ්ඩ කේතය හෝ නම සොයන්න",
@@ -2917,7 +2930,6 @@ export const si = {
   pricingName: "ඉංග්‍රීසි කාණ්ඩ නම",
   pricingNameTa: "දෙමළ කාණ්ඩ නම (විකල්ප)",
   pricingNameSi: "සිංහල කාණ්ඩ නම (විකල්ප)",
-  pricingInvalid: "ඉදිරියට යාමට පෙර කේතය, නම් සහ හේතුව පරීක්ෂා කරන්න.",
   pricingReview: "මිල කාණ්ඩ වෙනස සමාලෝචනය කරන්න",
   pricingFreshVersion: "සටහන් කිරීමට පෙර මෙම වෙනස පෙන්වා ඇති අනුවාදය පරීක්ෂා කරයි.",
   pricingArchiveConfirm:
