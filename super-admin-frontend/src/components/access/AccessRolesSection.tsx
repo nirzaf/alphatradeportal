@@ -7,6 +7,7 @@ import {
   SecurityStepUp,
   securityErrorKey,
   useEffectiveAccess,
+  useLanguage,
 } from "@alphatrade/shared";
 import type { AccessRole, PermissionDefinition } from "@alphatrade/shared/api";
 import {
@@ -17,12 +18,14 @@ import {
   patchAccessRole,
   archiveAccessRole,
 } from "@/api/access";
+import type { TranslationKey } from "@alphatrade/shared";
 const field = "block w-full min-h-11 rounded-lg border border-slate-300 bg-white px-3";
 export default function AccessRolesSection({
   onDirtyChange,
 }: {
   onDirtyChange: (dirty: boolean) => void;
 }) {
+  const { t } = useLanguage();
   const [params, setParams] = useSearchParams();
   const client = useQueryClient();
   const access = useEffectiveAccess();
@@ -59,7 +62,7 @@ export default function AccessRolesSection({
   const [reason, setReason] = useState("");
   const [permissionSearch, setPermissionSearch] = useState("");
   const [reviewed, setReviewed] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<TranslationKey | null>(null);
   const [notice, setNotice] = useState("");
   const [pending, setPending] = useState(false);
   const busy = useRef(false);
@@ -81,7 +84,7 @@ export default function AccessRolesSection({
     setDraft(null);
     setReason("");
     setReviewed(false);
-    setError("");
+    setError(null);
     setNotice("");
     setStepUp(false);
     setArchive(false);
@@ -125,7 +128,7 @@ export default function AccessRolesSection({
     setReason("");
     setReviewed(false);
     setArchive(false);
-    setError("");
+    setError(null);
     setParams(next);
   }
   const permissions = catalog.data?.items ?? [];
@@ -170,7 +173,7 @@ export default function AccessRolesSection({
     const operationScope = scope;
     busy.current = true;
     setPending(true);
-    setError("");
+    setError(null);
     setNotice("");
     try {
       let saved: AccessRole;
@@ -209,15 +212,12 @@ export default function AccessRolesSection({
       setReviewed(false);
       const key = securityErrorKey(cause);
       setError(
-        key === "accessNoChanges"
-          ? "No access changes to save. Review the current values."
-          : key === "accessConflict"
-            ? "The role changed elsewhere. Your draft is preserved. Reload its version, then review again."
-            : key === "accessStepUp"
-              ? "Fresh email verification is required. Your draft is preserved."
-              : key === "securityNotAuthorized"
-                ? "This action is not authorized."
-                : "The outcome is unconfirmed. Refresh and reconcile before submitting again.",
+        key === "accessNoChanges" ||
+          key === "accessConflict" ||
+          key === "accessStepUp" ||
+          key === "securityNotAuthorized"
+          ? key
+          : "accessUnknown",
       );
       setStepUp(key === "accessStepUp");
     } finally {
@@ -485,7 +485,7 @@ export default function AccessRolesSection({
               </fieldset>
               {(stale || error) && (
                 <div role="alert">
-                  <p>{error || "A newer version is available. Your draft is preserved."}</p>
+                  <p>{t(error ?? "accessConflict")}</p>
                   <button
                     className="min-h-11 underline"
                     onClick={async () => {
@@ -493,7 +493,7 @@ export default function AccessRolesSection({
                       if (result.data) {
                         setDraft({ ...form, version: result.data.version });
                         setReviewed(false);
-                        setError("");
+                        setError(null);
                       }
                     }}
                   >
@@ -506,7 +506,7 @@ export default function AccessRolesSection({
                   onVerified={() => {
                     setStepUp(false);
                     setReviewed(false);
-                    setError("");
+                    setError(null);
                   }}
                 />
               )}

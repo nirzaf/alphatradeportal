@@ -121,6 +121,7 @@ export default function StaffSection({
   const [editing, setEditing] = useState<CatalogStaff | null>(null);
   const [editName, setEditName] = useState("");
   const [editError, setEditError] = useState<TranslationKey | null>(null);
+  const [editStepUp, setEditStepUp] = useState(false);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [confirmationError, setConfirmationError] = useState<TranslationKey | null>(null);
   const [pending, setPending] = useState<PendingOperation>(null);
@@ -444,7 +445,15 @@ export default function StaffSection({
       await refreshAfterMutation(updated, "staffUpdated");
     } catch (error) {
       if (!alive.current || currentPrincipal.current !== operationPrincipal) return;
-      setEditError(getRequestErrorKey(error));
+      const securityKey = securityErrorKey(error);
+      setEditStepUp(securityKey === "accessStepUp");
+      setEditError(
+        securityKey === "accessStepUp"
+          ? "staffStepUpRequired"
+          : securityKey === "accessConflict"
+            ? securityKey
+            : getRequestErrorKey(error),
+      );
       if (error instanceof RequestError && error.code === "STAFF_NOT_FOUND") {
         void query.refetch();
       }
@@ -811,6 +820,7 @@ export default function StaffSection({
                                 setEditing(person);
                                 setEditName(person.name);
                                 setEditError(null);
+                                setEditStepUp(false);
                               }}
                             >
                               {t("edit")}
@@ -895,6 +905,14 @@ export default function StaffSection({
             if (pending?.action !== "edit") setEditing(null);
           }}
         >
+          {editStepUp && (
+            <SecurityStepUp
+              onVerified={() => {
+                setEditStepUp(false);
+                setEditError(null);
+              }}
+            />
+          )}
           <form className="space-y-4" onSubmit={(event) => void submitEdit(event)}>
             {editError && (
               <p
