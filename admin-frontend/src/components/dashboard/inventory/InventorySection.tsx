@@ -87,8 +87,11 @@ export default function InventorySection({
   const onForbidden = useCallback(() => {
     setDeniedContext(context);
     void client.cancelQueries({ queryKey: ["admin", "inventory", context] });
-    client.removeQueries({ queryKey: ["admin", "inventory", context] });
   }, [client, context]);
+  useEffect(() => {
+    if (deniedContext === context)
+      client.removeQueries({ queryKey: ["admin", "inventory", context] });
+  }, [client, context, deniedContext]);
   const prior = useRef(context);
   useEffect(() => {
     if (prior.current !== context) {
@@ -213,6 +216,7 @@ export default function InventorySection({
           key={context}
           context={context}
           writable={writable}
+          onForbidden={onForbidden}
           onDirtyChange={reportLocationsDirty}
         />
       )}

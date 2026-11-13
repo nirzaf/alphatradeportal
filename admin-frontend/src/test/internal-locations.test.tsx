@@ -370,6 +370,17 @@ describe("internal locations", () => {
     await waitFor(() =>
       expect(cache.getQueriesData({ queryKey: ["admin", "inventory"] })).toEqual([]),
     );
+    expect(screen.queryByRole("navigation", { name: "Inventory" })).toBeNull();
+    expect(mocks.get).toHaveBeenCalledTimes(1);
+  });
+  it("unmounts inventory readers and removes their cache when a location read is denied", async () => {
+    mocks.get.mockRejectedValueOnce(new RequestError("Denied", 403, "INSUFFICIENT_PERMISSION"));
+    const { cache } = mount();
+    await screen.findByRole("alert");
+    expect(screen.queryByRole("navigation", { name: "Inventory" })).toBeNull();
+    await waitFor(() =>
+      expect(cache.getQueriesData({ queryKey: ["admin", "inventory"] })).toEqual([]),
+    );
   });
   it("escape_preserves_dirty_draft_then_confirmed_discard_restores_focus", async () => {
     mount();

@@ -989,9 +989,10 @@ def test_release_workflows_keep_all_blocking_gates_and_quarantine_separate():
     assert "pull_request:" in fast_ci
     assert "  push:" not in fast_ci.split("jobs:", 1)[0]
     assert "pull_request:" not in release_gate
-    for job in ("quality:", "coverage:", "integration:", "blocking-e2e:"):
+    for job in ("quality:", "coverage:", "blocking-e2e:"):
         assert job in release_gate
-    assert release_gate.count("continue-on-error: true") == 2
+    assert "\n  integration:\n" not in release_gate
+    assert release_gate.count("continue-on-error: true") == 3
     for test_command in (
         "pnpm run test:coverage",
         "pnpm run test:e2e:blocking",
@@ -1015,10 +1016,13 @@ def test_release_workflows_keep_all_blocking_gates_and_quarantine_separate():
     assert 'docker cp "$container_name:/tmp/backend-integration-coverage.xml"' in coverage_runner
     assert 'docker cp "$container_name:/tmp/backend-integration-junit.xml"' in coverage_runner
     assert "run: pnpm run test:coverage" in release_gate
-    integration_job = release_gate.split("  integration:\n", 1)[1].split("\n  blocking-e2e:", 1)[0]
-    assert "needs: coverage" in integration_job
-    assert "actions/download-artifact@v6" in integration_job
-    assert "scripts/verify-integration-evidence.py" in integration_job
+    coverage_job = release_gate.split("  coverage:\n", 1)[1].split("\n  blocking-e2e:", 1)[0]
+    assert (
+        coverage_job.index("pnpm run test:coverage")
+        < coverage_job.index("scripts/verify-integration-evidence.py")
+        < coverage_job.index("actions/upload-artifact@v6")
+    )
+    assert "actions/download-artifact" not in release_gate
     assert (
         "release-integration-evidence-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}"
         in release_gate

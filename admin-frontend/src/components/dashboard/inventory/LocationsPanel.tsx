@@ -34,8 +34,13 @@ const fieldMessages = {
 type LocationField = keyof typeof fieldMessages;
 type LocationErrors = Partial<Record<LocationField, TranslationKey>>;
 
-type Props = { context: string; writable: boolean; onDirtyChange?: (dirty: boolean) => void };
-export default function LocationsPanel({ context, writable, onDirtyChange }: Props) {
+type Props = {
+  context: string;
+  writable: boolean;
+  onForbidden: () => void;
+  onDirtyChange?: (dirty: boolean) => void;
+};
+export default function LocationsPanel({ context, writable, onForbidden, onDirtyChange }: Props) {
   const { t } = useLanguage();
   const route = useLocation();
   const navigate = useNavigate();
@@ -46,7 +51,6 @@ export default function LocationsPanel({ context, writable, onDirtyChange }: Pro
     node?: InventoryLocation;
     kind: LocationCreate["kind"];
   } | null>(null);
-  const [forbidden, setForbidden] = useState(false);
   const editorTrigger = useRef<HTMLButtonElement | null>(null);
   const restoreEditorFocus = useRef(false);
   const closeEditor = () => {
@@ -69,7 +73,6 @@ export default function LocationsPanel({ context, writable, onDirtyChange }: Pro
       ),
     retry: false,
     gcTime: 0,
-    enabled: !forbidden,
   });
   useEffect(() => setSearch(state.locationSearch), [state.locationSearch]);
   useEffect(() => {
@@ -96,14 +99,10 @@ export default function LocationsPanel({ context, writable, onDirtyChange }: Pro
     state.locationParent,
     state.locationSearch,
   ]);
-  const blocked = forbidden || denied(query.error);
+  const blocked = denied(query.error);
   useEffect(() => {
-    if (!blocked) return;
-    setForbidden(true);
-    setEditor(null);
-    void client.cancelQueries({ queryKey: ["admin", "inventory", context] });
-    client.removeQueries({ queryKey: ["admin", "inventory", context] });
-  }, [blocked, client, context]);
+    if (blocked) onForbidden();
+  }, [blocked, onForbidden]);
   const data = canRetainInventoryRead(query.error) ? query.data : undefined;
   const parent = data?.parent;
   const nextKind = parent ? (parent.kind === "bin" ? null : childKind[parent.kind]) : "warehouse";
@@ -126,14 +125,13 @@ export default function LocationsPanel({ context, writable, onDirtyChange }: Pro
   };
   async function refreshNode(id: string): Promise<InventoryLocation | undefined> {
     const result = await query.refetch();
-    if (denied(result.error)) setForbidden(true);
     if (result.error) return undefined;
     return (
       result.data?.rows.find((node) => node.id === id) ??
       (result.data?.parent?.id === id ? result.data.parent : undefined)
     );
   }
-  if (blocked) return <p role="alert">{t("accessForbidden")}</p>;
+  if (blocked) return null;
   return (
     <section className="min-w-0 space-y-4" aria-label={t("inventoryLocations")}>
       <nav
@@ -265,7 +263,7 @@ export default function LocationsPanel({ context, writable, onDirtyChange }: Pro
           parent={parent ?? undefined}
           onDirtyChange={onDirtyChange}
           refreshNode={refreshNode}
-          onForbidden={() => setForbidden(true)}
+          onForbidden={onForbidden}
           onClose={closeEditor}
           onSuccess={async () => {
             closeEditor();

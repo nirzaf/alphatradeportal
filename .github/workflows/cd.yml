@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       release_sha:
-        description: "Exact 40-character SHA of a successful manual Release Gate run"
+        description: "Exact 40-character SHA qualified by Release Gate on main"
         required: true
         type: string
 
@@ -28,7 +28,7 @@ jobs:
         (github.event_name == 'workflow_run' &&
           github.event.workflow_run.conclusion == 'success' &&
           github.event.workflow_run.event == 'push') ||
-        (github.event_name == 'workflow_dispatch' && inputs.release_sha != '')
+        github.event_name == 'workflow_dispatch'
       }}
     runs-on: [self-hosted, linux, alphatrade-prod]
     environment:
@@ -38,7 +38,7 @@ jobs:
       RELEASE_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.release_sha }}
       DEPLOYMENT_GENERATION: ${{ github.run_id }}-${{ github.run_attempt }}
     steps:
-      - name: Verify manual Release Gate approval
+      - name: Verify Release Gate qualification for manual deployment
         if: ${{ github.event_name == 'workflow_dispatch' }}
         env:
           GH_TOKEN: ${{ github.token }}
@@ -47,27 +47,35 @@ jobs:
             echo "release_sha must be a 40-character lowercase commit SHA" >&2
             exit 1
           fi
-          command -v curl >/dev/null
-          command -v python3 >/dev/null
+          if [ "$GITHUB_REF" != refs/heads/main ] || [ "$RELEASE_SHA" != "$GITHUB_SHA" ]; then
+            echo "Dispatch Production CD on main with the exact SHA selected by that dispatch" >&2
+            exit 1
+          fi
           gate_response="$(curl --fail --silent --show-error \
+            --retry 2 --connect-timeout 10 --max-time 30 \
             -H "Accept: application/vnd.github+json" \
             -H "Authorization: Bearer $GH_TOKEN" \
             -H "X-GitHub-Api-Version: 2022-11-28" \
-            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/release-gate.yml/runs?branch=main&event=workflow_dispatch&status=completed&head_sha=${RELEASE_SHA}&per_page=100")"
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/release-gate.yml/runs?branch=main&status=success&head_sha=${RELEASE_SHA}&per_page=100")"
           printf '%s' "$gate_response" | python3 -c '
           import json
           import sys
 
           expected_sha = sys.argv[1]
           payload = json.load(sys.stdin)
-          approved = any(
-              run.get("head_branch") == "main"
-              and run.get("head_sha") == expected_sha
-              and run.get("event") == "workflow_dispatch"
-              and run.get("conclusion") == "success"
-              for run in payload.get("workflow_runs", [])
-          )
-          raise SystemExit(0 if approved else 1)
+          for run in payload["workflow_runs"]:
+              if (
+                  run.get("head_branch") == "main"
+                  and run.get("head_sha") == expected_sha
+                  and run.get("event") in ("push", "workflow_dispatch")
+                  and run.get("status") == "completed"
+                  and run.get("conclusion") == "success"
+              ):
+                  run_id = run["id"]
+                  print(f"Verified Release Gate run {run_id} for {expected_sha}")
+                  break
+          else:
+              raise SystemExit("No successful Release Gate found for the dispatched main commit")
           ' "$RELEASE_SHA"
       - name: Clean workspace
         run: |
@@ -90,8 +98,6 @@ jobs:
           test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
           if [ "$GITHUB_EVENT_NAME" = workflow_run ]; then
             test "${{ github.event.workflow_run.head_branch }}" = main
-          else
-            test "$GITHUB_REF_NAME" = main
           fi
       - name: Deploy through host maintenance wrapper
         env:

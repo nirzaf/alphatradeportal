@@ -34,10 +34,12 @@ python3 -m coverage report --show-missing --fail-under=55
 python3 -m coverage xml -o backend/coverage.xml
 python3 -m coverage json -o backend/coverage.json
 python3 scripts/check-python-coverage.py backend/coverage.json 55 45
-pnpm --filter alpha-trade-portal run test:coverage
-pnpm --filter alpha-trade-admin run test:coverage
-pnpm --filter alpha-trade-super-admin run test:coverage
-pnpm --filter @alphatrade/shared run test:coverage
+# Run independent workspace reports together with a bounded worker count.
+VITEST_MAX_WORKERS="${VITEST_MAX_WORKERS:-2}" pnpm -r --workspace-concurrency=2 \
+  --filter alpha-trade-portal \
+  --filter alpha-trade-admin \
+  --filter alpha-trade-super-admin \
+  --filter @alphatrade/shared run test:coverage
 bash "$repo_dir/scripts/run-auth-coverage.sh"
 
 if git rev-parse --verify origin/main >/dev/null 2>&1; then

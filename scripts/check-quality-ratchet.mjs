@@ -120,28 +120,57 @@ export function readBaseline() {
   return baseline;
 }
 
-function runJson(command, args) {
-  const result = spawnSync(command, args, {
-    cwd: repositoryRoot,
-    encoding: "utf8",
-    maxBuffer: 20 * 1024 * 1024,
-  });
+export function parseQualityToolResult(tool, result) {
   const output = result.stdout?.trim() ?? "";
   if (!output) {
+    throw new Error(`${tool} returned no JSON output${result.stderr ? `: ${result.stderr}` : ""}`, {
+      cause: result.error,
+    });
+  }
+  let report;
+  try {
+    report = JSON.parse(output);
+  } catch (error) {
+    throw new Error(`Unable to parse ${tool} JSON output`, { cause: error });
+  }
+  const eslint = tool === "ESLint";
+  if (eslint ? !Array.isArray(report) : !Array.isArray(report?.generalDiagnostics)) {
+    throw new Error(`${tool} returned an invalid diagnostic report`);
+  }
+  if (result.error || result.status !== 0) {
+    const diagnostics = eslint
+      ? report.flatMap(({ filePath, messages }) =>
+          (messages ?? []).map(
+            ({ line, column, message }) => `${filePath}:${line ?? 1}:${column ?? 1}: ${message}`,
+          ),
+        )
+      : report.generalDiagnostics.map(
+          ({ file, range, message }) =>
+            `${file}:${(range?.start?.line ?? 0) + 1}:${(range?.start?.character ?? 0) + 1}: ${message}`,
+        );
+    const details = [...diagnostics, result.stderr?.trim()].filter(Boolean).join("\n");
     throw new Error(
-      `${command} returned no JSON output${result.stderr ? `: ${result.stderr}` : ""}`,
+      `${tool} failed (${result.signal ?? result.status ?? "spawn error"})${details ? `\n${details}` : ""}`,
+      { cause: result.error },
     );
   }
-  try {
-    return JSON.parse(output);
-  } catch (error) {
-    throw new Error(`Unable to parse ${command} JSON output`, { cause: error });
-  }
+  return report;
+}
+
+function runJson(tool, args) {
+  return parseQualityToolResult(
+    tool,
+    spawnSync("pnpm", ["exec", ...args], {
+      cwd: repositoryRoot,
+      encoding: "utf8",
+      maxBuffer: 20 * 1024 * 1024,
+    }),
+  );
 }
 
 export function collectQualitySnapshots() {
-  const eslint = runJson("pnpm", ["exec", "eslint", ".", "--format", "json"]);
-  const pyright = runJson("pnpm", ["exec", "pyright", "--outputjson"]);
+  const eslint = runJson("ESLint", ["eslint", ".", "--format", "json"]);
+  const pyright = runJson("Pyright", ["pyright", "--outputjson"]);
   return {
     eslint: collectEslintSnapshot(eslint),
     pyright: collectPyrightSnapshot(pyright),
