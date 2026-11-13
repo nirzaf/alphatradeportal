@@ -2607,7 +2607,10 @@ owns section=inventory, inventoryTab=locations (default omitted), locationParent
 bounded hierarchy links, filters, pagination and versioned editors through the
 owning `admin-frontend/src/api/inventory.ts` generated types. Editor drafts feed
 existing App dirty-navigation protection; support/read-only users cannot mount
-write controls. `internal-locations.test.tsx` and App mobile navigation cases own
+write controls. UX-043 associates location-code, name and hierarchy errors with
+the form. Archived parents and protected locations have their own guidance.
+The picker distinguishes an empty branch from an unavailable list and disables
+stale choices. `internal-locations.test.tsx` and App mobile navigation cases own
 focused regressions. T018 adds the implemented Balances/Movements tabs and T021 adds Stock corrections;
 Count UI remains pending. T021 owns inventoryAdjustment, inventoryProposal and
 inventoryAdjustmentStatus; inventoryCommand scopes an exact ledger drilldown.

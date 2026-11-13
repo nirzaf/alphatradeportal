@@ -367,6 +367,64 @@ def command(**changes):
     }
 
 
+async def test_location_validation_reports_only_allowed_fields(api_client):
+    await assign_role(MANAGE)
+    for body, fields in [
+        (
+            command(name="private\x00name", code="invalid code", localized={"ta": "", "si": 12}),
+            {"name", "code", "ta", "si"},
+        ),
+        (command(kind="zone"), {"hierarchy"}),
+        (command(kind="section", parent_id="00"), {"hierarchy"}),
+    ]:
+        response = await api_client.post(LOCATION_URL, headers=ADMIN_AUTH, json=body)
+        assert response.status_code == 422, response.text
+        payload = response.json()
+        assert payload["code"] == "INPUT_INVALID"
+        assert {item["field"] for item in payload["data"]["errors"]} == fields
+        assert all(set(item) == {"field"} for item in payload["data"]["errors"])
+        assert "private" not in response.text and "invalid code" not in response.text
+
+
+async def test_location_hierarchy_conflicts_preserve_the_existing_tree(api_client):
+    await assign_role(MANAGE)
+    async with engine.begin() as db:
+        warehouse, zone, _, _ = await chain(db)
+        archived = await location(db, code="ARCHIVED", active=False)
+        system = await db.scalar(
+            text(
+                "SELECT id FROM inventory_locations WHERE kind='warehouse' AND is_system_unallocated"
+            )
+        )
+    for parent, code in [
+        (zone, "LOCATION_PARENT_INVALID"),
+        (archived, "LOCATION_PARENT_INACTIVE"),
+        (system, "LOCATION_SYSTEM_PROTECTED"),
+    ]:
+        response = await api_client.post(
+            LOCATION_URL,
+            headers=ADMIN_AUTH,
+            json=command(kind="zone", parent_id=str(parent)),
+        )
+        assert response.status_code == 409 and response.json()["code"] == code, response.text
+    in_use = await api_client.patch(
+        f"{LOCATION_URL}/{warehouse}",
+        headers=ADMIN_AUTH,
+        json={"expected_version": 1, "active": False},
+    )
+    assert in_use.status_code == 409 and in_use.json()["code"] == "LOCATION_IN_USE", in_use.text
+    async with engine.connect() as db:
+        assert (
+            await db.scalar(
+                text("SELECT count(*) FROM inventory_locations WHERE NOT is_system_unallocated")
+            )
+            == 5
+        )
+        assert await db.scalar(
+            text("SELECT active FROM inventory_locations WHERE id=:id"), {"id": warehouse}
+        )
+
+
 async def test_location_reader_cannot_mutate(api_client):
     await assign_role(["inventory.read"])
     async with engine.begin() as db:
@@ -513,6 +571,14 @@ async def test_location_stale_patch_and_system_patch_have_no_effect(api_client):
         json={"expected_version": 2, "parent_id": "1", "name": "Private invalid label"},
     )
     assert invalid.status_code == 422 and "Private invalid label" not in invalid.text
+    assert "errors" not in (invalid.json().get("data") or {})
+    invalid_label = await api_client.patch(
+        f"{LOCATION_URL}/{target}",
+        headers=ADMIN_AUTH,
+        json={"expected_version": 2, "localized": {"si": " "}},
+    )
+    assert invalid_label.status_code == 422, invalid_label.text
+    assert invalid_label.json()["data"]["errors"] == [{"field": "si"}]
     async with engine.connect() as db:
         row = (
             await db.execute(

@@ -862,7 +862,8 @@ nodes fail LOCATION_SYSTEM_PROTECTED; descendants, nonzero balances and existing
 allocations prevent archive with LOCATION_IN_USE.
 Other coded conflicts include LOCATION_PARENT_INVALID, LOCATION_PARENT_INACTIVE,
 LOCATION_CODE_EXISTS and OPERATION_CONFLICT. No hard-delete route exists. Request
-validation does not echo supplied values.
+validation can include allowlisted form fields under `data.errors`. Supplied
+values and diagnostics stay private.
 
 The Admin Inventory → Locations UI owns locationParent/locationSearch/locationPage
 in URL state and omits the default inventoryTab=locations. It preserves unrelated

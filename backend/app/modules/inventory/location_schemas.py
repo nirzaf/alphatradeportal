@@ -15,6 +15,7 @@ from pydantic import (
     field_validator,
     model_validator,
 )
+from pydantic_core import PydanticCustomError
 
 LocationKind = Literal["warehouse", "zone", "floor", "bin"]
 
@@ -93,7 +94,7 @@ class LocationCreate(BaseModel):
     @model_validator(mode="after")
     def root_shape(self) -> Self:
         if (self.kind == "warehouse") != (self.parent_id is None):
-            raise ValueError("LOCATION_PARENT_INVALID")
+            raise PydanticCustomError("location_parent_invalid", "LOCATION_PARENT_INVALID")
         return self
 
 
