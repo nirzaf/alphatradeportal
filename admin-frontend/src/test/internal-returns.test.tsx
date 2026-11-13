@@ -3,7 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { LanguageProvider } from "@alphatrade/shared";
 import { RequestError } from "@alphatrade/shared/api";
-import type { PhysicalReturn, ReturnOption, ReceivedLine } from "@/api/physicalReturns";
+import type {
+  PhysicalReturn,
+  ReturnOption,
+  ReceivedLine,
+  ReturnCommand,
+} from "@/api/physicalReturns";
 const mocks = vi.hoisted(() => ({
   order: vi.fn(),
   user: 12,
@@ -206,7 +211,25 @@ beforeEach(() => {
     ]),
     parent: null,
   });
-  mocks.execute.mockResolvedValue({ ...header, replayed: false });
+  mocks.execute.mockImplementation(async (command: ReturnCommand) => {
+    const result = { ...header, operation_id: command.body.operation_id, replayed: false };
+    if (command.action === "receive")
+      return { ...result, received_by: "12", command_id: "91", lines: command.body.lines };
+    if (command.action === "inspect")
+      return {
+        ...result,
+        restock_quantity: command.body.restock_quantity,
+        write_off_quantity: command.body.write_off_quantity,
+        command_id: "92",
+      };
+    if (command.action === "close" || command.action === "cancel")
+      return {
+        ...result,
+        action: command.action,
+        status: command.action === "close" ? "closed" : "cancelled",
+      };
+    return result;
+  });
 });
 afterEach(() => {
   cleanup();
@@ -214,6 +237,70 @@ afterEach(() => {
 });
 
 describe("physical returns", () => {
+  it("identifies missing bin, excess quantity, invalid reference and short reason before review", async () => {
+    render(tree());
+    await openReturn();
+    fireEvent.click(screen.getByRole("button", { name: "Receive into quarantine" }));
+    const review = screen.getByRole("button", { name: "Review physical-return action" });
+    const picker = await screen.findByRole("combobox", { name: "Choose the next location level" });
+    fireEvent.click(review);
+    await waitFor(() => expect(document.activeElement).toBe(picker));
+    expect(picker.getAttribute("aria-invalid")).toBe("true");
+    fireEvent.change(picker, { target: { value: "104" } });
+    await waitFor(() => expect(review).toHaveProperty("disabled", false));
+    const quantity = screen.getByRole("textbox", { name: "Quantity physically received" });
+    fireEvent.change(quantity, { target: { value: "6" } });
+    fireEvent.click(review);
+    await waitFor(() => expect(document.activeElement).toBe(quantity));
+    expect(screen.getByText(/within the remaining units shown/)).toBeTruthy();
+    fireEvent.change(quantity, { target: { value: "3" } });
+    const reference = screen.getByRole("textbox", { name: "Receipt reference" });
+    fireEvent.click(review);
+    await waitFor(() => expect(document.activeElement).toBe(reference));
+    expect(screen.getByText(/Enter a reference of 1–120 characters/)).toBeTruthy();
+    fireEvent.change(reference, { target: { value: "QA-RECEIPT" } });
+    const reason = screen.getByRole("textbox", { name: "Operator reason (10–500 characters)" });
+    fireEvent.change(reason, { target: { value: "short" } });
+    fireEvent.click(review);
+    await waitFor(() => expect(document.activeElement).toBe(reason));
+    expect(reason.getAttribute("aria-invalid")).toBe("true");
+    expect(mocks.execute).not.toHaveBeenCalled();
+  });
+  it.each([
+    ["RETURN_QUANTITY_EXCEEDED", null, /Return capacity changed/],
+    ["RETURN_LOCATION_INVALID", null, /Choose an active physical bin/],
+    [
+      "INPUT_INVALID",
+      { errors: [{ field: "reference" }] },
+      /Enter a reference of 1–120 characters/,
+    ],
+    ["INPUT_INVALID", { errors: [{ field: "quantity", row: 1 }] }, /Line 1.*remaining units shown/],
+  ] as const)(
+    "explains a definitive %s rejection without resending",
+    async (code, details, message) => {
+      mocks.execute.mockRejectedValueOnce(
+        new RequestError(
+          "private",
+          code === "INPUT_INVALID" || code === "RETURN_LOCATION_INVALID" ? 422 : 409,
+          code,
+          details,
+          "return-ref",
+        ),
+      );
+      render(tree());
+      await receiveReview();
+      fireEvent.click(screen.getByRole("button", { name: "Confirm and record action" }));
+      const error = await screen.findByRole("alert");
+      expect(error.textContent).toMatch(message);
+      expect(error.textContent).toContain("return-ref");
+      expect(document.activeElement).toBe(error);
+      expect(screen.getByRole("button", { name: "Retry exact original request" })).toHaveProperty(
+        "disabled",
+        true,
+      );
+      expect(mocks.execute).toHaveBeenCalledOnce();
+    },
+  );
   it("return_panel_distinguishes_physical_and_report_only_actions", async () => {
     render(tree());
     await screen.findByRole("button", { name: "Open return #51" });
@@ -222,30 +309,37 @@ describe("physical returns", () => {
     expect(screen.getByText(/Authorized 5 · received 0 · unreceived 5 · inspected 0/)).toBeTruthy();
     expect(mocks.execute).not.toHaveBeenCalled();
   });
-  it("receipt_error_retains_exact_operation across close and reopen", async () => {
-    mocks.execute.mockRejectedValueOnce(new TypeError("Network connection interrupted"));
-    const rendered = render(tree());
-    await receiveReview();
-    expect(mocks.execute).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Confirm and record action" }));
-    await screen.findByText(/The result is not confirmed/);
-    expect(screen.queryByText("Inventory data could not be loaded. Refresh to retry.")).toBeNull();
-    const original = mocks.execute.mock.calls[0][0];
-    expect(original.action).toBe("receive");
-    expect(original.body.lines[0]).toEqual({
-      return_line_id: "61",
-      location_id: "104",
-      quantity: 3,
-      expected_balance_version: 1,
-    });
-    expect(screen.queryByRole("button", { name: "Return to current evidence" })).toBeNull();
-    rendered.unmount();
-    render(tree());
-    fireEvent.click(await screen.findByRole("button", { name: "Retry exact original request" }));
-    await screen.findByText("Physical-return action recorded");
-    expect(mocks.execute.mock.calls[1][0]).toEqual(original);
-    expect(mocks.execute).toHaveBeenCalledTimes(2);
-  });
+  it.each([0, 408])(
+    "an unconfirmed receipt (%s) retains the exact operation across reopening",
+    async (status) => {
+      mocks.execute.mockRejectedValueOnce(
+        new RequestError("Network connection interrupted", status),
+      );
+      const rendered = render(tree());
+      await receiveReview();
+      expect(mocks.execute).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "Confirm and record action" }));
+      await screen.findByText(/The result is not confirmed/);
+      expect(
+        screen.queryByText("Inventory data could not be loaded. Refresh to retry."),
+      ).toBeNull();
+      const original = mocks.execute.mock.calls[0][0];
+      expect(original.action).toBe("receive");
+      expect(original.body.lines[0]).toEqual({
+        return_line_id: "61",
+        location_id: "104",
+        quantity: 3,
+        expected_balance_version: 1,
+      });
+      expect(screen.queryByRole("button", { name: "Return to current evidence" })).toBeNull();
+      rendered.unmount();
+      render(tree());
+      fireEvent.click(await screen.findByRole("button", { name: "Retry exact original request" }));
+      await screen.findByText("Receipt recorded in non-sellable quarantine.");
+      expect(mocks.execute.mock.calls[1][0]).toEqual(original);
+      expect(mocks.execute).toHaveBeenCalledTimes(2);
+    },
+  );
   it("unknown_fulfillment_blocks_receive_with_reason", async () => {
     mocks.options.mockResolvedValue(
       page([
@@ -283,6 +377,7 @@ describe("physical returns", () => {
       target: 21,
       body: { claim_id: "31", lines: [{ claim_item_id: "41", quantity: 2 }] },
     });
+    await screen.findByText("Return authorized. Goods can now be received into quarantine.");
   });
   it("inspector_cannot_inspect_own_receipt", async () => {
     mocks.receipts.mockResolvedValue(page([{ ...receipt, received_by: "12" }]));
@@ -297,43 +392,62 @@ describe("physical returns", () => {
     await screen.findByText(/The inspector must be a different person/);
     expect(screen.queryByRole("button", { name: "Inspect received goods" })).toBeNull();
   });
-  it("independent inspector can review a mixed disposition without adjust permission", async () => {
-    mocks.adjust = false;
-    mocks.receipts.mockResolvedValue(page([receipt]));
-    mocks.detail.mockResolvedValue({
-      ...header,
-      status: "receiving",
-      version: 2,
-      lines: [{ ...header.lines[0], received_quantity: 3 }],
-    });
-    render(tree());
-    fireEvent.click(await screen.findByRole("button", { name: "Open return #51" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Inspect received goods" }));
-    fireEvent.change(screen.getByRole("textbox", { name: "Quantity to make sellable" }), {
-      target: { value: "2" },
-    });
-    fireEvent.change(screen.getByRole("textbox", { name: "Quantity to write off" }), {
-      target: { value: "1" },
-    });
-    fireEvent.change(screen.getByRole("textbox", { name: "Operator reason (10–500 characters)" }), {
-      target: { value: "Inspected actual damaged goods" },
-    });
-    const review = screen.getByRole("button", { name: "Review physical-return action" });
-    await waitFor(() => expect((review as HTMLButtonElement).disabled).toBe(false));
-    fireEvent.click(review);
-    fireEvent.click(screen.getByRole("button", { name: "Confirm and record action" }));
-    await waitFor(() => expect(mocks.execute).toHaveBeenCalledOnce());
-    expect(mocks.execute.mock.calls[0][0]).toMatchObject({
-      action: "inspect",
-      body: {
-        restock_quantity: 2,
-        write_off_quantity: 1,
-        receipt_line_id: "81",
-        expected_version: 2,
-        expected_balance_version: 1,
-      },
-    });
-  });
+  it.each([false, true])(
+    "independent inspector can review a mixed disposition without adjust permission (server denial %s)",
+    async (denied) => {
+      mocks.adjust = false;
+      if (denied)
+        mocks.execute.mockRejectedValueOnce(
+          new RequestError("private", 409, "SELF_APPROVAL_FORBIDDEN"),
+        );
+      mocks.receipts.mockResolvedValue(page([receipt]));
+      mocks.detail.mockResolvedValue({
+        ...header,
+        status: "receiving",
+        version: 2,
+        lines: [{ ...header.lines[0], received_quantity: 3 }],
+      });
+      render(tree());
+      fireEvent.click(await screen.findByRole("button", { name: "Open return #51" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Inspect received goods" }));
+      fireEvent.change(screen.getByRole("textbox", { name: "Quantity to make sellable" }), {
+        target: { value: "2" },
+      });
+      fireEvent.change(screen.getByRole("textbox", { name: "Quantity to write off" }), {
+        target: { value: "1" },
+      });
+      fireEvent.change(
+        screen.getByRole("textbox", { name: "Operator reason (10–500 characters)" }),
+        {
+          target: { value: "Inspected actual damaged goods" },
+        },
+      );
+      const review = screen.getByRole("button", { name: "Review physical-return action" });
+      await waitFor(() => expect((review as HTMLButtonElement).disabled).toBe(false));
+      fireEvent.click(review);
+      fireEvent.click(screen.getByRole("button", { name: "Confirm and record action" }));
+      await waitFor(() => expect(mocks.execute).toHaveBeenCalledOnce());
+      expect(mocks.execute.mock.calls[0][0]).toMatchObject({
+        action: "inspect",
+        body: {
+          restock_quantity: 2,
+          write_off_quantity: 1,
+          receipt_line_id: "81",
+          expected_version: 2,
+          expected_balance_version: 1,
+        },
+      });
+      if (denied) {
+        expect((await screen.findByRole("alert")).textContent).toMatch(
+          /inspector must be a different person/,
+        );
+        expect(screen.queryByText("Inspection recorded.")).toBeNull();
+      } else {
+        await screen.findByText("Inspection recorded.");
+        expect(screen.getByText("Made sellable 2 · written off 1.")).toBeTruthy();
+      }
+    },
+  );
   it("defers short closure until the manager explicitly waives unreceived units", async () => {
     mocks.adjust = mocks.approve = false;
     mocks.detail.mockResolvedValue({
@@ -349,7 +463,9 @@ describe("physical returns", () => {
       target: { value: "The remaining two units will not arrive" },
     });
     const review = screen.getByRole("button", { name: "Review physical-return action" });
-    expect((review as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(review);
+    expect(screen.getByText(/Confirm the waiver for the unreceived units/)).toBeTruthy();
+    expect(mocks.execute).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("checkbox", { name: /Explicitly waive 2/ }));
     fireEvent.click(review);
     fireEvent.click(screen.getByRole("button", { name: "Confirm and record action" }));
@@ -358,6 +474,7 @@ describe("physical returns", () => {
       action: "close",
       body: { waive_unreceived: true, expected_version: 3 },
     });
+    await screen.findByText("Return closed.");
   });
   it("keeps a dirty return version frozen during background reads", async () => {
     render(tree());
@@ -505,14 +622,14 @@ it("requires an explicit fresh preview after a definitive version refusal", asyn
   render(tree());
   await receiveReview();
   fireEvent.click(screen.getByRole("button", { name: "Confirm and record action" }));
-  await screen.findByText(/The server rejected this request/);
+  await screen.findByText(/The return or bin balance changed/);
   expect(
     (screen.getByRole("button", { name: "Retry exact original request" }) as HTMLButtonElement)
       .disabled,
   ).toBe(true);
   expect(mocks.execute).toHaveBeenCalledOnce();
   fireEvent.click(screen.getByRole("button", { name: "Return to current evidence" }));
-  await waitFor(() => expect(screen.queryByText(/The server rejected this request/)).toBeNull());
+  await waitFor(() => expect(screen.queryByText(/The return or bin balance changed/)).toBeNull());
   expect(mocks.execute).toHaveBeenCalledOnce();
 });
 

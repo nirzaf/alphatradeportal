@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Dialog, Pagination, useEffectiveAccess, useLanguage } from "@alphatrade/shared";
+import {
+  Dialog,
+  Pagination,
+  useEffectiveAccess,
+  useLanguage,
+  type TranslationKey,
+} from "@alphatrade/shared";
 import { getAccessTokenClaims, useAuth } from "@alphatrade/shared/auth";
 import { RequestError } from "@alphatrade/shared/api";
 import {
@@ -20,7 +26,52 @@ import {
   UnitBasis,
 } from "../inventory/inventoryUi";
 
-type Saved = { command: ReturnCommand; attempted: boolean; rejected: boolean };
+type Saved = {
+  command: ReturnCommand;
+  attempted: boolean;
+  rejected: boolean;
+  error?: TranslationKey;
+  requestId?: string | null;
+  row?: number;
+};
+const fieldMessages: Partial<Record<string, TranslationKey>> = {
+  reason: "inventoryReceiptReasonInvalid",
+  reference: "inventoryReceiptReferenceInvalid",
+  claim_id: "physicalReturnSelectClaims",
+  claim_item_id: "physicalReturnSelectClaims",
+  lines: "physicalReturnSelectLine",
+  return_line_id: "physicalReturnSelectLine",
+  receipt_line_id: "physicalReturnSelectLine",
+  quantity: "physicalReturnQuantityInvalid",
+  restock_quantity: "inventoryCountQuantityInvalid",
+  write_off_quantity: "inventoryCountQuantityInvalid",
+  location_id: "physicalReturnChooseBin",
+  expected_version: "physicalReturnStateChanged",
+  expected_balance_version: "physicalReturnStateChanged",
+  waive_unreceived: "physicalReturnWaiverRequired",
+};
+const rejectionMessages: Partial<Record<string, TranslationKey>> = {
+  RETURN_ORDER_NOT_DELIVERED: "physicalReturnDeliveryRequired",
+  RETURN_CLAIM_INVALID: "physicalReturnClaimHelp",
+  RETURN_CLAIM_LINE_INVALID: "physicalReturnClaimHelp",
+  RETURN_ALREADY_AUTHORIZED: "physicalReturnNotEligible",
+  RETURN_LINE_INVALID: "physicalReturnSelectLine",
+  RETURN_QUANTITY_EXCEEDED: "physicalReturnCapacityChanged",
+  RETURN_DISPOSITION_EXCEEDED: "physicalReturnDispositionLimit",
+  RETURN_UNIT_BASIS_MISMATCH: "physicalReturnBasisChanged",
+  RETURN_WAIVER_REQUIRED: "physicalReturnWaiverRequired",
+  RETURN_NOT_INSPECTED: "physicalReturnNotInspected",
+  RETURN_ALREADY_RECEIVED: "physicalReturnCancelBlocked",
+  RETURN_TERMINAL: "physicalReturnStateChanged",
+  VERSION_CONFLICT: "physicalReturnStateChanged",
+  SELF_APPROVAL_FORBIDDEN: "physicalReturnIndependent",
+  FULFILLMENT_UNKNOWN: "physicalReturnUnknown",
+  LOCATION_INVALID: "physicalReturnChooseBin",
+  RETURN_LOCATION_INVALID: "physicalReturnChooseBin",
+  INVENTORY_NOT_INITIALIZED: "physicalReturnBasisChanged",
+  INVENTORY_DISABLED: "inventoryTrackingDisabled",
+  RESOURCE_NOT_FOUND: "inventoryReadNotFound",
+};
 type Props = {
   orderId: number;
   onDirtyChange?: (dirty: boolean) => void;
@@ -104,11 +155,15 @@ function Returns({
   const [discard, setDiscard] = useState(false);
   const [forbidden, setForbidden] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<ReturnResult | null>(null);
+  const [result, setResult] = useState<{
+    response: ReturnResult;
+    message: TranslationKey;
+  } | null>(null);
   const resultHeading = useRef<HTMLHeadingElement>(null);
   const panelHeading = useRef<HTMLHeadingElement>(null);
   const returnFocus = useRef(false);
   const previewHeading = useRef<HTMLHeadingElement>(null);
+  const feedback = useRef<HTMLParagraphElement>(null);
   const mounted = useRef(true);
   const controller = useRef<AbortController | null>(null);
   const active = useRef(false);
@@ -173,6 +228,9 @@ function Returns({
     if (saved && !saved.attempted) previewHeading.current?.focus();
   }, [saved]);
   useEffect(() => {
+    if (saved?.error && !busy) feedback.current?.focus();
+  }, [saved?.error, busy]);
+  useEffect(() => {
     if (returnFocus.current && !form && !saved) {
       returnFocus.current = false;
       panelHeading.current?.focus();
@@ -187,7 +245,7 @@ function Returns({
     if (!saved || active.current || forbidden) return;
     active.current = true;
     setBusy(true);
-    save({ ...saved, attempted: true });
+    save({ ...saved, attempted: true, error: undefined, requestId: undefined, row: undefined });
     const abort = new AbortController();
     controller.current = abort;
     try {
@@ -196,7 +254,17 @@ function Returns({
       save(null);
       setForm(null);
       setFormDirty(false);
-      setResult(response);
+      const message =
+        "restock_quantity" in response
+          ? "physicalReturnInspectionRecorded"
+          : "received_by" in response
+            ? "physicalReturnReceiptRecorded"
+            : "action" in response
+              ? response.status === "closed"
+                ? "physicalReturnCloseRecorded"
+                : "physicalReturnCancelRecorded"
+              : "physicalReturnAuthorizationRecorded";
+      setResult({ response, message });
       if (saved.command.action === "authorize" && "id" in response) setSelected(response.id);
       await client.invalidateQueries({
         queryKey: prefix,
@@ -206,9 +274,27 @@ function Returns({
       if (!mounted.current || abort.signal.aborted) return;
       if (denied(cause)) failClosed();
       else {
-        const rejected =
-          cause instanceof RequestError && [400, 404, 409, 422].includes(cause.status);
-        save({ ...saved, attempted: true, rejected });
+        const error = cause instanceof RequestError ? cause : undefined;
+        const rejected = Boolean(error && [400, 404, 409, 422].includes(error.status));
+        const fieldError = error?.fieldErrors.find(({ field }) =>
+          Object.hasOwn(fieldMessages, field),
+        );
+        const mapped =
+          error?.code && Object.hasOwn(rejectionMessages, error.code)
+            ? rejectionMessages[error.code]
+            : undefined;
+        save({
+          ...saved,
+          attempted: true,
+          rejected,
+          error: rejected
+            ? ((fieldError && fieldMessages[fieldError.field]) ??
+              mapped ??
+              "physicalReturnRejected")
+            : "physicalReturnUncertain",
+          requestId: error?.requestId,
+          row: rejected ? fieldError?.row : undefined,
+        });
       }
     } finally {
       active.current = false;
@@ -489,8 +575,17 @@ function Returns({
           {saved.command.action === "close" && saved.command.body.waive_unreceived && (
             <p className="text-sm">{t("physicalReturnWaiverReview")}</p>
           )}
-          {saved.attempted && !saved.rejected && <p role="alert">{t("physicalReturnUncertain")}</p>}
-          {saved.rejected && <p role="alert">{t("physicalReturnRejected")}</p>}
+          {saved.error && !busy && (
+            <p ref={feedback} role="alert" tabIndex={-1} className="break-words text-sm">
+              {typeof saved.row === "number" &&
+              Number.isInteger(saved.row) &&
+              saved.row >= 1 &&
+              saved.row <= 100
+                ? t("inventoryAdjustmentLineError", { row: saved.row, message: t(saved.error) })
+                : t(saved.error)}
+              {saved.requestId && <> {t("readFailureReference", { requestId: saved.requestId })}</>}
+            </p>
+          )}
           <button
             className={button}
             type="button"
@@ -520,12 +615,22 @@ function Returns({
       {result && (
         <div role="status" className="space-y-2 rounded-xl border border-green-200 p-3">
           <h4 ref={resultHeading} tabIndex={-1}>
-            {t("physicalReturnRecorded")}
+            {t(result.message)}
           </h4>
           <p className="break-words text-sm">
-            {t("physicalReturnOperation", { id: result.operation_id })}
+            {t("physicalReturnOperation", { id: result.response.operation_id })}
           </p>
-          {"command_id" in result && <p>{t("physicalReturnCommand", { id: result.command_id })}</p>}
+          {"restock_quantity" in result.response && (
+            <p>
+              {t("physicalReturnInspectionAmounts", {
+                restock: result.response.restock_quantity,
+                writeoff: result.response.write_off_quantity,
+              })}
+            </p>
+          )}
+          {"command_id" in result.response && (
+            <p>{t("physicalReturnCommand", { id: result.response.command_id })}</p>
+          )}
         </div>
       )}
       {discard && (

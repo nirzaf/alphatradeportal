@@ -346,7 +346,14 @@ test("@regression internal feature real operator sessions", async ({ browser }) 
       await expect(locationPicker.locator(`option[value="${location}"]`)).toHaveCount(1);
       await locationPicker.selectOption(location);
     }
-    await managerReturns.getByRole("textbox", { name: "Quantity physically received" }).fill("2");
+    const returnQuantity = managerReturns.getByRole("textbox", {
+      name: "Quantity physically received",
+    });
+    await returnQuantity.fill("999");
+    await managerReturns.getByRole("button", { name: "Review physical-return action" }).click();
+    await expect(returnQuantity).toBeFocused();
+    await expect(returnQuantity).toHaveAccessibleDescription(/within the remaining units shown/);
+    await returnQuantity.fill("2");
     await managerReturns.getByRole("textbox", { name: "Receipt reference" }).fill("T060-RECEIPT");
     await managerReturns
       .getByRole("textbox", { name: "Operator reason (10–500 characters)" })
@@ -359,6 +366,9 @@ test("@regression internal feature real operator sessions", async ({ browser }) 
     );
     await managerReturns.getByRole("button", { name: "Confirm and record action" }).click();
     expect((await receiptResponse).status()).toBe(200);
+    await expect(
+      managerReturns.getByText("Receipt recorded in non-sellable quarantine."),
+    ).toBeVisible();
     rows = await balances();
     expect(rows.reduce((sum, row) => sum + row.on_hand, 0)).toBe(14);
     expect(rows.reduce((sum, row) => sum + row.non_sellable, 0)).toBe(2);
@@ -382,6 +392,7 @@ test("@regression internal feature real operator sessions", async ({ browser }) 
     );
     await reviewerReturns.getByRole("button", { name: "Confirm and record action" }).click();
     expect((await inspectionResponse).status()).toBe(200);
+    await expect(reviewerReturns.getByText("Made sellable 1 · written off 1.")).toBeVisible();
     rows = await balances();
     expect(rows.reduce((sum, row) => sum + row.on_hand, 0)).toBe(13);
     expect(rows.reduce((sum, row) => sum + row.non_sellable, 0)).toBe(0);

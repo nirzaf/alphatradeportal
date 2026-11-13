@@ -2818,7 +2818,31 @@ export const en = {
   physicalReturnRetry: "Retry exact original request",
   physicalReturnConfirm: "Confirm and record action",
   physicalReturnNewPreview: "Return to current evidence",
-  physicalReturnRecorded: "Physical-return action recorded",
+  physicalReturnDeliveryRequired: "Only delivered orders are eligible for physical returns.",
+  physicalReturnSelectClaims: "Choose 1 to 100 approved lines from one claim.",
+  physicalReturnSelectLine: "Choose an authorized line with units remaining.",
+  physicalReturnChooseBin: "Choose an active physical bin for the return.",
+  physicalReturnQuantityInvalid:
+    "Enter a positive whole quantity within the remaining units shown.",
+  physicalReturnCapacityChanged:
+    "Return capacity changed. Review the current remaining units before preparing a new action.",
+  physicalReturnDispositionLimit:
+    "Enter a disposition of at least one unit within the uninspected quantity.",
+  physicalReturnQuarantineLimit:
+    "There is insufficient non-sellable stock in this bin. Refresh the balance before preparing a new inspection.",
+  physicalReturnBalanceRequired: "Wait for the current bin balance or retry loading it.",
+  physicalReturnWaiverRequired: "Confirm the waiver for the unreceived units before closing.",
+  physicalReturnCancelBlocked:
+    "Received goods must be inspected and the return closed. Cancellation is available before any receipt.",
+  physicalReturnStateChanged:
+    "The return or bin balance changed. Review current evidence before starting a new action.",
+  physicalReturnAuthorizationRecorded:
+    "Return authorized. Goods can now be received into quarantine.",
+  physicalReturnReceiptRecorded: "Receipt recorded in non-sellable quarantine.",
+  physicalReturnInspectionRecorded: "Inspection recorded.",
+  physicalReturnInspectionAmounts: "Made sellable {restock} · written off {writeoff}.",
+  physicalReturnCloseRecorded: "Return closed.",
+  physicalReturnCancelRecorded: "Return authorization cancelled.",
   physicalReturnCommand: "Inventory command #{id}",
   physicalReturnAuthorized: "Authorized",
   physicalReturnReceiving: "Partially received",

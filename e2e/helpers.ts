@@ -93,8 +93,13 @@ async function completePortalEmailVerification(
   if (await sendButton.isVisible()) await sendButton.click();
   await expect(verificationCode).toBeVisible();
   const code = await latestOtp(email, requestedAfter, purpose, existingMessageIds);
+  const verify = page.getByRole("button", { name: /Verify and continue/i });
+  await expect(
+    purpose === "super-admin-email-verification" ? verificationCode : verify,
+  ).toBeEnabled();
   await verificationCode.fill(code);
-  await page.getByRole("button", { name: /Verify and continue/i }).click();
+  await expect(verificationCode).toHaveValue(code);
+  await verify.click();
 }
 
 export async function browserAdminSignIn(page: Page, email: string): Promise<void> {

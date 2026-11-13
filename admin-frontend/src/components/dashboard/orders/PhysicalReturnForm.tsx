@@ -1,6 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Pagination, sellingUnitLabel, useLanguage, type PriceUnit } from "@alphatrade/shared";
+import {
+  Pagination,
+  sellingUnitLabel,
+  useLanguage,
+  type PriceUnit,
+  type TranslationKey,
+} from "@alphatrade/shared";
 import {
   getReturnOptions,
   type PhysicalReturn,
@@ -29,6 +35,7 @@ const positive = (value: string) =>
   Number(value) > 0 &&
   Number(value) <= 2147483647;
 const nonnegative = (value: string) => value === "0" || positive(value);
+type FormIssue = { message: TranslationKey; field?: string };
 export function returnBlocked(code: string | null) {
   return code === "FULFILLMENT_UNKNOWN"
     ? "physicalReturnUnknown"
@@ -54,6 +61,11 @@ export default function PhysicalReturnForm({
   onForbidden: () => void;
 }) {
   const { t, formatNumber } = useLanguage();
+  const errorId = useId();
+  const [reviewAttempted, setReviewAttempted] = useState(false);
+  const focusFrame = useRef<number | undefined>(undefined);
+  const form = useRef<HTMLDivElement>(null);
+  const feedback = useRef<HTMLParagraphElement>(null);
   const [reason, setReason] = useState("");
   const [reference, setReference] = useState("");
   const [quantity, setQuantity] = useState("");
@@ -106,6 +118,9 @@ export default function PhysicalReturnForm({
   });
   useEffect(() => {
     heading.current?.focus();
+    return () => {
+      if (focusFrame.current !== undefined) cancelAnimationFrame(focusFrame.current);
+    };
   }, []);
   const accessError = [options.error, stock.error].find(denied);
   useEffect(() => {
@@ -134,12 +149,6 @@ export default function PhysicalReturnForm({
           0,
         )
       : 0;
-  const inspected =
-    scope.action === "inspect" &&
-    nonnegative(restock) &&
-    nonnegative(writeoff) &&
-    Number(restock) + Number(writeoff) > 0 &&
-    Number(restock) + Number(writeoff) <= scope.receipt.quantity - scope.receipt.disposed_quantity;
   const basis = scope.action === "inspect" ? scope.receipt : line;
   const sameBasis =
     stock.data?.product?.inventory_initialized &&
@@ -148,36 +157,88 @@ export default function PhysicalReturnForm({
     stock.data.product.pieces_per_unit === basis.pieces_per_unit &&
     stock.data.product.custom_unit_label === basis.custom_unit_label &&
     stock.data.product.inventory_unit_version === basis.inventory_unit_version;
-  const valid =
-    Array.from(reason.trim()).length >= 10 &&
-    Array.from(reason.trim()).length <= 500 &&
-    (scope.action === "authorize"
-      ? chosen.length > 0 &&
-        chosen.length <= 500 &&
-        chosen.every(
-          (item) => positive(item.quantity) && Number(item.quantity) <= item.row.maximum_quantity,
-        )
-      : scope.action === "receive"
-        ? line &&
-          positive(quantity) &&
-          Number(quantity) <= line.authorized_quantity - line.received_quantity &&
-          reference.trim().length > 0 &&
-          reference.trim().length <= 120 &&
-          sameBasis &&
-          stock.isSuccess &&
-          !stock.isFetching
-        : scope.action === "inspect"
-          ? inspected &&
-            sameBasis &&
-            stock.isSuccess &&
-            !stock.isFetching &&
-            (stock.data?.bin?.non_sellable ?? 0) >= Number(restock) + Number(writeoff)
-          : scope.action === "close"
-            ? scope.record.lines.every((row) => row.disposed_quantity === row.received_quantity) &&
-              (totalUnreceived === 0 || waive)
-            : scope.record.lines.every((row) => row.received_quantity === 0));
+  function validationIssue(): FormIssue | undefined {
+    if (scope.action === "authorize") {
+      if (!chosen.length || chosen.length > 100) return { message: "physicalReturnSelectClaims" };
+      for (const { row, quantity } of chosen) {
+        if (!positive(quantity) || Number(quantity) > row.maximum_quantity) {
+          return {
+            field: `claim-${row.claim_item_id}`,
+            message: "physicalReturnQuantityInvalid",
+          };
+        }
+      }
+    }
+    if (scope.action === "receive") {
+      if (!line) return { field: "return-line", message: "physicalReturnSelectLine" };
+      if (!location) return { field: "return-bin", message: "physicalReturnChooseBin" };
+      if (
+        !positive(quantity) ||
+        Number(quantity) > line.authorized_quantity - line.received_quantity
+      )
+        return { field: "quantity", message: "physicalReturnQuantityInvalid" };
+      if (reference.includes("\0"))
+        return { field: "reference", message: "inventoryReceiptInvalidCharacters" };
+      const length = [...reference.trim()].length;
+      if (length < 1 || length > 120)
+        return { field: "reference", message: "inventoryReceiptReferenceInvalid" };
+    }
+    if (scope.action === "inspect") {
+      if (!nonnegative(restock))
+        return { field: "restock", message: "inventoryCountQuantityInvalid" };
+      if (!nonnegative(writeoff))
+        return { field: "writeoff", message: "inventoryCountQuantityInvalid" };
+      const total = Number(restock) + Number(writeoff);
+      if (total === 0 || total > scope.receipt.quantity - scope.receipt.disposed_quantity)
+        return { field: "restock", message: "physicalReturnDispositionLimit" };
+      if (stock.isSuccess && (stock.data.bin?.non_sellable ?? 0) < total)
+        return { message: "physicalReturnQuarantineLimit" };
+    }
+    if (scope.action === "receive" || scope.action === "inspect") {
+      if (!stock.isSuccess || stock.isFetching) return { message: "physicalReturnBalanceRequired" };
+      if (!sameBasis) return { message: "physicalReturnBasisChanged" };
+    }
+    if (scope.action === "close") {
+      if (scope.record.lines.some((row) => row.disposed_quantity !== row.received_quantity))
+        return { message: "physicalReturnNotInspected" };
+      if (totalUnreceived > 0 && !waive)
+        return { field: "waiver", message: "physicalReturnWaiverRequired" };
+    }
+    if (scope.action === "cancel" && scope.record.lines.some((row) => row.received_quantity > 0))
+      return { message: "physicalReturnCancelBlocked" };
+    if (reason.includes("\0"))
+      return { field: "reason", message: "inventoryReceiptInvalidCharacters" };
+    const reasonLength = [...reason.trim()].length;
+    if (reasonLength < 10 || reasonLength > 500)
+      return { field: "reason", message: "inventoryReceiptReasonInvalid" };
+  }
+  const issue = validationIssue();
+  const visibleIssue = reviewAttempted ? issue : undefined;
+  function fieldFeedback(field: string) {
+    return visibleIssue?.field === field
+      ? { "aria-invalid": true, "aria-describedby": errorId }
+      : {};
+  }
   function prepare() {
-    if (!valid) return;
+    if (issue) {
+      setReviewAttempted(true);
+      if (focusFrame.current !== undefined) cancelAnimationFrame(focusFrame.current);
+      focusFrame.current = requestAnimationFrame(() => {
+        const field = issue.field;
+        const target =
+          field === "return-bin"
+            ? form.current?.querySelector<HTMLElement>(
+                "[data-return-bin] select:not(:disabled), [data-return-bin] button:not(:disabled)",
+              )
+            : field
+              ? Array.from(form.current?.querySelectorAll<HTMLElement>("[name]") ?? []).find(
+                  (element) => element.getAttribute("name") === field,
+                )
+              : undefined;
+        (target ?? feedback.current)?.focus();
+      });
+      return;
+    }
     const base = { operation_id: crypto.randomUUID(), reason: reason.trim() };
     if (scope.action === "authorize")
       onPrepare({
@@ -240,7 +301,7 @@ export default function PhysicalReturnForm({
   const optionsData = canRetainInventoryRead(options.error) ? options.data : undefined;
   const stockData = canRetainInventoryRead(stock.error) ? stock.data : undefined;
   return (
-    <div className="min-w-0 space-y-3 rounded-xl border border-slate-300 p-3">
+    <div ref={form} className="min-w-0 space-y-3 rounded-xl border border-slate-300 p-3">
       <h4 ref={heading} tabIndex={-1} className="font-semibold">
         {t(actionLabel[scope.action])}
       </h4>
@@ -307,9 +368,11 @@ export default function PhysicalReturnForm({
                   {t("physicalReturnAuthorizeQuantity")}
                   <input
                     className={control}
+                    name={`claim-${row.claim_item_id}`}
                     inputMode="numeric"
                     maxLength={10}
                     value={selected[row.claim_item_id].quantity}
+                    {...fieldFeedback(`claim-${row.claim_item_id}`)}
                     onChange={(event) =>
                       setSelected((current) => ({
                         ...current,
@@ -346,7 +409,9 @@ export default function PhysicalReturnForm({
             {t("physicalReturnLine")}
             <select
               className={control}
+              name="return-line"
               value={lineId}
+              {...fieldFeedback("return-line")}
               onChange={(event) => {
                 setLineId(event.target.value);
                 setQuantity("");
@@ -363,19 +428,24 @@ export default function PhysicalReturnForm({
             </select>
           </label>
           {line && <UnitBasis row={line} />}
-          <LocationPicker
-            context={context}
-            disabled={false}
-            onSelect={setLocation}
-            onForbidden={onForbidden}
-          />
+          <div data-return-bin>
+            <LocationPicker
+              context={context}
+              disabled={false}
+              onSelect={setLocation}
+              onForbidden={onForbidden}
+              error={visibleIssue?.field === "return-bin" ? t(visibleIssue.message) : undefined}
+            />
+          </div>
           <label className="block text-sm">
             {t("physicalReturnReceiveQuantity")}
             <input
               className={control}
+              name="quantity"
               inputMode="numeric"
               maxLength={10}
               value={quantity}
+              {...fieldFeedback("quantity")}
               onChange={(event) => setQuantity(event.target.value)}
             />
           </label>
@@ -383,8 +453,10 @@ export default function PhysicalReturnForm({
             {t("physicalReturnReference")}
             <input
               className={control}
+              name="reference"
               maxLength={120}
               value={reference}
+              {...fieldFeedback("reference")}
               onChange={(event) => setReference(event.target.value)}
             />
           </label>
@@ -405,9 +477,11 @@ export default function PhysicalReturnForm({
             {t("physicalReturnRestockQuantity")}
             <input
               className={control}
+              name="restock"
               inputMode="numeric"
               maxLength={10}
               value={restock}
+              {...fieldFeedback("restock")}
               onChange={(event) => setRestock(event.target.value)}
             />
           </label>
@@ -415,9 +489,11 @@ export default function PhysicalReturnForm({
             {t("physicalReturnWriteOffQuantity")}
             <input
               className={control}
+              name="writeoff"
               inputMode="numeric"
               maxLength={10}
               value={writeoff}
+              {...fieldFeedback("writeoff")}
               onChange={(event) => setWriteoff(event.target.value)}
             />
           </label>
@@ -446,7 +522,9 @@ export default function PhysicalReturnForm({
           <input
             className="mt-1 size-5"
             type="checkbox"
+            name="waiver"
             checked={waive}
+            {...fieldFeedback("waiver")}
             onChange={(event) => setWaive(event.target.checked)}
           />
           <span>{t("physicalReturnWaive", { count: totalUnreceived })}</span>
@@ -456,13 +534,31 @@ export default function PhysicalReturnForm({
         {t("physicalReturnReason")}
         <textarea
           className={control}
+          name="reason"
           rows={3}
           maxLength={500}
           value={reason}
+          {...fieldFeedback("reason")}
           onChange={(event) => setReason(event.target.value)}
         />
       </label>
-      <button className={button} type="button" disabled={!valid} onClick={prepare}>
+      {visibleIssue && (
+        <p
+          id={errorId}
+          ref={feedback}
+          tabIndex={-1}
+          role="alert"
+          className={visibleIssue.field === "return-bin" ? "sr-only" : "text-sm text-red-900"}
+        >
+          {t(visibleIssue.message)}
+        </p>
+      )}
+      <button
+        className={button}
+        type="button"
+        disabled={Boolean(locationId && stock.isFetching)}
+        onClick={prepare}
+      >
         {t("physicalReturnReview")}
       </button>
     </div>

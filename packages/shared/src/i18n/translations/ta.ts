@@ -2949,7 +2949,34 @@ export const ta = {
   physicalReturnRetry: "அதே அசல் கோரிக்கையை மீண்டும் முயல்",
   physicalReturnConfirm: "உறுதிசெய்து நடவடிக்கையைப் பதிவு செய்",
   physicalReturnNewPreview: "தற்போதைய பதிவுக்குத் திரும்பு",
-  physicalReturnRecorded: "திருப்பி வரவு நடவடிக்கை பதிவு செய்யப்பட்டது",
+  physicalReturnDeliveryRequired:
+    "விநியோகிக்கப்பட்ட ஆர்டர்களுக்கு மட்டுமே பொருட்களைத் திரும்பப் பெறலாம்.",
+  physicalReturnSelectClaims:
+    "ஒரே கோரிக்கையிலிருந்து அங்கீகரிக்கப்பட்ட 1 முதல் 100 வரிகளைத் தேர்ந்தெடுக்கவும்.",
+  physicalReturnSelectLine: "அலகுகள் மீதமுள்ள அங்கீகரிக்கப்பட்ட வரியைத் தேர்ந்தெடுக்கவும்.",
+  physicalReturnChooseBin: "திரும்பப் பெறுவதற்குச் செயலில் உள்ள சேமிப்பிடத்தைத் தேர்ந்தெடுக்கவும்.",
+  physicalReturnQuantityInvalid: "காட்டப்பட்டுள்ள மீத அலகுகளுக்குள் நேர்மறை முழு எண்ணை உள்ளிடவும்.",
+  physicalReturnCapacityChanged:
+    "திரும்பப் பெறக்கூடிய அளவு மாறியது. புதிய செயலைத் தயாரிக்கும் முன் தற்போதைய மீதத்தை மதிப்பாய்வு செய்யவும்.",
+  physicalReturnDispositionLimit:
+    "ஆய்வு செய்யப்படாத அளவுக்குள் குறைந்தது ஓர் அலகுக்கான முடிவை உள்ளிடவும்.",
+  physicalReturnQuarantineLimit:
+    "இந்தச் சேமிப்பிடத்தில் விற்க முடியாத சரக்கு போதவில்லை. புதிய ஆய்வுக்கு முன் இருப்பைப் புதுப்பிக்கவும்.",
+  physicalReturnBalanceRequired:
+    "தற்போதைய சேமிப்பிட இருப்பு ஏற்றப்படும் வரை காத்திருக்கவும் அல்லது மீண்டும் ஏற்றவும்.",
+  physicalReturnWaiverRequired:
+    "மூடுவதற்கு முன் பெறப்படாத அலகுகளை விட்டுக்கொடுப்பதை உறுதிசெய்யவும்.",
+  physicalReturnCancelBlocked:
+    "பெறப்பட்ட பொருட்களை ஆய்வு செய்து திரும்பப் பெறுதலை மூடவும். பொருட்கள் பெறப்படுமுன் ரத்து செய்யலாம்.",
+  physicalReturnStateChanged:
+    "திரும்பப் பெறுதல் அல்லது சேமிப்பிட இருப்பு மாறியுள்ளது. புதிய செயலுக்கு முன் தற்போதைய விவரங்களைப் பார்க்கவும்.",
+  physicalReturnAuthorizationRecorded:
+    "திரும்பப் பெறுதல் அங்கீகரிக்கப்பட்டது. பொருட்களைத் தனிமைப்படுத்தப்பட்ட இருப்பில் பெறலாம்.",
+  physicalReturnReceiptRecorded: "பெறுதல் விற்க முடியாத தனிமைப்படுத்தப்பட்ட இருப்பில் பதிவானது.",
+  physicalReturnInspectionRecorded: "ஆய்வு பதிவானது.",
+  physicalReturnInspectionAmounts: "விற்பனைக்கு மாற்றியவை {restock} · கழித்தவை {writeoff}.",
+  physicalReturnCloseRecorded: "திரும்பப் பெறுதல் மூடப்பட்டது.",
+  physicalReturnCancelRecorded: "திரும்பப் பெறுவதற்கான அங்கீகாரம் ரத்து செய்யப்பட்டது.",
   physicalReturnCommand: "கையிருப்பு நடவடிக்கை #{id}",
   physicalReturnAuthorized: "அனுமதிக்கப்பட்டது",
   physicalReturnReceiving: "பகுதியாகப் பெறப்பட்டது",

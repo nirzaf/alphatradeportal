@@ -2810,7 +2810,31 @@ export const si = {
   physicalReturnRetry: "නිශ්චිත මුල් ඉල්ලීම නැවත උත්සාහ කරන්න",
   physicalReturnConfirm: "තහවුරු කර ක්‍රියාව සටහන් කරන්න",
   physicalReturnNewPreview: "වත්මන් සාක්ෂි වෙත යන්න",
-  physicalReturnRecorded: "භෞතික ආපසු ගැනීමේ ක්‍රියාව සටහන් විය",
+  physicalReturnDeliveryRequired: "භෞතික ආපසු භාරගැනීම් සඳහා සුදුසු වන්නේ බෙදා දුන් ඇණවුම් පමණි.",
+  physicalReturnSelectClaims: "එක් හිමිකම් ඉල්ලීමකින් අනුමත පේළි 1 සිට 100 දක්වා තෝරන්න.",
+  physicalReturnSelectLine: "ඉතිරි ඒකක ඇති අනුමත පේළියක් තෝරන්න.",
+  physicalReturnChooseBin: "ආපසු භාරගැනීම සඳහා සක්‍රිය භෞතික බඳුනක් තෝරන්න.",
+  physicalReturnQuantityInvalid: "පෙන්වා ඇති ඉතිරි ඒකක සීමාව තුළ ධන පූර්ණ ප්‍රමාණයක් ඇතුළත් කරන්න.",
+  physicalReturnCapacityChanged:
+    "ආපසු භාරගත හැකි ප්‍රමාණය වෙනස් වී ඇත. නව ක්‍රියාවකට පෙර වත්මන් ඉතිරිය සමාලෝචනය කරන්න.",
+  physicalReturnDispositionLimit:
+    "පරීක්ෂා නොකළ ප්‍රමාණය තුළ අවම වශයෙන් එක් ඒකකයක් සඳහා තීරණයක් ඇතුළත් කරන්න.",
+  physicalReturnQuarantineLimit:
+    "මෙම බඳුනේ විකිණිය නොහැකි තොගය ප්‍රමාණවත් නැත. නව පරීක්ෂාවකට පෙර ශේෂය යාවත්කාලීන කරන්න.",
+  physicalReturnBalanceRequired: "වත්මන් බඳුන් ශේෂය ලැබෙන තෙක් රැඳී සිටින්න හෝ නැවත පූරණය කරන්න.",
+  physicalReturnWaiverRequired: "වසා දැමීමට පෙර නොලැබුණු ඒකක අත්හැරීම තහවුරු කරන්න.",
+  physicalReturnCancelBlocked:
+    "ලැබුණු භාණ්ඩ පරීක්ෂා කර ආපසු භාරගැනීම වසන්න. අවලංගු කළ හැක්කේ භාණ්ඩ ලැබීමට පෙරය.",
+  physicalReturnStateChanged:
+    "ආපසු භාරගැනීම හෝ බඳුන් ශේෂය වෙනස් වී ඇත. නව ක්‍රියාවකට පෙර වත්මන් විස්තර බලන්න.",
+  physicalReturnAuthorizationRecorded:
+    "ආපසු භාරගැනීම අනුමත විය. දැන් භාණ්ඩ නිරෝධායන තොගයට ලබාගත හැක.",
+  physicalReturnReceiptRecorded: "ලැබීම විකිණිය නොහැකි නිරෝධායන තොගයට සටහන් විය.",
+  physicalReturnInspectionRecorded: "පරීක්ෂාව සටහන් විය.",
+  physicalReturnInspectionAmounts:
+    "විකිණිය හැකි බවට පත් කළ ඒකක {restock} · කපා හැරූ ඒකක {writeoff}.",
+  physicalReturnCloseRecorded: "ආපසු භාරගැනීම වසා ඇත.",
+  physicalReturnCancelRecorded: "ආපසු භාරගැනීමේ අනුමැතිය අවලංගු විය.",
   physicalReturnCommand: "තොග ක්‍රියාව #{id}",
   physicalReturnAuthorized: "අවසර දී ඇත",
   physicalReturnReceiving: "අර්ධ වශයෙන් ලැබී ඇත",
