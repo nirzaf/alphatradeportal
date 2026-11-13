@@ -1,4 +1,7 @@
 export const ta = {
+  tasksCommentConflict:
+    "இந்தக் கருத்துக்கான கோரிக்கை முந்தைய கோரிக்கையுடன் முரண்படுகிறது. மீண்டும் இடுகையிடும் முன் கருத்தைச் சரிபார்க்கவும்.",
+  tasksCommentPosted: "கருத்து இடுகையிடப்பட்டது.",
   pricingCategoryCreated: "விலைப் பிரிவு உருவாக்கப்பட்டது.",
   pricingCategoryUpdated: "விலைப் பிரிவு புதுப்பிக்கப்பட்டது.",
   pricingCategoryArchived: "விலைப் பிரிவு காப்பகப்படுத்தப்பட்டது.",
