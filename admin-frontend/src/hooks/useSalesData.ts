@@ -67,57 +67,82 @@ export function salesErrorKey(error: unknown): TranslationKey {
   }
   return "salesUnknownOutcome";
 }
+
+export function salesReportErrorKey(error: unknown, exporting = false): TranslationKey {
+  if (error instanceof RequestError) {
+    if (error.status === 401 || error.status === 403)
+      return exporting ? "salesExportDenied" : "accessForbidden";
+    if (exporting && error.status === 413) return "salesExportLarge";
+    if (error.status === 422) {
+      if (
+        error.code === "REPORT_PERIOD_INVALID" ||
+        error.code === "REPORT_PERIOD_TOO_LARGE" ||
+        error.fieldErrors.some(({ field }) => /^(?:query\.)?date_(?:from|to)$/.test(field))
+      )
+        return "salesInvalidPeriod";
+      if (error.code === "REPORT_FILTER_INCOMPATIBLE") return "salesIncompatible";
+      return "salesReportFiltersRejected";
+    }
+  }
+  return exporting ? "salesExportFailed" : "salesUnavailable";
+}
 /** Mutation/download lifetime is fenced against principal, permissions and unmount. */
-export function useSalesCommand() {
+export function useSalesCommand(errorKey = salesErrorKey, scope = "") {
   const access = useSalesAccess();
   const client = useQueryClient();
-  const controllers = useRef(new Set<AbortController>());
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<TranslationKey | null>(null);
-  const current = useRef(access.context);
-  current.current = access.context;
+  const context = JSON.stringify([access.context, scope]);
+  const active = useRef<{ context: string; controller: AbortController } | null>(null);
+  const [state, setState] = useState<{
+    context: string;
+    pending: boolean;
+    error?: TranslationKey;
+  }>();
+  const current = useRef(context);
+  current.current = context;
   useEffect(() => {
-    const active = controllers.current;
+    setState((previous) => (previous?.context === context ? previous : undefined));
     return () => {
-      active.forEach((c) => c.abort());
-      active.clear();
+      if (active.current?.context === context) {
+        active.current.controller.abort();
+        active.current = null;
+      }
     };
-  }, [access.context]);
-  const busy = useRef(false);
+  }, [context]);
   async function run<T>(
     permission: string,
     action: (signal: AbortSignal) => Promise<T>,
     onSuccess?: (data: T) => void,
     invalidate = true,
   ) {
-    if (busy.current || !access.writable || !access.canAll("reports.read", permission)) return;
-    busy.current = true;
-    setPending(true);
-    setError(null);
+    if (active.current || !access.writable || !access.canAll("reports.read", permission)) return;
     const controller = new AbortController();
-    controllers.current.add(controller);
-    const start = access.context;
+    active.current = { context, controller };
+    setState({ context, pending: true });
     try {
       const data = await action(controller.signal);
-      if (controller.signal.aborted || current.current !== start) return;
+      if (controller.signal.aborted || current.current !== context) return;
       if (invalidate) await client.invalidateQueries({ queryKey: salesKeys.all });
-      if (!controller.signal.aborted && current.current === start) onSuccess?.(data);
+      if (!controller.signal.aborted && current.current === context) onSuccess?.(data);
     } catch (cause) {
-      if (!controller.signal.aborted && current.current === start) setError(salesErrorKey(cause));
+      if (!controller.signal.aborted && current.current === context)
+        setState({ context, pending: false, error: errorKey(cause) });
     } finally {
-      controllers.current.delete(controller);
-      busy.current = false;
-      if (current.current === start) setPending(false);
+      if (active.current?.controller === controller) {
+        active.current = null;
+        if (current.current === context)
+          setState((previous) => previous && { ...previous, pending: false });
+      }
     }
   }
   return {
     run,
-    pending,
-    error,
-    clearError: () => setError(null),
+    pending: state?.context === context && state.pending,
+    error: state?.context === context ? state.error : undefined,
+    clearError: () => setState((previous) => previous && { ...previous, error: undefined }),
     cancel: () => {
-      controllers.current.forEach((c) => c.abort());
-      setPending(false);
+      active.current?.controller.abort();
+      active.current = null;
+      setState(undefined);
     },
   };
 }

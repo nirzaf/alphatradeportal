@@ -25,10 +25,20 @@ export function Field({ label, children }: { label: string; children: ReactNode 
     </div>
   );
 }
-export function SalesError({ message }: { message: TranslationKey | null | undefined }) {
+export function SalesError({
+  id,
+  message,
+}: {
+  id?: string;
+  message: TranslationKey | null | undefined;
+}) {
   const { t } = useLanguage();
   return message ? (
-    <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+    <p
+      id={id}
+      role="alert"
+      className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+    >
       {t(message)}
     </p>
   ) : null;

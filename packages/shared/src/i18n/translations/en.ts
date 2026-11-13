@@ -2710,7 +2710,12 @@ export const en = {
   salesStaffSummary: "Staff summary",
   salesExportHelp:
     "Exports all matching rows as a fresh read; later changes may differ from this screen.",
-  salesExportLarge: "Export is too large. Narrow the dates or filters.",
+  salesExportLarge: "The export exceeds 10,000 rows or 8 MiB. Narrow the dates or filters.",
+  salesExportDenied:
+    "You no longer have access to this export. Check your sales export permissions.",
+  salesExportFailed: "The sales CSV could not be downloaded. Try exporting again.",
+  salesReportFiltersRejected:
+    "The report filters were rejected. Review the selection and try again.",
   salesTargetEmpty: "Not configured for this period.",
   salesWeekly: "Weekly",
   salesMonthly: "Monthly",
