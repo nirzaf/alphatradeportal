@@ -421,7 +421,9 @@ test("@regression promotion requires independent approval before preview, broadc
       audience: { province: "No matching E2E province" },
       expectedAudienceCount: 0,
     });
-    await expect(reviewer.getByText(/The approved campaign was queued/)).toBeVisible();
+    await expect(
+      reviewer.getByText(/The approved campaign was queued|Campaign processing complete/),
+    ).toBeVisible();
 
     const scheduled = reviewer.waitForResponse(
       (response) =>

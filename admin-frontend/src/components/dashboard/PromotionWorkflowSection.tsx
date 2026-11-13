@@ -5,6 +5,7 @@ import { Dialog, resolvePortalUrl, useLanguage, type TranslationKey } from "@alp
 import { RequestError } from "@alphatrade/shared/api";
 import { notificationDestinationHref } from "@alphatrade/shared/api/notification-destinations";
 import type { CampaignAudience } from "@/api/businessContent";
+import { getPromoBroadcastJob, type CampaignJobResponse } from "@/api/businessContent";
 import FacebookPagePublishing from "./FacebookPagePublishing";
 import PromotionOutcomesPanel from "./PromotionOutcomesPanel";
 import { colomboInputToUtc } from "./scheduledOfferForm";
@@ -224,7 +225,8 @@ function PromotionWorkflow({ actorId }: { actorId: number }) {
   const [endsAt, setEndsAt] = useState(() => colomboInput(new Date(Date.now() + 24 * 60 * 60_000)));
   const [preview, setPreview] = useState<AudiencePreview | null>(null);
   const [broadcastIntent, setBroadcastIntent] = useState<PromotionBroadcastIntent | null>(null);
-  const [broadcastStatus, setBroadcastStatus] = useState("");
+  const [broadcastJob, setBroadcastJob] = useState<CampaignJobResponse | null>(null);
+  const [broadcastReadFailed, setBroadcastReadFailed] = useState(false);
   const [showBroadcastConfirm, setShowBroadcastConfirm] = useState(false);
   const hydratedRevisionId = useRef<string | null>(null);
   const lastRead = useRef(0);
@@ -264,6 +266,33 @@ function PromotionWorkflow({ actorId }: { actorId: number }) {
     preview.contentHash === selected.contentHash &&
     !revisionHasUnsavedChanges,
   );
+  const jobId = broadcastJob?.job_id;
+  const jobStatus = broadcastJob?.status;
+  useEffect(() => {
+    if (!jobId || (jobStatus !== "queued" && jobStatus !== "processing")) return;
+    let active = true;
+    let timer: number;
+    async function poll(id: string) {
+      try {
+        const receipt = await getPromoBroadcastJob(id);
+        if (!active) return;
+        setBroadcastJob(receipt);
+        setBroadcastReadFailed(false);
+        if (receipt.status === "queued" || receipt.status === "processing")
+          timer = window.setTimeout(() => void poll(id), 2000);
+      } catch (cause) {
+        if (!active) return;
+        setBroadcastReadFailed(true);
+        if (!(cause instanceof RequestError && [401, 403, 404].includes(cause.status)))
+          timer = window.setTimeout(() => void poll(id), 5000);
+      }
+    }
+    timer = window.setTimeout(() => void poll(jobId), 1000);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [jobId, jobStatus]);
 
   const refresh = useCallback(async (signal?: AbortSignal) => {
     const request = ++lastRead.current;
@@ -299,6 +328,8 @@ function PromotionWorkflow({ actorId }: { actorId: number }) {
 
   useEffect(() => {
     setBroadcastIntent(actorId > 0 ? readIntent(actorId) : null);
+    setBroadcastJob(null);
+    setBroadcastReadFailed(false);
   }, [actorId]);
 
   useEffect(() => {
@@ -506,22 +537,30 @@ function PromotionWorkflow({ actorId }: { actorId: number }) {
       const result = await broadcastPromotion(intent);
       window.sessionStorage.removeItem(intentStorageKey(actorId));
       setBroadcastIntent(null);
-      setBroadcastStatus(result.status);
+      setBroadcastJob(result);
+      setBroadcastReadFailed(false);
       setShowBroadcastConfirm(false);
-      setNotice(t("promotionBroadcastQueued"));
+      setNotice("");
     } catch (cause) {
       const audienceConflict =
         cause instanceof RequestError &&
         ["CAMPAIGN_AUDIENCE_CHANGED", "PROMOTION_AUDIENCE_MISMATCH"].includes(cause.code ?? "");
       const accessLost = cause instanceof RequestError && [401, 403].includes(cause.status);
-      if (audienceConflict || accessLost) {
+      const requiresPreview =
+        cause instanceof RequestError &&
+        [
+          "CAMPAIGN_PREVIEW_REQUIRED",
+          "PROMOTION_REVISION_REQUIRED",
+          "PROMOTION_APPROVAL_REQUIRED",
+        ].includes(cause.code ?? "");
+      if (audienceConflict || requiresPreview || accessLost) {
         window.sessionStorage.removeItem(intentStorageKey(actorId));
         setBroadcastIntent(null);
         setPreview(null);
         setShowBroadcastConfirm(false);
       }
       setError(
-        audienceConflict
+        audienceConflict || requiresPreview
           ? t("promotionPreviewStale")
           : t(promotionErrorKey(cause, "promotionActionUnconfirmed")),
       );
@@ -1081,11 +1120,6 @@ function PromotionWorkflow({ actorId }: { actorId: number }) {
                     {t("campaignBroadcastPending")}
                   </p>
                 )}
-                {broadcastStatus && (
-                  <p role="status" className="text-xs text-slate-700">
-                    {t("promotionBroadcastStatus", { status: broadcastStatus })}
-                  </p>
-                )}
               </div>
             )}
 
@@ -1169,6 +1203,27 @@ function PromotionWorkflow({ actorId }: { actorId: number }) {
           className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm font-semibold text-emerald-800"
         >
           {notice}
+        </p>
+      )}
+      {broadcastJob && (
+        <p
+          role={broadcastJob.status === "failed" ? "alert" : "status"}
+          className="rounded-xl bg-slate-50 p-3 text-sm text-slate-800"
+        >
+          {broadcastJob.status === "failed"
+            ? t("promotionBroadcastProcessingFailed")
+            : broadcastJob.status === "completed"
+              ? t("broadcastSuccess", {
+                  notifications: broadcastJob.notifications_created,
+                  sms: broadcastJob.sms_queued,
+                  email: broadcastJob.emails_queued,
+                })
+              : t("promotionBroadcastQueued")}
+        </p>
+      )}
+      {broadcastReadFailed && (
+        <p role="alert" className="text-sm text-red-800">
+          {t("promotionBroadcastReadFailed")}
         </p>
       )}
       {showBroadcastConfirm && selected && canPublish && (
