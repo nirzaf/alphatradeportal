@@ -1,4 +1,7 @@
 export const si = {
+  tasksCommentConflict:
+    "මෙම අදහස් ඉල්ලීම පෙර ඉල්ලීමක් සමඟ ගැටේ. නැවත පළ කිරීමට පෙර අදහස සමාලෝචනය කරන්න.",
+  tasksCommentPosted: "අදහස පළ කරන ලදී.",
   pricingCategoryCreated: "මිල කාණ්ඩය නිර්මාණය කරන ලදී.",
   pricingCategoryUpdated: "මිල කාණ්ඩය යාවත්කාලීන කරන ලදී.",
   pricingCategoryArchived: "මිල කාණ්ඩය සංරක්ෂණය කරන ලදී.",

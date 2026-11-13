@@ -1,4 +1,7 @@
 export const en = {
+  tasksCommentConflict:
+    "This comment request conflicts with an earlier one. Review the comment before posting again.",
+  tasksCommentPosted: "Comment posted.",
   pricingCategoryCreated: "Pricing category created.",
   pricingCategoryUpdated: "Pricing category updated.",
   pricingCategoryArchived: "Pricing category archived.",

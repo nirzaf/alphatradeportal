@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pagination, useLanguage, type TranslationKey } from "@alphatrade/shared";
 import { RequestError } from "@alphatrade/shared/api";
@@ -18,7 +18,13 @@ export default function TaskComments({ taskId, scope, canWrite, onForbidden }: P
   const [page, setPage] = useState(1);
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<TranslationKey | null>(null);
+  const [error, setError] = useState<{ key: TranslationKey; requestId?: string | null } | null>(
+    null,
+  );
+  const [posted, setPosted] = useState(false);
+  const errorId = useId();
+  const mounted = useRef(true);
+  const locked = useRef(false);
   const focusAfterSubmit = useRef(false);
   const intentKey = useMemo(
     () => ["admin", "tasks", scope, "comment-intent", taskId] as const,
@@ -36,6 +42,12 @@ export default function TaskComments({ taskId, scope, canWrite, onForbidden }: P
   });
 
   useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  useEffect(() => {
     if (query.error instanceof RequestError && [401, 403, 404].includes(query.error.status))
       onForbidden();
   }, [onForbidden, query.error]);
@@ -48,38 +60,62 @@ export default function TaskComments({ taskId, scope, canWrite, onForbidden }: P
   }, [intent, saving]);
 
   async function submit() {
-    if (!canWrite || saving || (!intent && !draft.trim())) return;
+    if (!canWrite || locked.current) return;
     setError(null);
+    setPosted(false);
+    const body = draft.trim();
+    if (!intent && (!body || body.includes("\0") || [...body].length > 1000)) {
+      setError({ key: "tasksCommentInvalid" });
+      textarea.current?.focus();
+      return;
+    }
+    locked.current = true;
     setSaving(true);
     const sealed =
-      intent ??
-      ({ operation_id: crypto.randomUUID(), body: draft.trim() } satisfies TaskCommentCreate);
+      intent ?? ({ operation_id: crypto.randomUUID(), body } satisfies TaskCommentCreate);
     if (!intent) {
       client.setQueryDefaults(intentKey, { gcTime: Infinity });
       client.setQueryData(intentKey, sealed);
       setIntent(sealed);
     }
+    const clearIntent = () => {
+      if (client.getQueryData<TaskCommentCreate>(intentKey)?.operation_id === sealed.operation_id)
+        client.removeQueries({ queryKey: intentKey, exact: true });
+      if (mounted.current) setIntent(null);
+    };
     try {
       await postTaskComment(taskId, sealed);
-      client.removeQueries({ queryKey: intentKey, exact: true });
-      setIntent(null);
-      setDraft("");
-      await query.refetch();
-      focusAfterSubmit.current = true;
+      clearIntent();
+      if (mounted.current) {
+        setDraft("");
+        setPosted(true);
+        focusAfterSubmit.current = true;
+        void query.refetch();
+      }
     } catch (cause) {
+      const requestId = cause instanceof RequestError ? cause.requestId : undefined;
       if (cause instanceof RequestError && [401, 403, 404].includes(cause.status)) {
-        client.removeQueries({ queryKey: intentKey, exact: true });
-        setIntent(null);
-        onForbidden();
-      } else if (cause instanceof RequestError && cause.status === 422) {
-        client.removeQueries({ queryKey: intentKey, exact: true });
-        setIntent(null);
-        setError("tasksCommentInvalid");
-      } else {
-        setError("tasksCommentUncertain");
+        clearIntent();
+        if (mounted.current) onForbidden();
+      } else if (
+        cause instanceof RequestError &&
+        (cause.status === 422 || (cause.status === 409 && cause.code === "OPERATION_CONFLICT"))
+      ) {
+        clearIntent();
+        if (mounted.current) {
+          setDraft(sealed.body);
+          setError({
+            key: cause.status === 422 ? "tasksCommentInvalid" : "tasksCommentConflict",
+            requestId,
+          });
+          focusAfterSubmit.current = true;
+        }
+      } else if (mounted.current) {
+        setError({ key: "tasksCommentUncertain", requestId });
       }
     } finally {
-      setSaving(false);
+      locked.current = false;
+      if (mounted.current) setSaving(false);
     }
   }
 
@@ -87,6 +123,7 @@ export default function TaskComments({ taskId, scope, canWrite, onForbidden }: P
     <section className="space-y-3 border-t border-slate-200 pt-4" aria-label={t("tasksComments")}>
       <h3 className="font-semibold">{t("tasksComments")}</h3>
       {query.isPending && <p role="status">{t("tasksLoading")}</p>}
+      {posted && <p role="status">{t("tasksCommentPosted")}</p>}
       {query.isError && ![401, 403, 404].includes((query.error as RequestError)?.status) && (
         <div>
           <p role="alert">{t("tasksCommentsUnavailable")}</p>
@@ -127,7 +164,12 @@ export default function TaskComments({ taskId, scope, canWrite, onForbidden }: P
       )}
       {canWrite && (
         <div className="space-y-2">
-          {error && <p role="alert">{t(error)}</p>}
+          {error && (
+            <p id={errorId} role="alert" className="text-red-800">
+              {t(error.key)}
+              {error.requestId && <> {t("readFailureReference", { requestId: error.requestId })}</>}
+            </p>
+          )}
           <label className="block space-y-1 text-sm font-semibold">
             <span>{t("tasksCommentLabel")}</span>
             <textarea
@@ -136,16 +178,17 @@ export default function TaskComments({ taskId, scope, canWrite, onForbidden }: P
               value={intent?.body ?? draft}
               maxLength={1000}
               disabled={saving || Boolean(intent)}
-              onChange={(event) => setDraft(event.target.value)}
+              onChange={(event) => {
+                setDraft(event.target.value);
+                setError(null);
+                setPosted(false);
+              }}
               aria-label={t("tasksCommentLabel")}
+              aria-invalid={error?.key === "tasksCommentInvalid" || undefined}
+              aria-describedby={error ? errorId : undefined}
             />
           </label>
-          <button
-            type="button"
-            className={button}
-            disabled={saving || (!intent && !draft.trim())}
-            onClick={() => void submit()}
-          >
+          <button type="button" className={button} disabled={saving} onClick={() => void submit()}>
             {intent
               ? t("tasksCommentRetry")
               : saving

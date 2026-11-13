@@ -37,6 +37,7 @@ vi.mock("@/api/tasks", () => ({
   patchTask: vi.fn(),
 }));
 import TaskStateActions from "@/components/dashboard/tasks/TaskStateActions";
+import TaskComments from "@/components/dashboard/tasks/TaskComments";
 import TasksSection from "@/components/dashboard/tasks/TasksSection";
 
 const task: Task = {
@@ -107,6 +108,96 @@ function actions(value: Task = task, language: "en" | "ta" | "si" = "en") {
   );
   return { ...render(tree(value)), props, tree };
 }
+
+function comments() {
+  const queryClient = client();
+  const onForbidden = vi.fn();
+  const tree = (scope = "synthetic-scope", taskId = "2") => (
+    <QueryClientProvider client={queryClient}>
+      <LanguageProvider fixedLanguage="en">
+        <TaskComments
+          key={`${scope}:${taskId}`}
+          taskId={taskId}
+          scope={scope}
+          canWrite
+          onForbidden={onForbidden}
+        />
+      </LanguageProvider>
+    </QueryClientProvider>
+  );
+  return { ...render(tree()), onForbidden, tree };
+}
+
+it("identifies local and confirmed server comment validation on the editable body", async () => {
+  comments();
+  const input = screen.getByLabelText("Add a comment");
+  const post = screen.getByRole("button", { name: "Post comment" });
+  for (const body of ["   ", "x".repeat(1001)]) {
+    fireEvent.change(input, { target: { value: body } });
+    fireEvent.click(post);
+    const error = screen.getByText("Enter a comment of 1 to 1,000 characters.");
+    expect(input.getAttribute("aria-describedby")).toBe(error.id);
+  }
+  expect(mocks.postComment).not.toHaveBeenCalled();
+  mocks.postComment.mockRejectedValueOnce(
+    new RequestError("Private diagnostic", 422, "INPUT_INVALID", null, "comment-validation-ref"),
+  );
+  fireEvent.change(input, { target: { value: "Review this comment" } });
+  fireEvent.click(post);
+  await screen.findByText(/comment-validation-ref/);
+  expect(input).toHaveProperty("value", "Review this comment");
+  expect(input).toHaveProperty("disabled", false);
+  expect(screen.queryByText("Private diagnostic")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Retry the same comment" })).toBeNull();
+});
+
+it("clears a confirmed operation conflict and keeps posted status after a list failure", async () => {
+  comments();
+  await screen.findByText("No comments yet.");
+  mocks.postComment.mockRejectedValueOnce(new RequestError("Private", 409, "OPERATION_CONFLICT"));
+  const input = screen.getByLabelText("Add a comment");
+  fireEvent.change(input, { target: { value: "Original comment" } });
+  fireEvent.click(screen.getByRole("button", { name: "Post comment" }));
+  await screen.findByText(/conflicts with an earlier one/i);
+  expect(input).toHaveProperty("value", "Original comment");
+  expect(input).toHaveProperty("disabled", false);
+  mocks.comments.mockRejectedValueOnce(new RequestError("Private read failure", 503));
+  fireEvent.change(input, { target: { value: "Reviewed comment" } });
+  fireEvent.click(screen.getByRole("button", { name: "Post comment" }));
+  await screen.findByText("Comments are unavailable. Try again.");
+  expect(screen.getByText("Comment posted.").getAttribute("role")).toBe("status");
+  expect(mocks.postComment.mock.calls[1][1].operation_id).not.toBe(
+    mocks.postComment.mock.calls[0][1].operation_id,
+  );
+});
+
+it.each([403, 404])("clears a protected comment intent on %s", async (status) => {
+  const view = comments();
+  mocks.postComment.mockRejectedValueOnce(new RequestError("Private", status));
+  fireEvent.change(screen.getByLabelText("Add a comment"), { target: { value: "Comment draft" } });
+  fireEvent.click(screen.getByRole("button", { name: "Post comment" }));
+  await waitFor(() => expect(view.onForbidden).toHaveBeenCalledTimes(1));
+  expect(screen.queryByRole("button", { name: "Retry the same comment" })).toBeNull();
+});
+
+it("restores an uncertain comment only in its original principal and task scope", async () => {
+  const view = comments();
+  mocks.postComment.mockRejectedValueOnce(new Error("Lost response"));
+  fireEvent.change(screen.getByLabelText("Add a comment"), { target: { value: "Scoped comment" } });
+  fireEvent.click(screen.getByRole("button", { name: "Post comment" }));
+  await screen.findByText(/retry the same comment before changing it/i);
+  for (const [scope, taskId] of [
+    ["other-scope", "2"],
+    ["synthetic-scope", "3"],
+  ]) {
+    view.rerender(view.tree(scope, taskId));
+    expect(screen.getByLabelText("Add a comment")).toHaveProperty("value", "");
+  }
+  view.rerender(view.tree());
+  fireEvent.click(screen.getByRole("button", { name: "Retry the same comment" }));
+  await screen.findByText("Comment posted.");
+  expect(mocks.postComment.mock.calls[1]).toEqual(mocks.postComment.mock.calls[0]);
+});
 
 it("does not render a reopen control when the server denies it", () => {
   actions({ ...task, status: "completed", allowed_transitions: [] });
