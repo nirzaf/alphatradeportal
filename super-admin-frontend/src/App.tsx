@@ -1051,12 +1051,13 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
         "notification_sent" in result &&
         result.notification_sent === false;
       setSecurityWarning(notificationFailed ? "securityResetDeliveryPending" : null);
-      if (cleanup !== "cleanup_pending" && !notificationFailed) showToast(t("profileSaved"));
+      if (cleanup !== "cleanup_pending" && !notificationFailed)
+        showToast(t("privilegedActionSucceeded", { action: action.title }));
       await load();
     } catch (cause) {
       if (cause instanceof RequestError && cause.status === 409 && action.versioned) {
         setActionConflict(true);
-        setActionError(t("accessConflict"));
+        setActionError(t("privilegedActionConflict", { action: action.title }));
         return;
       }
       if (cause instanceof RequestError && cause.code === "AUTH_SECURITY_OUTCOME_UNCONFIRMED") {
@@ -1078,11 +1079,8 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
         onStepUpRequired();
       } else {
         setActionError(
-          cause instanceof RequestError
-            ? localizeErrorCode("en", cause.code, cause.requestId) || cause.message
-            : cause instanceof Error
-              ? cause.message
-              : t("unableLoad"),
+          (cause instanceof RequestError && localizeErrorCode("en", cause.code, cause.requestId)) ||
+            t("privilegedActionOutcomeUnknown", { action: action.title }),
         );
       }
     } finally {

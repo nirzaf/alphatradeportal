@@ -2640,6 +2640,11 @@ export const en = {
   accessReason: "Reason (10–500 characters)",
   accessConflict:
     "Access changed elsewhere. Your draft is preserved. Reload the current version and review your changes before saving again.",
+  privilegedActionSucceeded: "{action} completed successfully.",
+  privilegedActionConflict:
+    "{action} could not be completed because the data changed elsewhere. Your draft is preserved; reload and review before trying again.",
+  privilegedActionOutcomeUnknown:
+    "We could not confirm whether {action} completed. Refresh the current state before trying again.",
   accessStepUp:
     "Fresh email verification is required. Verify, then review and submit your draft again.",
   accessSaved: "Access saved.",

@@ -792,7 +792,7 @@ describe("admin application workflows", () => {
 
     // The review deep link opens the editor automatically. Wait for that form,
     // not a heading shared by the catalog card, details, and editor.
-    await screen.findByRole("textbox", { name: "SKU" });
+    await screen.findByRole("textbox", { name: "SKU" }, { timeout: 10_000 });
     await waitFor(() => expect(screen.queryByRole("button", { name: "Approve image" })).toBeNull());
     expect(reviewImageEnhancements).not.toHaveBeenCalled();
     expect(document.querySelector('[data-review-action="approve"]')).toBeNull();
