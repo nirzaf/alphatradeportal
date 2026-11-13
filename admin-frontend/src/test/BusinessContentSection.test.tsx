@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LanguageProvider, QueryProvider, type PortalData } from "@alphatrade/shared";
 import BusinessContentSection from "@/components/dashboard/BusinessContentSection";
+import BannerSection from "@/components/dashboard/BannerSection";
 import App from "@/App";
 import type { NotificationDestination } from "@alphatrade/shared/api";
 import type { BusinessContentValues } from "@/api/businessContent";
@@ -277,7 +278,7 @@ describe("business content draft and saved snapshot", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save business content" }));
     expect(await screen.findByRole("alert")).toHaveProperty(
       "textContent",
-      "Save failed. Try again.",
+      "The business content save is unconfirmed. Check the saved settings before trying again.",
     );
     expect(unloadIsBlocked()).toBe(true);
   });
@@ -301,6 +302,46 @@ describe("business content draft and saved snapshot", () => {
       "Saved delivery headline",
     );
   });
+});
+
+it("shows the published banner and directs changes to the reviewed workflow", () => {
+  mocks.useAdminBusinessContent.mockReturnValue({
+    data: {
+      values: {
+        ...values,
+        promo_banner_url: "https://cdn.example.test/active.webp",
+        promo_banner_active: true,
+      },
+    },
+    isPending: false,
+  });
+  render(
+    <LanguageProvider fixedLanguage="en">
+      <BannerSection />
+    </LanguageProvider>,
+  );
+  expect(screen.getByRole("img", { name: "Promotional Banner" }).getAttribute("src")).toBe(
+    "https://cdn.example.test/active.webp",
+  );
+  expect(screen.getByText(/authorized Marketing Hub operator/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
+  expect(mocks.saveBusinessContent).not.toHaveBeenCalled();
+});
+
+it("retries an unavailable current banner without showing an empty banner", async () => {
+  const refetch = vi.fn();
+  mocks.useAdminBusinessContent.mockReturnValue({ isError: true, refetch });
+  render(
+    <LanguageProvider fixedLanguage="en">
+      <BannerSection />
+    </LanguageProvider>,
+  );
+  expect(screen.getByRole("alert").textContent).toBe(
+    "Could not load the current promotional banner. Try again.",
+  );
+  expect(screen.queryByText("No promotional banner is active.")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(refetch).toHaveBeenCalledOnce();
 });
 
 describe("Dashboard campaign navigation", () => {

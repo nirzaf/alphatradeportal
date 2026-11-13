@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   cancelSchedule: vi.fn(),
   preview: vi.fn(),
   broadcast: vi.fn(),
+  getBroadcastJob: vi.fn(),
 }));
 
 vi.mock("@alphatrade/shared/auth", () => ({
@@ -43,6 +44,7 @@ vi.mock("@/api/promotions", () => ({
   previewPromotionAudience: mocks.preview,
   broadcastPromotion: mocks.broadcast,
 }));
+vi.mock("@/api/businessContent", () => ({ getPromoBroadcastJob: mocks.getBroadcastJob }));
 
 const product = { id: 7, name: "Integration tea", assetUrl: "https://cdn.example.test/tea.webp" };
 const approvedRevision = {
@@ -166,6 +168,32 @@ describe("promotion workflow", () => {
     await waitFor(() => expect(mocks.broadcast).toHaveBeenCalledTimes(2));
     expect(mocks.broadcast.mock.calls[1]?.[0]).toEqual(mocks.broadcast.mock.calls[0]?.[0]);
     expect(window.sessionStorage.getItem("atc:admin:promotion-broadcast:1")).toBeNull();
+  });
+
+  it("describes accepted campaign processing and only reports counts from its receipt", async () => {
+    mocks.broadcast.mockResolvedValueOnce({ job_id: "job-1", status: "queued" });
+    mocks.getBroadcastJob.mockResolvedValueOnce({
+      job_id: "job-1",
+      status: "completed",
+      notifications_created: 5,
+      sms_queued: 2,
+      emails_queued: 3,
+    });
+    renderWorkflow();
+    const preview = await screen.findByRole("button", { name: "Preview audience" });
+    await waitFor(() => expect(preview).toHaveProperty("disabled", false));
+    fireEvent.click(preview);
+    await screen.findByText("8 active buyers match");
+    fireEvent.click(screen.getByRole("button", { name: "Review and queue campaign" }));
+    const dialog = await screen.findByRole("dialog", { name: "Confirm campaign audience" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Broadcast to selected Buyers" }));
+    await screen.findByText(/The approved campaign was queued/);
+    await screen.findByText(
+      "Campaign processing complete. Created 5 in-app notifications and queued 2 SMS and 3 emails.",
+      {},
+      { timeout: 2500 },
+    );
+    expect(mocks.getBroadcastJob).toHaveBeenCalledWith("job-1");
   });
 
   it("requires a new preview after the server reports a changed audience", async () => {

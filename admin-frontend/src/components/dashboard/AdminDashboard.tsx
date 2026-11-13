@@ -2974,9 +2974,7 @@ function AdminDashboardContent({
           )}
           {sectionAllowed &&
             section === "business-content" &&
-            !access.can("business.settings.manage") && (
-              <BannerSection onDirtyChange={onBusinessContentDirtyChange} />
-            )}
+            !access.can("business.settings.manage") && <BannerSection />}
           {sectionAllowed &&
             section === "business-content" &&
             access.can("business.settings.manage") && (

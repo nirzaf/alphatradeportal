@@ -1,4 +1,17 @@
 export const en = {
+  businessContentReadFailed: "Could not load business content. Try again.",
+  businessContentRejected:
+    "The business content was rejected. Review the entered settings before saving again.",
+  businessContentUnconfirmed:
+    "The business content save is unconfirmed. Check the saved settings before trying again.",
+  bannerReadFailed: "Could not load the current promotional banner. Try again.",
+  bannerManagedByPromotion:
+    "An authorized Marketing Hub operator can schedule an approved promotion to update this banner.",
+  bannerNoneActive: "No promotional banner is active.",
+  promotionBroadcastReadFailed:
+    "The campaign request was accepted. Its processing status is temporarily unavailable.",
+  promotionBroadcastProcessingFailed:
+    "Campaign processing stopped. Check the campaign record before taking further action.",
   promotionReadFailed: "Could not refresh promotions and eligible products. Try again.",
   promotionAudienceDaysInvalid: "Enter a whole number of days from 1 to 3,650.",
   promotionCaptionInvalid: "Enter a caption of 1 to 500 characters for this language.",
@@ -2396,7 +2409,7 @@ export const en = {
   broadcastConfirmDesc:
     "This will immediately create an in-app notification and queue SMS and email messages for all active buyers about the current promotional campaign. This action cannot be undone.",
   broadcastSuccess:
-    "Broadcast sent: {notifications} in-app notifications created, {sms} SMS and {email} email messages queued.",
+    "Campaign processing complete. Created {notifications} in-app notifications and queued {sms} SMS and {email} emails.",
   broadcastQueued: "Broadcast queued safely. {count} buyers processed so far.",
   campaignBroadcastPending:
     "The previous broadcast may have reached the server. Retry this exact request to reconcile it; do not start a new broadcast.",
