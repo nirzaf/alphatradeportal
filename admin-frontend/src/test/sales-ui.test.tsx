@@ -1,6 +1,7 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LanguageProvider } from "@alphatrade/shared";
+import { RequestError } from "@alphatrade/shared/api";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
 const mocks = vi.hoisted(() => ({
@@ -120,6 +121,8 @@ afterEach(() => {
   clients.forEach((c) => c.clear());
   clients.length = 0;
   vi.clearAllMocks();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 beforeEach(() => {
   mocks.permissions = new Set(["reports.read"]);
@@ -210,6 +213,38 @@ describe("sales permission and response states", () => {
     await screen.findByText(/Refresh failed.*2026-10-29T12:00:00Z/);
     expect(screen.getAllByText("LKR 200.00").length).toBeGreaterThan(0);
   });
+  it("associates an API date rejection with the filters and distinguishes a later empty report", async () => {
+    mocks.getSales.mockRejectedValueOnce(
+      new RequestError("Private date diagnostic", 422, "VALIDATION_ERROR", {
+        errors: [{ field: "query.date_from" }],
+      }),
+    );
+    renderSection();
+    const validation = await screen.findByRole("alert");
+    expect(validation.textContent).toBe("Use valid paired dates in order, up to 366 days.");
+    expect(document.querySelector('input[type="date"]')?.getAttribute("aria-describedby")).toBe(
+      validation.id,
+    );
+    expect(screen.queryByText("No matching sales records.")).toBeNull();
+    expect(screen.queryByText(/Private date diagnostic/)).toBeNull();
+    mocks.getSales.mockResolvedValue({ ...fixture, rows: [], total_count: 0 });
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await screen.findByText("No matching sales records.");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+  it("lets an operator retry a failed order report without showing an empty result first", async () => {
+    mocks.permissions.add("orders.read");
+    mocks.getSalesOrders
+      .mockRejectedValueOnce(new Error("Network error"))
+      .mockResolvedValueOnce({ ...fixture, rows: [], total_count: 0 });
+    renderSection("/?section=sales&salesDrillOwner=17");
+    const dialog = within(await screen.findByRole("dialog", { name: "Orders" }));
+    await dialog.findByText("Sales data unavailable. Try refreshing.");
+    expect(dialog.queryByText("No matching sales records.")).toBeNull();
+    fireEvent.click(dialog.getByRole("button", { name: "Refresh" }));
+    await dialog.findByText("No matching sales records.");
+    expect(dialog.queryByRole("alert")).toBeNull();
+  });
   it("removes report data immediately when permission is lost", async () => {
     const view = renderSection();
     await screen.findAllByText("LKR 200.00");
@@ -287,7 +322,13 @@ describe("sales permission and response states", () => {
         }),
     );
     const create = vi.fn();
-    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() }));
+    vi.stubGlobal(
+      "URL",
+      class extends URL {
+        static createObjectURL = create;
+        static revokeObjectURL = vi.fn();
+      },
+    );
     renderSection();
     await screen.findAllByText("LKR 200.00");
     fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
@@ -296,6 +337,69 @@ describe("sales permission and response states", () => {
     await act(async () => resolveFile({ blob: new Blob(["secret"]), filename: "sales.csv" }));
     expect(create).not.toHaveBeenCalled();
     expect(mocks.exportSales.mock.calls[0][2].aborted).toBe(true);
+  });
+  it.each([
+    [413, "REPORT_EXPORT_TOO_LARGE", /exceeds 10,000 rows or 8 MiB/],
+    [403, "INSUFFICIENT_PERMISSION", /check your sales export permissions/i],
+    [422, "REPORT_PERIOD_TOO_LARGE", /valid paired dates/],
+    [422, "REPORT_FILTER_INVALID", /report filters were rejected/i],
+    [0, null, /sales CSV could not be downloaded/i],
+  ])("shows export-specific recovery for HTTP %s (%s)", async (status, code, message) => {
+    mocks.permissions.add("reports.export");
+    mocks.exportSales.mockRejectedValueOnce(new RequestError("Private failure", status, code));
+    renderSection();
+    fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toMatch(message);
+    expect(screen.queryByText(/private failure|outcome is unconfirmed/i)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Switch owner" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  });
+  it("cancels the old projection and lets a new download run while it settles", async () => {
+    let rejectOld!: (error: Error) => void;
+    let rejectCurrent!: (error: Error) => void;
+    mocks.permissions = new Set(["reports.read", "reports.export", "orders.read"]);
+    mocks.exportSales
+      .mockImplementationOnce(() => new Promise((_resolve, reject) => (rejectOld = reject)))
+      .mockImplementationOnce(() => new Promise((_resolve, reject) => (rejectCurrent = reject)));
+    renderSection();
+    fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+    const first = mocks.exportSales.mock.calls[0][2];
+    fireEvent.change(screen.getByLabelText("Export projection"), { target: { value: "orders" } });
+    await waitFor(() => expect(first.aborted).toBe(true));
+    fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+    expect(mocks.exportSales.mock.calls[1][1]).toBe("orders");
+    await act(async () => rejectOld(new Error("obsolete")));
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(mocks.exportSales.mock.calls[1][2].aborted).toBe(true);
+    await act(async () => rejectCurrent(new Error("cancelled")));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("button", { name: "Export CSV" })).toBeTruthy();
+  });
+  it("releases a downloaded blob even when the browser cannot start saving it", async () => {
+    mocks.permissions.add("reports.export");
+    const blob = new Blob(["synthetic report"]);
+    mocks.exportSales.mockResolvedValueOnce({ blob, filename: "sales.csv" });
+    const create = vi.fn(() => "blob:synthetic-sales");
+    const revoke = vi.fn();
+    vi.stubGlobal(
+      "URL",
+      class extends URL {
+        static createObjectURL = create;
+        static revokeObjectURL = revoke;
+      },
+    );
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementationOnce(() => {
+      throw new Error("Browser rejected download");
+    });
+    renderSection();
+    fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+    await screen.findByText("The sales CSV could not be downloaded. Try exporting again.");
+    expect(create).toHaveBeenCalledWith(blob);
+    expect(document.querySelector('a[download="sales.csv"]')).toBeNull();
+    await waitFor(() => expect(revoke).toHaveBeenCalledWith("blob:synthetic-sales"));
   });
 });
 describe("textual exact target progress", () => {

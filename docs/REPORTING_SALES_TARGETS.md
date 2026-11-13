@@ -265,6 +265,11 @@ the file. Empty exports contain headers; failures must not become zero reports.
 A later export is a fresh snapshot with its own generation time. No API/export
 service-worker cache, public URL, token-bearing URL or raw audit/reason export.
 
+The Admin report shows date errors beside the date fields. CSV feedback explains
+export permissions, size limits and download failures. Changing filters,
+projection or access cancels the old request and clears its feedback. A failed
+export leaves report data and sales records untouched.
+
 ## Atomic task dispositions and acceptance mapping
 
 Each row retains exactly one disposition. `IMPLEMENT` identifies new behavior;

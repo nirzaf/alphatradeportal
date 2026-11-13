@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   AccessState,
@@ -9,7 +9,12 @@ import {
   localizeStatus,
 } from "@alphatrade/shared";
 import { exportSales, getSales, getSalesOptions, getSalesOrders } from "@/api/sales";
-import { useSalesAccess, useSalesCommand, useSalesQuery } from "@/hooks/useSalesData";
+import {
+  salesReportErrorKey,
+  useSalesAccess,
+  useSalesCommand,
+  useSalesQuery,
+} from "@/hooks/useSalesData";
 import { updateAdminQuery, type AdminQueryUpdate } from "../adminDashboardQuery";
 import {
   colomboToday,
@@ -30,6 +35,7 @@ import {
 import TargetsTab from "./TargetsTab";
 
 type Update = (updates: Record<string, AdminQueryUpdate>) => void;
+const exportErrorKey = (error: unknown) => salesReportErrorKey(error, true);
 export default function SalesSection({
   onOpenOrder,
   onDirtyChange,
@@ -129,20 +135,11 @@ function ReportsTab({
     !issue,
   );
   const [projection, setProjection] = useState<"staff_summary" | "orders">("staff_summary");
-  const download = useSalesCommand();
+  const download = useSalesCommand(exportErrorKey, JSON.stringify([f, projection]));
   const location = useLocation();
   const params = new URLSearchParams(location.search);
   const drillOwner = params.get("salesDrillOwner");
   const drill = drillOwner !== null && access.can("orders.read");
-  const currentFilters = useRef(JSON.stringify(f));
-  currentFilters.current = JSON.stringify(f);
-  const previousFilters = useRef(currentFilters.current);
-  useEffect(() => {
-    if (previousFilters.current !== currentFilters.current) {
-      download.cancel();
-      previousFilters.current = currentFilters.current;
-    }
-  }, [f, download]);
   const urls = useRef(new Set<string>());
   useEffect(() => {
     const active = urls.current;
@@ -153,21 +150,20 @@ function ReportsTab({
   }, []);
   const filter = (updates: Record<string, AdminQueryUpdate>) =>
     update({ ...updates, salesPage: 1, salesDrillOwner: undefined, salesOrderPage: undefined });
-  const data =
-    query.error &&
-    "status" in query.error &&
-    (query.error.status === 401 || query.error.status === 403)
-      ? undefined
-      : query.data;
+  const readError = query.error ? salesReportErrorKey(query.error) : null;
+  const data = !readError || readError === "salesUnavailable" ? query.data : undefined;
+  const invalidPeriod =
+    issue === "salesInvalidPeriod" ||
+    readError === "salesInvalidPeriod" ||
+    download.error === "salesInvalidPeriod";
+  const dateErrorId = useId();
   const value = (n: string | null | undefined, money = false) =>
     `${money ? `${f.currency} ` : ""}${exactNumber(n, language, money ? 2 : undefined)}`;
   const exportFile = () => {
-    const snapshot = JSON.stringify(f);
     void download.run(
       "reports.export",
       (signal) => exportSales(f, projection, signal),
       (file) => {
-        if (currentFilters.current !== snapshot) return;
         const url = URL.createObjectURL(file.blob);
         urls.current.add(url);
         const a = document.createElement("a");
@@ -178,13 +174,16 @@ function ReportsTab({
                 char.charCodeAt(0) < 32 || char === "/" || char === "\\" ? "_" : char,
               ).join("")
             : null) || `sales-${colomboToday()}.csv`;
-        document.body.append(a);
-        a.click();
-        a.remove();
-        window.setTimeout(() => {
-          URL.revokeObjectURL(url);
-          urls.current.delete(url);
-        }, 0);
+        try {
+          document.body.append(a);
+          a.click();
+        } finally {
+          a.remove();
+          window.setTimeout(() => {
+            URL.revokeObjectURL(url);
+            urls.current.delete(url);
+          }, 0);
+        }
       },
       false,
     );
@@ -209,6 +208,8 @@ function ReportsTab({
               className={controlClass}
               type="date"
               value={f.date_from}
+              aria-invalid={invalidPeriod || undefined}
+              aria-describedby={invalidPeriod ? dateErrorId : undefined}
               onChange={(e) => filter({ salesFrom: e.target.value })}
             />
           </Field>
@@ -217,6 +218,8 @@ function ReportsTab({
               className={controlClass}
               type="date"
               value={f.date_to}
+              aria-invalid={invalidPeriod || undefined}
+              aria-describedby={invalidPeriod ? dateErrorId : undefined}
               onChange={(e) => filter({ salesTo: e.target.value })}
             />
           </Field>
@@ -284,7 +287,9 @@ function ReportsTab({
                 setSegmentPage(1);
               }}
             />
-            {!issue && options.isError && <SalesError message="salesUnavailable" />}
+            {!issue && options.isError && (
+              <SalesError message={salesReportErrorKey(options.error)} />
+            )}
             {options.data && options.data.segment_total_count > 25 && (
               <Pagination
                 page={segmentPage}
@@ -329,7 +334,7 @@ function ReportsTab({
             </select>
           </Field>
         </div>
-        <SalesError message={issue} />
+        <SalesError id={dateErrorId} message={invalidPeriod ? "salesInvalidPeriod" : issue} />
         <div className="flex flex-wrap items-end gap-3">
           <button
             className={buttonClass}
@@ -366,18 +371,12 @@ function ReportsTab({
           )}
         </div>
         <p className="text-sm text-slate-600">{t("salesExportHelp")}</p>
-        <SalesError message={download.error} />
+        <SalesError message={download.error === "salesInvalidPeriod" ? null : download.error} />
       </section>
       {query.isPending && !issue && <p role="status">{t("loading")}</p>}
-      {query.isError && (
+      {readError && readError !== "salesInvalidPeriod" && (
         <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
-          {data
-            ? `${t("salesStale")} ${data.as_of_utc}`
-            : t(
-                query.error && "status" in query.error && query.error.status === 403
-                  ? "accessForbidden"
-                  : "salesUnavailable",
-              )}
+          {data ? `${t("salesStale")} ${data.as_of_utc}` : t(readError)}
         </p>
       )}
       {data && (
@@ -602,6 +601,8 @@ function SalesDrill({
     (signal) => getSalesOrders(filters, signal),
     ["reports.read", "orders.read"],
   );
+  const error = query.error ? salesReportErrorKey(query.error) : null;
+  const data = !error || error === "salesUnavailable" ? query.data : undefined;
   return (
     <Dialog
       title={t("orders")}
@@ -613,12 +614,24 @@ function SalesDrill({
         {filters.date_from} – {filters.date_to} · {t("salesTimezone")}
       </p>
       {query.isPending && <p role="status">{t("loading")}</p>}
-      {query.isError && <SalesError message="salesUnavailable" />}
-      {query.data && (
+      {error && (
+        <>
+          <SalesError message={error} />
+          <button
+            type="button"
+            className={buttonClass}
+            onClick={() => void query.refetch()}
+            disabled={query.isFetching}
+          >
+            {t("refresh")}
+          </button>
+        </>
+      )}
+      {data && (
         <>
           <ResponsiveTable
             caption={t("orders")}
-            rows={query.data.rows}
+            rows={data.rows}
             getRowKey={(r) => r.order_id}
             empty={<p>{t("salesEmpty")}</p>}
             columns={[
@@ -661,9 +674,9 @@ function SalesDrill({
             ]}
           />
           <Pagination
-            page={query.data.page}
-            pageSize={query.data.limit}
-            totalCount={query.data.total_count}
+            page={data.page}
+            pageSize={data.limit}
+            totalCount={data.total_count}
             onPageChange={onPage}
           />
         </>
