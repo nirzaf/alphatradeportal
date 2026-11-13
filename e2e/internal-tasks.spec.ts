@@ -95,38 +95,30 @@ test("@regression task_delegation_replays_and_preserves_conflicting_draft", asyn
   let receipt: { id: string; operation_id: string } | undefined;
   const createTaskUrl = /\/api\/v1\/admin\/tasks$/;
   const dropCreateResponse: (route: Route) => Promise<void> = async (route) => {
-    if (route.request().method() !== "POST") {
-      await route.continue();
-      return;
-    }
+    if (route.request().method() !== "POST") return route.continue();
     originalBody = route.request().postDataJSON();
     const response = await route.fetch();
     expect(response.status()).toBe(200);
     receipt = await response.json();
     await route.abort("failed");
-    await page.unroute(createTaskUrl, dropCreateResponse);
   };
   await page.route(createTaskUrl, dropCreateResponse);
   await page.getByRole("button", { name: "Create task" }).click();
   await expect(page.getByText(/result is not confirmed/i)).toBeVisible();
-  let replayBody: Record<string, unknown> | undefined;
-  const captureReplay: (route: Route) => Promise<void> = async (route) => {
-    if (route.request().method() !== "POST") {
-      await route.continue();
-      return;
-    }
-    replayBody = route.request().postDataJSON();
-    await route.continue();
-    await page.unroute(createTaskUrl, captureReplay);
-  };
-  await page.route(createTaskUrl, captureReplay);
-  const replayRequest = page.waitForRequest(
-    (request) => request.method() === "POST" && createTaskUrl.test(request.url()),
+  await page.unroute(createTaskUrl, dropCreateResponse);
+  const replayResponse = page.waitForResponse(
+    (response) => response.request().method() === "POST" && createTaskUrl.test(response.url()),
   );
   await page.getByRole("button", { name: "Retry the same request" }).click();
-  expect((await replayRequest).postDataJSON()).toEqual(originalBody);
+  const replay = await replayResponse;
+  expect(replay.request().postDataJSON()).toEqual(originalBody);
+  expect(replay.status()).toBe(200);
+  expect(await replay.json()).toMatchObject({
+    id: receipt?.id,
+    operation_id: receipt?.operation_id,
+    replayed: true,
+  });
   await expect(page.getByText("Task saved.")).toBeVisible();
-  expect(replayBody).toEqual(originalBody);
   expect(receipt?.operation_id).toBe(originalBody?.operation_id);
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
   const loaded = await taskCommand<{ title: string; version: number }>(

@@ -1381,9 +1381,31 @@ async def test_partial_return_receipt_adds_quarantine_not_available(
 async def test_lost_receipt_response_replay_does_not_double_stock(
     api_client, receiving_context, staff_headers
 ):
+    from app.main import app
+    from httpx import ASGITransport, AsyncClient, ReadTimeout
+
+    class LoseReceiptResponse(ASGITransport):
+        receipt: dict[str, object] | None = None
+
+        async def handle_async_request(self, request):
+            response = await super().handle_async_request(request)
+            if response.status_code == 200:
+                await response.aread()
+                self.receipt = response.json()
+                raise ReadTimeout("Synthetic committed return receipt timeout", request=request)
+            return response
+
     c = receiving_context
     body = receive_body(c)
-    original = await receive_http(api_client, c, staff_headers["admin"], **body)
+    path = f"/api/v1/admin/returns/{c['authorization']['id']}/receipts"
+    transport = LoseReceiptResponse(app=app, raise_app_exceptions=False)
+    async with AsyncClient(
+        transport=transport, base_url="http://integration.test", headers=staff_headers["admin"]
+    ) as client:
+        with pytest.raises(ReadTimeout):
+            await client.post(path, json=body)
+    original = transport.receipt
+    assert original is not None
     first = await return_facts(), await stock_state()
     replay = await receive_http(api_client, c, staff_headers["admin"], **body)
     assert replay == {**original, "replayed": True}
@@ -1890,6 +1912,12 @@ async def test_private_receipt_validation_never_echoes_input_or_changes_state(
         json=body,
     )
     assert response.status_code == 422 and response.json()["code"] == "INPUT_INVALID", response.text
+    if invalid == "quantity":
+        assert response.json()["data"]["errors"] == [{"field": "quantity", "row": 1}]
+    elif invalid == "reference":
+        assert response.json()["data"]["errors"] == [{"field": "reference"}]
+    else:
+        assert not response.json().get("data")
     assert private_marker not in response.text
     assert (await return_facts(), await stock_state()) == before
 

@@ -2985,6 +2985,10 @@ and explicit confirmation precede posting; no disposition occurs automatically.
 Independent inspector gating, close waiver and pre-receipt cancellation match the
 server. The visible notice distinguishes physical goods from refunds/invoices and
 Group 2 reporting; existing commercial adjustments are unchanged.
+UX-042 identifies invalid quantities, bins, reasons and waiver requirements
+before review. The action result distinguishes authorization, quarantine receipt,
+inspection dispositions and terminal actions. Unknown results retain the exact
+operation for explicit retry.
 
 Uncertain UUID/body requests stay immutable in the identity-owned memory QueryClient
 across dialog close/reopen, with manual exact retry only. A definitive rejection

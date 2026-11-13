@@ -51,8 +51,46 @@ class PhysicalReturnRoute(APIRoute):
                     for error in exc.errors()
                 )
                 code = "DUPLICATE_LINE" if duplicate else "INPUT_INVALID"
-                # Never expose private command bodies or validation details.
-                raise HTTPException(422, detail={"code": code}) from exc
+                fields = []
+                if request.method == "POST":
+                    for error in exc.errors():
+                        path = tuple(error["loc"])
+                        if (
+                            len(path) == 2
+                            and path[0] == "body"
+                            and path[1]
+                            in {
+                                "reason",
+                                "reference",
+                                "claim_id",
+                                "lines",
+                                "receipt_line_id",
+                                "restock_quantity",
+                                "write_off_quantity",
+                                "expected_version",
+                                "expected_balance_version",
+                                "waive_unreceived",
+                            }
+                        ):
+                            fields.append({"field": path[1]})
+                        elif (
+                            len(path) == 4
+                            and path[:2] == ("body", "lines")
+                            and isinstance(path[2], int)
+                            and 0 <= path[2] < 100
+                            and path[3]
+                            in {
+                                "claim_item_id",
+                                "return_line_id",
+                                "quantity",
+                                "location_id",
+                                "expected_balance_version",
+                            }
+                        ):
+                            fields.append({"field": path[3], "row": path[2] + 1})
+                raise HTTPException(
+                    422, detail={"code": code, **({"errors": fields} if fields else {})}
+                ) from exc
 
         return validate_request
 

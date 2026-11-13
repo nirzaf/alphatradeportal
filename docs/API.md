@@ -1757,6 +1757,9 @@ expected_balance_version} rows. Quantity is positive strict integer; the balance
 version may be zero only for an absent balance. Duplicate authorization lines or
 receipt line/location pairs return 422 DUPLICATE_LINE; unknown fields are refused.
 Actor and frozen unit basis come from server-owned facts.
+Physical-return mutation validation may add allowlisted field names and bounded
+one-based line numbers under `data.errors`. Validation preserves existing
+status codes and keeps submitted input and diagnostics private.
 
 The route is private/no-store and commits before success. Order root and return
 header serialize quantity/version decisions. C03 is preserved: sealed line identity
