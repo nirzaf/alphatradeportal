@@ -61,11 +61,20 @@ def test_ci_diagnostic_artifacts_are_failure_only_and_integration_proof_is_requi
         assert "retention-days: 3" in section
         assert "if: always()" not in section
 
-    evidence_start = release_gate.index("Upload PostgreSQL integration evidence")
+    verification_start = release_gate.index("Verify exact-SHA PostgreSQL integration evidence")
+    evidence_start = release_gate.index("Archive verified PostgreSQL integration evidence")
+    verification_step = release_gate[verification_start:evidence_start]
+    assert "sha256sum backend-integration.xml backend-integration-junit.xml" in verification_step
+    assert (
+        'scripts/verify-integration-evidence.py --directory "$evidence_dir" --expected-sha "$GITHUB_SHA"'
+        in verification_step
+    )
+    assert "continue-on-error" not in verification_step
+    assert "if:" not in verification_step
     evidence_end = release_gate.find("\n      - name:", evidence_start)
     evidence_step = release_gate[evidence_start : evidence_end if evidence_end >= 0 else None]
     assert "if: success()" in evidence_step
-    assert "continue-on-error: true" not in evidence_step
+    assert "continue-on-error: true" in evidence_step
     assert (
         "release-integration-evidence-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}"
         in evidence_step

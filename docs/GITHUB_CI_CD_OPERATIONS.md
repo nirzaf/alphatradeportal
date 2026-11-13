@@ -89,9 +89,9 @@ Pull-request CI never deploys. The runner trust boundary is documented separatel
 The coverage job runs the complete backend and auth PostgreSQL integration
 cohorts while collecting coverage. Backend tests run on the Compose service
 network and retrieve measured coverage and JUnit reports with `docker cp`,
-avoiding dependence on host-published database ports. The required integration
-job then validates the same-run artifact's source SHA, checksums, passing test
-report, and measured coverage before the Release Gate can succeed. Auth coverage uses
+avoiding dependence on host-published database ports. The coverage job validates
+the same-run source SHA, checksums, passing test report, and measured coverage
+before the Release Gate can succeed. Auth coverage uses
 `scripts/run-auth-coverage.sh` with its own disposable project and existing
 DB/migration services, then validates reports for host source/diff checks. The
 80% changed-line policy and package floors remain unchanged; local `test:auth`
@@ -135,9 +135,9 @@ The fast workflow runs two jobs on `[self-hosted, linux, alphatrade-ci]`:
 
 Coverage, PostgreSQL integration, and blocking E2E run in the separate Release
 Gate workflow on pushes to `main`. The backend and auth PostgreSQL tests execute
-once inside coverage; the separately required integration job verifies their
-same-run, exact-SHA evidence. Quality/build, coverage, integration evidence,
-and E2E must all succeed before the workflow can trigger CD. Quarantine E2E runs
+once inside coverage, which also verifies the same-run, exact-SHA evidence.
+Quality/build, coverage with integration evidence, and E2E must all succeed
+before the workflow can trigger CD. Quarantine E2E runs
 from `quarantine.yml` on a schedule or manual dispatch
 and is warn-only. Cross-browser navigation stability runs from
 `navigation-stability.yml` daily at 02:17 UTC and is also not a Release Gate
@@ -152,35 +152,36 @@ formatter installation.
 
 ## Release Gate parallelism
 
-The blocking Release Gate contains four mandatory jobs:
+The blocking Release Gate contains three mandatory jobs.
 
-- `quality`: documentation, localization, API contract, and typechecks via
-  `pnpm run check:phase`, followed by all repository builds via `pnpm run build`;
-- `coverage`: package floors, changed-line coverage, and the backend/auth
-  PostgreSQL integration cohorts;
-- `integration`: same-run exact-SHA validation of the JUnit and Cobertura
-  reports produced by `coverage`; and
-- `blocking-e2e`: the non-quarantined Playwright suite.
+- `quality` runs `pnpm run check:phase` and `pnpm run build`. The quality ratchet
+  runs ESLint and Pyright once, checks their exits, and enforces warning ceilings.
+- `coverage` enforces package and changed-line coverage floors, runs the backend
+  and auth PostgreSQL cohorts, and validates the same-run, exact-SHA reports.
+- `blocking-e2e` runs the non-quarantined Playwright suite.
 
 The integration tests used to run twice: once with coverage and again in the
 standalone integration job. In [run 42509931596](https://github.com/nirzaf/alphatradeportal/actions/runs/42509931596),
 both backend executions reported 1,608 passing tests. The coverage job's auth
 suite passed 153 tests, including the two integration files (59 tests) also
-invoked by the standalone job. The standalone job now validates checksum-bound
-evidence from the coverage job, preserving its required status check while
-removing the duplicate database execution. Local `pnpm run test:ci` retains its
-full verification sequence.
+invoked by the standalone job. A later release replaced the duplicate execution
+with a separate evidence verifier. The coverage job now verifies the same
+checksum-bound reports directly in its workspace, before archiving them.
 
 Every Docker-backed job uses a unique Compose project name and a workload
 sentinel. Teardown removes only that project's resources and deliberately
 leaves reusable images and BuildKit layers for the dedicated daemon's bounded
 daily maintenance. A failed job still fails the Release Gate. Coverage tests,
 integration-evidence validation, and Playwright tests remain strict.
-Failure-diagnostic uploads are best-effort, while the
-successful integration-evidence upload is required because the separate
-integration status check validates it. Incident evidence uploads keep their
-separate strict contract because those artifacts are part of the incident
-workflow's privacy and recovery handoff.
+Failure diagnostics and copies of already verified integration reports upload
+on a best-effort basis. Incident evidence uploads retain their strict contract
+as part of the incident workflow's privacy and recovery handoff.
+
+The coverage job runs up to two frontend workspaces at a time and defaults to
+two Vitest workers per workspace. Each workspace still writes its own report
+and enforces its coverage floors before the aggregate changed-line check.
+Backend and auth PostgreSQL coverage continue to run in separate disposable
+projects, in sequence.
 
 The parallel jobs are safe only while each executor has isolated workspace and
 Docker ownership. The current runner Compose topology provides one CI runner
@@ -188,6 +189,21 @@ and one dedicated Docker-in-Docker daemon. Do not scale it with Compose
 replicas or shared workspaces. Any additional executor needs a separate
 workspace, registration lifecycle, and isolated Docker daemon (or proven
 equivalent namespacing), plus CPU, memory, disk, and cleanup-capacity checks.
+
+### Measured Release Gate baseline — 2026-11-12
+
+Five successful releases before the evidence-verification change had a median
+38m49s Release Gate and 48m43s from workflow creation through Production CD.
+The jobs ran serially on the same `alphatrade-ci` runner. The latest sample was
+[run 43201758458](https://github.com/nirzaf/alphatradeportal/actions/runs/43201758458).
+
+| Job                                   | Five-run median |
+| ------------------------------------- | --------------: |
+| Coverage and changed-line gate        |          22m38s |
+| Blocking Playwright                   |          12m21s |
+| Release quality and build             |           3m56s |
+| Separate PostgreSQL evidence verifier |             14s |
+| Production CD                         |           7m39s |
 
 ### Measured Release Gate baseline — 2026-11-08
 
@@ -321,10 +337,10 @@ downgrading pnpm or by adding a redundant install at container startup.
 `Production CD` starts automatically when the completed upstream workflow is
 named `Release Gate`, its conclusion is `success`, its event is a `push`, its
 branch and `head_branch` are `main`, and the configured branch filter matches.
-During a GitHub push-trigger outage, an operator may manually dispatch
-Production CD with an exact SHA only after a successful manual Release Gate
-run exists for that same SHA on `main`. The deployment job validates the
-40-character SHA and queries GitHub for that successful gate before it runs.
+If automatic CD is unavailable, an operator may manually dispatch Production CD
+on `main` for the exact commit selected by that dispatch. The job validates the
+40-character SHA and checks GitHub for a successful Release Gate for that SHA
+on `main`, accepting either a push-triggered or manually dispatched run.
 
 The deployment job runs on `[self-hosted, linux, alphatrade-prod]` in the
 GitHub `production` environment. It fetches the selected exact SHA, verifies
@@ -367,10 +383,10 @@ release model above. AWS ingestion and recovery closure are documented in
 ## Reruns and release records
 
 - A workflow rerun must retain the same reviewed event SHA.
-- Manual CD recovery requires `gh workflow run cd.yml --ref main -f
-release_sha=<exact-sha>` after `gh workflow run release-gate.yml --ref main`
-  completes successfully for that SHA. It cannot deploy a SHA without a
-  successful matching Release Gate record.
+- For manual CD recovery, run `gh workflow run cd.yml --ref main -f
+release_sha=<exact-sha>` with the current `main` SHA. If that SHA has no
+  successful Release Gate run, qualify it with `gh workflow run release-gate.yml --ref main`
+  first and wait for the exact SHA to pass.
 - If source changes are required, create a new commit, rerun the local release
   gate, and push the new commit to `main`.
 - Never rewrite `.deployed-commit` or modify live source to bypass CD.

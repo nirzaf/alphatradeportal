@@ -188,10 +188,10 @@ pnpm run test:operational
 ```
 
 The source-controlled `Release Gate` workflow runs on pushes to `main` and
-manual dispatch. Its quality/build, coverage, PostgreSQL integration evidence,
-and blocking Playwright E2E jobs are all required. Coverage executes the backend
-and auth PostgreSQL cohorts once; the integration job validates the coverage
-job's same-run exact-SHA JUnit and Cobertura evidence. Docker-backed jobs use
+manual dispatch. Its quality/build, coverage, and blocking Playwright E2E jobs
+are required. Coverage executes the backend and auth PostgreSQL cohorts once
+and validates the same-run exact-SHA JUnit and Cobertura evidence before
+archiving the reports. Docker-backed jobs use
 isolated Compose project names, and every blocking check must succeed.
 Production CD still waits for the successful push-triggered workflow. Browser
 E2E is also the documented local pre-release check; the local command is
@@ -199,9 +199,9 @@ E2E is also the documented local pre-release check; the local command is
 
 The coverage job runs backend integration coverage on its Compose service
 network and copies the measured coverage and JUnit reports back with `docker cp`;
-it does not depend on a host-published database port. The integration evidence
-job validates source SHA, checksums, passing tests, and measured coverage without
-starting a second database suite. Auth coverage uses
+it does not depend on a host-published database port. The coverage job validates
+source SHA, checksums, passing tests, and measured coverage in the same workspace.
+Auth coverage uses
 `scripts/run-auth-coverage.sh` with its own disposable project and DB/migration
 services, and retrieves reports the same way. Report roots are validated and
 rebased without rewriting measured hits; failures remain blocking. Cleanup is
@@ -224,13 +224,12 @@ with two retries). It is a stability signal for the URL-authoritative
 navigation contract and is not a Release Gate job, so it cannot authorize
 production deployment.
 
-If GitHub receives a `main` push but does not create the expected push
-workflow run, an operator can dispatch Production CD manually with
-`release_sha=<exact-sha>`. The production job validates the SHA format and
-requires GitHub to report a successful manual Release Gate for that exact SHA
-on `main`; no un-gated manual deployment is permitted.
+For manual Production CD recovery, use `--ref main` and the exact SHA selected
+by that dispatch. The job accepts an existing successful Release Gate for that
+SHA on `main`. See [GitHub CI/CD operations](./GITHUB_CI_CD_OPERATIONS.md#reruns-and-release-records)
+for dispatch and recovery commands.
 
-## Legacy production CD trigger
+## Production CD trigger
 
 [`cd.yml`](../.github/workflows/cd.yml) uses `workflow_run` with upstream
 workflow `Release Gate`, type `completed`, branch `main`, required conclusion

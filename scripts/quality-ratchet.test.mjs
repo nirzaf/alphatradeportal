@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { compareQualitySnapshots, compareSnapshot } from "./check-quality-ratchet.mjs";
+import {
+  compareQualitySnapshots,
+  compareSnapshot,
+  parseQualityToolResult,
+} from "./check-quality-ratchet.mjs";
 
 const snapshot = (warningCount, warningEntries = {}) => ({
   warningCount,
@@ -52,6 +56,26 @@ describe("quality warning ratchet", () => {
     ]);
   });
 
+  it("rejects failed analyzers even when their JSON contains no errors", () => {
+    assert.throws(
+      () => parseQualityToolResult("ESLint", { status: 2, stdout: "[]" }),
+      /ESLint failed/,
+    );
+    assert.throws(
+      () =>
+        parseQualityToolResult("Pyright", {
+          status: null,
+          signal: "SIGTERM",
+          stdout: '{"generalDiagnostics":[]}',
+        }),
+      /SIGTERM/,
+    );
+    assert.throws(
+      () => parseQualityToolResult("Pyright", { status: 0, stdout: "{}" }),
+      /invalid diagnostic report/,
+    );
+  });
+
   it("rejects warning debt in a previously clean file and accepts reductions", () => {
     const baseline = snapshot(2, { "src/a.ts::rule-a": 2 });
     const cleanFileWarning = snapshot(1, { "src/new.ts::rule-b": 1 });
@@ -72,5 +96,9 @@ describe("quality warning ratchet", () => {
     const packageManifest = JSON.parse(readFileSync("package.json", "utf8"));
     assert.equal(packageManifest.scripts["lint:ts"], "node scripts/lint-ts.mjs");
     assert.equal(/--max-warnings(?:=|\s)/.test(packageManifest.scripts["lint:ts"]), false);
+    const phase = packageManifest.scripts["check:phase"].split(" && ");
+    assert.ok(phase.includes("pnpm run check:quality-ratchet"));
+    assert.ok(!phase.includes("pnpm run lint:ts"));
+    assert.ok(!phase.includes("pnpm run typecheck:py"));
   });
 });

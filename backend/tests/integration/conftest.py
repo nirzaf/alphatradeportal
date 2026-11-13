@@ -90,13 +90,13 @@ async def reset_database(monkeypatch):
                 ),
                 {"key": "system_" + persona, "name": "default " + persona, "persona": persona},
             )
-            for code in sorted(grants):
-                await connection.execute(
-                    text(
-                        "INSERT INTO access_role_permissions(access_role_id,permission_code) VALUES (:role,:code)"
-                    ),
-                    {"role": role_id, "code": code},
-                )
+            await connection.execute(
+                text(
+                    "INSERT INTO access_role_permissions(access_role_id,permission_code) "
+                    "SELECT :role, code FROM unnest(CAST(:codes AS text[])) AS grants(code)"
+                ),
+                {"role": role_id, "codes": sorted(grants)},
+            )
         await connection.execute(
             text("""
             INSERT INTO portal_users (business_name,contact_name,email,auth_user_id,role,status,language_preference)

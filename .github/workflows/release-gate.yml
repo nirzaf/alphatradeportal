@@ -117,16 +117,17 @@ jobs:
         env:
           TEST_INTEGRATION_COVERAGE: "true"
         run: pnpm run test:coverage
-      - name: Prepare exact-SHA PostgreSQL integration evidence
-        if: success()
+      - name: Verify exact-SHA PostgreSQL integration evidence
         run: |
           evidence_dir=test-artifacts/coverage
           test -s "$evidence_dir/backend-integration.xml"
           test -s "$evidence_dir/backend-integration-junit.xml"
           printf '%s\n' "$GITHUB_SHA" > "$evidence_dir/source-sha.txt"
           (cd "$evidence_dir" && sha256sum backend-integration.xml backend-integration-junit.xml > SHA256SUMS)
-      - name: Upload PostgreSQL integration evidence
+          python3 scripts/verify-integration-evidence.py --directory "$evidence_dir" --expected-sha "$GITHUB_SHA"
+      - name: Archive verified PostgreSQL integration evidence
         if: success()
+        continue-on-error: true
         uses: actions/upload-artifact@v6
         with:
           name: release-integration-evidence-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
@@ -156,45 +157,6 @@ jobs:
             backend/coverage.json
             **/coverage/cobertura-coverage.xml
             test-artifacts/coverage/
-
-  integration:
-    name: PostgreSQL integration gate
-    needs: coverage
-    runs-on: [self-hosted, linux, alphatrade-ci]
-    timeout-minutes: 10
-    steps:
-      - name: Clean workspace
-        run: |
-          if [ -d .git ]; then
-            git reset --hard HEAD
-            git clean -ffdx
-          fi
-      - name: Fetch exact source commit
-        run: |
-          if [ ! -d .git ]; then
-            git init
-            git remote add origin "https://github.com/${{ github.repository }}.git"
-          else
-            git remote set-url origin "https://github.com/${{ github.repository }}.git"
-          fi
-          git fetch --no-tags --depth=1 "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "${GITHUB_SHA}"
-          git checkout --detach "${GITHUB_SHA}"
-          test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
-      - name: Download same-run integration evidence
-        uses: actions/download-artifact@v6
-        with:
-          name: release-integration-evidence-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
-          path: test-artifacts/integration-evidence/
-      - name: Verify PostgreSQL test results and coverage evidence
-        run: >-
-          python3 scripts/verify-integration-evidence.py
-          --directory test-artifacts/integration-evidence
-          --expected-sha "$GITHUB_SHA"
-      - name: Remove verification workspace state
-        if: always()
-        run: |
-          rm -f .env .env.ci .env.test || true
-          if [ -d .git ]; then git clean -ffdx; fi
 
   blocking-e2e:
     name: Blocking Playwright gate
