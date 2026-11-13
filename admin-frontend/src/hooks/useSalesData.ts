@@ -58,12 +58,58 @@ export function useSalesQuery<T>(
   const denied = query.error instanceof RequestError && [401, 403].includes(query.error.status);
   return { ...query, data: allowed && !denied ? query.data : undefined, allowed, denied };
 }
+const salesRejectionCodes: Partial<Record<string, TranslationKey>> = {
+  SALES_RECIPIENT_INELIGIBLE: "salesEligibleOwner",
+  SALES_TARGET_EXISTS: "salesTargetExists",
+  SALES_TARGET_PERIOD_CLOSED: "salesClosed",
+  REPORT_PERIOD_INVALID: "salesTargetPeriodInvalid",
+  REPORT_PERIOD_TOO_LARGE: "salesTargetPeriodTooFar",
+  SALES_TARGET_GOAL_REQUIRED: "salesGoalInvalid",
+  SALES_TARGET_STATUS_INVALID: "salesTargetStatusInvalid",
+  SALES_ATTRIBUTION_LOCKED: "salesFrozen",
+  ORDER_LINE_MISMATCH: "salesAdjustmentLineInvalid",
+  CURRENCY_MISMATCH: "salesAdjustmentCurrencyInvalid",
+  CLAIM_NOT_APPROVED_FOR_ORDER: "salesAdjustmentClaimInvalid",
+  FULFILLMENT_UNKNOWN: "salesAdjustmentFulfillmentUnknown",
+  ORDER_NOT_DELIVERED: "salesAdjustmentDeliveredOnly",
+  SALES_ADJUSTMENT_LIMIT_EXCEEDED: "salesAdjustmentLimitExceeded",
+  SALES_ADJUSTMENT_ALREADY_REVERSED: "salesAdjustmentAlreadyReversed",
+  REVERSAL_OF_REVERSAL_FORBIDDEN: "salesAdjustmentReversalInvalid",
+  SALES_OPERATION_CONFLICT: "salesOperationConflict",
+};
+
+const salesRejectedFields: Partial<Record<string, TranslationKey>> = {
+  user_id: "salesEligibleOwner",
+  sales_owner_id: "salesEligibleOwner",
+  expected_version: "salesConflict",
+  period_kind: "salesTargetPeriodInvalid",
+  period_start: "salesTargetPeriodInvalid",
+  value_target: "salesTargetValueInvalid",
+  quantity_target_pieces: "salesTargetPiecesInvalid",
+  target_status: "salesTargetStatusInvalid",
+  reason: "salesReasonInvalid",
+  reason_code: "salesAdjustmentReasonInvalid",
+  order_item_id: "salesAdjustmentLineInvalid",
+  selling_units_reduction: "salesAdjustmentUnitsInvalid",
+  value_reduction: "salesAdjustmentValueInvalid",
+  currency: "salesAdjustmentCurrencyInvalid",
+  claim_id: "salesAdjustmentClaimInvalid",
+  external_reference: "salesAdjustmentReferenceInvalid",
+};
+
 export function salesErrorKey(error: unknown): TranslationKey {
   if (error instanceof RequestError) {
-    if (error.status === 409) return "salesConflict";
-    if (error.status === 413) return "salesExportLarge";
     if (error.status === 401 || error.status === 403) return "accessForbidden";
-    if (error.status === 422) return "salesActionRejected";
+    if (error.code && Object.hasOwn(salesRejectionCodes, error.code))
+      return salesRejectionCodes[error.code]!;
+    if (error.status === 409) return "salesConflict";
+    if (error.status === 404) return "salesMutationMissing";
+    if (error.status === 422) {
+      for (const { field } of error.fieldErrors) {
+        if (Object.hasOwn(salesRejectedFields, field)) return salesRejectedFields[field]!;
+      }
+      return "salesActionRejected";
+    }
   }
   return "salesUnknownOutcome";
 }
@@ -121,8 +167,8 @@ export function useSalesCommand(errorKey = salesErrorKey, scope = "") {
     try {
       const data = await action(controller.signal);
       if (controller.signal.aborted || current.current !== context) return;
-      if (invalidate) await client.invalidateQueries({ queryKey: salesKeys.all });
-      if (!controller.signal.aborted && current.current === context) onSuccess?.(data);
+      if (invalidate) void client.invalidateQueries({ queryKey: salesKeys.all });
+      onSuccess?.(data);
     } catch (cause) {
       if (!controller.signal.aborted && current.current === context)
         setState({ context, pending: false, error: errorKey(cause) });

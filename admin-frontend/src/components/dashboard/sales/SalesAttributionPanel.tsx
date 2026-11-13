@@ -34,6 +34,7 @@ export function BuyerSalesOwner({
   const { t } = useLanguage();
   const access = useSalesAccess();
   const [open, setOpen] = useState(false);
+  const [saved, setSaved] = useState(false);
   if (!access.canAll("reports.read", "buyers.read")) return null;
   return (
     <>
@@ -44,6 +45,7 @@ export function BuyerSalesOwner({
       >
         {t("salesOwnerEdit")}
       </button>
+      {saved && <p role="status">{t("salesBuyerOwnerSaved")}</p>}
       {open && !onOpen && (
         <OwnerDialog
           key={access.context}
@@ -51,6 +53,7 @@ export function BuyerSalesOwner({
           id={buyerId}
           onDirtyChange={onDirtyChange}
           onClose={() => setOpen(false)}
+          onSaved={() => setSaved(true)}
         />
       )}
     </>
@@ -59,10 +62,12 @@ export function BuyerSalesOwner({
 export function BuyerSalesOwnerDialog({
   buyerId,
   onClose,
+  onSaved,
   onDirtyChange,
 }: {
   buyerId: number;
   onClose: () => void;
+  onSaved: () => void;
   onDirtyChange?: (dirty: boolean) => void;
 }) {
   const access = useSalesAccess();
@@ -73,6 +78,7 @@ export function BuyerSalesOwnerDialog({
       kind="buyer"
       id={buyerId}
       onClose={onClose}
+      onSaved={onSaved}
       onDirtyChange={onDirtyChange}
     />
   );
@@ -86,7 +92,13 @@ export default function SalesAttributionPanel({
 }) {
   const access = useSalesAccess();
   if (!access.canAll("reports.read", "orders.read")) return null;
-  return <OrderAttribution key={access.context} orderId={orderId} onDirtyChange={onDirtyChange} />;
+  return (
+    <OrderAttribution
+      key={`${access.context}:${orderId}`}
+      orderId={orderId}
+      onDirtyChange={onDirtyChange}
+    />
+  );
 }
 function OrderAttribution({
   orderId,
@@ -98,6 +110,7 @@ function OrderAttribution({
   const { t } = useLanguage();
   const access = useSalesAccess();
   const [open, setOpen] = useState(false);
+  const [saved, setSaved] = useState(false);
   const query = useSalesQuery(
     "order-attribution",
     { orderId },
@@ -112,6 +125,7 @@ function OrderAttribution({
   return (
     <section className={cardClass} aria-label={t("salesAttribution")}>
       <h2 className="font-bold">{t("salesAttribution")}</h2>
+      {saved && <p role="status">{t("salesOrderOwnerSaved")}</p>}
       {query.isPending && <p role="status">{t("loading")}</p>}
       {query.isError && (
         <>
@@ -165,6 +179,7 @@ function OrderAttribution({
           id={orderId}
           onDirtyChange={onDirtyChange}
           onClose={() => setOpen(false)}
+          onSaved={() => setSaved(true)}
         />
       )}
     </section>
@@ -174,12 +189,14 @@ function OwnerDialog({
   kind,
   id,
   onClose,
+  onSaved,
   onDirtyChange,
 }: {
   onDirtyChange?: (dirty: boolean) => void;
   kind: "buyer" | "order";
   id: number;
   onClose: () => void;
+  onSaved: () => void;
 }) {
   const { t } = useLanguage();
   const query = useSalesQuery<BuyerOwner | Attribution>(
@@ -198,10 +215,13 @@ function OwnerDialog({
           id={id}
           onDirtyChange={onDirtyChange}
           initial={query.data}
-          onClose={onClose}
+          onSaved={() => {
+            onSaved();
+            onClose();
+          }}
           reload={async () => {
             const result = await query.refetch();
-            return result.data;
+            return result.isError ? undefined : result.data;
           }}
         />
       )}
@@ -212,7 +232,7 @@ function OwnerForm({
   kind,
   id,
   initial,
-  onClose,
+  onSaved,
   reload,
   onDirtyChange,
 }: {
@@ -220,7 +240,7 @@ function OwnerForm({
   kind: "buyer" | "order";
   id: number;
   initial: BuyerOwner | Attribution;
-  onClose: () => void;
+  onSaved: () => void;
   reload: () => Promise<BuyerOwner | Attribution | undefined>;
 }) {
   const { t } = useLanguage();
@@ -229,8 +249,11 @@ function OwnerForm({
   const [data, setData] = useState(initial);
   const [owner, setOwner] = useState(String(initial.sales_owner_id ?? ""));
   const [reason, setReason] = useState("");
+  const [reasonInvalid, setReasonInvalid] = useState(false);
+  const reasonError = reasonInvalid || command.error === "salesReasonInvalid";
+  const ownerError = command.error === "salesEligibleOwner";
   useSalesDirty(
-    !!reason || owner !== String(initial.sales_owner_id ?? "") || command.pending,
+    !!reason || owner !== String(data.sales_owner_id ?? "") || command.pending,
     onDirtyChange,
   );
   const version =
@@ -241,9 +264,15 @@ function OwnerForm({
   return (
     <form
       className="space-y-4"
+      noValidate
       onSubmit={(e) => {
         e.preventDefault();
-        if (reason.trim().length < 10) return;
+        if (!editable) return;
+        command.clearError();
+        if (reason.trim().length < 10 || reason.trim().length > 500) {
+          setReasonInvalid(true);
+          return;
+        }
         const body = {
           sales_owner_id: owner ? Number(owner) : null,
           expected_version: version,
@@ -253,7 +282,7 @@ function OwnerForm({
           "sales.attribution.manage",
           (signal) =>
             kind === "buyer" ? setBuyerOwner(id, body, signal) : setAttribution(id, body, signal),
-          onClose,
+          onSaved,
         );
       }}
     >
@@ -271,19 +300,34 @@ function OwnerForm({
         }
         className="space-y-3"
       >
-        <StaffPicker value={owner} onChange={setOwner} assignable />
-        <ReasonField value={reason} onChange={setReason} />
+        <StaffPicker
+          value={owner}
+          onChange={(value) => {
+            setOwner(value);
+            command.clearError();
+          }}
+          assignable
+          error={ownerError ? "salesEligibleOwner" : undefined}
+        />
+        <ReasonField
+          value={reason}
+          onChange={(value) => {
+            setReason(value);
+            setReasonInvalid(false);
+            command.clearError();
+          }}
+          error={reasonError ? "salesReasonInvalid" : undefined}
+        />
         <AsyncButton
           className={buttonClass}
           type="submit"
           pending={command.pending}
           pendingLabel={t("saving")}
-          disabled={reason.trim().length < 10}
         >
           {t("saveChanges")}
         </AsyncButton>
       </fieldset>
-      <SalesError message={command.error} />
+      <SalesError message={ownerError || reasonError ? null : command.error} />
       <button
         className={buttonClass}
         type="button"

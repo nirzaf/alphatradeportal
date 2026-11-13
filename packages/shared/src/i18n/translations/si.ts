@@ -2708,6 +2708,42 @@ export const si = {
   salesExportDenied: "මෙම අපනයනයට ප්‍රවේශය නැත. විකුණුම් අපනයන අවසර පරීක්ෂා කරන්න.",
   salesExportFailed: "විකුණුම් CSV ගොනුව බාගත කළ නොහැකි විය. නැවත අපනයනය කරන්න.",
   salesReportFiltersRejected: "වාර්තා පෙරහන් ප්‍රතික්ෂේප විය. තේරීම පරීක්ෂා කර නැවත උත්සාහ කරන්න.",
+  salesEligibleOwner: "සුදුසු සක්‍රිය විකුණුම්කරුවෙකු තෝරන්න.",
+  salesTargetExists:
+    "මෙම විකුණුම්කරුට තෝරාගත් කාලයට දැනටමත් ඉලක්කයක් ඇත. එය විවෘත කර පරීක්ෂා කරන්න.",
+  salesTargetPeriodInvalid:
+    "සතිපතා ඉලක්කයට සඳුදා දිනයත් මාසික ඉලක්කයට මාසයේ පළමු දිනයත් භාවිත කරන්න.",
+  salesTargetValueInvalid: "දශම ස්ථාන දෙකක් දක්වා ධන අගයක් ඇතුළත් කරන්න.",
+  salesTargetPeriodTooFar: "ඉදිරි දින 366 ඇතුළත ඉලක්කය ආරම්භ වන දිනයක් තෝරන්න.",
+  salesTargetPiecesInvalid: "1 සිට 2,147,483,647 දක්වා පූර්ණ කැබලි ඉලක්කයක් ඇතුළත් කරන්න.",
+  salesTargetStatusInvalid: "වත්මන් කාලයට අවසර ඇති ඉලක්ක තත්ත්වයක් තෝරන්න.",
+  salesReasonInvalid: "අක්ෂර 10 සිට 500 දක්වා හේතුවක් ඇතුළත් කරන්න.",
+  salesAdjustmentLineInvalid: "මෙම ඇණවුමෙන් පේළියක් තෝරන්න.",
+  salesAdjustmentUnitsInvalid: "ආපසු ලැබුණු විකුණුම් ඒකක ගණන ධන පූර්ණ සංඛ්‍යාවක් ලෙස ඇතුළත් කරන්න.",
+  salesAdjustmentValueInvalid:
+    "දශම ස්ථාන දෙකක් දක්වා අඩු කිරීමක් ඇතුළත් කරන්න. වටිනාකම් බැර කිරීම ශූන්‍යයට වඩා වැඩි විය යුතුය.",
+  salesAdjustmentCurrencyInvalid:
+    "මුල් ඇණවුමේ මුදල් ඒකකය භාවිත කරන්න. නැවත උත්සාහ කිරීමට පෙර ඇණවුම යාවත්කාලීන කරන්න.",
+  salesAdjustmentClaimInvalid: "මෙම ඇණවුමට අනුමත හිමිකම් ඉල්ලීමක් භාවිත කරන්න.",
+  salesAdjustmentReasonInvalid: "වලංගු අඩු කිරීමේ හේතු වර්ගයක් තෝරන්න.",
+  salesAdjustmentReferenceInvalid: "යොමුව සඳහා අක්ෂර 120 දක්වා භාවිත කරන්න.",
+  salesAdjustmentFulfillmentUnknown:
+    "මෙම පේළියේ ඉටුකිරීමේ අගයන් තහවුරු වී නැත. අඩු කිරීමක් සටහන් කිරීමට පෙර ඇණවුම පරීක්ෂා කරන්න.",
+  salesAdjustmentDeliveredOnly:
+    "විකුණුම් අඩු කිරීම් සහ ආපසු හැරවීම් සඳහා භාර දුන් ඇණවුමක් අවශ්‍යයි.",
+  salesAdjustmentLimitExceeded:
+    "අඩු කිරීම ඉතිරි වටිනාකම හෝ ප්‍රමාණය ඉක්මවයි. ඇණවුම් පේළිය යාවත්කාලීන කර සීමා පරීක්ෂා කරන්න.",
+  salesAdjustmentAlreadyReversed: "මෙම අඩු කිරීම දැනටමත් ආපසු හරවා ඇත. ඉතිහාසය යාවත්කාලීන කරන්න.",
+  salesAdjustmentReversalInvalid: "ආපසු හැරවීමට මුල් අඩු කිරීමක් තෝරන්න.",
+  salesOperationConflict:
+    "මෙම ඉල්ලීම නැවත භාවිත කළ නොහැක. තවත් ක්‍රියාවකට පෙර වත්මන් වාර්තාව යාවත්කාලීන කරන්න.",
+  salesMutationMissing: "විකුණුම් වාර්තාව ලබාගත නොහැක. ඉදිරියට යාමට පෙර නැවත පූරණය කරන්න.",
+  salesTargetCreated: "විකුණුම් ඉලක්කය සෑදිණි.",
+  salesTargetAmended: "විකුණුම් ඉලක්කය සංශෝධනය විය.",
+  salesBuyerOwnerSaved: "අනාගත ගැනුම්කරු ඇණවුම් සඳහා විකුණුම් භාරකරු සුරැකිණි.",
+  salesOrderOwnerSaved: "ඇණවුමේ විකුණුම් බැර කිරීම යාවත්කාලීන විය.",
+  salesAdjustmentSaved: "විකුණුම් අඩු කිරීම සටහන් විය.",
+  salesReversalSaved: "විකුණුම් අඩු කිරීම ආපසු හැරිණි.",
   salesTargetEmpty: "මෙම කාලයට සකසා නැත.",
   salesWeekly: "සතිපතා",
   salesMonthly: "මාසික",

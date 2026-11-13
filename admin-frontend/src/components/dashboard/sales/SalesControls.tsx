@@ -14,14 +14,33 @@ export const controlClass =
 export const buttonClass =
   "min-h-11 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-ink hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-50";
 export const cardClass = "rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 space-y-3";
-export function Field({ label, children }: { label: string; children: ReactNode }) {
+export function Field({
+  label,
+  children,
+  error,
+}: {
+  label: string;
+  children: ReactNode;
+  error?: TranslationKey;
+}) {
   const id = useId();
   return (
     <div className="flex min-w-0 flex-col gap-1 text-sm font-semibold text-slate-700">
       <label htmlFor={id}>{label}</label>
       {isValidElement(children)
-        ? cloneElement(children as ReactElement<{ id?: string }>, { id })
+        ? cloneElement(
+            children as ReactElement<{
+              id?: string;
+              "aria-invalid"?: boolean;
+              "aria-describedby"?: string;
+            }>,
+            {
+              id,
+              ...(error ? { "aria-invalid": true, "aria-describedby": `${id}-error` } : {}),
+            },
+          )
         : children}
+      <SalesError id={`${id}-error`} message={error} />
     </div>
   );
 }
@@ -47,15 +66,17 @@ export function ReasonField({
   value,
   onChange,
   disabled,
+  error,
 }: {
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
+  error?: TranslationKey;
 }) {
   const { t } = useLanguage();
   const id = useId();
   return (
-    <Field label={t("salesReason")}>
+    <Field label={t("salesReason")} error={error}>
       <textarea
         id={id}
         value={value}
@@ -76,12 +97,14 @@ export function StaffPicker({
   assignable = false,
   allowEmpty = true,
   label,
+  error,
 }: {
   value: string;
   onChange: (value: string) => void;
   assignable?: boolean;
   allowEmpty?: boolean;
   label?: string;
+  error?: TranslationKey;
 }) {
   const { t } = useLanguage();
   const [search, setSearch] = useState("");
@@ -104,7 +127,7 @@ export function StaffPicker({
           type="search"
         />
       </Field>
-      <Field label={label ?? t("salesOwner")}>
+      <Field label={label ?? t("salesOwner")} error={error}>
         <select
           className={controlClass}
           value={value}

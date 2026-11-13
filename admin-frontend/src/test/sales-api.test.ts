@@ -22,6 +22,38 @@ describe("owning sales client", () => {
       "salesActionRejected",
     );
   });
+  it.each([
+    [422, "REPORT_PERIOD_TOO_LARGE", "salesTargetPeriodTooFar"],
+    [422, "SALES_RECIPIENT_INELIGIBLE", "salesEligibleOwner"],
+    [409, "SALES_TARGET_EXISTS", "salesTargetExists"],
+    [409, "SALES_TARGET_PERIOD_CLOSED", "salesClosed"],
+    [409, "SALES_ATTRIBUTION_LOCKED", "salesFrozen"],
+    [409, "SALES_ATTRIBUTION_VERSION_CONFLICT", "salesConflict"],
+    [422, "ORDER_LINE_MISMATCH", "salesAdjustmentLineInvalid"],
+    [409, "FULFILLMENT_UNKNOWN", "salesAdjustmentFulfillmentUnknown"],
+    [409, "SALES_ADJUSTMENT_LIMIT_EXCEEDED", "salesAdjustmentLimitExceeded"],
+    [409, "SALES_ADJUSTMENT_ALREADY_REVERSED", "salesAdjustmentAlreadyReversed"],
+    [409, "SALES_OPERATION_CONFLICT", "salesOperationConflict"],
+    [404, "SALES_TARGET_NOT_FOUND", "salesMutationMissing"],
+    [403, "INSUFFICIENT_PERMISSION", "accessForbidden"],
+    [408, null, "salesUnknownOutcome"],
+  ])("classifies an authoritative HTTP %s %s sales response", (status, code, key) => {
+    expect(salesErrorKey(new RequestError("Private details", status, code))).toBe(key);
+  });
+  it.each([
+    ["reason", "salesReasonInvalid"],
+    ["period_start", "salesTargetPeriodInvalid"],
+    ["value_target", "salesTargetValueInvalid"],
+    ["value_reduction", "salesAdjustmentValueInvalid"],
+    ["selling_units_reduction", "salesAdjustmentUnitsInvalid"],
+    ["__proto__", "salesActionRejected"],
+  ])("maps only a known sales mutation field %s", (field, key) => {
+    expect(
+      salesErrorKey(
+        new RequestError("Private details", 422, "VALIDATION_ERROR", { errors: [{ field }] }),
+      ),
+    ).toBe(key);
+  });
   it("uses repeated status filters and signals without numeric conversion", () => {
     const signal = new AbortController().signal;
     const f = readSalesQuery(

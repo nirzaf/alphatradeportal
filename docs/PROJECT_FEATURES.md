@@ -1278,6 +1278,10 @@ Admin Sales reports (UX-044) distinguish invalid filters, unavailable reads,
 empty results and CSV download failures. The export explains permission and
 size limits and discards files from an obsolete selection.
 
+Admin Sales commands (UX-045) explain rejected targets, attribution and report
+reductions beside the relevant fields or lifecycle controls. Confirmed results
+remain visible when a later report refresh fails.
+
 Admin stock receipts (UX-038) show field-specific quantity, reference, reason
 and destination feedback, explain inventory initialization and stale previews,
 and retain the original command after an unconfirmed write. The preview and
@@ -1956,6 +1960,8 @@ provider outages do not break ordering.
 Admin Sales report filters and CSV feedback are owned by `sales/SalesSection.tsx`
 and `useSalesData.ts`. The reporting API and export limits are documented in
 [Reporting & Sales Targets](./REPORTING_SALES_TARGETS.md#controlled-csv-export).
+`TargetsTab.tsx`, `SalesAttributionPanel.tsx` and `SalesAdjustmentsPanel.tsx`
+own their mutation feedback and use the shared sales command state.
 
 OTP send/verify feedback and cooldown ownership: `packages/shared/src/auth/otp-feedback.ts`, `packages/shared/src/api/request-error.ts`, and `packages/shared/src/auth/auth-client.ts`; Buyer consumers are `buyers-frontend/src/components/auth/LoginScreen.tsx`, `PhoneEnrollmentScreen.tsx`, and `packages/shared/src/components/common/ProfileModal.tsx`; Admin and Super Admin use `admin-frontend/src/components/auth/AdminEmailOtpScreen.tsx` and the email OTP gate in `super-admin-frontend/src/App.tsx`. The auth service returns the one-minute resend interval and a `Retry-After` header on throttling. Localized UI states never render raw provider errors or claim delivery based only on request acceptance.
 

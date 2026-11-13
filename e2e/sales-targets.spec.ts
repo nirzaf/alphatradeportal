@@ -123,6 +123,7 @@ test("@regression Sales manager assigns a future-order owner, delivers an order,
     await ownerDialog.getByRole("button", { name: "Save changes" }).click();
     expect((await assigned).ok()).toBeTruthy();
     await expect(ownerDialog).toHaveCount(0);
+    await expect(page.getByText("Sales owner saved for future Buyer orders.")).toBeVisible();
     console.info("Group2: create and deliver attributed order");
     const products = await command<Schema["CatalogPageResponse"]>(
       buyerPage,
