@@ -155,7 +155,9 @@ describe("promotion workflow", () => {
     const dialog = await screen.findByRole("dialog", { name: "Confirm campaign audience" });
     const confirm = within(dialog).getByRole("button", { name: "Broadcast to selected Buyers" });
     fireEvent.click(confirm);
-    expect((await screen.findByRole("alert")).textContent).toContain("Network response lost");
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "The promotion result is unconfirmed",
+    );
     await waitFor(() => expect(mocks.broadcast).toHaveBeenCalledTimes(1));
     const storedIntent = window.sessionStorage.getItem("atc:admin:promotion-broadcast:1");
     expect(storedIntent).not.toBeNull();
@@ -302,10 +304,73 @@ describe("promotion workflow", () => {
     expect((saveButton as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(saveButton);
 
-    expect((await screen.findByRole("alert")).textContent).toContain(
-      "Enter valid audience criteria",
+    const error = await screen.findByRole("alert");
+    expect(error.textContent).toContain("Enter a whole number of days from 1 to 3,650.");
+    expect(screen.getByLabelText("Purchased within days").getAttribute("aria-describedby")).toBe(
+      error.id,
     );
     expect(mocks.create).not.toHaveBeenCalled();
+  });
+
+  it("keeps a confirmed revision selected when refreshing promotion data fails", async () => {
+    mocks.promotions
+      .mockResolvedValueOnce({ revisions: [], schedules: [], scheduleVersion: 0 })
+      .mockRejectedValueOnce(new Error("Private promotion directory error"));
+    const created = { ...approvedRevision, status: "draft", createdBy: "1" };
+    mocks.create.mockResolvedValueOnce(created);
+    renderWorkflow();
+    const save = await screen.findByRole("button", { name: "Save new revision" });
+    fireEvent.click(save);
+    const english = screen.getByLabelText("English caption");
+    expect(english.getAttribute("aria-invalid")).toBe("true");
+    fireEvent.change(english, { target: { value: created.captionEn } });
+    fireEvent.change(screen.getByLabelText("Tamil caption"), {
+      target: { value: created.captionTa },
+    });
+    fireEvent.change(screen.getByLabelText("Sinhala caption"), {
+      target: { value: created.captionSi },
+    });
+    fireEvent.click(save);
+    const reason = screen.getByLabelText("Reason for this action");
+    expect(reason.getAttribute("aria-invalid")).toBe("true");
+    expect(mocks.create).not.toHaveBeenCalled();
+    fireEvent.change(reason, { target: { value: "Prepare the promotion draft" } });
+    fireEvent.click(save);
+    await screen.findByText("A new immutable promotion revision was saved.");
+    expect(
+      screen.getByText("Could not refresh promotions and eligible products. Try again."),
+    ).toBeTruthy();
+    expect(screen.queryByText("Private promotion directory error")).toBeNull();
+    expect(screen.getByRole("button", { name: "Submit for review" })).toBeTruthy();
+  });
+
+  it("associates invalid schedule dates and names a server overlap", async () => {
+    mocks.schedule.mockRejectedValueOnce(
+      new RequestError("Private schedule", 409, "PROMOTION_SCHEDULE_OVERLAP"),
+    );
+    renderWorkflow();
+    const schedule = await screen.findByRole("button", { name: "Schedule approved revision" });
+    await waitFor(() => expect(schedule).toHaveProperty("disabled", false));
+    fireEvent.change(screen.getByLabelText("Reason for this action"), {
+      target: { value: "Schedule the reviewed promotion" },
+    });
+    const start = screen.getByLabelText("Starts at");
+    const end = screen.getByLabelText("Ends at");
+    fireEvent.change(start, { target: { value: "" } });
+    fireEvent.click(schedule);
+    expect(start.getAttribute("aria-invalid")).toBe("true");
+    fireEvent.change(start, { target: { value: "2026-11-16T10:00" } });
+    fireEvent.change(end, { target: { value: "2026-11-16T09:00" } });
+    fireEvent.click(schedule);
+    expect(end.getAttribute("aria-invalid")).toBe("true");
+    expect(mocks.schedule).not.toHaveBeenCalled();
+    fireEvent.change(end, { target: { value: "2026-11-16T11:00" } });
+    fireEvent.click(schedule);
+    await screen.findByText("This window overlaps an active promotion. Choose a different time.");
+    expect(mocks.schedule.mock.calls[0][0]).toMatchObject({
+      startsAt: "2026-11-16T04:30:00.000Z",
+      endsAt: "2026-11-16T05:30:00.000Z",
+    });
   });
 
   it("keeps approved revision criteria immutable in the authoring form", async () => {
@@ -481,7 +546,9 @@ describe("promotion workflow", () => {
       target: { value: "Create an approved product promotion" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Save new revision" }));
-    expect((await screen.findByRole("alert")).textContent).toContain("Network response lost");
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "The promotion result is unconfirmed",
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Save new revision" }));
     await waitFor(() => {
