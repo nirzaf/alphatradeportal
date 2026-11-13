@@ -1,4 +1,23 @@
 export const en = {
+  promotionReadFailed: "Could not refresh promotions and eligible products. Try again.",
+  promotionAudienceDaysInvalid: "Enter a whole number of days from 1 to 3,650.",
+  promotionCaptionInvalid: "Enter a caption of 1 to 500 characters for this language.",
+  promotionReasonInvalid: "Enter a reason of 10 to 500 characters for this action.",
+  promotionProductUnavailable: "Choose an active product with a catalog image.",
+  promotionRevisionChanged:
+    "This revision is no longer current for this action. Review the latest revision and status.",
+  promotionScheduleChanged:
+    "The schedule changed. Review its latest dates before submitting again.",
+  promotionScheduleOverlap: "This window overlaps an active promotion. Choose a different time.",
+  promotionScheduleFuture: "Choose a future start date and time.",
+  promotionScheduleStartInvalid: "Enter a valid start date and time in Asia/Colombo.",
+  promotionScheduleWindowInvalid:
+    "End the promotion after it starts and within 90 days of the start.",
+  promotionActionRejected:
+    "The promotion action was rejected. Review the current revision and entered values.",
+  promotionActionUnconfirmed:
+    "The promotion result is unconfirmed. Check its current status before retrying the same action.",
+  promotionPreviewFailed: "Could not preview this promotion’s audience. Try again.",
   tasksTitleInvalid: "Enter a title of 1 to 160 characters.",
   tasksDescriptionInvalid: "Enter a description of up to 2,000 characters.",
   tasksAssigneeInvalid: "Choose a staff member who is currently eligible for this task.",

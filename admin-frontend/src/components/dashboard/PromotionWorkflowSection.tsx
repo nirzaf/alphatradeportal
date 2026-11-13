@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Copy, Image as ImageIcon, Megaphone, Send, ShieldCheck } from "lucide-react";
 import { useAuth } from "@alphatrade/shared/auth";
-import { Dialog, resolvePortalUrl, useLanguage } from "@alphatrade/shared";
+import { Dialog, resolvePortalUrl, useLanguage, type TranslationKey } from "@alphatrade/shared";
 import { RequestError } from "@alphatrade/shared/api";
 import { notificationDestinationHref } from "@alphatrade/shared/api/notification-destinations";
 import type { CampaignAudience } from "@/api/businessContent";
 import FacebookPagePublishing from "./FacebookPagePublishing";
 import PromotionOutcomesPanel from "./PromotionOutcomesPanel";
+import { colomboInputToUtc } from "./scheduledOfferForm";
 import {
   broadcastPromotion,
   cancelPromotionSchedule,
@@ -71,22 +72,26 @@ function audienceInputs(value: CampaignAudience = {}): AudienceInputs {
   };
 }
 
-function normalizeAudience(value: AudienceInputs): CampaignAudience | null {
+function normalizeAudience(value: AudienceInputs): {
+  audience: CampaignAudience;
+  invalid: AudienceField | null;
+} {
   const result: CampaignAudience = {};
   for (const [key] of audienceFields) {
     const entry = value[key].trim();
     if (!entry) continue;
     if (key === "purchasedWithinDays" || key === "inactiveDays") {
       const days = Number(entry);
-      if (!Number.isSafeInteger(days) || days < 1 || days > 3650) return null;
+      if (!Number.isSafeInteger(days) || days < 1 || days > 3650)
+        return { audience: result, invalid: key };
       result[key] = days;
     } else {
       const maximumLength = key === "purchasedCategory" ? 100 : 80;
-      if (entry.length > maximumLength) return null;
+      if ([...entry].length > maximumLength) return { audience: result, invalid: key };
       result[key] = entry;
     }
   }
-  return result;
+  return { audience: result, invalid: null };
 }
 
 function intentStorageKey(actorId: number) {
@@ -122,10 +127,6 @@ function colomboInput(date: Date): string {
     hourCycle: "h23",
   }).format(date);
   return formatted.replace(" ", "T");
-}
-
-function colomboInputToUtc(value: string): string {
-  return new Date(`${value}:00+05:30`).toISOString();
 }
 
 function formatColombo(value: string): string {
@@ -164,18 +165,50 @@ function clearPromotionOperation(actorId: number, scope: string): void {
 function hasDefinitiveClientResponse(cause: unknown): boolean {
   if (!cause || typeof cause !== "object" || !("status" in cause)) return false;
   const status = (cause as { status?: unknown }).status;
-  return typeof status === "number" && status >= 400 && status < 500;
+  return typeof status === "number" && status >= 400 && status < 500 && status !== 408;
+}
+
+const promotionRejections: Partial<Record<string, TranslationKey>> = {
+  INDEPENDENT_REVIEW_REQUIRED: "promotionIndependentReviewRequired",
+  PROMOTION_PRODUCT_NOT_FOUND: "promotionProductUnavailable",
+  PROMOTION_PRODUCT_NOT_ACTIVE: "promotionProductUnavailable",
+  PROMOTION_PRODUCT_IMAGE_REQUIRED: "promotionProductUnavailable",
+  PROMOTION_VERSION_CONFLICT: "promotionRevisionChanged",
+  PROMOTION_REVISION_NOT_DRAFT: "promotionRevisionChanged",
+  PROMOTION_REVIEW_STATE_CONFLICT: "promotionRevisionChanged",
+  PROMOTION_APPROVAL_REQUIRED: "promotionRevisionChanged",
+  PROMOTION_REVISION_NOT_FOUND: "promotionRevisionChanged",
+  PROMOTION_SCHEDULE_VERSION_CONFLICT: "promotionScheduleChanged",
+  PROMOTION_SCHEDULE_OVERLAP: "promotionScheduleOverlap",
+  PROMOTION_SCHEDULE_MUST_START_IN_FUTURE: "promotionScheduleFuture",
+  PROMOTION_OPERATION_CONFLICT: "promotionRevisionChanged",
+};
+
+function promotionErrorKey(cause: unknown, fallback: TranslationKey): TranslationKey {
+  if (!(cause instanceof RequestError)) return fallback;
+  if (cause.code && Object.hasOwn(promotionRejections, cause.code))
+    return promotionRejections[cause.code]!;
+  if (cause.status === 401 || cause.status === 403) return "accessForbidden";
+  return hasDefinitiveClientResponse(cause) ? "promotionActionRejected" : fallback;
 }
 
 export default function PromotionWorkflowSection() {
-  const { t } = useLanguage();
   const { user } = useAuth();
   const actorId = user?.id ?? 0;
+  return <PromotionWorkflow key={actorId} actorId={actorId} />;
+}
+
+function PromotionWorkflow({ actorId }: { actorId: number }) {
+  const { t } = useLanguage();
   const [products, setProducts] = useState<PromotionProductOption[]>([]);
   const [data, setData] = useState<PromotionList | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [readError, setReadError] = useState(false);
+  const [confirmedRevision, setConfirmedRevision] = useState<PromotionRevision | null>(null);
+  const [invalidField, setInvalidField] = useState<string | null>(null);
+  const errorId = useId();
   const [notice, setNotice] = useState("");
   const [selectedRevisionId, setSelectedRevisionId] = useState("");
   const [productId, setProductId] = useState("");
@@ -194,8 +227,14 @@ export default function PromotionWorkflowSection() {
   const [broadcastStatus, setBroadcastStatus] = useState("");
   const [showBroadcastConfirm, setShowBroadcastConfirm] = useState(false);
   const hydratedRevisionId = useRef<string | null>(null);
+  const lastRead = useRef(0);
 
-  const revisions = data?.revisions ?? [];
+  const loadedRevisions = data?.revisions ?? [];
+  const revisions =
+    confirmedRevision &&
+    !loadedRevisions.some((row) => row.revisionId === confirmedRevision.revisionId)
+      ? [confirmedRevision, ...loadedRevisions]
+      : loadedRevisions;
   const selected = revisions.find((revision) => revision.revisionId === selectedRevisionId) ?? null;
   const selectedProduct = products.find((product) => String(product.id) === productId) ?? null;
   const canPublish = selected?.status === "approved";
@@ -203,7 +242,8 @@ export default function PromotionWorkflowSection() {
   const canEditSelected =
     !selected || (selected.status === "draft" && selected.createdBy === String(actorId));
   const revisionFormHydrated = !selected || hydratedRevisionId.current === selected.revisionId;
-  const normalizedAudience = normalizeAudience(audience);
+  const { audience: normalizedAudience, invalid: invalidAudienceField } =
+    normalizeAudience(audience);
   const savedAudience = audienceInputs(selected?.audience);
   const audienceChanged = audienceFields.some(([key]) => audience[key] !== savedAudience[key]);
   const revisionHasUnsavedChanges = Boolean(
@@ -215,7 +255,7 @@ export default function PromotionWorkflowSection() {
       selected.captionTa !== captionTa.trim() ||
       selected.captionSi !== captionSi.trim() ||
       audienceChanged ||
-      !normalizedAudience),
+      invalidAudienceField),
   );
   const previewMatches = Boolean(
     selected &&
@@ -225,31 +265,31 @@ export default function PromotionWorkflowSection() {
     !revisionHasUnsavedChanges,
   );
 
-  const refresh = useCallback(
-    async (signal?: AbortSignal) => {
-      setLoading(true);
-      setError("");
-      try {
-        const [productOptions, promotions] = await Promise.all([
-          listPromotionProducts(signal),
-          listPromotions(signal),
-        ]);
-        setProducts(productOptions);
-        setData(promotions);
-        setProductId((current) => current || String(productOptions[0]?.id ?? ""));
-        setSelectedRevisionId((current) =>
-          promotions.revisions.some((revision) => revision.revisionId === current)
-            ? current
-            : (promotions.revisions[0]?.revisionId ?? ""),
-        );
-      } catch (cause) {
-        if (!signal?.aborted) setError(cause instanceof Error ? cause.message : t("unableLoad"));
-      } finally {
-        if (!signal?.aborted) setLoading(false);
-      }
-    },
-    [t],
-  );
+  const refresh = useCallback(async (signal?: AbortSignal) => {
+    const request = ++lastRead.current;
+    setLoading(true);
+    setReadError(false);
+    try {
+      const [productOptions, promotions] = await Promise.all([
+        listPromotionProducts(signal),
+        listPromotions(signal),
+      ]);
+      if (signal?.aborted || request !== lastRead.current) return;
+      setProducts(productOptions);
+      setData(promotions);
+      setConfirmedRevision(null);
+      setProductId((current) => current || String(productOptions[0]?.id ?? ""));
+      setSelectedRevisionId((current) =>
+        promotions.revisions.some((revision) => revision.revisionId === current)
+          ? current
+          : (promotions.revisions[0]?.revisionId ?? ""),
+      );
+    } catch {
+      if (!signal?.aborted && request === lastRead.current) setReadError(true);
+    } finally {
+      if (!signal?.aborted && request === lastRead.current) setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -289,6 +329,7 @@ export default function PromotionWorkflowSection() {
     setReason("");
     setPreview(null);
     setNotice("");
+    setInvalidField(null);
   }
 
   function startNewDraft() {
@@ -302,15 +343,54 @@ export default function PromotionWorkflowSection() {
     setReason("");
     setPreview(null);
     setNotice("");
+    setInvalidField(null);
+    setError("");
+  }
+
+  function invalid(field: string, key: TranslationKey) {
+    setInvalidField(field);
+    setError(t(key));
+  }
+
+  function clearInvalid(field: string) {
+    if (invalidField !== field) return;
+    setInvalidField(null);
+    setError("");
+  }
+
+  const invalidProps = (field: string) =>
+    invalidField === field ? { "aria-invalid": true, "aria-describedby": errorId } : {};
+
+  function validReason() {
+    const value = reason.trim();
+    if (value.includes("\0") || [...value].length < 10 || [...value].length > 500) {
+      invalid("reason", "promotionReasonInvalid");
+      return false;
+    }
+    return true;
   }
 
   async function saveDraft() {
-    if (!productId || saving || !canEditSelected || reason.trim().length < 10) return;
-    if (!normalizedAudience) {
-      setError(t("campaignAudienceInvalid"));
-      return;
+    if (!productId || saving || !canEditSelected) return;
+    if (invalidAudienceField)
+      return invalid(
+        invalidAudienceField,
+        invalidAudienceField.endsWith("Days")
+          ? "promotionAudienceDaysInvalid"
+          : "campaignAudienceInvalid",
+      );
+    const captions = [
+      [captionEn, "promotionCaptionEnglish"],
+      [captionTa, "promotionCaptionTamil"],
+      [captionSi, "promotionCaptionSinhala"],
+    ] as const;
+    for (const [caption, field] of captions) {
+      if (!caption.trim() || caption.includes("\0") || [...caption.trim()].length > 500)
+        return invalid(field, "promotionCaptionInvalid");
     }
+    if (!validReason()) return;
     setSaving(true);
+    setInvalidField(null);
     setError("");
     setNotice("");
     const operationScope = selected?.draftId ? `update:${selected.draftId}` : "create:first-draft";
@@ -337,6 +417,7 @@ export default function PromotionWorkflowSection() {
         : await createPromotionRevision(body, operationId);
       await refresh();
       clearPromotionOperation(actorId, operationScope);
+      setConfirmedRevision(revision);
       selectRevision(revision);
       setNotice(t("promotionSaved"));
     } catch (cause) {
@@ -344,7 +425,7 @@ export default function PromotionWorkflowSection() {
         await refresh();
         clearPromotionOperation(actorId, operationScope);
       }
-      setError(cause instanceof Error ? cause.message : t("unableLoad"));
+      setError(t(promotionErrorKey(cause, "promotionActionUnconfirmed")));
     } finally {
       setSaving(false);
     }
@@ -355,8 +436,9 @@ export default function PromotionWorkflowSection() {
     action: (operationId: string) => Promise<unknown>,
     successText: string,
   ) {
-    if (!selected || saving || reason.trim().length < 10) return;
+    if (!selected || saving || !validReason()) return;
     setSaving(true);
+    setInvalidField(null);
     setError("");
     setNotice("");
     const operationId = getPromotionOperationId(actorId, scope);
@@ -370,7 +452,7 @@ export default function PromotionWorkflowSection() {
         await refresh();
         clearPromotionOperation(actorId, scope);
       }
-      setError(cause instanceof Error ? cause.message : t("unableLoad"));
+      setError(t(promotionErrorKey(cause, "promotionActionUnconfirmed")));
     } finally {
       setSaving(false);
     }
@@ -388,7 +470,8 @@ export default function PromotionWorkflowSection() {
         result.content_hash !== selected.contentHash
       ) {
         setPreview(null);
-        throw new Error(t("promotionPreviewStale"));
+        setError(t("promotionPreviewStale"));
+        return;
       }
       setPreview({
         revisionId: result.promotion_revision_id,
@@ -396,7 +479,7 @@ export default function PromotionWorkflowSection() {
         count: result.audience_count,
       });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t("unableLoad"));
+      setError(t(promotionErrorKey(cause, "promotionPreviewFailed")));
     } finally {
       setSaving(false);
     }
@@ -440,9 +523,7 @@ export default function PromotionWorkflowSection() {
       setError(
         audienceConflict
           ? t("promotionPreviewStale")
-          : cause instanceof Error
-            ? cause.message
-            : t("unableLoad"),
+          : t(promotionErrorKey(cause, "promotionActionUnconfirmed")),
       );
     } finally {
       setSaving(false);
@@ -481,13 +562,19 @@ export default function PromotionWorkflowSection() {
       }
     } catch (cause) {
       if (cause instanceof DOMException && cause.name === "AbortError") return;
-      setError(cause instanceof Error ? cause.message : t("promotionClipboardUnavailable"));
+      setError(t("promotionClipboardUnavailable"));
     }
   }
 
   async function createSchedule() {
-    if (!selected || !canPublish || saving || reason.trim().length < 10 || !data) return;
+    if (!selected || !canPublish || saving || !data || !validReason()) return;
+    const start = colomboInputToUtc(startsAt);
+    const end = colomboInputToUtc(endsAt);
+    if (!start) return invalid("start", "promotionScheduleStartInvalid");
+    if (!end || end <= start || Date.parse(end) - Date.parse(start) > 90 * 86400_000)
+      return invalid("end", "promotionScheduleWindowInvalid");
     setSaving(true);
+    setInvalidField(null);
     setError("");
     const operationScope = `schedule:${selected.revisionId}`;
     const operationId = getPromotionOperationId(actorId, operationScope);
@@ -496,8 +583,8 @@ export default function PromotionWorkflowSection() {
         {
           revisionId: selected.revisionId,
           expectedVersion: data.scheduleVersion,
-          startsAt: colomboInputToUtc(startsAt),
-          endsAt: colomboInputToUtc(endsAt),
+          startsAt: start,
+          endsAt: end,
           reason: reason.trim(),
         },
         operationId,
@@ -510,14 +597,16 @@ export default function PromotionWorkflowSection() {
         await refresh();
         clearPromotionOperation(actorId, operationScope);
       }
-      setError(cause instanceof Error ? cause.message : t("unableLoad"));
+      if (cause instanceof RequestError && cause.code === "PROMOTION_SCHEDULE_MUST_START_IN_FUTURE")
+        invalid("start", "promotionScheduleFuture");
+      else setError(t(promotionErrorKey(cause, "promotionActionUnconfirmed")));
     } finally {
       setSaving(false);
     }
   }
 
   async function cancelSchedule(scheduleId: number) {
-    if (!data || saving) return;
+    if (!data || saving || (reason.trim() && !validReason())) return;
     const operationScope = `cancel-schedule:${scheduleId}`;
     const operationId = getPromotionOperationId(actorId, operationScope);
     setSaving(true);
@@ -537,7 +626,7 @@ export default function PromotionWorkflowSection() {
         await refresh();
         clearPromotionOperation(actorId, operationScope);
       }
-      setError(cause instanceof Error ? cause.message : t("unableLoad"));
+      setError(t(promotionErrorKey(cause, "promotionActionUnconfirmed")));
     } finally {
       setSaving(false);
     }
@@ -580,7 +669,20 @@ export default function PromotionWorkflowSection() {
           {t("loadingPortal")}
         </p>
       )}
-      {!loading && products.length === 0 && (
+      {readError && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl bg-red-50 p-3 text-red-800">
+          <p role="alert">{t("promotionReadFailed")}</p>
+          <button
+            type="button"
+            className="min-h-11 px-3 font-semibold"
+            disabled={loading || saving}
+            onClick={() => void refresh()}
+          >
+            {t("retry")}
+          </button>
+        </div>
+      )}
+      {!loading && !readError && products.length === 0 && (
         <>
           <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
             {t("promotionNoEligibleProducts")}
@@ -657,10 +759,11 @@ export default function PromotionWorkflowSection() {
                       max={key.endsWith("Days") ? 3650 : undefined}
                       step={key.endsWith("Days") ? 1 : undefined}
                       value={audience[key]}
+                      {...invalidProps(key)}
                       onChange={(event) => {
                         setAudience((current) => ({ ...current, [key]: event.target.value }));
                         setPreview(null);
-                        setError("");
+                        clearInvalid(key);
                       }}
                       className="mt-1 min-h-11 w-full rounded-lg border border-slate-200 bg-white px-3 font-normal"
                     />
@@ -679,7 +782,11 @@ export default function PromotionWorkflowSection() {
                 {t(label)}
                 <textarea
                   value={value}
-                  onChange={(event) => setValue(event.target.value)}
+                  onChange={(event) => {
+                    setValue(event.target.value);
+                    clearInvalid(label);
+                  }}
+                  {...invalidProps(label)}
                   disabled={!canEditSelected}
                   rows={3}
                   maxLength={500}
@@ -691,7 +798,11 @@ export default function PromotionWorkflowSection() {
               {t("promotionReason")}
               <textarea
                 value={reason}
-                onChange={(event) => setReason(event.target.value)}
+                onChange={(event) => {
+                  setReason(event.target.value);
+                  clearInvalid("reason");
+                }}
+                {...invalidProps("reason")}
                 minLength={10}
                 maxLength={500}
                 rows={2}
@@ -701,7 +812,7 @@ export default function PromotionWorkflowSection() {
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                disabled={saving || !canEditSelected || reason.trim().length < 10 || !productId}
+                disabled={saving || !canEditSelected || !productId}
                 onClick={() => void saveDraft()}
                 className="min-h-11 rounded-xl bg-brand-btn px-4 text-sm font-bold text-white disabled:opacity-50"
               >
@@ -710,7 +821,7 @@ export default function PromotionWorkflowSection() {
               {selected?.status === "draft" && (
                 <button
                   type="button"
-                  disabled={saving || reason.trim().length < 10 || revisionHasUnsavedChanges}
+                  disabled={saving || !canEditSelected || revisionHasUnsavedChanges}
                   onClick={() =>
                     void runAction(
                       `submit:${selected.revisionId}`,
@@ -728,7 +839,7 @@ export default function PromotionWorkflowSection() {
                 <>
                   <button
                     type="button"
-                    disabled={saving || !canReview || reason.trim().length < 10}
+                    disabled={saving || !canReview}
                     onClick={() =>
                       void runAction(
                         `review:${selected.revisionId}`,
@@ -749,7 +860,7 @@ export default function PromotionWorkflowSection() {
                   </button>
                   <button
                     type="button"
-                    disabled={saving || !canReview || reason.trim().length < 10}
+                    disabled={saving || !canReview}
                     onClick={() =>
                       void runAction(
                         `review:${selected.revisionId}`,
@@ -772,7 +883,7 @@ export default function PromotionWorkflowSection() {
               {selected?.status === "approved" && (
                 <button
                   type="button"
-                  disabled={saving || !canReview || reason.trim().length < 10}
+                  disabled={saving || !canReview}
                   onClick={() =>
                     void runAction(
                       `review:${selected.revisionId}`,
@@ -986,7 +1097,11 @@ export default function PromotionWorkflowSection() {
                 <input
                   type="datetime-local"
                   value={startsAt}
-                  onChange={(event) => setStartsAt(event.target.value)}
+                  onChange={(event) => {
+                    setStartsAt(event.target.value);
+                    clearInvalid("start");
+                  }}
+                  {...invalidProps("start")}
                   className="mt-1 min-h-11 w-full rounded-lg border border-slate-200 px-3"
                 />
               </label>
@@ -995,15 +1110,17 @@ export default function PromotionWorkflowSection() {
                 <input
                   type="datetime-local"
                   value={endsAt}
-                  onChange={(event) => setEndsAt(event.target.value)}
+                  onChange={(event) => {
+                    setEndsAt(event.target.value);
+                    clearInvalid("end");
+                  }}
+                  {...invalidProps("end")}
                   className="mt-1 min-h-11 w-full rounded-lg border border-slate-200 px-3"
                 />
               </label>
               <button
                 type="button"
-                disabled={
-                  !canPublish || saving || reason.trim().length < 10 || revisionHasUnsavedChanges
-                }
+                disabled={!canPublish || saving || revisionHasUnsavedChanges}
                 onClick={() => void createSchedule()}
                 className="min-h-11 rounded-lg bg-brand-btn px-4 text-sm font-bold text-white disabled:opacity-50"
               >
@@ -1039,6 +1156,7 @@ export default function PromotionWorkflowSection() {
       )}
       {error && (
         <p
+          id={errorId}
           role="alert"
           className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-semibold text-red-800"
         >
