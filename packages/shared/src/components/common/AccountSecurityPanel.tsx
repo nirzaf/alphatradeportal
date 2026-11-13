@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   getSessions,
@@ -28,9 +28,22 @@ const verification: Record<SessionItem["verification_state"], TranslationKey> = 
 export function securityErrorKey(error: unknown): TranslationKey {
   if (error instanceof RequestError) {
     if (error.code === "EMPTY_SECURITY_UPDATE") return "accessNoChanges";
-    if (error.status === 409 || error.status === 428) return "accessConflict";
     if (/STEP_UP|ELEVATION|MFA_REQUIRED/.test(error.code ?? "")) return "accessStepUp";
-    if (error.status === 403) return "securityNotAuthorized";
+    if (error.status === 409 || error.status === 428) return "accessConflict";
+    if (error.status === 401 || error.status === 403) return "securityNotAuthorized";
+    if (error.status === 422) {
+      if (
+        error.code === "CONFIRMATION_MISMATCH" ||
+        error.fieldErrors.some(({ field }) => field === "confirmation")
+      )
+        return "securityConfirmationInvalid";
+      if (
+        error.code === "INVALID_SECURITY_REASON" ||
+        error.fieldErrors.some(({ field }) => field === "reason")
+      )
+        return "securityReasonInvalid";
+      return "securityValidationRejected";
+    }
   }
   return "accessUnknown";
 }
@@ -78,6 +91,7 @@ export default function AccountSecurityPanel({
   const busy = useRef(false);
   const alive = useRef(true);
   const [message, setMessage] = useState<TranslationKey | null>(null);
+  const messageId = useId();
   const [stepUp, setStepUp] = useState(false);
   useEffect(() => {
     alive.current = true;
@@ -108,14 +122,19 @@ export default function AccountSecurityPanel({
     setMessage(pendingCommands.has(commandKey(session)) ? "sessionUnknown" : null);
   }
   async function submit() {
+    if (!command || busy.current || !canAct || stepUp) return;
+    const reasonLength = [...reason.trim()].length;
     if (
-      !command ||
-      busy.current ||
-      !canAct ||
-      (target.kind !== "own" && reason.trim().length < 10) ||
-      (requiredConfirmation && confirmation !== requiredConfirmation)
-    )
+      target.kind !== "own" &&
+      (reasonLength < 10 || reasonLength > 500 || reason.includes("\0"))
+    ) {
+      setMessage("securityReasonInvalid");
       return;
+    }
+    if (requiredConfirmation && confirmation !== requiredConfirmation) {
+      setMessage("securityConfirmationInvalid");
+      return;
+    }
     const operationScope = scope;
     busy.current = true;
     setPending(true);
@@ -141,6 +160,8 @@ export default function AccountSecurityPanel({
             : "sessionUnknown",
       );
       if (result.current_session_revoked && target.kind === "own") {
+        pendingCommands.delete(commandKey(command.session));
+        setCommand(null);
         await auth?.logout();
         return;
       }
@@ -152,12 +173,12 @@ export default function AccountSecurityPanel({
       await client.invalidateQueries({ queryKey: ["security-summary"] });
     } catch (error) {
       if (!alive.current || currentScope.current !== operationScope) return;
-      if (error instanceof RequestError && [403, 409, 422, 428].includes(error.status)) {
+      if (error instanceof RequestError && [401, 403, 409, 422, 428].includes(error.status)) {
         pendingCommands.delete(commandKey(command.session));
         setCommand({
           ...command,
           body: {
-            operation_id: body.operation_id,
+            operation_id: error.status === 422 ? crypto.randomUUID() : body.operation_id,
             reason: target.kind === "own" ? "Self-service session revocation" : "",
           },
         });
@@ -250,7 +271,7 @@ export default function AccountSecurityPanel({
           )}
         </>
       )}
-      {message && <p role="status">{t(message)}</p>}
+      {message && !command && <p role="status">{t(message)}</p>}
       {command && (
         <Dialog
           title={t("sessionConfirm")}
@@ -269,6 +290,8 @@ export default function AccountSecurityPanel({
                 minLength={10}
                 maxLength={500}
                 value={reason}
+                aria-invalid={message === "securityReasonInvalid" || undefined}
+                aria-describedby={message === "securityReasonInvalid" ? messageId : undefined}
                 disabled={Boolean(command.body.reason)}
                 onChange={(event) => setReason(event.target.value)}
               />
@@ -280,12 +303,18 @@ export default function AccountSecurityPanel({
               <input
                 className="block w-full min-h-11 border rounded-lg px-3"
                 value={confirmation}
+                aria-invalid={message === "securityConfirmationInvalid" || undefined}
+                aria-describedby={message === "securityConfirmationInvalid" ? messageId : undefined}
                 disabled={Boolean(command.body.confirmation)}
                 onChange={(event) => setConfirmation(event.target.value)}
               />
             </label>
           )}
-          {message && <p role="alert">{t(message)}</p>}
+          {message && (
+            <p id={messageId} role="alert">
+              {t(message)}
+            </p>
+          )}
           {stepUp && (
             <SecurityStepUp
               onVerified={() => {
@@ -297,12 +326,7 @@ export default function AccountSecurityPanel({
           <AsyncButton
             pending={pending}
             pendingLabel={t("submitting")}
-            disabled={
-              !canAct ||
-              stepUp ||
-              (target.kind !== "own" && reason.trim().length < 10) ||
-              Boolean(requiredConfirmation && confirmation !== requiredConfirmation)
-            }
+            disabled={!canAct || stepUp}
             onClick={() => void submit()}
           >
             {t("sessionRevoke")}

@@ -1,4 +1,8 @@
 export const en = {
+  securityReasonInvalid: "Enter a reason of 10 to 500 characters.",
+  securityConfirmationInvalid: "Enter the confirmation exactly as shown.",
+  securityValidationRejected:
+    "The security request was rejected. Review the entered values before trying again.",
   businessContentReadFailed: "Could not load business content. Try again.",
   businessContentRejected:
     "The business content was rejected. Review the entered settings before saving again.",
