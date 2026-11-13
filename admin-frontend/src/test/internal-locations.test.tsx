@@ -34,6 +34,7 @@ vi.mock("@/api/inventory", () => ({
   patchLocation: mocks.patch,
 }));
 import InventorySection from "@/components/dashboard/inventory/InventorySection";
+import LocationPicker from "@/components/dashboard/inventory/LocationPicker";
 import type { InventoryLocation } from "@/api/inventory";
 
 const root: InventoryLocation = {
@@ -83,6 +84,10 @@ function mount(url = "/?section=inventory") {
       </QueryClientProvider>,
     ),
   };
+}
+async function openCreate() {
+  fireEvent.click(await screen.findByRole("button", { name: "Create location" }));
+  return within(screen.getByRole("dialog", { name: "Create location" }));
 }
 beforeEach(() => {
   mocks.principal = "operator-A";
@@ -237,6 +242,113 @@ describe("internal locations", () => {
     await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
     expect(mocks.create.mock.calls[0][0]).toMatchObject({ kind: "zone", parent_id: "17" });
   });
+  it("explains why an archived parent cannot accept a child", async () => {
+    mocks.get.mockResolvedValue(page([], { ...root, active: false }));
+    mount("/?section=inventory&locationParent=17");
+    await screen.findByText(/parent location is archived/);
+    expect(screen.queryByRole("button", { name: "Create location" })).toBeNull();
+  });
+  it("explains local field limits and associates the server's allowlisted field errors", async () => {
+    mocks.create.mockRejectedValueOnce(
+      new RequestError("Private diagnostic", 422, "INPUT_INVALID", {
+        errors: [{ field: "name" }, { field: "ta" }, { field: "private_key" }],
+      }),
+    );
+    mount();
+    const dialog = await openCreate();
+    const code = dialog.getByLabelText("Code");
+    const name = dialog.getByLabelText("Name");
+    const tamil = dialog.getByLabelText("Tamil name (optional)");
+    const sinhala = dialog.getByLabelText("Sinhala name (optional)");
+    const submit = dialog.getByRole("button", { name: "Create location" });
+    fireEvent.change(sinhala, { target: { value: "x".repeat(121) } });
+    fireEvent.click(submit);
+    expect(code.getAttribute("aria-invalid")).toBe("true");
+    expect(name.getAttribute("aria-invalid")).toBe("true");
+    expect(sinhala.getAttribute("aria-invalid")).toBe("true");
+    await waitFor(() => expect(document.activeElement).toBe(code));
+    expect(mocks.create).not.toHaveBeenCalled();
+    fireEvent.change(code, { target: { value: "WAREHOUSE_B" } });
+    fireEvent.change(name, { target: { value: "Warehouse B" } });
+    fireEvent.change(sinhala, { target: { value: "" } });
+    fireEvent.click(submit);
+    await waitFor(() => expect(document.activeElement).toBe(name));
+    expect(document.getElementById(tamil.getAttribute("aria-describedby")!)?.textContent).toContain(
+      "120 characters",
+    );
+    expect(dialog.queryByText(/private/i)).toBeNull();
+    expect(code.getAttribute("aria-invalid")).toBeNull();
+    expect((name as HTMLInputElement).value).toBe("Warehouse B");
+  });
+  it.each([
+    ["LOCATION_PARENT_INVALID", /cannot contain the requested location type/],
+    ["LOCATION_PARENT_INACTIVE", /parent location is archived/],
+    ["LOCATION_SYSTEM_PROTECTED", /system location cannot be edited/],
+    ["OPERATION_CONFLICT", /creation request could not be reused/],
+  ])("shows a specific recovery instruction for %s", async (code, message) => {
+    mocks.get.mockResolvedValue(page([], root));
+    mocks.create.mockRejectedValueOnce(new RequestError("Private diagnostic", 409, code));
+    mount("/?section=inventory&locationParent=17");
+    const dialog = await openCreate();
+    fireEvent.change(dialog.getByLabelText("Code"), { target: { value: "ZONE_A" } });
+    fireEvent.change(dialog.getByLabelText("Name"), { target: { value: "Zone A" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Create location" }));
+    const alert = await dialog.findByRole("alert");
+    expect(alert.textContent).toMatch(message);
+    expect(dialog.getByDisplayValue("Zone A")).toBeTruthy();
+    expect(dialog.queryByRole("button", { name: "Retry same creation" })).toBeNull();
+  });
+  it("lets an operator correct a duplicate sibling code with a new operation", async () => {
+    mocks.create.mockRejectedValueOnce(new RequestError("Conflict", 409, "LOCATION_CODE_EXISTS"));
+    mount();
+    const dialog = await openCreate();
+    const code = dialog.getByLabelText("Code");
+    const submit = dialog.getByRole("button", { name: "Create location" });
+    fireEvent.change(code, { target: { value: "WAREHOUSE_A" } });
+    fireEvent.change(dialog.getByLabelText("Name"), { target: { value: "Warehouse A" } });
+    fireEvent.click(submit);
+    await dialog.findByText(/code already exists under the selected parent/);
+    expect(code.getAttribute("aria-invalid")).toBe("true");
+    fireEvent.change(code, { target: { value: "WAREHOUSE_B" } });
+    expect(code.getAttribute("aria-invalid")).toBeNull();
+    fireEvent.click(submit);
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(2));
+    expect(mocks.create.mock.calls[1][0]).toMatchObject({ code: "WAREHOUSE_B" });
+    expect(mocks.create.mock.calls[1][0].operation_id).not.toBe(
+      mocks.create.mock.calls[0][0].operation_id,
+    );
+  });
+  it("drops stale picker choices on denial and distinguishes load failure from an empty result", async () => {
+    const cache = new QueryClient();
+    clients.push(cache);
+    const onForbidden = vi.fn();
+    const onSelect = vi.fn();
+    mocks.get.mockRejectedValueOnce(new RequestError("Network error"));
+    render(
+      <QueryClientProvider client={cache}>
+        <LanguageProvider>
+          <LocationPicker context="picker" disabled={false} {...{ onForbidden, onSelect }} />
+        </LanguageProvider>
+      </QueryClientProvider>,
+    );
+    await screen.findByRole("alert");
+    expect(screen.queryByText(/No active locations/)).toBeNull();
+    mocks.get.mockResolvedValueOnce(page([]));
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await screen.findByText(/No active locations/);
+    mocks.get.mockResolvedValueOnce(page());
+    await cache.invalidateQueries({ queryKey: ["admin", "inventory", "picker"] });
+    expect(await screen.findByRole("option", { name: /Synthetic warehouse/ })).toBeTruthy();
+    mocks.get.mockRejectedValueOnce(new RequestError("Network error"));
+    await cache.invalidateQueries({ queryKey: ["admin", "inventory", "picker"] });
+    await screen.findByText(/Showing the last authorized result/);
+    expect((screen.getByRole("combobox") as HTMLSelectElement).disabled).toBe(true);
+    mocks.get.mockRejectedValueOnce(new RequestError("Denied", 403, "ACCESS_FORBIDDEN"));
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(onForbidden).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(onSelect).not.toHaveBeenCalled();
+  });
   it("preserves_edit_draft_when_archive_is_refused", async () => {
     mocks.patch.mockRejectedValue(new RequestError("Synthetic in-use", 409, "LOCATION_IN_USE"));
     mount();
@@ -245,6 +357,19 @@ describe("internal locations", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await screen.findByText(/Descendants or linked inventory work prevent archiving/);
     expect((screen.getByLabelText("Active") as HTMLInputElement).checked).toBe(false);
+  });
+  it("clears the editor and cached rows if access is revoked during a save", async () => {
+    mocks.patch.mockRejectedValueOnce(new RequestError("Denied", 403, "INSUFFICIENT_PERMISSION"));
+    const { cache } = mount();
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Synthetic warehouse" }));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Private draft" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await screen.findByRole("alert");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByText("Synthetic warehouse")).toBeNull();
+    await waitFor(() =>
+      expect(cache.getQueriesData({ queryKey: ["admin", "inventory"] })).toEqual([]),
+    );
   });
   it("escape_preserves_dirty_draft_then_confirmed_discard_restores_focus", async () => {
     mount();

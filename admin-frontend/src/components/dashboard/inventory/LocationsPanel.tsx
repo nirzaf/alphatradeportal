@@ -11,7 +11,7 @@ import {
   type LocationCreate,
 } from "@/api/inventory";
 import { readAdminQuery, updateAdminQuery, type AdminQueryUpdate } from "../adminDashboardQuery";
-import { canRetainInventoryRead, InventoryError } from "./inventoryUi";
+import { canRetainInventoryRead, denied, InventoryError } from "./inventoryUi";
 
 const control =
   "min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-60";
@@ -24,19 +24,15 @@ const kinds = {
   bin: "locationBin",
 } as const;
 const childKind = { warehouse: "zone", zone: "floor", floor: "bin" } as const;
-const denied = (error: unknown) =>
-  error instanceof RequestError && [401, 403].includes(error.status);
-function errorKey(error: unknown): TranslationKey {
-  if (denied(error)) return "accessForbidden";
-  if (error instanceof RequestError) {
-    if (error.code === "LOCATION_IN_USE") return "locationInUse";
-    if (error.code === "LOCATION_CODE_EXISTS") return "locationCodeExists";
-    if (error.code === "LOCATION_SYSTEM_PROTECTED") return "locationVirtual";
-    if (error.status === 409) return "locationConflict";
-    if (error.status === 422) return "locationInvalid";
-  }
-  return "locationUncertain";
-}
+const fieldMessages = {
+  code: "locationCodeInvalid",
+  name: "locationNameInvalid",
+  ta: "locationNameInvalid",
+  si: "locationNameInvalid",
+  hierarchy: "locationParentInvalid",
+} as const;
+type LocationField = keyof typeof fieldMessages;
+type LocationErrors = Partial<Record<LocationField, TranslationKey>>;
 
 type Props = { context: string; writable: boolean; onDirtyChange?: (dirty: boolean) => void };
 export default function LocationsPanel({ context, writable, onDirtyChange }: Props) {
@@ -210,6 +206,11 @@ export default function LocationsPanel({ context, writable, onDirtyChange }: Pro
           {t("locationVirtual")}
         </p>
       )}
+      {parent && !parent.active && !parent.is_system_unallocated && (
+        <p className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+          {t("locationParentInactive")}
+        </p>
+      )}
       {data && (
         <>
           {!query.isError && !data.rows.length && <p>{t("locationEmpty")}</p>}
@@ -307,6 +308,7 @@ function LocationEditor({
   const [current, setCurrent] = useState<InventoryLocation | undefined>(node);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<TranslationKey | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<LocationErrors>({});
   const [refreshRequired, setRefreshRequired] = useState(false);
   const [discard, setDiscard] = useState(false);
   const sealed = useRef<LocationCreate | null>(null);
@@ -316,13 +318,17 @@ function LocationEditor({
   const nameInput = useRef<HTMLInputElement>(null);
   const focusAfterRefresh = useRef(false);
   const feedback = useRef<HTMLParagraphElement>(null);
+  const focusField = useRef<LocationField | undefined>(undefined);
   useEffect(() => {
     if (pending) return;
     if (focusAfterRefresh.current) {
       focusAfterRefresh.current = false;
       nameInput.current?.focus();
+    } else if (focusField.current) {
+      document.getElementById(`${id}-${focusField.current}`)?.focus();
+      focusField.current = undefined;
     } else if (error) feedback.current?.focus();
-  }, [pending, error]);
+  }, [pending, error, fieldErrors, id]);
   const dirty = Boolean(
     pending ||
     sealed.current ||
@@ -356,16 +362,45 @@ function LocationEditor({
     (!required || Boolean(value.trim())) &&
     Array.from(value.trim()).length <= 120 &&
     !value.includes("\0");
-  const valid =
-    validText(name, true) &&
-    validText(ta, false) &&
-    validText(si, false) &&
-    (node || /^[A-Z0-9_-]{1,40}$/.test(code.trim().toUpperCase()));
+  function showFieldErrors(errors: LocationErrors) {
+    focusField.current = (Object.keys(fieldMessages) as LocationField[]).find(
+      (field) => errors[field],
+    );
+    setFieldErrors(errors);
+  }
+  function editField(field: LocationField, update: (value: string) => void, value: string) {
+    update(value);
+    if (fieldErrors[field]) setFieldErrors({ ...fieldErrors, [field]: undefined });
+  }
+  function fieldAccessibility(field: LocationField) {
+    return fieldErrors[field]
+      ? { "aria-invalid": true, "aria-describedby": `${id}-${field}-error` }
+      : {};
+  }
+  function fieldMessage(field: LocationField) {
+    const message = fieldErrors[field];
+    return message ? (
+      <span id={`${id}-${field}-error`} role="alert" className="block text-sm text-red-700">
+        {t(message)}
+      </span>
+    ) : null;
+  }
   async function submit() {
-    if (busy.current || !valid || refreshRequired) return;
+    if (busy.current || refreshRequired) return;
+    setError(null);
+    const invalid: LocationErrors = {};
+    if (!node && !/^[A-Z0-9_-]{1,40}$/.test(code.trim().toUpperCase()))
+      invalid.code = fieldMessages.code;
+    if (!validText(name, true)) invalid.name = fieldMessages.name;
+    if (!validText(ta, false)) invalid.ta = fieldMessages.ta;
+    if (!validText(si, false)) invalid.si = fieldMessages.si;
+    if (Object.keys(invalid).length) {
+      showFieldErrors(invalid);
+      return;
+    }
     busy.current = true;
     setPending(true);
-    setError(null);
+    setFieldErrors({});
     const abort = new AbortController();
     controller.current = abort;
     const localized = {
@@ -395,10 +430,26 @@ function LocationEditor({
       if (!mounted.current || abort.signal.aborted) return;
       if (denied(failure)) onForbidden();
       else {
-        setError(errorKey(failure));
+        const request = failure instanceof RequestError ? failure : undefined;
+        const fields: LocationErrors = {};
+        for (const { field } of request?.fieldErrors ?? []) {
+          if (Object.hasOwn(fieldMessages, field) && (field !== "code" || !node))
+            fields[field as LocationField] = fieldMessages[field as LocationField];
+        }
+        const code = request?.code;
+        if (code === "LOCATION_CODE_EXISTS" && !node) fields.code = "locationCodeExists";
+        if (code === "LOCATION_PARENT_INVALID") fields.hierarchy = "locationParentInvalid";
+        if (code === "LOCATION_PARENT_INACTIVE") fields.hierarchy = "locationParentInactive";
+        if (Object.keys(fields).length) showFieldErrors(fields);
+        else if (code === "LOCATION_IN_USE") setError("locationInUse");
+        else if (code === "LOCATION_SYSTEM_PROTECTED") setError("locationVirtual");
+        else if (code === "RESOURCE_NOT_FOUND") setError("inventoryReadNotFound");
+        else if (code === "VERSION_CONFLICT") setError("locationConflict");
+        else if (code === "OPERATION_CONFLICT") setError("locationOperationConflict");
+        else if (request?.status === 409 || request?.status === 422) setError("locationInvalid");
+        else setError("locationUncertain");
         if (node) setRefreshRequired(true);
-        else if (failure instanceof RequestError && [409, 422].includes(failure.status))
-          sealed.current = null;
+        else if (request && [409, 422].includes(request.status)) sealed.current = null;
       }
     } finally {
       busy.current = false;
@@ -417,6 +468,7 @@ function LocationEditor({
         setVersion(fresh.version);
         setRefreshRequired(false);
         setError(null);
+        setFieldErrors({});
         focusAfterRefresh.current = true;
       } else setError("locationUnavailable");
     } finally {
@@ -439,61 +491,77 @@ function LocationEditor({
         <form
           className="min-w-0 space-y-4"
           aria-busy={pending}
+          noValidate
           onSubmit={(event) => {
             event.preventDefault();
             void submit();
           }}
         >
-          <p className="text-sm text-slate-600">
+          <p
+            id={`${id}-hierarchy`}
+            tabIndex={-1}
+            aria-describedby={fieldErrors.hierarchy ? `${id}-hierarchy-error` : undefined}
+            className="text-sm text-slate-600"
+          >
             {t(kinds[kind])} · {node?.code ?? parent?.name ?? t("locationRoots")}
           </p>
+          {fieldMessage("hierarchy")}
           <p className="text-sm text-slate-600">{t("locationFieldHelp")}</p>
           {!node && (
-            <label className="block text-sm font-semibold" htmlFor={`${id}-code`}>
-              {t("locationCode")}
+            <div>
+              <label className="block text-sm font-semibold" htmlFor={`${id}-code`}>
+                {t("locationCode")}
+              </label>
               <input
                 id={`${id}-code`}
                 className={`${control} mt-1`}
                 value={code}
                 maxLength={40}
                 disabled={pending || Boolean(sealed.current)}
-                onChange={(event) => setCode(event.target.value)}
+                onChange={(event) => editField("code", setCode, event.target.value)}
+                {...fieldAccessibility("code")}
                 required
               />
-            </label>
+              {fieldMessage("code")}
+            </div>
           )}
-          <label className="block text-sm font-semibold" htmlFor={`${id}-name`}>
-            {t("name")}
+          <div>
+            <label className="block text-sm font-semibold" htmlFor={`${id}-name`}>
+              {t("name")}
+            </label>
             <input
               ref={nameInput}
               id={`${id}-name`}
               className={`${control} mt-1`}
               value={name}
               disabled={pending || Boolean(sealed.current)}
-              onChange={(event) => setName(event.target.value)}
+              onChange={(event) => editField("name", setName, event.target.value)}
+              {...fieldAccessibility("name")}
               required
             />
-          </label>
-          <label className="block text-sm font-semibold" htmlFor={`${id}-ta`}>
-            {t("locationTamil")}
-            <input
-              id={`${id}-ta`}
-              className={`${control} mt-1`}
-              value={ta}
-              disabled={pending || Boolean(sealed.current)}
-              onChange={(event) => setTa(event.target.value)}
-            />
-          </label>
-          <label className="block text-sm font-semibold" htmlFor={`${id}-si`}>
-            {t("locationSinhala")}
-            <input
-              id={`${id}-si`}
-              className={`${control} mt-1`}
-              value={si}
-              disabled={pending || Boolean(sealed.current)}
-              onChange={(event) => setSi(event.target.value)}
-            />
-          </label>
+            {fieldMessage("name")}
+          </div>
+          {(
+            [
+              ["ta", "locationTamil", ta, setTa],
+              ["si", "locationSinhala", si, setSi],
+            ] as const
+          ).map(([field, label, value, update]) => (
+            <div key={field}>
+              <label className="block text-sm font-semibold" htmlFor={`${id}-${field}`}>
+                {t(label)}
+              </label>
+              <input
+                id={`${id}-${field}`}
+                className={`${control} mt-1`}
+                value={value}
+                disabled={pending || Boolean(sealed.current)}
+                onChange={(event) => editField(field, update, event.target.value)}
+                {...fieldAccessibility(field)}
+              />
+              {fieldMessage(field)}
+            </div>
+          ))}
           {node && (
             <label className="flex min-h-11 items-center gap-3 text-sm font-semibold">
               <input
@@ -535,11 +603,7 @@ function LocationEditor({
             </button>
           )}
           <div className="flex flex-wrap gap-3">
-            <button
-              className={button}
-              type="submit"
-              disabled={pending || !valid || refreshRequired}
-            >
+            <button className={button} type="submit" disabled={pending || refreshRequired}>
               {t(
                 pending
                   ? "saving"

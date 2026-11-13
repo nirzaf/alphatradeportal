@@ -275,6 +275,14 @@ export const en = {
     "Virtual legacy location: physical allocation is unknown. This system location cannot be edited.",
   locationInUse: "This location is in use. Descendants or linked inventory work prevent archiving.",
   locationCodeExists: "This code already exists under the selected parent.",
+  locationCodeInvalid: "Enter a code using 1–40 letters, digits, underscores or hyphens.",
+  locationNameInvalid: "Use up to 120 characters. The main name is required.",
+  locationParentInvalid:
+    "This parent cannot contain the requested location type. Close this form and choose an eligible parent.",
+  locationParentInactive:
+    "A parent location is archived. Choose an active branch before adding or editing a location.",
+  locationOperationConflict:
+    "The creation request could not be reused. Refresh the location list before starting again.",
   locationConflict:
     "The location changed. Your draft is retained. Refresh its version and review before saving.",
   locationInvalid: "Check the code, names and location hierarchy.",

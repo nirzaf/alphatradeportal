@@ -36,10 +36,34 @@ class LocationRoute(APIRoute):
         return validate
 
 
+class LocationMasterRoute(LocationRoute):
+    @staticmethod
+    def validation_detail(exc: RequestValidationError) -> dict[str, object]:
+        allowed = {
+            ("body", "name"): "name",
+            ("body", "code"): "code",
+            ("body", "localized", "ta"): "ta",
+            ("body", "localized", "si"): "si",
+            ("body", "kind"): "hierarchy",
+            ("body", "parent_id"): "hierarchy",
+        }
+        fields: dict[str, None] = {}
+        for error in exc.errors():
+            path = tuple(error["loc"])
+            if path in allowed and error["type"] != "extra_forbidden":
+                fields[allowed[path]] = None
+            elif path == ("body",) and error["type"] == "location_parent_invalid":
+                fields["hierarchy"] = None
+        return {
+            "code": "INPUT_INVALID",
+            **({"errors": [{"field": field} for field in fields]} if fields else {}),
+        }
+
+
 router = APIRouter(
     prefix="/api/v1/admin/inventory/locations",
     tags=["inventory-locations"],
-    route_class=LocationRoute,
+    route_class=LocationMasterRoute,
 )
 
 
