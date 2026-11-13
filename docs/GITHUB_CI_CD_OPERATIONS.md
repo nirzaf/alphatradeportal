@@ -177,9 +177,9 @@ Failure diagnostics and copies of already verified integration reports upload
 on a best-effort basis. Incident evidence uploads retain their strict contract
 as part of the incident workflow's privacy and recovery handoff.
 
-The coverage job runs up to two frontend workspaces at a time and defaults to
-two Vitest workers per workspace. Each workspace still writes its own report
-and enforces its coverage floors before the aggregate changed-line check.
+The coverage job runs frontend workspaces in sequence. Each workspace writes
+its own report and enforces its coverage floors before the aggregate
+changed-line check.
 Backend and auth PostgreSQL coverage continue to run in separate disposable
 projects, in sequence.
 
