@@ -1,4 +1,17 @@
 export const en = {
+  tasksTitleInvalid: "Enter a title of 1 to 160 characters.",
+  tasksDescriptionInvalid: "Enter a description of up to 2,000 characters.",
+  tasksAssigneeInvalid: "Choose a staff member who is currently eligible for this task.",
+  tasksAssigneeContextBlocked: "Choose an assignee who can access the task’s linked records.",
+  tasksDueInvalid: "Enter a valid due date and time in Asia/Colombo.",
+  tasksReminderNeedsDue: "Set a due date and time to enable the reminder.",
+  tasksReasonInvalid: "Enter a reason of 10 to 500 characters.",
+  tasksNoChanges: "There are no task changes to save.",
+  tasksCreateConflict:
+    "This create request conflicts with an earlier one. Review the task before submitting again.",
+  tasksSavedReminder: "Task saved. The in-app reminder is scheduled for the due time.",
+  tasksTransitionUnavailable:
+    "That status change is unavailable for the current task. Reload its status to see the available actions.",
   tasksCommentConflict:
     "This comment request conflicts with an earlier one. Review the comment before posting again.",
   tasksCommentPosted: "Comment posted.",
@@ -3166,7 +3179,7 @@ export const en = {
   tasksEmpty: "No tasks in this view.",
   tasksLoading: "Loading tasks…",
   tasksUnavailable: "Tasks are unavailable. Try again.",
-  tasksInvalid: "Check the title, assignee, date and reason before saving.",
+  tasksInvalid: "The task was rejected. Review the entered values before saving again.",
   tasksConflict:
     "This task changed or was completed. Your draft is preserved; reload before saving.",
   tasksPatchUncertain:

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useLanguage, type TranslationKey } from "@alphatrade/shared";
 import type { Task, TaskCreate, TaskPatch, TaskPerson } from "@/api/tasks";
 import { button, control } from "../inventory/inventoryUi";
@@ -45,7 +45,11 @@ export default function TaskEditor(props: Props) {
     props.pending?.reminder_enabled ?? original?.reminder_enabled ?? false,
   );
   const [reason, setReason] = useState(props.pending?.reason ?? "");
-  const [invalid, setInvalid] = useState(false);
+  const [invalid, setInvalid] = useState<TranslationKey | null>(null);
+  const alertId = useId();
+  const message = invalid ?? props.error;
+  const fieldError = (...keys: TranslationKey[]) =>
+    message && keys.includes(message) ? { "aria-invalid": true, "aria-describedby": alertId } : {};
   const dirty = Boolean(
     props.pending ||
     title !== (original?.title ?? "") ||
@@ -73,20 +77,20 @@ export default function TaskEditor(props: Props) {
     const normalizedTitle = title.trim();
     const normalizedReason = reason.trim();
     const dueAt = due ? colomboInputToUtc(due) : null;
+    if (!normalizedTitle || normalizedTitle.includes("\0") || [...normalizedTitle].length > 160)
+      return setInvalid("tasksTitleInvalid");
+    if (description.includes("\0") || [...description].length > 2000)
+      return setInvalid("tasksDescriptionInvalid");
+    if (!assignee) return setInvalid("tasksAssigneeInvalid");
+    if (due && !dueAt) return setInvalid("tasksDueInvalid");
+    if (reminderEnabled && !dueAt) return setInvalid("tasksReminderNeedsDue");
     if (
-      !normalizedTitle ||
-      normalizedTitle.length > 160 ||
-      description.length > 2000 ||
-      !assignee ||
-      normalizedReason.length < 10 ||
-      normalizedReason.length > 500 ||
-      (due && !dueAt) ||
-      (reminderEnabled && !dueAt)
-    ) {
-      setInvalid(true);
-      return;
-    }
-    setInvalid(false);
+      normalizedReason.includes("\0") ||
+      [...normalizedReason].length < 10 ||
+      [...normalizedReason].length > 500
+    )
+      return setInvalid("tasksReasonInvalid");
+    setInvalid(null);
     if (!original) {
       props.onCreate({
         operation_id: crypto.randomUUID(),
@@ -108,7 +112,7 @@ export default function TaskEditor(props: Props) {
     if (due !== utcToColomboInput(original.due_at)) body.due_at = dueAt;
     if (reminderEnabled !== original.reminder_enabled) body.reminder_enabled = reminderEnabled;
     if (Object.keys(body).length === 2) {
-      setInvalid(true);
+      setInvalid("tasksNoChanges");
       return;
     }
     props.onPatch(original.id, body);
@@ -121,19 +125,21 @@ export default function TaskEditor(props: Props) {
   return (
     <form
       onSubmit={submit}
+      onChange={() => setInvalid(null)}
       className="min-w-0 space-y-4 rounded-2xl border border-slate-200 bg-white p-4"
     >
       <h2 ref={heading} tabIndex={-1} className="text-lg font-bold text-ink">
         {t(original ? "tasksEdit" : "tasksNew")}
       </h2>
-      {(invalid || props.error) && (
+      {message && (
         <p
+          id={alertId}
           ref={alert}
           tabIndex={-1}
           role="alert"
           className="rounded-xl bg-red-50 p-3 text-sm text-red-900"
         >
-          {t(props.error ?? "tasksInvalid")}
+          {t(message)}
         </p>
       )}
       {props.busy && (
@@ -151,6 +157,7 @@ export default function TaskEditor(props: Props) {
         <input
           className={control}
           value={title}
+          {...fieldError("tasksTitleInvalid")}
           maxLength={160}
           disabled={disabled}
           onChange={(event) => setTitle(event.target.value)}
@@ -161,6 +168,7 @@ export default function TaskEditor(props: Props) {
         <textarea
           className={control}
           value={description}
+          {...fieldError("tasksDescriptionInvalid")}
           maxLength={2000}
           disabled={disabled}
           onChange={(event) => setDescription(event.target.value)}
@@ -171,6 +179,7 @@ export default function TaskEditor(props: Props) {
         <select
           className={control}
           value={assignee}
+          {...fieldError("tasksAssigneeInvalid", "tasksAssigneeContextBlocked")}
           disabled={disabled || props.peopleLoading}
           onChange={(event) => {
             setAssignee(event.target.value);
@@ -228,6 +237,7 @@ export default function TaskEditor(props: Props) {
           type="datetime-local"
           className={control}
           value={due}
+          {...fieldError("tasksDueInvalid", "tasksReminderNeedsDue")}
           disabled={disabled}
           onChange={(event) => setDue(event.target.value)}
         />
@@ -237,6 +247,7 @@ export default function TaskEditor(props: Props) {
           type="checkbox"
           className="mt-1 size-5 accent-brand"
           checked={reminderEnabled}
+          {...fieldError("tasksReminderNeedsDue")}
           disabled={disabled}
           onChange={(event) => setReminderEnabled(event.target.checked)}
         />
@@ -250,6 +261,7 @@ export default function TaskEditor(props: Props) {
         <textarea
           className={control}
           value={reason}
+          {...fieldError("tasksReasonInvalid")}
           maxLength={500}
           disabled={disabled}
           onChange={(event) => setReason(event.target.value)}

@@ -83,7 +83,7 @@ function TaskWorkspace({
   const [forbidden, setForbidden] = useState(false);
   const [stale, setStale] = useState(false);
   const [message, setMessage] = useState<TranslationKey | null>(null);
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState<TranslationKey | null>(null);
   const [stateUpdated, setStateUpdated] = useState(false);
   const [focusStatus, setFocusStatus] = useState(false);
   const mounted = useRef(true);
@@ -235,7 +235,7 @@ function TaskWorkspace({
       remember(null);
       setEditor(null);
       setDraftDirty(false);
-      setSaved(true);
+      setSaved(body.reminder_enabled ? "tasksSavedReminder" : "tasksSaved");
       onDirtyChange?.(false);
       void client.invalidateQueries({ queryKey: [...prefix, "list"] });
       const search = updateAdminQuery(location.search, { section: "tasks", taskId: receipt.id });
@@ -248,7 +248,13 @@ function TaskWorkspace({
         (error.status === 422 || (error.status === 409 && error.code === "OPERATION_CONFLICT"))
       ) {
         remember(null);
-        setMessage("tasksInvalid");
+        setMessage(
+          error.code === "TASK_ASSIGNEE_INELIGIBLE"
+            ? "tasksAssigneeInvalid"
+            : error.code === "OPERATION_CONFLICT"
+              ? "tasksCreateConflict"
+              : "tasksInvalid",
+        );
       } else setMessage("tasksUncertain");
     } finally {
       finishRequest(active);
@@ -259,11 +265,17 @@ function TaskWorkspace({
     setMessage(null);
     const active = startRequest();
     try {
-      await patchTask(id, body, active.signal);
+      const receipt = await patchTask(id, body, active.signal);
       if (!mounted.current || active.signal.aborted) return;
       setEditor(null);
       setDraftDirty(false);
-      setSaved(true);
+      setSaved(
+        receipt.status === "noop"
+          ? "tasksNoChanges"
+          : (body.reminder_enabled ?? selected?.reminder_enabled)
+            ? "tasksSavedReminder"
+            : "tasksSaved",
+      );
       setStale(false);
       onDirtyChange?.(false);
       void client.invalidateQueries({ queryKey: [...prefix, "list"] });
@@ -271,6 +283,10 @@ function TaskWorkspace({
     } catch (error) {
       if (!mounted.current || active.signal.aborted) return;
       if (denied(error)) failClosed();
+      else if (error instanceof RequestError && error.code === "TASK_ASSIGNEE_INELIGIBLE")
+        setMessage("tasksAssigneeInvalid");
+      else if (error instanceof RequestError && error.code === "TASK_CONTEXT_REASSIGNMENT_BLOCKED")
+        setMessage("tasksAssigneeContextBlocked");
       else if (error instanceof RequestError && error.status === 422) setMessage("tasksInvalid");
       else {
         setStale(true);
@@ -342,7 +358,7 @@ function TaskWorkspace({
           role="status"
           className="rounded-xl bg-green-50 p-3 text-sm text-green-900"
         >
-          {t("tasksSaved")}
+          {t(saved)}
         </p>
       )}
       {manage && !editor && !pending && (
@@ -352,7 +368,7 @@ function TaskWorkspace({
           className={button}
           disabled={contextDirty || transitionDirty}
           onClick={() => {
-            setSaved(false);
+            setSaved(null);
             setEditor("create");
           }}
         >
@@ -406,6 +422,11 @@ function TaskWorkspace({
             {t("tasksBack")}
           </Link>
           <h2 className="text-lg font-bold">{t("tasksDetails")}</h2>
+          {stateUpdated && (
+            <p role="status" className="text-sm text-green-800">
+              {t("tasksStateUpdated")}
+            </p>
+          )}
           {detail.isPending && <p role="status">{t("tasksLoading")}</p>}
           {detail.isError && <p role="alert">{t("tasksUnavailable")}</p>}
           {selected && !detail.isError && (
@@ -458,18 +479,13 @@ function TaskWorkspace({
                   className={button}
                   disabled={contextDirty || transitionDirty}
                   onClick={() => {
-                    setSaved(false);
+                    setSaved(null);
                     setEditId(selected.id);
                     setEditor("edit");
                   }}
                 >
                   {t("tasksEdit")}
                 </button>
-              )}
-              {stateUpdated && (
-                <p role="status" className="text-sm text-green-800">
-                  {t("tasksStateUpdated")}
-                </p>
               )}
               {canUpdate && (
                 <TaskStateActions
@@ -482,11 +498,9 @@ function TaskWorkspace({
                   onRefresh={refreshState}
                   onBegin={() => setStateUpdated(false)}
                   onSuccess={() => {
+                    setStateUpdated(true);
                     void refreshState().then((ok) => {
-                      if (ok && mounted.current) {
-                        setStateUpdated(true);
-                        setFocusStatus(true);
-                      }
+                      if (ok && mounted.current) setFocusStatus(true);
                     });
                   }}
                 />
