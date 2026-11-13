@@ -119,7 +119,9 @@ export default function TaskStateActions({
       if (error instanceof RequestError && (error.status === 409 || error.status === 404)) {
         remember(null);
         setStale(true);
-        setMessage("tasksStateConflict");
+        setMessage(
+          error.code === "INVALID_TRANSITION" ? "tasksTransitionUnavailable" : "tasksStateConflict",
+        );
       } else if (error instanceof RequestError && error.status === 422) {
         remember(null);
         setMessage("tasksStateInvalid");
@@ -136,10 +138,11 @@ export default function TaskStateActions({
     if (!target || stale || pending || busy) return;
     const trimmed = reason.trim();
     if (
-      ((target === "blocked" || sourceStatus === "completed") && trimmed.length < 10) ||
-      (trimmed && (trimmed.length < 10 || trimmed.length > 500))
+      trimmed.includes("\0") ||
+      ((target === "blocked" || sourceStatus === "completed") && !trimmed) ||
+      (trimmed && ([...trimmed].length < 10 || [...trimmed].length > 500))
     ) {
-      setMessage("tasksStateInvalid");
+      setMessage("tasksReasonInvalid");
       return;
     }
     void execute({

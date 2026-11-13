@@ -340,6 +340,62 @@ it("clears a due date explicitly without changing untouched fields", async () =>
   });
 });
 
+it("identifies missing task fields and confirms reminder scheduling at the Colombo due time", async () => {
+  mocks.create.mockImplementation(async (body) => ({ id: "2", operation_id: body.operation_id }));
+  mount();
+  fireEvent.click(screen.getByRole("button", { name: "Create task" }));
+  const save = screen.getByRole("button", { name: "Create task" });
+  await waitFor(() => expect(save).toHaveProperty("disabled", false));
+  const title = screen.getByLabelText("Title");
+  fireEvent.click(save);
+  expect(title.getAttribute("aria-invalid")).toBe("true");
+  fireEvent.change(title, { target: { value: "Review delivery" } });
+  const assignee = screen.getByLabelText("Assigned to");
+  fireEvent.click(save);
+  expect(assignee.getAttribute("aria-invalid")).toBe("true");
+  fireEvent.change(assignee, { target: { value: "7" } });
+  fireEvent.click(screen.getByRole("checkbox", { name: /enable a due-time reminder/i }));
+  const due = screen.getByLabelText("Due date and time (Asia/Colombo)");
+  fireEvent.click(save);
+  expect(due.getAttribute("aria-invalid")).toBe("true");
+  expect(screen.getByText("Set a due date and time to enable the reminder.")).toBeTruthy();
+  fireEvent.change(due, { target: { value: "2026-11-14T00:10" } });
+  const reason = screen.getByLabelText("Reason for this change");
+  fireEvent.click(save);
+  expect(reason.getAttribute("aria-invalid")).toBe("true");
+  expect(mocks.create).not.toHaveBeenCalled();
+  fireEvent.change(reason, { target: { value: "Arrange the delivery review" } });
+  fireEvent.click(save);
+  await screen.findByText("Task saved. The in-app reminder is scheduled for the due time.");
+  expect(mocks.create.mock.calls[0][0]).toMatchObject({
+    due_at: "2026-11-13T18:40:00.000Z",
+    reminder_enabled: true,
+  });
+});
+
+it("shows a server-ineligible assignee without exposing internal details or losing the draft", async () => {
+  mocks.create.mockRejectedValueOnce(
+    new RequestError("Private diagnostic", 422, "TASK_ASSIGNEE_INELIGIBLE"),
+  );
+  mount();
+  fireEvent.click(screen.getByRole("button", { name: "Create task" }));
+  const save = screen.getByRole("button", { name: "Create task" });
+  await waitFor(() => expect(save).toHaveProperty("disabled", false));
+  fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Review delivery" } });
+  const assignee = screen.getByLabelText("Assigned to");
+  fireEvent.change(assignee, { target: { value: "7" } });
+  fireEvent.change(screen.getByLabelText("Reason for this change"), {
+    target: { value: "Arrange the delivery review" },
+  });
+  fireEvent.click(save);
+  const alert = await screen.findByText(
+    "Choose a staff member who is currently eligible for this task.",
+  );
+  expect(assignee.getAttribute("aria-describedby")).toBe(alert.id);
+  expect(assignee).toHaveProperty("value", "7");
+  expect(screen.queryByText("Private diagnostic")).toBeNull();
+});
+
 it("restores the list and task detail with browser history", async () => {
   mocks.manage = false;
   mount();
