@@ -1,6 +1,11 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { LanguageProvider, LanguageSwitcher } from "../src/i18n";
+import ErrorBoundary from "../src/components/common/ErrorBoundary";
+import { LanguageProvider, LanguageSwitcher, translate } from "../src/i18n";
+
+function BrokenView(): never {
+  throw new Error("private render detail");
+}
 
 describe("LanguageSwitcher", () => {
   beforeEach(() => {
@@ -29,5 +34,19 @@ describe("LanguageSwitcher", () => {
     fireEvent.change(select, { target: { value: "ta" } });
 
     expect(screen.getByRole("combobox", { name: "மொழி: தமிழ்" })).toBeTruthy();
+  });
+
+  it("renders safe unexpected-error guidance in the selected locale", () => {
+    localStorage.setItem("alpha-language", "ta");
+    render(
+      <LanguageProvider>
+        <ErrorBoundary>
+          <BrokenView />
+        </ErrorBoundary>
+      </LanguageProvider>,
+    );
+
+    expect(screen.getByText(translate("ta", "unexpectedErrorBody"))).toBeTruthy();
+    expect(screen.queryByText("private render detail")).toBeNull();
   });
 });
