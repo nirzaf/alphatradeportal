@@ -259,6 +259,7 @@ it("discards retiring workers and rejects invalid release manifests", async () =
   mount();
   await act(async () => {});
   expect(screen.queryByRole("region", { name: en.pwaUpdateAvailable })).toBeNull();
+  expect(screen.queryByRole("button", { name: en.pwaUpdateThisApp })).toBeNull();
 });
 
 it("automatically checks a stale offline hint and keeps the portal blocked on auth failure", async () => {
@@ -289,6 +290,7 @@ it("marks a different server release target as a mismatch without requesting it"
     .querySelector("details")!;
   fireEvent.click(details.querySelector("summary")!);
   await waitFor(() => expect(details.textContent).toContain(en.pwaUpdateMismatch));
+  expect(screen.queryByRole("button", { name: en.pwaUpdateNow })).toBeNull();
   expect(worker.postMessage).not.toHaveBeenCalled();
   expect(state.requestAppUpdate).not.toHaveBeenCalled();
 });

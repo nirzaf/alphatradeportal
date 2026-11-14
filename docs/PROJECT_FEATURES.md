@@ -2301,9 +2301,11 @@ exposes build ID, source SHA and deployment generation; the worker is built with
 per-user update intent is owned by `backend/app/modules/app_updates/` and migration
 076; `app.update.requested` reuses the authenticated notification stream, with
 focus/reconnect/polling REST recovery. `PwaBoundary.tsx` presents the compact
-notice, while `useUpdateBlocker` connects actual product, business-content and
-checkout work to the shared registry and API write gate. Buyer/Admin strings are
-localized in English/Tamil/Sinhala. Unit coverage is in
+notice only while a matching waiting worker exists; its refresh action is shown
+only while the update state allows that action. A missing update or disabled
+action does not render a disabled refresh button. `useUpdateBlocker` connects
+actual product, business-content and checkout work to the shared registry and
+API write gate. Buyer/Admin strings are localized in English/Tamil/Sinhala. Unit coverage is in
 `packages/shared/test/PwaBoundary.test.tsx` and `update-registry.test.ts`; built
 multi-tab browser coverage is in `e2e/pwa.spec.ts` via `pnpm run test:pwa`.
 Manifest/API identity disagreement is recoverable after a fresh full-identity

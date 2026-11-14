@@ -873,6 +873,8 @@ function EnabledPwaBoundary({
     sameRelease(waitingIdentity, target) &&
     !sameRelease(bundleIdentity, target),
   );
+  const updateActionDisabled =
+    status === "preparing" || status === "activating" || status === "mismatch";
   const blocked = !online || needsValidation || checking || authReadState === "unavailable";
   const quiescing = isUpdateQuiescing();
   const currentStatusKey =
@@ -1008,19 +1010,19 @@ function EnabledPwaBoundary({
           <p className="sr-only" role="status" aria-live="polite">
             {t("pwaUpdateAvailable")}
           </p>
-          <Button
-            type="button"
-            variant="secondary"
-            loading={status === "preparing" || status === "activating"}
-            disabled={status === "preparing" || status === "activating" || status === "mismatch"}
-            aria-describedby={statusText ? "pwa-update-status" : undefined}
-            aria-label={t(user && !supportSession ? "pwaUpdateNow" : "pwaUpdateThisApp")}
-            leftIcon={<RefreshCw className="size-4" aria-hidden="true" />}
-            className="whitespace-nowrap"
-            onClick={() => void requestUpdate()}
-          >
-            {t("pwaUpdateCompact")}
-          </Button>
+          {!updateActionDisabled && (
+            <Button
+              type="button"
+              variant="secondary"
+              aria-describedby={statusText ? "pwa-update-status" : undefined}
+              aria-label={t(user && !supportSession ? "pwaUpdateNow" : "pwaUpdateThisApp")}
+              leftIcon={<RefreshCw className="size-4" aria-hidden="true" />}
+              className="whitespace-nowrap"
+              onClick={() => void requestUpdate()}
+            >
+              {t("pwaUpdateCompact")}
+            </Button>
+          )}
           <IconButton
             label={t("pwaLater")}
             tooltip={t("pwaLater")}
