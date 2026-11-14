@@ -188,6 +188,27 @@ function editableSettings(values: Record<string, unknown>) {
   return Object.fromEntries(Object.entries(values).filter(([key]) => editableSettingKeys.has(key)));
 }
 
+const settingsValidationMessages: Record<string, string> = {
+  order_webhook_receiver_url:
+    "Order webhook receiver URL: use HTTPS without credentials, query parameters, or a fragment.",
+  image_enhancement_model: "Default image enhancement model: choose an available model.",
+  buyer_maintenance_mode: "Buyer maintenance mode: choose on or off.",
+  enable_inventory: "Inventory enforcement: choose on or off.",
+  outbox_flush_enabled: "Outbox delivery: choose on or off.",
+};
+
+function settingsValidationMessage(cause: unknown) {
+  if (!(cause instanceof RequestError) || cause.status !== 422) return undefined;
+  const fields = cause.fieldErrors.map(({ field }) => field.replace(/^values\./, ""));
+  const legacyField = /^Invalid setting '([a-z_ ]+)'$/i
+    .exec(cause.message)?.[1]
+    ?.toLowerCase()
+    .replaceAll(" ", "_");
+  for (const field of [...fields, legacyField ?? ""])
+    if (Object.hasOwn(settingsValidationMessages, field)) return settingsValidationMessages[field];
+  return undefined;
+}
+
 type ImageProviderOption = {
   id: string;
   label: string;
@@ -896,6 +917,11 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
   const healthQuery = useSuperAdminHealth(
     section === "health" || section === "enhancement" || section === "communications",
   );
+  const settingsReady =
+    settingsQuery.data !== undefined &&
+    ["buyer_maintenance_mode", "enable_inventory", "outbox_flush_enabled"].every(
+      (key) => typeof settingsQuery.data.values[key] === "boolean",
+    );
   const users = usersQuery.data?.items ?? [];
   const orders = ordersQuery.data?.items ?? [];
   const audits = auditQuery.data?.items ?? [];
@@ -927,11 +953,42 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
             : section === "health" || section === "enhancement" || section === "communications"
               ? healthQuery.error
               : null;
+  const activeQueryHasData =
+    section === "users"
+      ? usersQuery.data !== undefined
+      : section === "orders"
+        ? ordersQuery.data !== undefined
+        : section === "audit"
+          ? auditQuery.data !== undefined
+          : section === "settings"
+            ? settingsQuery.data !== undefined
+            : (section === "health" || section === "enhancement" || section === "communications") &&
+              healthQuery.data !== undefined;
+  const readLabels: Partial<Record<Section, string>> = {
+    users: "the user directory",
+    orders: "orders",
+    audit: "audit events",
+    settings: "system settings",
+    health: "system health",
+    enhancement: "enhancement health",
+    communications: "communication health",
+  };
+  const queryDenied =
+    activeQueryError instanceof RequestError && [401, 403].includes(activeQueryError.status);
   const queryError = activeQueryError
-    ? activeQueryError instanceof Error
-      ? activeQueryError.message
-      : t("unableLoad")
+    ? [
+        queryDenied
+          ? "Access to this section is unavailable."
+          : `Could not load ${readLabels[section] ?? "this section"}.`,
+        activeQueryHasData && !queryDenied ? "Showing the last loaded information." : "",
+        activeQueryError instanceof RequestError && activeQueryError.requestId
+          ? t("readFailureReference", { requestId: activeQueryError.requestId })
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" ")
     : "";
+  const displayedSystem = queryDenied ? null : system;
   const updateRouteParams = useCallback(
     (updates: Record<string, SuperAdminQueryUpdate>, replace = true): void => {
       setSearchParams(
@@ -971,8 +1028,9 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
   );
 
   useEffect(() => {
-    if (!settingsDirty && settingsQuery.data) setSettings(settingsQuery.data.values);
-  }, [settingsDirty, settingsQuery.data]);
+    if (!settingsDirty && settingsReady && settingsQuery.data)
+      setSettings(settingsQuery.data.values);
+  }, [settingsDirty, settingsQuery.data, settingsReady]);
   useEffect(() => {
     if (!settingsDirty && healthQuery.data?.settings) setSettings(healthQuery.data.settings);
   }, [healthQuery.data, settingsDirty]);
@@ -1078,6 +1136,11 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
       ) {
         onStepUpRequired();
       } else {
+        const validationMessage = action.validationMessage?.(cause);
+        if (validationMessage) {
+          setActionError(validationMessage);
+          return;
+        }
         setActionError(
           (cause instanceof RequestError && localizeErrorCode("en", cause.code, cause.requestId)) ||
             t("privilegedActionOutcomeUnknown", { action: action.title }),
@@ -1554,11 +1617,11 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                     </div>
                   )}
                   <ResponsiveTable
-                    rows={users}
+                    rows={queryDenied ? [] : users}
                     getRowKey={(row) => row.auth_user_id}
                     loading={loading}
                     loadingLabel={t("loadingUsers")}
-                    empty={<span>{t("noUsersMatch")}</span>}
+                    empty={usersQuery.isSuccess ? <span>{t("noUsersMatch")}</span> : null}
                     columns={[
                       {
                         key: "select",
@@ -1853,11 +1916,11 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                     </button>
                   </form>
                   <ResponsiveTable
-                    rows={orders}
+                    rows={queryDenied ? [] : orders}
                     getRowKey={(row) => row.id}
                     loading={loading}
                     loadingLabel={t("loadingOrders")}
-                    empty={<span>{t("noOrders")}</span>}
+                    empty={ordersQuery.isSuccess ? <span>{t("noOrders")}</span> : null}
                     columns={[
                       {
                         key: "order",
@@ -2042,11 +2105,11 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                     </button>
                   </form>
                   <ResponsiveTable
-                    rows={audits}
+                    rows={queryDenied ? [] : audits}
                     getRowKey={(row, index) => `${row.event_type}-${row.created_at}-${index}`}
                     loading={loading}
                     loadingLabel={t("loadingPortal")}
-                    empty={<span>{t("noOrderUpdates")}</span>}
+                    empty={auditQuery.isSuccess ? <span>{t("noOrderUpdates")}</span> : null}
                     columns={[
                       {
                         key: "date",
@@ -2090,7 +2153,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                 />
               </>
             )}
-            {section === "settings" && (
+            {section === "settings" && settingsReady && !queryDenied && (
               <form
                 className="grid gap-0 max-w-[700px] p-0 rounded-xl border border-border bg-white overflow-hidden"
                 onSubmit={(event) => {
@@ -2098,6 +2161,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                   setAction({
                     title: t("saveSettings"),
                     confirmation: "APPLY SETTINGS",
+                    validationMessage: settingsValidationMessage,
                     run: async (input) => {
                       await api.saveSettings(editableSettings(settings), input);
                       setSettingsDirty(false);
@@ -2221,6 +2285,15 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                 </button>
               </form>
             )}
+            {section === "settings" && !settingsReady && !queryDenied && (
+              <p role="status" aria-live="polite" className="mb-5 text-sm text-ink-muted">
+                {settingsQuery.isFetching
+                  ? "Loading system settings…"
+                  : settingsQuery.isSuccess
+                    ? "System settings are incomplete. Refresh data before editing."
+                    : "System settings are unavailable. Refresh data to try again."}
+              </p>
+            )}
             {section === "enhancement" && (
               <section className="overflow-hidden rounded-xl border border-border bg-white shadow-sm p-[22px]">
                 <h2 className="m-0 mb-[5px] font-display font-extrabold text-lg">
@@ -2233,7 +2306,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                       {t("enhancementQueued")}
                     </span>
                     <strong className="block mt-2 font-display font-extrabold text-2xl leading-none tabular-nums">
-                      {system?.imageEnhancement.queued ?? "—"}
+                      {displayedSystem?.imageEnhancement.queued ?? "—"}
                     </strong>
                   </article>
                   <article className="p-4 rounded-xl border border-border bg-surface-subtle">
@@ -2241,7 +2314,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                       {t("enhancementProcessing")}
                     </span>
                     <strong className="block mt-2 font-display font-extrabold text-2xl leading-none tabular-nums">
-                      {system?.imageEnhancement.processing ?? "—"}
+                      {displayedSystem?.imageEnhancement.processing ?? "—"}
                     </strong>
                   </article>
                   <article className="p-4 rounded-xl border border-border bg-surface-subtle">
@@ -2249,7 +2322,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                       {t("enhancementFailed")}
                     </span>
                     <strong className="block mt-2 font-display font-extrabold text-2xl leading-none tabular-nums">
-                      {system?.imageEnhancement.failed ?? "—"}
+                      {displayedSystem?.imageEnhancement.failed ?? "—"}
                     </strong>
                   </article>
                 </div>
@@ -2284,7 +2357,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
             {section === "health" && (
               <section className="overflow-hidden rounded-xl border border-border bg-white shadow-sm p-[22px]">
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-5">
-                  {Object.entries(system?.checks ?? {}).map(([key, value]) => (
+                  {Object.entries(displayedSystem?.checks ?? {}).map(([key, value]) => (
                     <article
                       key={key}
                       className="p-4 rounded-xl border border-border flex items-center gap-[11px]"

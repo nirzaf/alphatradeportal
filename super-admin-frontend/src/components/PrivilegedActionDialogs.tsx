@@ -6,6 +6,7 @@ import type { Confirmation } from "@/api/superAdmin";
 export type PrivilegedAction = {
   title: string;
   confirmation: string;
+  validationMessage?: (cause: unknown) => string | undefined;
   securityTargetId?: number;
   versioned?:
     | { kind: "status" | "role"; id: number; value: string }
