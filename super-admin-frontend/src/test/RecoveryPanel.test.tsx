@@ -128,6 +128,11 @@ describe("Backup & Recovery panel", () => {
         confirmation: "STAGE RESTORE RP-20260822-180000",
       }),
     );
+    expect(
+      await screen.findByText(
+        "The Stage restore request was accepted as recovery job job-2; the server reported state staged.",
+      ),
+    ).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Validate restore" }));
     fireEvent.change(screen.getByLabelText("Reason for this privileged action"), {
@@ -143,6 +148,11 @@ describe("Backup & Recovery panel", () => {
         confirmation: "VALIDATE RESTORE",
       }),
     );
+    expect(
+      await screen.findByText(
+        "The Validate restore request was accepted as recovery job job-1; the server reported state validated.",
+      ),
+    ).toBeTruthy();
   });
 
   it("keeps quarantine unknown while the summary has not loaded", () => {
@@ -320,6 +330,11 @@ describe("Backup & Recovery panel", () => {
         confirmation: "RUN RESTORE DRILL",
       }),
     );
+    expect(
+      await screen.findByText(
+        "The Run restore drill request was accepted as recovery job job-new; the server reported state requested.",
+      ),
+    ).toBeTruthy();
     view.unmount();
   });
 
@@ -359,8 +374,8 @@ describe("Backup & Recovery panel", () => {
       target: { value: "RUN VERIFY BACKUPS" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
-    expect((await screen.findAllByText(/Do not start it again/))[0].textContent).toContain(
-      "Do not start it again",
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Do not submit it again until you inspect the current recovery job history",
     );
   });
 
@@ -376,8 +391,29 @@ describe("Backup & Recovery panel", () => {
 
   it("blocks repeating a recovery action after an unconfirmed response", async () => {
     recoverySummary.mockResolvedValue({ status: "healthy", checks: [], rpo: {}, rto: {} });
-    recoveryPoints.mockResolvedValue({ items: [], totalCount: 0 });
-    recoveryJobs.mockResolvedValue({ items: [], totalCount: 0 });
+    recoveryPoints.mockResolvedValue({
+      items: [
+        {
+          recoveryPointId: "RP-verified",
+          status: "verified",
+          createdAt: "2026-08-22T18:00:00Z",
+          media: { objectCount: 1 },
+        },
+      ],
+      totalCount: 1,
+    } as never);
+    recoveryJobs
+      .mockResolvedValueOnce({
+        items: [{ jobId: "job-staged", operation: "restore_drill", state: "staged" }],
+        totalCount: 1,
+      })
+      .mockResolvedValueOnce({
+        items: [
+          { jobId: "job-after-lost-response", operation: "verify_backups", state: "running" },
+          { jobId: "job-staged", operation: "restore_drill", state: "staged" },
+        ],
+        totalCount: 2,
+      });
     startRecoveryOperation.mockRejectedValueOnce(
       new RequestError("private host detail", 503, "NEW_INTERNAL_CODE", null, "recovery-17"),
     );
@@ -391,9 +427,19 @@ describe("Backup & Recovery panel", () => {
     });
     const confirm = screen.getByRole("button", { name: "Confirm" });
     fireEvent.click(confirm);
-    const status = (await screen.findAllByText(/Do not start it again/))[0];
-    expect(status).toBeTruthy();
     expect((confirm as HTMLButtonElement).disabled).toBe(true);
+    expect(await screen.findByText(/Job history refreshed\./)).toBeTruthy();
+    expect(recoveryJobs).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getAllByRole("button", { name: "Close" }).at(-1)!);
+    expect(await screen.findByText("job-after-lost-response")).toBeTruthy();
+    expect(screen.getByText("running")).toBeTruthy();
+    for (const name of ["Verify backups", "Stage restore", "Validate restore"]) {
+      expect((screen.getByRole("button", { name }) as HTMLButtonElement).disabled).toBe(true);
+    }
+    fireEvent.click(screen.getByRole("button", { name: "I reviewed the current jobs" }));
+    for (const name of ["Verify backups", "Stage restore", "Validate restore"]) {
+      expect((screen.getByRole("button", { name }) as HTMLButtonElement).disabled).toBe(false);
+    }
     expect(startRecoveryOperation).toHaveBeenCalledOnce();
   });
 
@@ -415,10 +461,101 @@ describe("Backup & Recovery panel", () => {
     expect(
       (
         await screen.findByText(
-          /The recovery request was accepted, but its status could not be refreshed/,
+          /The Verify backups request was accepted as recovery job job-accepted with initial state queued, but the latest job list could not be refreshed/,
         )
       ).textContent,
-    ).toContain("Refresh recovery jobs to check progress.");
+    ).toContain("Use Refresh data to check progress.");
     expect(startRecoveryOperation).toHaveBeenCalledOnce();
+  });
+
+  it("offers a read-only job-history retry when reconciliation also fails", async () => {
+    recoverySummary.mockResolvedValue({ status: "healthy", checks: [], rpo: {}, rto: {} });
+    recoveryPoints.mockResolvedValue({ items: [], totalCount: 0 });
+    recoveryJobs
+      .mockResolvedValueOnce({ items: [], totalCount: 0 })
+      .mockRejectedValueOnce(new RequestError("private recovery host details", 503))
+      .mockResolvedValueOnce({
+        items: [{ jobId: "job-reconciled", operation: "verify_backups", state: "running" }],
+        totalCount: 1,
+      });
+    startRecoveryOperation.mockRejectedValueOnce(
+      new RequestError("private host detail", 503, "NEW_INTERNAL_CODE"),
+    );
+    renderPanel();
+    fireEvent.click(await screen.findByRole("button", { name: "Verify backups" }));
+    fireEvent.change(screen.getByLabelText("Reason for this privileged action"), {
+      target: { value: "Check recovery status after interruption" },
+    });
+    fireEvent.change(screen.getByLabelText(/Type RUN VERIFY BACKUPS/), {
+      target: { value: "RUN VERIFY BACKUPS" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    expect(
+      (await screen.findAllByText(/Job history could not be refreshed/)).length,
+    ).toBeGreaterThan(0);
+    expect(
+      (screen.getByRole("button", { name: "Verify backups" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    const refreshJobHistory = screen.getAllByRole("button", { name: "Refresh data" }).at(-1);
+    expect(refreshJobHistory).toBeTruthy();
+
+    fireEvent.click(refreshJobHistory!);
+    expect(await screen.findByText(/Job history refreshed\./)).toBeTruthy();
+    expect(recoveryJobs).toHaveBeenCalledTimes(3);
+    expect(
+      (screen.getByRole("button", { name: "Verify backups" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    fireEvent.click(screen.getAllByRole("button", { name: "Close" }).at(-1)!);
+    fireEvent.click(screen.getByRole("button", { name: "I reviewed the current jobs" }));
+    expect(
+      (screen.getByRole("button", { name: "Verify backups" }) as HTMLButtonElement).disabled,
+    ).toBe(false);
+    expect(startRecoveryOperation).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    [
+      "reason",
+      new RequestError("validation rejected", 422, null, { errors: [{ field: "reason" }] }),
+      "Enter a reason of 10 to 500 characters.",
+    ],
+    [
+      "confirmation",
+      new RequestError("confirmation rejected", 422, "CONFIRMATION_MISMATCH"),
+      "Enter the confirmation phrase exactly as shown.",
+    ],
+  ] as const)("maps rejected recovery %s to its input", async (field, cause, message) => {
+    recoverySummary.mockResolvedValue({ status: "healthy", checks: [], rpo: {}, rto: {} });
+    recoveryPoints.mockResolvedValue({ items: [], totalCount: 0 });
+    recoveryJobs.mockResolvedValue({ items: [], totalCount: 0 });
+    startRecoveryOperation.mockRejectedValueOnce(cause);
+    renderPanel();
+    fireEvent.click(await screen.findByRole("button", { name: "Verify backups" }));
+    const reason = screen.getByLabelText("Reason for this privileged action");
+    const confirmation = screen.getByLabelText(/Type RUN VERIFY BACKUPS/);
+    fireEvent.change(reason, { target: { value: "A valid reason for this test" } });
+    fireEvent.change(confirmation, { target: { value: "RUN VERIFY BACKUPS" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+
+    expect((await screen.findByRole("alert")).textContent).toContain(message);
+    const fieldControl = field === "reason" ? reason : confirmation;
+    expect(fieldControl.getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(fieldControl);
+    expect((screen.getByRole("button", { name: "Confirm" }) as HTMLButtonElement).disabled).toBe(
+      false,
+    );
+  });
+
+  it("keeps a missing job state visibly unknown", async () => {
+    recoverySummary.mockResolvedValue({ status: "healthy", checks: [], rpo: {}, rto: {} });
+    recoveryPoints.mockResolvedValue({ items: [], totalCount: 0 });
+    recoveryJobs.mockResolvedValue({
+      items: [{ jobId: "job-without-state", operation: "verify_backups" } as never],
+      totalCount: 1,
+    });
+    renderPanel();
+
+    const job = (await screen.findByText("job-without-state")).closest("article");
+    expect(job?.textContent).toContain("unknown");
   });
 });

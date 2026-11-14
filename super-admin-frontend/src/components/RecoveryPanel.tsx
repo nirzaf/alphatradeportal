@@ -18,6 +18,8 @@ type Action = {
   title: string;
   confirmation: string;
 };
+type RecoveryField = "reason" | "confirmation";
+type JobReconciliation = "idle" | "refreshing" | "refreshed" | "failed";
 
 const operationLabels: Record<
   api.RecoveryOperation,
@@ -97,6 +99,11 @@ export default function RecoveryPanel({ onStepUpRequired }: Props) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [actionOutcomeUnknown, setActionOutcomeUnknown] = useState(false);
+  const [unconfirmedAction, setUnconfirmedAction] = useState<Action | null>(null);
+  const [validation, setValidation] = useState<{ field: RecoveryField; message: string } | null>(
+    null,
+  );
+  const [jobReconciliation, setJobReconciliation] = useState<JobReconciliation>("idle");
   const loading = summaryQuery.isFetching || pointsQuery.isFetching || jobsQuery.isFetching;
   const queryError = summaryQuery.error ?? pointsQuery.error ?? jobsQuery.error;
   const queryErrorMessage = queryError
@@ -134,17 +141,30 @@ export default function RecoveryPanel({ onStepUpRequired }: Props) {
     }
   }, [onStepUpRequired, refetchJobs, refetchPoints, refetchSummary, t]);
 
+  const reconcileJobHistory = async () => {
+    setJobReconciliation("refreshing");
+    try {
+      const result = await refetchJobs();
+      setJobReconciliation(result.error ? "failed" : "refreshed");
+    } catch {
+      setJobReconciliation("failed");
+    }
+  };
+
   useEffect(() => {
     const cause = queryError;
     if (requiresStepUp(cause)) onStepUpRequired();
   }, [onStepUpRequired, queryError]);
 
   const openAction = (next: Action) => {
+    if (unconfirmedAction) return;
     setReason("");
     setConfirmation("");
     setError("");
     setNotice("");
     setActionOutcomeUnknown(false);
+    setValidation(null);
+    setJobReconciliation("idle");
     setAction(next);
   };
   const expected = action?.confirmation ?? "";
@@ -153,26 +173,56 @@ export default function RecoveryPanel({ onStepUpRequired }: Props) {
     confirmation.trim().toLocaleUpperCase() === expected.toLocaleUpperCase();
 
   const runAction = async () => {
-    if (!action || pending || !canConfirm) return;
+    if (!action || pending || !canConfirm || unconfirmedAction) return;
     setPending(true);
     setError("");
+    setValidation(null);
     try {
       const input = { reason: reason.trim(), confirmation: confirmation.trim() };
-      if (action.kind === "operation" && action.operation)
-        await api.startRecoveryOperation(action.operation, input);
-      if (action.kind === "stage" && action.recoveryPointId)
-        await api.stageRecoveryPoint(action.recoveryPointId, input);
-      if (action.kind === "validate" && action.jobId)
-        await api.validateRecoveryJob(action.jobId, input);
+      let receipt: api.RecoveryJob | undefined;
+      if (action.kind === "operation" && action.operation) {
+        receipt = await api.startRecoveryOperation(action.operation, input);
+      } else if (action.kind === "stage" && action.recoveryPointId) {
+        receipt = await api.stageRecoveryPoint(action.recoveryPointId, input);
+      } else if (action.kind === "validate" && action.jobId) {
+        receipt = await api.validateRecoveryJob(action.jobId, input);
+      }
+      if (!receipt?.jobId) throw new Error("Recovery job receipt was missing its ID");
       setAction(null);
+      const values = {
+        operation: action.title,
+        jobId: receipt.jobId,
+        state: receipt.state || t("unknown"),
+      };
       setNotice(
         (await load())
-          ? t("recoveryOperationAccepted")
-          : t("recoveryOperationAcceptedRefreshFailed"),
+          ? t("recoveryOperationAccepted", values)
+          : t("recoveryOperationAcceptedRefreshFailed", values),
       );
     } catch (cause) {
       const stepUpRequired = requiresStepUp(cause);
       if (stepUpRequired) onStepUpRequired();
+      const fieldErrors = cause instanceof RequestError ? cause.fieldErrors : [];
+      const rejectedField: RecoveryField | null =
+        cause instanceof RequestError && cause.status === 422
+          ? cause.code === "CONFIRMATION_MISMATCH" ||
+            fieldErrors.some(({ field }) => field === "confirmation")
+            ? "confirmation"
+            : fieldErrors.some(({ field }) => field === "reason")
+              ? "reason"
+              : null
+          : null;
+      if (rejectedField) {
+        setValidation({
+          field: rejectedField,
+          message: t(
+            rejectedField === "reason" ? "recoveryReasonInvalid" : "recoveryConfirmationInvalid",
+          ),
+        });
+        setError("");
+        document.getElementById(`recovery-${rejectedField}`)?.focus();
+        return;
+      }
       const confirmedRejection =
         cause instanceof RequestError &&
         cause.status >= 400 &&
@@ -187,7 +237,11 @@ export default function RecoveryPanel({ onStepUpRequired }: Props) {
         unknownOutcomeFallback: "recoveryOperationUnknown",
       });
       setError(stepUpRequired ? t("superAdminElevationRequired") : presentation.message);
-      if (!confirmedRejection) setActionOutcomeUnknown(true);
+      if (!confirmedRejection) {
+        setActionOutcomeUnknown(true);
+        setUnconfirmedAction(action);
+        await reconcileJobHistory();
+      }
     } finally {
       setPending(false);
     }
@@ -208,6 +262,45 @@ export default function RecoveryPanel({ onStepUpRequired }: Props) {
 
   return (
     <div className="grid gap-5">
+      {unconfirmedAction && (
+        <div
+          className="space-y-2 rounded-xl border border-warning/30 bg-warning-soft px-4 py-3 text-sm text-warning-text"
+          role="status"
+          aria-live="polite"
+        >
+          <p>{t("recoveryReviewRequired", { operation: unconfirmedAction.title })}</p>
+          {!action && (
+            <>
+              {jobReconciliation === "refreshing" && <p>{t("recoveryJobsRefreshing")}</p>}
+              {jobReconciliation === "failed" && <p>{t("recoveryJobsRefreshFailed")}</p>}
+              {jobReconciliation === "refreshed" && <p>{t("recoveryReviewReady")}</p>}
+              {jobReconciliation === "failed" && (
+                <button
+                  type="button"
+                  className="min-h-11 rounded-lg border border-warning/30 bg-white px-3 text-xs font-extrabold text-warning-text hover:bg-warning-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                  onClick={() => void reconcileJobHistory()}
+                >
+                  {t("refreshData")}
+                </button>
+              )}
+              {jobReconciliation === "refreshed" && (
+                <button
+                  type="button"
+                  className="min-h-11 rounded-lg border border-warning/30 bg-white px-3 text-xs font-extrabold text-warning-text hover:bg-warning-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                  onClick={() => {
+                    setUnconfirmedAction(null);
+                    setActionOutcomeUnknown(false);
+                    setJobReconciliation("idle");
+                    setError("");
+                  }}
+                >
+                  {t("recoveryReviewAcknowledge")}
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      )}
       {error && (
         <div
           className="rounded-xl border border-error/20 bg-error-soft px-4 py-3 text-sm text-error-text"
@@ -327,7 +420,8 @@ export default function RecoveryPanel({ onStepUpRequired }: Props) {
             <button
               key={operation}
               type="button"
-              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-brand bg-brand px-3.5 text-xs font-extrabold text-white hover:bg-brand-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+              disabled={Boolean(unconfirmedAction)}
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-brand bg-brand px-3.5 text-xs font-extrabold text-white hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
               onClick={() =>
                 openAction({
                   kind: "operation",
@@ -388,7 +482,7 @@ export default function RecoveryPanel({ onStepUpRequired }: Props) {
               </div>
               <button
                 type="button"
-                disabled={point.status !== "verified"}
+                disabled={point.status !== "verified" || Boolean(unconfirmedAction)}
                 className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border bg-white px-3.5 text-xs font-extrabold hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                 onClick={() =>
                   openAction({
@@ -417,44 +511,55 @@ export default function RecoveryPanel({ onStepUpRequired }: Props) {
           {recentJobs.length === 0 && (
             <p className="p-5 text-sm text-ink-muted">{t("noBackupJobs")}</p>
           )}
-          {recentJobs.map((job) => (
-            <article
-              key={job.jobId}
-              className="flex flex-wrap items-center justify-between gap-3 p-5 text-sm"
-            >
-              <div>
-                <strong className="block">
-                  {job.operation && operationLabels[job.operation as api.RecoveryOperation]
-                    ? operationLabel(job.operation as api.RecoveryOperation)
-                    : job.operation || t("recoveryOperation")}
-                </strong>
-                <span className="font-mono text-xs text-ink-muted">{job.jobId}</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <span
-                  className={`rounded-full px-2 py-1 text-[10px] font-extrabold uppercase ${statusClass(job.state === "completed" || job.state === "validated" || job.state === "staged" ? "healthy" : job.state === "failed" ? "critical" : "degraded")}`}
-                >
-                  {job.state}
-                </span>
-                {job.state === "staged" && (
-                  <button
-                    type="button"
-                    className="min-h-11 rounded-lg border border-brand bg-white px-3 text-xs font-extrabold text-brand-dark hover:bg-brand-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-                    onClick={() =>
-                      openAction({
-                        kind: "validate",
-                        jobId: job.jobId,
-                        title: t("validateRestore"),
-                        confirmation: "VALIDATE RESTORE",
-                      })
-                    }
+          {recentJobs.map((job) => {
+            const jobState = job.state || "unknown";
+            const jobStatus = !job.state
+              ? "unknown"
+              : jobState === "completed" || jobState === "validated" || jobState === "staged"
+                ? "healthy"
+                : jobState === "failed"
+                  ? "critical"
+                  : "degraded";
+            return (
+              <article
+                key={job.jobId}
+                className="flex flex-wrap items-center justify-between gap-3 p-5 text-sm"
+              >
+                <div>
+                  <strong className="block">
+                    {job.operation && operationLabels[job.operation as api.RecoveryOperation]
+                      ? operationLabel(job.operation as api.RecoveryOperation)
+                      : job.operation || t("recoveryOperation")}
+                  </strong>
+                  <span className="font-mono text-xs text-ink-muted">{job.jobId}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`rounded-full px-2 py-1 text-[10px] font-extrabold uppercase ${statusClass(jobStatus)}`}
                   >
-                    {t("validateRestore")}
-                  </button>
-                )}
-              </div>
-            </article>
-          ))}
+                    {jobState}
+                  </span>
+                  {jobState === "staged" && (
+                    <button
+                      type="button"
+                      disabled={Boolean(unconfirmedAction)}
+                      className="min-h-11 rounded-lg border border-brand bg-white px-3 text-xs font-extrabold text-brand-dark hover:bg-brand-soft disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                      onClick={() =>
+                        openAction({
+                          kind: "validate",
+                          jobId: job.jobId,
+                          title: t("validateRestore"),
+                          confirmation: "VALIDATE RESTORE",
+                        })
+                      }
+                    >
+                      {t("validateRestore")}
+                    </button>
+                  )}
+                </div>
+              </article>
+            );
+          })}
         </div>
       </section>
 
@@ -481,10 +586,26 @@ export default function RecoveryPanel({ onStepUpRequired }: Props) {
                 autoCorrect="off"
                 autoCapitalize="off"
                 value={reason}
-                onChange={(event) => setReason(event.target.value)}
+                aria-invalid={validation?.field === "reason"}
+                aria-describedby={
+                  validation?.field === "reason" ? "recovery-reason-error" : undefined
+                }
+                onChange={(event) => {
+                  setReason(event.target.value);
+                  if (validation?.field === "reason") setValidation(null);
+                }}
                 rows={3}
                 className="min-h-24 rounded-lg border border-border px-3 py-2 font-normal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
               />
+              {validation?.field === "reason" && (
+                <span
+                  id="recovery-reason-error"
+                  className="text-xs font-semibold text-error-text"
+                  role="alert"
+                >
+                  {validation.message}
+                </span>
+              )}
             </label>
             <label className="grid gap-1.5 text-sm font-bold" htmlFor="recovery-confirmation">
               {t("typeConfirmation", { phrase: action.confirmation })}
@@ -496,9 +617,25 @@ export default function RecoveryPanel({ onStepUpRequired }: Props) {
                 autoCorrect="off"
                 autoCapitalize="off"
                 value={confirmation}
-                onChange={(event) => setConfirmation(event.target.value)}
+                aria-invalid={validation?.field === "confirmation"}
+                aria-describedby={
+                  validation?.field === "confirmation" ? "recovery-confirmation-error" : undefined
+                }
+                onChange={(event) => {
+                  setConfirmation(event.target.value);
+                  if (validation?.field === "confirmation") setValidation(null);
+                }}
                 className="min-h-11 rounded-lg border border-border px-3 font-normal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
               />
+              {validation?.field === "confirmation" && (
+                <span
+                  id="recovery-confirmation-error"
+                  className="text-xs font-semibold text-error-text"
+                  role="alert"
+                >
+                  {validation.message}
+                </span>
+              )}
             </label>
             <div className="flex justify-end gap-2">
               <button
@@ -507,7 +644,7 @@ export default function RecoveryPanel({ onStepUpRequired }: Props) {
                 onClick={() => setAction(null)}
                 className="min-h-11 rounded-lg border border-border px-4 text-xs font-bold hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
               >
-                {t("cancel")}
+                {actionOutcomeUnknown ? t("close") : t("cancel")}
               </button>
               <AsyncButton
                 type="button"
@@ -519,9 +656,22 @@ export default function RecoveryPanel({ onStepUpRequired }: Props) {
               </AsyncButton>
             </div>
             {actionOutcomeUnknown && (
-              <p className="text-sm text-warning-text" role="status">
-                {t("recoveryOperationUnknown")}
-              </p>
+              <div className="space-y-2 text-sm text-warning-text" role="status" aria-live="polite">
+                {jobReconciliation === "refreshing" && <p>{t("recoveryJobsRefreshing")}</p>}
+                {jobReconciliation === "refreshed" && <p>{t("recoveryJobsRefreshed")}</p>}
+                {jobReconciliation === "failed" && (
+                  <>
+                    <p>{t("recoveryJobsRefreshFailed")}</p>
+                    <button
+                      type="button"
+                      className="min-h-11 rounded-lg border border-warning/30 bg-white px-3 text-xs font-extrabold text-warning-text hover:bg-warning-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                      onClick={() => void reconcileJobHistory()}
+                    >
+                      {t("refreshData")}
+                    </button>
+                  </>
+                )}
+              </div>
             )}
           </div>
         </Dialog>
