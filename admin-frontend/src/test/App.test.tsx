@@ -2,7 +2,12 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { transferableAbortController } from "node:util";
-import { LanguageProvider as BaseLanguageProvider, QueryProvider } from "@alphatrade/shared";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  LanguageProvider as BaseLanguageProvider,
+  QueryProvider,
+  queryKeys,
+} from "@alphatrade/shared";
 import { RequestError } from "@alphatrade/shared/api";
 import type { NotificationDestination } from "@alphatrade/shared/api";
 import App from "@/App";
@@ -2867,6 +2872,189 @@ describe("admin application workflows", () => {
     expect(screen.queryByRole("dialog", { name: /Correct selling unit/ })).toBeNull();
     expect(correctSellingUnit).not.toHaveBeenCalled();
     expect(patchProduct).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Product name" }), {
+      target: { value: "Legacy stock product updated" },
+    });
+    fireEvent.change(screen.getByRole("combobox", { name: "Price unit" }), {
+      target: { value: "each" },
+    });
+    await waitFor(() =>
+      expect(
+        screen.queryAllByText(
+          "This product has legacy stock without a reviewed inventory opening. An authorized inventory operator must complete and review the controlled opening first. Refresh this product after it is verified. This correction does not convert stock quantities.",
+        ),
+      ).toHaveLength(0),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() =>
+      expect(patchProduct).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({
+          name: "Legacy stock product updated",
+          price_unit: "each",
+          pieces_per_unit: 1,
+          expected_updated_at: product.updatedAt,
+        }),
+      ),
+    );
+    expect(correctSellingUnit).not.toHaveBeenCalled();
+  });
+
+  it("loads the authoritative selling unit before allowing ordinary edits to legacy stock", async () => {
+    const listProduct = {
+      id: 1,
+      sku: "LEGACY-100",
+      name: "Legacy stock product",
+      category: "Beverages",
+      pack: "case",
+      priceUnit: "each" as const,
+      piecesPerUnit: 1,
+      price: 100,
+      stock: 100,
+      onHandStock: 100,
+      reservedStock: 0,
+      nonSellableStock: 0,
+      inventoryInitialized: false,
+      inventoryUnitVersion: 1,
+      images: [],
+      active: true,
+      updatedAt: "2026-10-20T07:00:00Z",
+    };
+    const detail = {
+      ...listProduct,
+      priceUnit: "12pc" as const,
+      piecesPerUnit: 12,
+      updatedAt: "2026-10-20T07:01:00Z",
+    };
+    let resolveDetails: (product: Awaited<ReturnType<typeof getProductDetail>>) => void = () => {};
+    vi.mocked(listAdminProducts).mockResolvedValueOnce({
+      items: [listProduct],
+      page: 1,
+      limit: 10,
+      totalCount: 1,
+      nextPage: null,
+    });
+    vi.mocked(getProductDetail).mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveDetails = resolve;
+      }),
+    );
+    window.history.replaceState(null, "", "/?section=catalog");
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
+    const name = await screen.findByRole("textbox", { name: "Product name" });
+    expect(name.closest("fieldset")?.disabled).toBe(true);
+    expect(screen.queryByText(/legacy stock without a reviewed inventory opening/i)).toBeNull();
+    resolveDetails(detail);
+
+    await waitFor(() =>
+      expect(
+        (screen.getByRole("combobox", { name: "Price unit" }) as HTMLSelectElement).value,
+      ).toBe("12pc"),
+    );
+    await waitFor(() => expect(name.closest("fieldset")?.disabled).toBe(false));
+    expect(screen.queryByText(/legacy stock without a reviewed inventory opening/i)).toBeNull();
+
+    fireEvent.change(name, { target: { value: "Legacy stock product updated" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() =>
+      expect(patchProduct).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({
+          name: "Legacy stock product updated",
+          price_unit: "12pc",
+          pieces_per_unit: 12,
+          expected_updated_at: detail.updatedAt,
+        }),
+      ),
+    );
+    expect(correctSellingUnit).not.toHaveBeenCalled();
+  });
+
+  it("keeps correction detection tied to the product basis loaded when editing began", async () => {
+    const listProduct = {
+      id: 1,
+      sku: "LEGACY-100",
+      name: "Legacy stock product",
+      category: "Beverages",
+      pack: "case",
+      priceUnit: "12pc" as const,
+      piecesPerUnit: 12,
+      price: 100,
+      stock: 100,
+      onHandStock: 100,
+      reservedStock: 0,
+      nonSellableStock: 0,
+      inventoryInitialized: false,
+      inventoryUnitVersion: 1,
+      images: [],
+      active: true,
+      updatedAt: "2026-10-20T07:01:00Z",
+    };
+    const cachedDetail = {
+      ...listProduct,
+      priceUnit: "each" as const,
+      piecesPerUnit: 1,
+      updatedAt: "2026-10-20T07:00:00Z",
+    };
+    let resolveDetails: (product: Awaited<ReturnType<typeof getProductDetail>>) => void = () => {};
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false, gcTime: Infinity } },
+    });
+    queryClient.setQueryData(queryKeys.adminProduct(1), cachedDetail, {
+      updatedAt: Date.now() - 31_000,
+    });
+    vi.mocked(listAdminProducts).mockResolvedValueOnce({
+      items: [listProduct],
+      page: 1,
+      limit: 10,
+      totalCount: 1,
+      nextPage: null,
+    });
+    vi.mocked(getProductDetail).mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveDetails = resolve;
+      }),
+    );
+    window.history.replaceState(null, "", "/?section=catalog");
+    render(
+      <BaseLanguageProvider fixedLanguage="en">
+        <QueryClientProvider client={queryClient}>
+          <App />
+        </QueryClientProvider>
+      </BaseLanguageProvider>,
+    );
+
+    fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
+    const name = await screen.findByRole("textbox", { name: "Product name" });
+    expect(name.closest("fieldset")?.disabled).toBe(true);
+    expect(screen.queryByText(/legacy stock without a reviewed inventory opening/i)).toBeNull();
+    resolveDetails(listProduct);
+
+    await waitFor(() => expect(name.closest("fieldset")?.disabled).toBe(false));
+    expect((screen.getByRole("combobox", { name: "Price unit" }) as HTMLSelectElement).value).toBe(
+      "12pc",
+    );
+    expect(screen.queryByText(/legacy stock without a reviewed inventory opening/i)).toBeNull();
+
+    fireEvent.change(name, { target: { value: "Legacy stock product updated" } });
+    queryClient.setQueryData(queryKeys.adminProduct(1), {
+      ...listProduct,
+      priceUnit: "each" as const,
+      piecesPerUnit: 1,
+      updatedAt: "2026-10-20T07:02:00Z",
+    });
+    expect((name as HTMLInputElement).value).toBe("Legacy stock product updated");
+    expect(screen.queryByText(/legacy stock without a reviewed inventory opening/i)).toBeNull();
+    expect(patchProduct).not.toHaveBeenCalled();
+    expect(correctSellingUnit).not.toHaveBeenCalled();
+    queryClient.clear();
   });
 
   it("keeps a stocked selling-unit correction blocked when inventory readiness cannot be loaded", async () => {
