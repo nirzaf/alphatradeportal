@@ -110,6 +110,8 @@ describe("Backup & Recovery panel", () => {
 
     renderPanel();
     expect(await screen.findByRole("heading", { name: "Backup health", level: 2 })).toBeTruthy();
+    const quarantine = await screen.findByText("Recovery quarantine: Clear");
+    expect(quarantine.className).toContain("bg-success-soft");
     expect(await screen.findByText("RP-20260822-180000")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Stage restore" }));
@@ -141,6 +143,73 @@ describe("Backup & Recovery panel", () => {
         confirmation: "VALIDATE RESTORE",
       }),
     );
+  });
+
+  it("keeps quarantine unknown while the summary has not loaded", () => {
+    recoverySummary.mockReturnValue(new Promise(() => {}));
+    recoveryPoints.mockResolvedValue({ items: [], totalCount: 0 });
+    recoveryJobs.mockResolvedValue({ items: [], totalCount: 0 });
+    renderPanel();
+
+    const quarantine = screen.getByText("Recovery quarantine: Unknown");
+    expect(quarantine.className).toContain("bg-surface-muted");
+    expect(quarantine.className).not.toContain("bg-success-soft");
+  });
+
+  it.each([
+    ["missing flag", { status: "healthy", checks: [], rpo: {}, rto: {} }],
+    ["null summary", null],
+  ])("shows unknown quarantine for a %s", async (_kind, value) => {
+    recoverySummary.mockResolvedValue(value as never);
+    recoveryPoints.mockResolvedValue({ items: [], totalCount: 0 });
+    recoveryJobs.mockResolvedValue({ items: [], totalCount: 0 });
+    renderPanel();
+
+    const quarantine = await screen.findByText("Recovery quarantine: Unknown");
+    expect(quarantine.className).toContain("bg-surface-muted");
+    expect(screen.queryByText("Recovery quarantine: Clear")).toBeNull();
+  });
+
+  it("labels cached recovery status as last known after a failed refresh", async () => {
+    recoverySummary.mockResolvedValue({
+      status: "healthy",
+      checkedAt: "2026-08-22T00:00:00Z",
+      recoveryQuarantine: false,
+      checks: [
+        {
+          name: "recent-media",
+          status: "healthy",
+          completedAt: "2026-08-22T00:00:00Z",
+          ageSeconds: 10,
+          warningAfterSeconds: 1800,
+          criticalAfterSeconds: 3600,
+        },
+      ],
+      rpo: { recentMediaSeconds: 1800 },
+      rto: { stagedRestore: "Within one hour" },
+    });
+    recoveryPoints.mockResolvedValue({ items: [], totalCount: 0 });
+    recoveryJobs.mockResolvedValue({ items: [], totalCount: 0 });
+    renderPanel();
+    expect(await screen.findByText("Recovery quarantine: Clear")).toBeTruthy();
+
+    recoverySummary.mockRejectedValueOnce(
+      new RequestError("Private recovery host details", 503, null, null, "recovery-stale"),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Refresh data" }));
+
+    expect(
+      await screen.findByText("Refresh failed. Showing the last-known recovery summary."),
+    ).toBeTruthy();
+    const quarantine = await screen.findByText("Recovery quarantine: Clear (last known)");
+    expect(quarantine.className).toContain("bg-surface-muted");
+    expect(quarantine.className).not.toContain("bg-success-soft");
+    const lastKnownStatuses = screen.getAllByText("Last known: Healthy");
+    expect(lastKnownStatuses.length).toBeGreaterThanOrEqual(2);
+    expect(lastKnownStatuses.every((status) => status.className.includes("bg-surface-muted"))).toBe(
+      true,
+    );
+    expect(screen.queryByText("Private recovery host details")).toBeNull();
   });
 
   it("renders health states, operation controls, incomplete points, and active jobs", async () => {
