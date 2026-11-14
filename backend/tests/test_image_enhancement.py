@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 import pytest
 from app.modules.catalog import image_enhancement
 from app.modules.catalog.image_enhancement import (
+    DISPATCH_UNCERTAIN,
     JOB_DONE,
     JOB_FAILED,
     JOB_PROVIDER_PENDING,
@@ -345,6 +346,43 @@ async def test_enqueue_skips_active_work_and_replays_failed_work(monkeypatch):
     assert replay.replay_of_job_id == existing_job.id
     assert replay.status == STATUS_QUEUED
     assert replay.generation == 2
+
+
+@pytest.mark.asyncio
+async def test_force_replay_rejects_unresolved_uncertain_dispatch(monkeypatch):
+    monkeypatch.setattr(
+        image_enhancement, "get_values", lambda _db: async_value(enhancement_values())
+    )
+    monkeypatch.setattr(image_enhancement, "get_gemini_api_key", lambda _db: async_value("key"))
+    image = ProductImage(id=1, product_id=7, url="https://cdn.test/source.jpg", position=0)
+    enhancement = ProductImageEnhancement(
+        id=2,
+        product_image_id=1,
+        generation=3,
+        source_sha256="a" * 64,
+        status=STATUS_FAILED,
+        model="old-model",
+        prompt_version="old",
+    )
+    uncertain_job = ProductImageJob(
+        id=3,
+        enhancement_id=2,
+        generation=3,
+        idempotency_key="uncertain",
+        status=JOB_FAILED,
+        dispatch_status=DISPATCH_UNCERTAIN,
+        last_error="IMAGE_DISPATCH_UNCERTAIN",
+    )
+    enhancement.jobs = [uncertain_job]
+    image.enhancement = enhancement
+    session = enqueue_session([FakeResult(rows=[image])])
+
+    with pytest.raises(ImageEnhancementError, match="IMAGE_DISPATCH_UNCERTAIN"):
+        await enqueue_product_images(session, 7, force=True)
+
+    assert session.added == []
+    assert enhancement.status == STATUS_FAILED
+    assert enhancement.generation == 3
 
 
 @pytest.mark.asyncio

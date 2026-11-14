@@ -883,6 +883,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
   const [pendingSettingsRefresh, setPendingSettingsRefresh] = useState(false);
   const [action, setAction] = useState<PrivilegedAction | null>(null);
   const [actionError, setActionError] = useState("");
+  const [actionRetryBlocked, setActionRetryBlocked] = useState(false);
   const [actionConflict, setActionConflict] = useState(false);
   useEffect(() => {
     setActionConflict(false);
@@ -1036,6 +1037,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
   }, [healthQuery.data, settingsDirty]);
   useEffect(() => {
     setActionError("");
+    setActionRetryBlocked(false);
   }, [action]);
 
   const load = useCallback(async () => {
@@ -1060,7 +1062,15 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
       await queryClient.invalidateQueries({ queryKey: ["super-admin", "settings"] });
       return;
     }
-    if (section === "health" || section === "enhancement" || section === "communications") {
+    if (section === "enhancement") {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["super-admin", "health"] }),
+        queryClient.invalidateQueries({ queryKey: ["super-admin", "image-usage"] }),
+        queryClient.invalidateQueries({ queryKey: ["super-admin", "image-audit"] }),
+      ]);
+      return;
+    }
+    if (section === "health" || section === "communications") {
       await queryClient.invalidateQueries({ queryKey: ["super-admin", "health"] });
     }
   }, [queryClient, section]);
@@ -1095,6 +1105,8 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
     setActionError("");
     try {
       const result = await action.run(input);
+      const successMessage =
+        action.successMessage?.(result) ?? t("privilegedActionSucceeded", { action: action.title });
       setAction(null);
       const cleanup =
         typeof result === "object" && result !== null && "cleanup_status" in result
@@ -1109,8 +1121,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
         "notification_sent" in result &&
         result.notification_sent === false;
       setSecurityWarning(notificationFailed ? "securityResetDeliveryPending" : null);
-      if (cleanup !== "cleanup_pending" && !notificationFailed)
-        showToast(t("privilegedActionSucceeded", { action: action.title }));
+      if (cleanup !== "cleanup_pending" && !notificationFailed) showToast(successMessage);
       await load();
     } catch (cause) {
       if (cause instanceof RequestError && cause.status === 409 && action.versioned) {
@@ -1139,6 +1150,21 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
         const validationMessage = action.validationMessage?.(cause);
         if (validationMessage) {
           setActionError(validationMessage);
+          if (
+            action.blockRetryAfterUnknown &&
+            cause instanceof RequestError &&
+            cause.code === "IMAGE_DISPATCH_UNCERTAIN"
+          )
+            await load();
+          return;
+        }
+        if (action.blockRetryAfterUnknown) {
+          setActionRetryBlocked(true);
+          setActionError(
+            action.unknownOutcomeMessage ??
+              t("privilegedActionOutcomeUnknown", { action: action.title }),
+          );
+          await load();
           return;
         }
         setActionError(
@@ -2406,6 +2432,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
           pending={pending}
           error={actionError}
           conflict={actionConflict}
+          retryBlocked={actionRetryBlocked}
           onReload={action.versioned ? reloadActionVersion : undefined}
           onClose={() => {
             if (!pending) setAction(null);
@@ -2540,6 +2567,31 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
             setAction({
               title: t("reprocessImageEnhancements"),
               confirmation: `REPROCESS ${ids.length} PRODUCTS`,
+              validationMessage: (cause) => {
+                if (
+                  cause instanceof RequestError &&
+                  cause.status === 409 &&
+                  cause.code === "IMAGE_DISPATCH_UNCERTAIN"
+                )
+                  return "No jobs were queued because an earlier provider request may already have been accepted. Review the image audit before reprocessing.";
+                if (cause instanceof RequestError && cause.status === 422)
+                  return "The reprocess request was rejected before queuing. Check the product IDs, reason, and confirmation.";
+                return undefined;
+              },
+              successMessage: (result) => {
+                const queued =
+                  typeof result === "object" && result !== null && "queued" in result
+                    ? result.queued
+                    : undefined;
+                if (typeof queued !== "number")
+                  return "Reprocess request accepted. Check the image audit for current status.";
+                if (queued === 0)
+                  return "No image enhancement jobs were queued. Review their current status before reprocessing.";
+                return `${queued} image enhancement ${queued === 1 ? "job" : "jobs"} queued. Processing is not complete; review the audit status.`;
+              },
+              blockRetryAfterUnknown: true,
+              unknownOutcomeMessage:
+                "We could not confirm whether reprocessing queued work. Review the image audit before starting another request. This confirmation is disabled to prevent duplicate work.",
               run: (input) => api.reprocessImageEnhancements(ids, input),
             });
           }}

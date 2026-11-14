@@ -427,6 +427,22 @@ describe("super-admin portal", () => {
   });
   afterEach(() => cleanup());
 
+  async function confirmImageReprocess() {
+    fireEvent.click(await screen.findByRole("link", { name: "AI image enhancement" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reprocess selected products" }));
+    fireEvent.change(screen.getByLabelText("Product IDs"), { target: { value: "4" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+
+    const dialog = screen.getByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Reason for this privileged action"), {
+      target: { value: "Review image provider status" },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/Type REPROCESS 1 PRODUCTS/), {
+      target: { value: "REPROCESS 1 PRODUCTS" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Confirm" }));
+  }
+
   it("keeps Super Admin credential feedback generic and reset validation actionable", async () => {
     authState.user = null;
     login.mockRejectedValueOnce(new Error("INVALID_CREDENTIALS"));
@@ -999,6 +1015,119 @@ describe("super-admin portal", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(screen.getByText("Type REPROCESS 2 PRODUCTS to confirm")).toBeTruthy();
     expect(api.reprocessImageEnhancements).not.toHaveBeenCalled();
+  });
+
+  it("blocks duplicate reprocessing after an unknown request outcome", async () => {
+    vi.mocked(api.reprocessImageEnhancements).mockRejectedValueOnce(
+      new RequestError("private provider response", 503, "TEMPORARY_FAILURE", null, "req-unknown"),
+    );
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <App />
+      </LanguageProvider>,
+    );
+    fireEvent.click(await screen.findByRole("link", { name: "AI image enhancement" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reprocess selected products" }));
+    fireEvent.change(screen.getByLabelText("Product IDs"), { target: { value: "4, 5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+
+    const dialog = screen.getByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Reason for this privileged action"), {
+      target: { value: "Retry after reviewing image status" },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/Type REPROCESS 2 PRODUCTS/), {
+      target: { value: "REPROCESS 2 PRODUCTS" },
+    });
+    const confirm = within(dialog).getByRole("button", { name: "Confirm" });
+    fireEvent.click(confirm);
+
+    const alert = await within(dialog).findByRole("alert");
+    expect(alert.textContent).toContain("Review the image audit before starting another request.");
+    expect(alert.textContent).not.toContain("private provider response");
+    await waitFor(() => expect((confirm as HTMLButtonElement).disabled).toBe(true));
+    expect(api.reprocessImageEnhancements).toHaveBeenCalledTimes(1);
+    fireEvent.click(confirm);
+    expect(api.reprocessImageEnhancements).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    {
+      error: new RequestError("private response", 409, "IMAGE_DISPATCH_UNCERTAIN", null, "req-1"),
+      message:
+        /No jobs were queued because an earlier provider request may already have been accepted/,
+    },
+    {
+      error: new RequestError("private response", 422, "INVALID_REQUEST", null, "req-2"),
+      message: /The reprocess request was rejected before queuing/,
+    },
+  ])("shows safe reprocessing validation guidance: $error.code", async ({ error, message }) => {
+    vi.mocked(api.reprocessImageEnhancements).mockRejectedValueOnce(error);
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <App />
+      </LanguageProvider>,
+    );
+
+    await confirmImageReprocess();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toMatch(message);
+    expect(alert.textContent).not.toContain("private response");
+  });
+
+  it.each([
+    {
+      result: { ok: true, queued: 1, products: 1 },
+      message:
+        "1 image enhancement job queued. Processing is not complete; review the audit status.",
+    },
+    {
+      result: { ok: true, queued: 0, products: 1 },
+      message:
+        "No image enhancement jobs were queued. Review their current status before reprocessing.",
+    },
+    {
+      result: { ok: true } as Awaited<ReturnType<typeof api.reprocessImageEnhancements>>,
+      message: "Reprocess request accepted. Check the image audit for current status.",
+    },
+  ])("reports the reprocessing outcome: $message", async ({ result, message }) => {
+    vi.mocked(api.reprocessImageEnhancements).mockResolvedValueOnce(result);
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <App />
+      </LanguageProvider>,
+    );
+
+    await confirmImageReprocess();
+
+    expect(await screen.findByText(message)).toBeTruthy();
+  });
+
+  it("refreshes system health after a successful privileged action", async () => {
+    vi.mocked(api.outboxRetry).mockResolvedValueOnce({ ok: true, retried: 0 });
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <App />
+      </LanguageProvider>,
+    );
+    fireEvent.click(await screen.findByRole("link", { name: "System health" }));
+    await screen.findByRole("heading", { name: "System health", level: 1 });
+    const healthCalls = vi.mocked(api.health).mock.calls.length;
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry failed mail" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Reason for this privileged action"), {
+      target: { value: "Retry mail after confirming provider status" },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/Type RETRY OUTBOX/), {
+      target: { value: "RETRY OUTBOX" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Confirm" }));
+
+    await waitFor(() => expect(api.outboxRetry).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(vi.mocked(api.health).mock.calls.length).toBeGreaterThan(healthCalls),
+    );
   });
 
   it("names search and audit filters and disables browser autocomplete", async () => {

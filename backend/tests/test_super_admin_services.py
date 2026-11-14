@@ -8,7 +8,12 @@ import pytest
 from app.modules.administration import router as administration_router
 from app.modules.administration.router import _require_confirmation
 from app.modules.administration.runtime_settings import SystemSetting
-from app.modules.administration.schemas import ReasonRequest, SettingPatch, StatusRequest
+from app.modules.administration.schemas import (
+    ImageEnhancementReprocessRequest,
+    ReasonRequest,
+    SettingPatch,
+    StatusRequest,
+)
 from app.modules.buyers.lifecycle import BuyerTransitionResult
 from app.modules.catalog.models import (
     Product,
@@ -23,6 +28,7 @@ from app.modules.orders.lifecycle import OrderLifecycleError
 from app.modules.orders.models import Order
 from app.platform.auth import admin_client as auth_admin_service
 from app.platform.auth.identity import AuthenticatedUser
+from app.platform.storage.image_processing import ImageEnhancementError
 from fastapi import HTTPException
 from starlette.requests import Request
 
@@ -674,3 +680,54 @@ async def test_post_commit_status_revocation_treats_transport_failure_as_best_ef
         )
     ]
     assert target.status == "disabled"
+
+
+@pytest.mark.asyncio
+async def test_super_admin_reprocess_rejects_uncertain_dispatch_without_audit(monkeypatch):
+    db = FakeSession([FakeResult(rows=[7])])
+    enqueue = AsyncMock(side_effect=ImageEnhancementError("IMAGE_DISPATCH_UNCERTAIN"))
+    audit = AsyncMock()
+    monkeypatch.setattr(administration_router, "enqueue_product_images", enqueue)
+    monkeypatch.setattr(administration_router.audit_service, "record_event", audit)
+    body = ImageEnhancementReprocessRequest(
+        product_ids=[7],
+        force=True,
+        reason="Review uncertain provider request",
+        confirmation="REPROCESS 1 PRODUCTS",
+    )
+    request = Request({"type": "http", "method": "POST", "path": "/", "headers": []})
+
+    with pytest.raises(HTTPException) as error:
+        await administration_router.reprocess_image_enhancements(
+            body, request, db, make_user(role="super_admin")
+        )
+
+    assert error.value.status_code == 409
+    assert error.value.detail == "IMAGE_DISPATCH_UNCERTAIN"
+    enqueue.assert_awaited_once_with(db, 7, force=True, requested_by=1)
+    audit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_super_admin_reprocess_preserves_other_image_enhancement_errors(monkeypatch):
+    db = FakeSession([FakeResult(rows=[7])])
+    failure = ImageEnhancementError("IMAGE_PROVIDER_UNAVAILABLE")
+    monkeypatch.setattr(
+        administration_router,
+        "enqueue_product_images",
+        AsyncMock(side_effect=failure),
+    )
+    body = ImageEnhancementReprocessRequest(
+        product_ids=[7],
+        force=True,
+        reason="Review image provider availability",
+        confirmation="REPROCESS 1 PRODUCTS",
+    )
+    request = Request({"type": "http", "method": "POST", "path": "/", "headers": []})
+
+    with pytest.raises(ImageEnhancementError) as error:
+        await administration_router.reprocess_image_enhancements(
+            body, request, db, make_user(role="super_admin")
+        )
+
+    assert error.value is failure

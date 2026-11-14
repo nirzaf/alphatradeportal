@@ -98,6 +98,7 @@ from app.platform.settings.runtime_values import (
     image_provider_auth_configured,
 )
 from app.platform.settings.secrets import encrypt_secret
+from app.platform.storage.image_processing import ImageEnhancementError
 from app.platform.storage.image_provenance import (
     MODEL_VERIFICATION_MISMATCH,
     MODEL_VERIFICATION_PENDING,
@@ -1977,7 +1978,10 @@ async def image_enhancement_audit(
     }
 
 
-@router.post("/image-enhancements/reprocess")
+@router.post(
+    "/image-enhancements/reprocess",
+    responses={409: {"description": "An earlier provider dispatch has an unresolved outcome."}},
+)
 async def reprocess_image_enhancements(
     body: ImageEnhancementReprocessRequest,
     request: Request,
@@ -1992,10 +1996,15 @@ async def reprocess_image_enhancements(
     if len(products) != len(requested_ids):
         raise HTTPException(status_code=404, detail="One or more products were not found")
     queued = 0
-    for product_id in products:
-        queued += await enqueue_product_images(
-            db, product_id, force=body.force, requested_by=super_admin.id
-        )
+    try:
+        for product_id in products:
+            queued += await enqueue_product_images(
+                db, product_id, force=body.force, requested_by=super_admin.id
+            )
+    except ImageEnhancementError as error:
+        if error.code == "IMAGE_DISPATCH_UNCERTAIN":
+            raise HTTPException(status_code=409, detail=error.code) from error
+        raise
     await audit_service.record_event(
         db,
         event_type="super_admin_image_enhancement_reprocess",

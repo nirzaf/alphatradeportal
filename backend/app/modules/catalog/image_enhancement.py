@@ -838,6 +838,12 @@ async def enqueue_product_images(
     # a paid generation for the same image.
     query = query.with_for_update()
     images = (await db.execute(query)).scalars().all()
+    if any(
+        image.enhancement
+        and any(job.dispatch_status == DISPATCH_UNCERTAIN for job in image.enhancement.jobs or [])
+        for image in images
+    ):
+        raise ImageEnhancementError("IMAGE_DISPATCH_UNCERTAIN")
     queued = 0
     for image in images:
         enhancement = image.enhancement

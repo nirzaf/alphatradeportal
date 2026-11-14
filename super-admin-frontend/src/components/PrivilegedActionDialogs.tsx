@@ -7,6 +7,9 @@ export type PrivilegedAction = {
   title: string;
   confirmation: string;
   validationMessage?: (cause: unknown) => string | undefined;
+  successMessage?: (result: unknown) => string;
+  unknownOutcomeMessage?: string;
+  blockRetryAfterUnknown?: boolean;
   securityTargetId?: number;
   versioned?:
     | { kind: "status" | "role"; id: number; value: string }
@@ -110,6 +113,7 @@ export function ConfirmationDialog({
   onClose,
   onConfirm,
   conflict = false,
+  retryBlocked = false,
   onReload,
 }: {
   action: PrivilegedAction;
@@ -118,6 +122,7 @@ export function ConfirmationDialog({
   onClose: () => void;
   onConfirm: (input: Confirmation) => Promise<void>;
   conflict?: boolean;
+  retryBlocked?: boolean;
   onReload?: () => Promise<void>;
 }) {
   const { t } = useLanguage();
@@ -138,6 +143,7 @@ export function ConfirmationDialog({
   }, [conflict]);
   const valid =
     !conflict &&
+    !retryBlocked &&
     reviewed &&
     reason.trim().length >= 10 &&
     reason.trim().length <= 500 &&

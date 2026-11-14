@@ -1,5 +1,7 @@
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from app.modules.catalog import products_router as products
@@ -14,6 +16,7 @@ from app.modules.catalog.products_router import (
     BulkProductsRequest,
     CategoryCreate,
     CategoryPatch,
+    ImageEnhancementRequest,
     ProductCreate,
     ProductPatch,
     ProductReplace,
@@ -818,3 +821,56 @@ async def test_full_replace_persists_localized_and_commercial_fields_without_res
 @pytest.fixture(autouse=True)
 def inventory_creation_unit_boundary(catalog_inventory_boundary):
     return catalog_inventory_boundary
+
+
+@pytest.mark.asyncio
+async def test_product_image_reprocess_returns_conflict_for_uncertain_dispatch(monkeypatch):
+    product = SimpleNamespace(
+        id=7,
+        active=True,
+        images=[SimpleNamespace(id=11, enhancement=None)],
+    )
+    monkeypatch.setattr(products, "_get_product_or_404", AsyncMock(return_value=product))
+    monkeypatch.setattr(
+        products,
+        "enqueue_product_images",
+        AsyncMock(side_effect=products.ImageEnhancementError("IMAGE_DISPATCH_UNCERTAIN")),
+    )
+    audit = AsyncMock()
+    monkeypatch.setattr(products, "record_audit_event", audit)
+
+    with pytest.raises(HTTPException) as error:
+        await products.queue_image_enhancements(
+            7,
+            ImageEnhancementRequest(image_ids=[11], force=True),
+            request(),
+            object(),
+            make_user(role="admin"),
+        )
+
+    assert error.value.status_code == 409
+    assert error.value.detail == "IMAGE_DISPATCH_UNCERTAIN"
+    audit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_product_image_reprocess_preserves_other_image_enhancement_errors(monkeypatch):
+    product = SimpleNamespace(
+        id=7,
+        active=True,
+        images=[SimpleNamespace(id=11, enhancement=None)],
+    )
+    failure = products.ImageEnhancementError("IMAGE_PROVIDER_UNAVAILABLE")
+    monkeypatch.setattr(products, "_get_product_or_404", AsyncMock(return_value=product))
+    monkeypatch.setattr(products, "enqueue_product_images", AsyncMock(side_effect=failure))
+
+    with pytest.raises(products.ImageEnhancementError) as error:
+        await products.queue_image_enhancements(
+            7,
+            ImageEnhancementRequest(image_ids=[11], force=True),
+            request(),
+            object(),
+            make_user(role="admin"),
+        )
+
+    assert error.value is failure

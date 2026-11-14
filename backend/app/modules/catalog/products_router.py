@@ -2118,7 +2118,10 @@ class ImageEnhancementRequest(BaseModel):
     force: bool = False
 
 
-@admin_products_router.post("/{product_id}/image-enhancements")
+@admin_products_router.post(
+    "/{product_id}/image-enhancements",
+    responses={409: {"description": "An earlier provider dispatch has an unresolved outcome."}},
+)
 async def queue_image_enhancements(
     product_id: int,
     body: ImageEnhancementRequest,
@@ -2148,13 +2151,18 @@ async def queue_image_enhancements(
         if image.id in selected_image_ids and image.enhancement is not None
     }
     is_retry = body.force and bool(selected_statuses & {"failed", "paused"})
-    queued = await enqueue_product_images(
-        db,
-        product_id,
-        image_ids=selected_ids,
-        force=body.force,
-        requested_by=admin.id,
-    )
+    try:
+        queued = await enqueue_product_images(
+            db,
+            product_id,
+            image_ids=selected_ids,
+            force=body.force,
+            requested_by=admin.id,
+        )
+    except ImageEnhancementError as error:
+        if error.code == "IMAGE_DISPATCH_UNCERTAIN":
+            raise HTTPException(status_code=409, detail=error.code) from error
+        raise
     await record_audit_event(
         db,
         event_type=(
