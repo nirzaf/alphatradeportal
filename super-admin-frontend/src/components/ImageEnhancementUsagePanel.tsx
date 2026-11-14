@@ -1,3 +1,4 @@
+import { RequestError } from "@alphatrade/shared/api";
 import { useMemo } from "react";
 import { useOperationalQuery, useQueryDraft } from "@/hooks/useOperationalQuery";
 import { useLanguage } from "@alphatrade/shared";
@@ -41,9 +42,23 @@ export default function ImageEnhancementUsagePanel() {
     date_from: appliedRange.from,
     date_to: appliedRange.to,
   });
-  const report = reportQuery.data;
+  const request = reportQuery.error instanceof RequestError ? reportQuery.error : undefined;
+  const denied = request?.status === 401 || request?.status === 403;
+  const report = denied ? undefined : reportQuery.data;
   const loading = reportQuery.isFetching;
-  const error = reportQuery.error instanceof Error ? reportQuery.error.message : "";
+  const error = reportQuery.error
+    ? [
+        denied
+          ? "Access is unavailable."
+          : request?.status === 422
+            ? "Choose an ordered date range of up to 366 days."
+            : "Could not load image enhancement usage.",
+        report ? "Showing the last loaded information." : "",
+        request?.requestId ? `Reference: ${request.requestId}` : "",
+      ]
+        .filter(Boolean)
+        .join(" ")
+    : "";
 
   function loadUsage() {
     const nextRange = { from: fromDate, to: toDate };
@@ -55,30 +70,28 @@ export default function ImageEnhancementUsagePanel() {
   }
 
   const maximumRequested = Math.max(...(report?.daily.map((day) => day.requested) ?? [0]), 1);
-  const metrics = report
-    ? [
-        {
-          label: t("enhancementUsageRequested"),
-          value: report.requested,
-          tone: "text-ink",
-        },
-        {
-          label: t("enhancementUsageProviderAttempts"),
-          value: report.providerAttempts,
-          tone: "text-brand-dark",
-        },
-        {
-          label: t("enhancementUsageCompleted"),
-          value: report.completed,
-          tone: "text-success-text",
-        },
-        {
-          label: t("enhancementUsageFailed"),
-          value: report.failed,
-          tone: "text-error-text",
-        },
-      ]
-    : [];
+  const metrics = [
+    {
+      label: t("enhancementUsageRequested"),
+      value: report?.requested,
+      tone: "text-ink",
+    },
+    {
+      label: t("enhancementUsageProviderAttempts"),
+      value: report?.providerAttempts,
+      tone: "text-brand-dark",
+    },
+    {
+      label: t("enhancementUsageCompleted"),
+      value: report?.completed,
+      tone: "text-success-text",
+    },
+    {
+      label: t("enhancementUsageFailed"),
+      value: report?.failed,
+      tone: "text-error-text",
+    },
+  ];
 
   return (
     <section
@@ -177,7 +190,7 @@ export default function ImageEnhancementUsagePanel() {
             <strong
               className={`mt-2 block font-display text-2xl font-extrabold leading-none tabular-nums ${metric.tone}`}
             >
-              {loading ? "—" : formatNumber(metric.value)}
+              {loading || !report ? "—" : formatNumber(metric.value ?? 0)}
             </strong>
           </article>
         ))}

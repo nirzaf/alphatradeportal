@@ -1,3 +1,4 @@
+import { RequestError } from "@alphatrade/shared/api";
 import { queryPage, useOperationalQuery } from "@/hooks/useOperationalQuery";
 import {
   ChevronLeft,
@@ -39,6 +40,11 @@ function modelLabel(value: string | null) {
   if (value.startsWith("mai-")) return "Microsoft MAI";
   if (value.startsWith("gemini-")) return "Google Gemini";
   return value;
+}
+
+function enhancementStatusLabel(status: string) {
+  if (status === "ready" || status === "pending_approval") return "Completed · ready for review";
+  return status.replaceAll("_", " ");
 }
 
 function verificationClasses(status: api.ImageEnhancementVerificationStatus) {
@@ -119,9 +125,23 @@ export default function ImageEnhancementAuditPanel() {
     model,
     status,
   });
-  const report = auditQuery.data;
+  const request = auditQuery.error instanceof RequestError ? auditQuery.error : undefined;
+  const denied = request?.status === 401 || request?.status === 403;
+  const report = denied ? undefined : auditQuery.data;
   const loading = auditQuery.isFetching;
-  const error = auditQuery.error instanceof Error ? auditQuery.error.message : "";
+  const error = auditQuery.error
+    ? [
+        denied
+          ? "Access is unavailable."
+          : request?.status === 422
+            ? "Review the page, status, model, and search filters."
+            : "Could not load image enhancement audit records.",
+        report ? "Showing the last loaded information." : "",
+        request?.requestId ? `Reference: ${request.requestId}` : "",
+      ]
+        .filter(Boolean)
+        .join(" ")
+    : "";
   const loadAudit = () => void auditQuery.refetch();
 
   const updateFilter = (key: "Search" | "Model" | "Status", value: string) => {
@@ -272,7 +292,7 @@ export default function ImageEnhancementAuditPanel() {
                     </p>
                   </div>
                   <span className="rounded-full border border-border bg-surface-subtle px-2.5 py-1 text-[11px] font-bold capitalize text-ink-muted">
-                    {item.status.replaceAll("_", " ")}
+                    {enhancementStatusLabel(item.status)}
                   </span>
                 </div>
                 <div className="mt-4 grid grid-cols-2 gap-3">
@@ -363,12 +383,17 @@ export default function ImageEnhancementAuditPanel() {
                   <VerificationBadge item={item} />
                 </div>
                 {item.lastError && (
-                  <p
+                  <div
                     className="m-0 mt-3 rounded-lg border border-error/20 bg-error-soft px-3 py-2 text-xs text-error-text"
                     role="alert"
                   >
-                    {item.lastError}
-                  </p>
+                    <p className="m-0 font-bold">{item.lastError}</p>
+                    <p className="m-0 mt-1">
+                      {item.lastError === "IMAGE_DISPATCH_UNCERTAIN"
+                        ? "The provider may already have received this request. Do not reprocess until you have reviewed its current audit status."
+                        : "Review this image’s status and retained diagnostics before starting another request."}
+                    </p>
+                  </div>
                 )}
                 {item.lastError && item.attemptDiagnostics.length === 0 && (
                   <p className="m-0 mt-2 text-xs text-ink-muted">
@@ -473,14 +498,14 @@ export default function ImageEnhancementAuditPanel() {
             </div>
           </footer>
         </>
-      ) : (
+      ) : !error ? (
         <div className="grid min-h-40 place-items-center p-5 text-center text-sm text-ink-muted">
           <div>
             <ImageIcon size={22} className="mx-auto mb-2 text-ink-subtle" aria-hidden="true" />
             <p className="m-0">No image enhancement audit records match these filters.</p>
           </div>
         </div>
-      )}
+      ) : null}
     </section>
   );
 }

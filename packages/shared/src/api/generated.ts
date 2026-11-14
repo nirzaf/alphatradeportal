@@ -15020,6 +15020,13 @@ export interface operations {
                     };
                 };
             };
+            /** @description An earlier provider dispatch has an unresolved outcome. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -19029,6 +19036,13 @@ export interface operations {
                         [key: string]: unknown;
                     };
                 };
+            };
+            /** @description An earlier provider dispatch has an unresolved outcome. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

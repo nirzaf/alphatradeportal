@@ -5979,6 +5979,9 @@
               }
             }
           },
+          "409": {
+            "description": "An earlier provider dispatch has an unresolved outcome."
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -14000,6 +14003,9 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "An earlier provider dispatch has an unresolved outcome."
           },
           "422": {
             "description": "Validation Error",

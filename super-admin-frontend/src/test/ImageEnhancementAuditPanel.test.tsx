@@ -2,6 +2,7 @@ import { BrowserRouter } from "react-router-dom";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryProvider } from "@alphatrade/shared";
+import { RequestError } from "@alphatrade/shared/api";
 import type { ImageEnhancementAuditItem, ImageEnhancementAuditPage } from "@/api/superAdmin";
 import ImageEnhancementAuditPanel from "@/components/ImageEnhancementAuditPanel";
 import * as api from "@/api/superAdmin";
@@ -117,6 +118,134 @@ describe("ImageEnhancementAuditPanel", () => {
     expect(
       await screen.findByText(
         /No per-attempt diagnostics were retained\. This failure may predate diagnostic capture/,
+      ),
+    ).toBeTruthy();
+  });
+
+  it("shows an authorized empty result only after a successful read", async () => {
+    imageEnhancementAudit.mockResolvedValueOnce(auditPage([]));
+    render(
+      <BrowserRouter>
+        <QueryProvider>
+          <ImageEnhancementAuditPanel />
+        </QueryProvider>
+      </BrowserRouter>,
+    );
+
+    expect(
+      await screen.findByText("No image enhancement audit records match these filters."),
+    ).toBeTruthy();
+  });
+
+  it("keeps a failed first read distinct from an empty audit and hides raw errors", async () => {
+    imageEnhancementAudit.mockRejectedValueOnce(
+      new RequestError(
+        "private provider response",
+        503,
+        "IMAGE_AUDIT_UNAVAILABLE",
+        null,
+        "req-safe",
+      ),
+    );
+    render(
+      <BrowserRouter>
+        <QueryProvider>
+          <ImageEnhancementAuditPanel />
+        </QueryProvider>
+      </BrowserRouter>,
+    );
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Could not load image enhancement audit records.");
+    expect(alert.textContent).toContain("Reference: req-safe");
+    expect(
+      screen.queryByText("No image enhancement audit records match these filters."),
+    ).toBeNull();
+    expect(screen.queryByText("private provider response")).toBeNull();
+  });
+
+  it("retains the last authorized audit page after refresh fails", async () => {
+    imageEnhancementAudit
+      .mockResolvedValueOnce(auditPage([auditItem]))
+      .mockRejectedValueOnce(
+        new RequestError("private provider response", 503, null, null, "req-stale"),
+      );
+    render(
+      <BrowserRouter>
+        <QueryProvider>
+          <ImageEnhancementAuditPanel />
+        </QueryProvider>
+      </BrowserRouter>,
+    );
+    expect(await screen.findByText("Tea")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Showing the last loaded information.");
+    expect(alert.textContent).toContain("Reference: req-stale");
+    expect(screen.getByText("Tea")).toBeTruthy();
+    expect(screen.queryByText("private provider response")).toBeNull();
+  });
+
+  it("hides cached audit details after access is denied", async () => {
+    imageEnhancementAudit
+      .mockResolvedValueOnce(auditPage([auditItem]))
+      .mockRejectedValueOnce(new RequestError("forbidden", 403, "FORBIDDEN", null, "req-denied"));
+    render(
+      <BrowserRouter>
+        <QueryProvider>
+          <ImageEnhancementAuditPanel />
+        </QueryProvider>
+      </BrowserRouter>,
+    );
+    expect(await screen.findByText("Tea")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Access is unavailable.");
+    expect(screen.queryByText("Showing the last loaded information.")).toBeNull();
+    expect(screen.queryByText("Tea")).toBeNull();
+    expect(screen.queryByText("request-1234")).toBeNull();
+  });
+
+  it("distinguishes queued, processing, completed, and legacy image records", async () => {
+    imageEnhancementAudit.mockResolvedValueOnce(
+      auditPage([
+        { ...auditItem, imageId: 1, jobId: 10, status: "queued" },
+        { ...auditItem, imageId: 2, jobId: 11, status: "processing" },
+        { ...auditItem, imageId: 3, jobId: 12, status: "pending_approval" },
+        { ...auditItem, imageId: 4, jobId: null, status: "ready" },
+      ]),
+    );
+    render(
+      <BrowserRouter>
+        <QueryProvider>
+          <ImageEnhancementAuditPanel />
+        </QueryProvider>
+      </BrowserRouter>,
+    );
+
+    expect(await screen.findByText("queued", { exact: true })).toBeTruthy();
+    expect(screen.getByText("processing", { exact: true })).toBeTruthy();
+    expect(screen.getAllByText("Completed · ready for review")).toHaveLength(2);
+    expect(screen.getByText(/Legacy record/)).toBeTruthy();
+  });
+
+  it("explains the safe next step for an uncertain provider dispatch", async () => {
+    imageEnhancementAudit.mockResolvedValueOnce(
+      auditPage([{ ...auditItem, lastError: "IMAGE_DISPATCH_UNCERTAIN", attemptDiagnostics: [] }]),
+    );
+    render(
+      <BrowserRouter>
+        <QueryProvider>
+          <ImageEnhancementAuditPanel />
+        </QueryProvider>
+      </BrowserRouter>,
+    );
+
+    expect(
+      await screen.findByText(
+        "The provider may already have received this request. Do not reprocess until you have reviewed its current audit status.",
       ),
     ).toBeTruthy();
   });
