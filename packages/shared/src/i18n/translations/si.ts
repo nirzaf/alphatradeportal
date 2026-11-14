@@ -1966,6 +1966,22 @@ export const si = {
   redacted: "සඟවන ලදී",
   truncated: "කෙටි කරන ලදී",
   databaseLoadFailed: "දත්ත සමුදා වාර්තා පූරණය කළ නොහැක.",
+  databaseEntitiesUnavailable: "දත්ත සමුදා වගු දැනට ලබා ගත නොහැක.",
+  databaseEntityUnavailable:
+    "මෙම දත්ත සමුදා වගුව ලබා ගත නොහැක. ලැයිස්තුවෙන් ලබා ගත හැකි වගුවක් තෝරන්න.",
+  databaseSessionExpired: "ඔබගේ සැසිය කල් ඉකුත් වී ඇත. දත්ත සමුදා වාර්තා බැලීමට නැවත පුරන්න.",
+  databaseInvalidFilter: "පෙරහන ප්‍රතික්ෂේප විය. ලැයිස්තුගත ක්ෂේත්‍රයක් තෝරා එහි අගය ඇතුළත් කරන්න.",
+  databaseFilterIncomplete: "පෙරහන් ක්ෂේත්‍රය සහ එහි අගය එකට තෝරා ඇතුළත් කරන්න.",
+  databaseFilterNotAllowed: "එම ක්ෂේත්‍රය පෙරහන් කළ නොහැක. ලැයිස්තුගත පෙරහන් ක්ෂේත්‍රයක් තෝරන්න.",
+  databaseInvalidSort: "එම අනුපිළිවෙළ විකල්පය ලබා ගත නොහැක. ලැයිස්තුගත ක්ෂේත්‍රයක් තෝරන්න.",
+  databaseSearchNotSupported: "මෙම වගුව සඳහා සෙවීම ලබා ගත නොහැක. සෙවුම් පෙළ ඉවත් කරන්න.",
+  databaseInvalidSearch: "සෙවුම වලංගු නොවේ. සෙවුම් පෙළ කෙටි කරන්න හෝ ඉවත් කරන්න.",
+  databaseInvalidPage: "ඉල්ලූ පිටුව වලංගු නොවේ. පළමු පිටුවට ගොස් නැවත උත්සාහ කරන්න.",
+  databaseInvalidRequest:
+    "දත්ත සමුදා ඉල්ලීම ප්‍රතික්ෂේප විය. සෙවුම්, පෙරහන්, අනුපිළිවෙළ සහ පිටු සැකසුම් පරීක්ෂා කරන්න.",
+  databaseInspectionUnavailable:
+    "දත්ත සමුදා වාර්තා තාවකාලිකව ලබා ගත නොහැක. මෙම කියවීම නැවත උත්සාහ කරන්න.",
+  databaseRetryRead: "කියවීම නැවත උත්සාහ කරන්න",
   databaseUsers: "පරිශීලකයන්",
   databaseProducts: "නිෂ්පාදන",
   databaseCategories: "ප්‍රවර්ග",
