@@ -80,6 +80,16 @@ export default function RecoveryPanel({ onStepUpRequired }: Props) {
   const { refetch: refetchJobs } = jobsQuery;
   const summary = summaryQuery.data ?? null;
   const points = pointsQuery.data?.items ?? [];
+  const summaryIsStale = summary !== null && (summaryQuery.isFetching || summaryQuery.isError);
+  const quarantineValue =
+    typeof summary?.recoveryQuarantine === "boolean" ? summary.recoveryQuarantine : null;
+  const quarantineKnown = quarantineValue !== null;
+  const quarantineLabel =
+    quarantineValue === null ? t("unknown") : quarantineValue ? t("active") : t("clear");
+  const quarantineClass =
+    quarantineValue === null || summaryIsStale
+      ? statusClass("unknown")
+      : statusClass(quarantineValue ? "critical" : "healthy");
   const [action, setAction] = useState<Action | null>(null);
   const [reason, setReason] = useState("");
   const [confirmation, setConfirmation] = useState("");
@@ -183,14 +193,13 @@ export default function RecoveryPanel({ onStepUpRequired }: Props) {
     }
   };
 
-  const statusLabel =
-    summary?.status === "healthy"
-      ? t("healthy")
-      : summary?.status === "degraded"
-        ? t("degraded")
-        : summary?.status === "critical"
-          ? t("critical")
-          : t("unknown");
+  const currentStatusLabel = translatedStatus(summary?.status ?? "unknown", t);
+  const statusLabel = summaryIsStale ? `Last known: ${currentStatusLabel}` : currentStatusLabel;
+  const summaryFreshnessMessage = summaryIsStale
+    ? summaryQuery.isError
+      ? "Refresh failed. Showing the last-known recovery summary."
+      : "Refreshing; the displayed recovery summary is last known."
+    : "";
   const recentJobs = useMemo(
     () => (jobsQuery.data?.items ?? []).slice(0, 10),
     [jobsQuery.data?.items],
@@ -233,12 +242,12 @@ export default function RecoveryPanel({ onStepUpRequired }: Props) {
             <p className="mt-1 text-sm text-ink-muted">{t("backupRecoveryMetadataOnly")}</p>
           </div>
           <div
-            className={`inline-flex min-h-11 items-center gap-2 rounded-full px-3 text-xs font-extrabold ${statusClass(summary?.status || "unknown")}`}
+            className={`inline-flex min-h-11 items-center gap-2 rounded-full px-3 text-xs font-extrabold ${statusClass(summaryIsStale ? "unknown" : summary?.status || "unknown")}`}
             role="status"
             aria-live="polite"
             aria-busy={loading}
           >
-            {summary?.status === "healthy" ? (
+            {summary?.status === "healthy" && !summaryIsStale ? (
               <ShieldCheck size={15} aria-hidden="true" />
             ) : (
               <ShieldAlert size={15} aria-hidden="true" />
@@ -247,10 +256,9 @@ export default function RecoveryPanel({ onStepUpRequired }: Props) {
           </div>
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-2 text-xs font-bold text-ink-muted">
-          <span
-            className={`rounded-full px-2.5 py-1 ${summary?.recoveryQuarantine ? "bg-error-soft text-error-text" : "bg-success-soft text-success-text"}`}
-          >
-            {t("recoveryQuarantine")}: {summary?.recoveryQuarantine ? t("active") : t("clear")}
+          <span className={`rounded-full px-2.5 py-1 ${quarantineClass}`}>
+            {t("recoveryQuarantine")}: {quarantineLabel}
+            {summaryIsStale && quarantineKnown ? " (last known)" : ""}
           </span>
           <span>
             {t("rpoLabel")}:{" "}
@@ -265,6 +273,15 @@ export default function RecoveryPanel({ onStepUpRequired }: Props) {
             {t("rtoLabel")}: {summary?.rto?.stagedRestore || t("notAvailable")}
           </span>
         </div>
+        {summaryFreshnessMessage && (
+          <p
+            role="status"
+            aria-live="polite"
+            className="mt-3 rounded-lg border border-warning/20 bg-warning-soft px-3 py-2 text-xs font-semibold text-warning-text"
+          >
+            {summaryFreshnessMessage}
+          </p>
+        )}
         <p className="mt-3 rounded-lg border border-warning/20 bg-warning-soft px-3 py-2 text-xs font-semibold text-warning-text">
           {t("recoveryV1Notice")}
         </p>
@@ -279,9 +296,11 @@ export default function RecoveryPanel({ onStepUpRequired }: Props) {
                   {check.name.replaceAll("-", " ")}
                 </span>
                 <span
-                  className={`rounded-full px-2 py-1 text-[10px] font-extrabold uppercase ${statusClass(check.status)}`}
+                  className={`rounded-full px-2 py-1 text-[10px] font-extrabold uppercase ${statusClass(summaryIsStale ? "unknown" : check.status)}`}
                 >
-                  {translatedStatus(check.status, t)}
+                  {summaryIsStale
+                    ? `Last known: ${translatedStatus(check.status, t)}`
+                    : translatedStatus(check.status, t)}
                 </span>
               </div>
               <strong className="mt-3 block text-sm font-extrabold">
