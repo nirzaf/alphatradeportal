@@ -343,7 +343,7 @@ describe("sales permission and response states", () => {
     [403, "INSUFFICIENT_PERMISSION", /check your sales export permissions/i],
     [422, "REPORT_PERIOD_TOO_LARGE", /valid paired dates/],
     [422, "REPORT_FILTER_INVALID", /report filters were rejected/i],
-    [0, null, /sales CSV could not be downloaded/i],
+    [0, null, /sales CSV could not be retrieved/i],
   ])("shows export-specific recovery for HTTP %s (%s)", async (status, code, message) => {
     mocks.permissions.add("reports.export");
     mocks.exportSales.mockRejectedValueOnce(new RequestError("Private failure", status, code));
@@ -396,7 +396,9 @@ describe("sales permission and response states", () => {
     });
     renderSection();
     fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
-    await screen.findByText("The sales CSV could not be downloaded. Try exporting again.");
+    await screen.findByText(
+      "The sales CSV was retrieved, but the browser could not start the download.",
+    );
     expect(create).toHaveBeenCalledWith(blob);
     expect(document.querySelector('a[download="sales.csv"]')).toBeNull();
     await waitFor(() => expect(revoke).toHaveBeenCalledWith("blob:synthetic-sales"));

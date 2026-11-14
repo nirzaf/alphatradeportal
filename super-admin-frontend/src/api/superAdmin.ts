@@ -566,12 +566,20 @@ export async function exportAudit(
     { headers: token ? { Authorization: `Bearer ${token}` } : {}, credentials: "include" },
   );
   if (!response.ok) throw new Error("AUDIT_EXPORT_FAILED");
-  const url = URL.createObjectURL(await response.blob());
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = `super-admin-audit.${format}`;
-  anchor.click();
-  URL.revokeObjectURL(url);
+  const blob = await response.blob();
+  let url: string | undefined;
+  try {
+    const createdUrl = URL.createObjectURL(blob);
+    url = createdUrl;
+    const anchor = document.createElement("a");
+    anchor.href = createdUrl;
+    anchor.download = `super-admin-audit.${format}`;
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(createdUrl), 1000);
+  } catch {
+    if (url) URL.revokeObjectURL(url);
+    throw new Error("AUDIT_EXPORT_START_FAILED");
+  }
 }
 
 function readBlobText(blob: Blob): Promise<string> {
@@ -609,11 +617,18 @@ export async function exportLogs(filters: LogFilters): Promise<boolean> {
   }
   if ((payload as { rows: unknown[] }).rows.length === 0) return false;
 
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename || "super-admin-logs.json";
-  anchor.click();
-  URL.revokeObjectURL(url);
+  let url: string | undefined;
+  try {
+    const createdUrl = URL.createObjectURL(blob);
+    url = createdUrl;
+    const anchor = document.createElement("a");
+    anchor.href = createdUrl;
+    anchor.download = filename || "super-admin-logs.json";
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(createdUrl), 1000);
+  } catch {
+    if (url) URL.revokeObjectURL(url);
+    throw new Error("LOG_EXPORT_START_FAILED");
+  }
   return true;
 }

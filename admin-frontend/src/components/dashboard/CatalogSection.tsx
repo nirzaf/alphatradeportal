@@ -100,12 +100,14 @@ export default function CatalogSection({
   const controller = useRef<AbortController | null>(null);
   const [downloadState, setDownloadState] = useState<{
     context: string;
-    status: "idle" | "pending" | "error";
+    status: "idle" | "pending" | "error" | "start-error";
   }>({ context: downloadContext, status: "idle" });
   const downloading =
     downloadState.context === downloadContext && downloadState.status === "pending";
   const downloadError =
     downloadState.context === downloadContext && downloadState.status === "error";
+  const downloadStartError =
+    downloadState.context === downloadContext && downloadState.status === "start-error";
   useEffect(
     () => () => {
       controller.current?.abort();
@@ -120,23 +122,28 @@ export default function CatalogSection({
     const context = downloadContext;
     controller.current = request;
     setDownloadState({ context, status: "pending" });
+    let fileRetrieved = false;
     try {
       const file = await downloadCatalog(request.signal);
+      fileRetrieved = true;
       if (request.signal.aborted || currentContext.current !== context) return;
-      const url = URL.createObjectURL(file.blob);
+      const createdUrl = URL.createObjectURL(file.blob);
       try {
         const link = document.createElement("a");
-        link.href = url;
+        link.href = createdUrl;
         link.download = "catalog.csv";
         document.body.appendChild(link);
-        link.click();
-        link.remove();
+        try {
+          link.click();
+        } finally {
+          link.remove();
+        }
       } finally {
-        setTimeout(() => URL.revokeObjectURL(url), 0);
+        setTimeout(() => URL.revokeObjectURL(createdUrl), 0);
       }
     } catch {
       if (!request.signal.aborted && currentContext.current === context)
-        setDownloadState({ context, status: "error" });
+        setDownloadState({ context, status: fileRetrieved ? "start-error" : "error" });
       return;
     } finally {
       if (controller.current === request) controller.current = null;
@@ -257,6 +264,11 @@ export default function CatalogSection({
       {downloadError && (
         <p role="alert" className="text-sm text-red-700">
           {t("catalogDownloadError")}
+        </p>
+      )}
+      {downloadStartError && (
+        <p role="alert" className="text-sm text-red-700">
+          {t("catalogDownloadStartFailed")}
         </p>
       )}
 

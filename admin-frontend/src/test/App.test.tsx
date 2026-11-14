@@ -2516,6 +2516,14 @@ describe("admin application workflows", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Copy support reference" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("field-id"));
+    writeText.mockRejectedValueOnce(new Error("Clipboard permission denied"));
+    fireEvent.click(screen.getByRole("button", { name: "Copy support reference" }));
+    expect(
+      (await screen.findByText("Clipboard unavailable. Copy this value manually.")).textContent,
+    ).toContain("Copy this value manually");
+    expect((screen.getByRole("textbox", { name: "Reference" }) as HTMLInputElement).value).toBe(
+      "field-id",
+    );
     if (originalClipboard) Object.defineProperty(navigator, "clipboard", originalClipboard);
     else Reflect.deleteProperty(navigator, "clipboard");
     expect(patchProduct).toHaveBeenCalledWith(

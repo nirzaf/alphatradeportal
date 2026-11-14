@@ -211,6 +211,7 @@ function PromotionWorkflow({ actorId }: { actorId: number }) {
   const [invalidField, setInvalidField] = useState<string | null>(null);
   const errorId = useId();
   const [notice, setNotice] = useState("");
+  const [manualCopy, setManualCopy] = useState<{ revisionId: string; text: string } | null>(null);
   const [selectedRevisionId, setSelectedRevisionId] = useState("");
   const [productId, setProductId] = useState("");
   const [campaignType, setCampaignType] =
@@ -570,13 +571,15 @@ function PromotionWorkflow({ actorId }: { actorId: number }) {
   }
 
   async function copyText(text: string, success: string) {
+    if (!selected) return;
+    setManualCopy(null);
     setNotice("");
     setError("");
     try {
       await navigator.clipboard.writeText(text);
       setNotice(success);
     } catch {
-      setError(t("promotionClipboardUnavailable"));
+      setManualCopy({ revisionId: selected.revisionId, text });
     }
   }
 
@@ -588,6 +591,7 @@ function PromotionWorkflow({ actorId }: { actorId: number }) {
     const caption = { en: selected.captionEn, ta: selected.captionTa, si: selected.captionSi }[
       handoffLanguage
     ];
+    setManualCopy(null);
     try {
       if (navigator.share) {
         await navigator.share({
@@ -601,7 +605,7 @@ function PromotionWorkflow({ actorId }: { actorId: number }) {
       }
     } catch (cause) {
       if (cause instanceof DOMException && cause.name === "AbortError") return;
-      setError(t("promotionClipboardUnavailable"));
+      setManualCopy({ revisionId: selected.revisionId, text: `${caption}\n${productUrl}` });
     }
   }
 
@@ -1060,6 +1064,17 @@ function PromotionWorkflow({ actorId }: { actorId: number }) {
                     {t("promotionShareOptions")}
                   </button>
                 </div>
+                {manualCopy?.revisionId === selected.revisionId && (
+                  <label className="block space-y-2 text-sm font-semibold text-slate-700">
+                    <span role="status">{t("copyManually")}</span>
+                    <textarea
+                      readOnly
+                      value={manualCopy.text}
+                      onFocus={(event) => event.currentTarget.select()}
+                      className="block min-h-11 w-full rounded-lg border border-slate-300 bg-white p-2"
+                    />
+                  </label>
+                )}
                 <p className="text-xs text-slate-600">
                   {Object.keys(selected.audience).length === 0
                     ? t("audienceAllActive")

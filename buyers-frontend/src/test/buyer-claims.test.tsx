@@ -78,10 +78,52 @@ it("renders status, notes, private evidence and actionable download errors", asy
   expect(await screen.findByText("Damaged packaging")).toBeTruthy();
   expect(screen.getByRole("article").textContent).toContain("Under review");
   fireEvent.click(screen.getByRole("button", { name: "evidence.webp" }));
-  expect(await screen.findByRole("alert")).toBeTruthy();
+  expect(
+    await screen.findByText("Could not retrieve this claim attachment. Try again."),
+  ).toBeTruthy();
   expect(downloadClaimAttachment).toHaveBeenCalledWith(25, 2);
   // A failed download closes the tab it opened rather than leaving it blank.
   expect(preview.close).toHaveBeenCalled();
+});
+
+it("reports browser opening failure separately after retrieving private evidence", async () => {
+  const preview = {
+    opener: window as unknown,
+    location: {
+      set href(_value: string) {
+        throw new Error("browser refused the blob");
+      },
+    },
+    close: vi.fn(),
+  };
+  vi.spyOn(window, "open").mockReturnValue(preview as unknown as Window);
+  vi.mocked(downloadClaimAttachment).mockResolvedValueOnce({
+    blob: new Blob(["proof"]),
+    filename: "evidence.webp",
+  });
+  mount();
+  fireEvent.click(await screen.findByRole("button", { name: "evidence.webp" }));
+  expect(
+    await screen.findByText(
+      "The browser could not open the attachment. Allow pop-ups or try again.",
+    ),
+  ).toBeTruthy();
+  expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:evidence");
+  expect(preview.close).toHaveBeenCalledOnce();
+});
+
+it("reports a blocked evidence tab without requesting the attachment", async () => {
+  vi.spyOn(window, "open").mockImplementation(() => {
+    throw new Error("pop-up blocked");
+  });
+  mount();
+  fireEvent.click(await screen.findByRole("button", { name: "evidence.webp" }));
+  expect(
+    await screen.findByText(
+      "The browser could not open the attachment. Allow pop-ups or try again.",
+    ),
+  ).toBeTruthy();
+  expect(downloadClaimAttachment).not.toHaveBeenCalled();
 });
 
 it("opens evidence in a new tab and keeps the claims page in this tab", async () => {

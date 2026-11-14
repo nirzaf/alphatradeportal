@@ -201,9 +201,18 @@ export default function AdminOrderDetailModal({
   }>({ quantity: {}, fulfilled: {} });
   const [errorRequestId, setErrorRequestId] = useState<string | null>(null);
   const [referenceCopied, setReferenceCopied] = useState(false);
+  const [referenceCopyFailed, setReferenceCopyFailed] = useState(false);
+  const requestReferenceRef = useRef<HTMLInputElement>(null);
   const [userActionErrorAttempt, setUserActionErrorAttempt] = useState(0);
   const [userActionError, setUserActionError] = useState(false);
   const errorSummaryRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    setReferenceCopied(false);
+    setReferenceCopyFailed(false);
+  }, [errorRequestId]);
+  useEffect(() => {
+    if (referenceCopyFailed) requestReferenceRef.current?.focus();
+  }, [referenceCopyFailed]);
   const [loadingDetail, setLoadingDetail] = useState(true);
   const [busy, setBusy] = useState(false);
   const [refreshRequired, setRefreshRequired] = useState(false);
@@ -575,16 +584,34 @@ export default function AdminOrderDetailModal({
                   <button
                     type="button"
                     className="min-h-11 underline"
-                    onClick={() => {
-                      void navigator.clipboard
-                        .writeText(errorRequestId)
-                        .then(() => setReferenceCopied(true))
-                        .catch(() => setReferenceCopied(false));
+                    onClick={async () => {
+                      setReferenceCopied(false);
+                      setReferenceCopyFailed(false);
+                      try {
+                        await navigator.clipboard.writeText(errorRequestId);
+                        setReferenceCopied(true);
+                      } catch {
+                        setReferenceCopyFailed(true);
+                        requestReferenceRef.current?.focus();
+                      }
                     }}
                   >
                     {t("copyRequestReference")}
                   </button>
                   {referenceCopied && <span role="status">{t("copiedToClipboard")}</span>}
+                  {referenceCopyFailed && (
+                    <>
+                      <span role="status">{t("copyManually")}</span>
+                      <input
+                        ref={requestReferenceRef}
+                        aria-label={t("errorReference")}
+                        readOnly
+                        value={errorRequestId}
+                        onFocus={(event) => event.currentTarget.select()}
+                        className="min-h-11 w-48 rounded-lg border px-2"
+                      />
+                    </>
+                  )}
                 </div>
               )}
             </div>

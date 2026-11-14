@@ -528,7 +528,10 @@ describe("promotion workflow", () => {
     await screen.findByText("The Buyer product link was copied.");
     fireEvent.click(screen.getByRole("button", { name: "Open share options" }));
 
-    expect((await screen.findByRole("alert")).textContent).toContain("Copy is unavailable");
+    const manual = await screen.findByRole<HTMLTextAreaElement>("textbox", {
+      name: "Clipboard unavailable. Copy this value manually.",
+    });
+    expect(manual.value).toContain("promotion=revision-1");
     expect(screen.queryByText("The Buyer product link was copied.")).toBeNull();
   });
 

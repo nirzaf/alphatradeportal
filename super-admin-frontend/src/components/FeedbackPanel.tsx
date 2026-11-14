@@ -214,16 +214,25 @@ export default function FeedbackPanel({
       }
       return;
     }
+    let file: Awaited<ReturnType<typeof api.feedbackAttachment>>;
     try {
-      const file = await api.feedbackAttachment(detail.id, attachment.id);
-      const url = URL.createObjectURL(file.blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = file.filename || attachment.filename;
-      anchor.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      file = await api.feedbackAttachment(detail.id, attachment.id);
     } catch (cause) {
       setError(safeError(cause, t("feedbackAttachmentUnavailable")));
+      return;
+    }
+    let url: string | undefined;
+    try {
+      const createdUrl = URL.createObjectURL(file.blob);
+      url = createdUrl;
+      const anchor = document.createElement("a");
+      anchor.href = createdUrl;
+      anchor.download = file.filename || attachment.filename;
+      anchor.click();
+      window.setTimeout(() => URL.revokeObjectURL(createdUrl), 1000);
+    } catch {
+      if (url) URL.revokeObjectURL(url);
+      setError(t("feedbackAttachmentOpenFailed"));
     }
   }
 

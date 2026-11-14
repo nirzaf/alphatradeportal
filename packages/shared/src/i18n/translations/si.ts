@@ -699,6 +699,7 @@ export const si = {
   catalogRefreshRequired: "සුරැකීමට පෙර භාණ්ඩය යාවත්කාලීන කරන්න; සංස්කරණ අනුවාදය නොමැත.",
   catalogStockReserved: "ඇණවුම් සඳහා වෙන් කර ඇති ප්‍රමාණයට වඩා තොගය අඩු කළ නොහැක.",
   catalogCopyFailed: "SKU පිටපත් කළ නොහැක. එය අතින් පිටපත් කරන්න.",
+  copyManually: "ක්ලිප්බෝඩ් එක ලබාගත නොහැක. මෙම අගය අතින් පිටපත් කරන්න.",
   catalogSaveUncertain:
     "සුරැකීම තහවුරු කළ නොහැකි විය. නැවත උත්සාහ කිරීමට පෙර SKU මඟින් නාමාවලිය පරීක්ෂා කරන්න.",
   productEditConflict:
@@ -1124,6 +1125,7 @@ export const si = {
   feedbackArtifactStorageUnavailable:
     "තාක්ෂණික වාර්තා ගොනු තාවකාලිකව ලබාගත නොහැක. පසුව නැවත උත්සාහ කරන්න.",
   feedbackAttachmentUnavailable: "මෙම ප්‍රතිචාර ඇමුණුම තාවකාලිකව ලබාගත නොහැක.",
+  feedbackAttachmentOpenFailed: "ඇමුණුම ලබාගත් නමුත් බ්‍රවුසරයට එය විවෘත කළ නොහැකි විය.",
   feedbackCaptureTimestamp: "ග්‍රහණය කළේ",
   feedbackStacksPresent: "විස්තරාත්මක දෝෂ තොරතුරු ඇති සිදුවීම්",
   feedbackStacksAbsent: "විස්තරාත්මක දෝෂ තොරතුරු නොමැත",
@@ -2006,6 +2008,9 @@ export const si = {
   logsInvalidSource: "සේවා හෝ මට්ටම් පෙරහන වලංගු නොවේ. ලබා ගත හැකි විකල්පයක් තෝරන්න.",
   logsNarrowFilters: "ලොග් ඉල්ලීම ඉතා විශාලය. කාල පරාසය හෝ පෙරහන් කෙටි කරන්න.",
   logsExportFailed: "පද්ධති ලොග් නිර්යාත කළ නොහැක.",
+  logsExportStartFailed: "ලොග් ලබාගත් නමුත් බ්‍රවුසරයට බාගැනීම ආරම්භ කළ නොහැකි විය.",
+  auditExportFailed: "විගණන නිර්යාතය ලබාගත නොහැකි විය.",
+  auditExportStartFailed: "විගණන නිර්යාතය ලබාගත් නමුත් බ්‍රවුසරයට බාගැනීම ආරම්භ කළ නොහැකි විය.",
   logsExportInfoOnly:
     "JSON නිර්යාතයට INFO මට්ටමේ ලොග් පමණක් ඇතුළත් වේ. මට්ටම් පෙරහන නිර්යාතයට බලපාන්නේ නැත.",
   logsExportNoMatches: "නිර්යාත පෙරහන්වලට ගැළපෙන INFO මට්ටමේ ලොග් නොමැත. ගොනුව බාගත නොකළේය.",
@@ -2815,7 +2820,8 @@ export const si = {
   salesExportHelp: "සියලු ගැළපෙන පේළි නැවුම් කියවීමකින් අපනයනය වේ; පසුව වෙනස්කම් තිබිය හැක.",
   salesExportLarge: "අපනයනය පේළි 10,000 හෝ 8 MiB ඉක්මවයි. දින හෝ පෙරහන් සීමා කරන්න.",
   salesExportDenied: "මෙම අපනයනයට ප්‍රවේශය නැත. විකුණුම් අපනයන අවසර පරීක්ෂා කරන්න.",
-  salesExportFailed: "විකුණුම් CSV ගොනුව බාගත කළ නොහැකි විය. නැවත අපනයනය කරන්න.",
+  salesExportFailed: "විකුණුම් CSV ගොනුව ලබාගත නොහැකි විය. නැවත අපනයනය කරන්න.",
+  salesExportStartFailed: "විකුණුම් CSV ගොනුව ලබාගත් නමුත් බ්‍රවුසරයට බාගැනීම ආරම්භ කළ නොහැකි විය.",
   salesReportFiltersRejected: "වාර්තා පෙරහන් ප්‍රතික්ෂේප විය. තේරීම පරීක්ෂා කර නැවත උත්සාහ කරන්න.",
   salesEligibleOwner: "සුදුසු සක්‍රිය විකුණුම්කරුවෙකු තෝරන්න.",
   salesTargetExists:
@@ -3046,7 +3052,11 @@ export const si = {
   catalogDownload: "නාමාවලිය බාගන්න (CSV)",
   catalogDownloadAllHint: "පෙරහන් නොසලකා සංරක්ෂිත නිෂ්පාදන ඇතුළු සියලුම නිෂ්පාදන බාගත කරයි.",
   catalogDownloading: "නාමාවලිය බාගත කරමින්…",
-  catalogDownloadError: "නාමාවලිය බාගත කළ නොහැකි විය. නැවත උත්සාහ කරන්න.",
+  catalogDownloadError: "නාමාවලිය ලබාගත නොහැකි විය. නැවත උත්සාහ කරන්න.",
+  catalogDownloadStartFailed: "නාමාවලිය ලබාගත් නමුත් බ්‍රවුසරයට බාගැනීම ආරම්භ කළ නොහැකි විය.",
+  claimAttachmentUnavailable: "මෙම හිමිකම් ඇමුණුම ලබාගත නොහැක. නැවත උත්සාහ කරන්න.",
+  claimAttachmentOpenFailed:
+    "බ්‍රවුසරයට ඇමුණුම විවෘත කළ නොහැක. උත්පතනවලට අවසර දෙන්න හෝ නැවත උත්සාහ කරන්න.",
   importIntro:
     "ගොනුව තෝරා තීරු ශීර්ෂ සිතියම්ගත කරන්න. පරීක්ෂා කර තහවුරු කරන තෙක් කිසිවක් වෙනස් නොවේ.",
   importFile: "CSV හෝ Excel ගොනුව",
