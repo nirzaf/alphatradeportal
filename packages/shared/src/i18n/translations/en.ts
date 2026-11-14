@@ -1858,13 +1858,25 @@ export const en = {
   recoveryLoadFailed: "Unable to load backup and recovery status.",
   recoveryOperationFailed: "The recovery operation could not be started.",
   recoveryOperationAccepted:
-    "The recovery request was accepted. Check the recovery jobs for its status.",
+    "The {operation} request was accepted as recovery job {jobId}; the server reported state {state}.",
   recoveryOperationAcceptedRefreshFailed:
-    "The recovery request was accepted, but its status could not be refreshed. Refresh recovery jobs to check progress.",
+    "The {operation} request was accepted as recovery job {jobId} with initial state {state}, but the latest job list could not be refreshed. Use Refresh data to check progress.",
   recoveryOperationRejected:
     "The recovery request was rejected. Review the details before trying again.",
   recoveryOperationUnknown:
-    "The recovery request status is not confirmed. Do not start it again until you refresh and check recovery jobs.",
+    "The recovery request result is not confirmed. Do not submit it again until you inspect the current recovery job history.",
+  recoveryJobsRefreshing: "Checking current recovery job history…",
+  recoveryJobsRefreshed:
+    "Job history refreshed. Close this dialog and inspect the latest job IDs and states before any further action.",
+  recoveryJobsRefreshFailed:
+    "Job history could not be refreshed. The result remains unconfirmed; do not repeat the request. Retry this status check first.",
+  recoveryReviewRequired:
+    "The {operation} request has an unconfirmed outcome. Review Backup jobs below before taking another action.",
+  recoveryReviewReady:
+    "Job history is current. Inspect the job IDs and states below before acknowledging.",
+  recoveryReviewAcknowledge: "I reviewed the current jobs",
+  recoveryReasonInvalid: "Enter a reason of 10 to 500 characters.",
+  recoveryConfirmationInvalid: "Enter the confirmation phrase exactly as shown.",
   syncRecentMedia: "Sync recent media",
   fullMediaReconcile: "Full media reconcile",
   verifyBackups: "Verify backups",

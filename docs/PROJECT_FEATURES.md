@@ -1637,6 +1637,14 @@ intentionally bounded previews.
 
 ### 22.4 Feature status matrix
 
+Super Admin Backup & Recovery retains each accepted job ID and initial server state,
+refreshes job history after an unconfirmed command response without retrying the
+operation, and keeps all recovery writes blocked after dialog closure until an
+operator reviews the refreshed job IDs/states and explicitly acknowledges.
+Reason or confirmation rejections point to the corresponding input. Missing job
+states remain Unknown. Focused regressions live in
+`super-admin-frontend/src/test/RecoveryPanel.test.tsx`.
+
 The Admin `business-content` section is presented as the localized Marketing Hub.
 It brings product promotion authoring/review, website banner scheduling, approved
 manual social sharing, audience-confirmed campaigns, and aggregate first-party
@@ -1963,7 +1971,12 @@ Super Admin directory, order, audit, settings and health read feedback is owned 
 Backup & Recovery quarantine and health freshness are owned by
 `super-admin-frontend/src/components/RecoveryPanel.tsx`;
 `super-admin-frontend/src/test/RecoveryPanel.test.tsx` covers explicit, missing,
-loading and stale-summary states. A missing quarantine flag is Unknown, never Clear.
+loading and stale-summary states. Recovery actions preserve returned job IDs and
+states; ambiguous responses trigger a read-only job-history refresh and keep all
+recovery writes blocked after dialog closure until the operator reviews the jobs
+and acknowledges. Reason and confirmation validation point to their controls,
+and a missing job state renders Unknown. A missing quarantine flag is Unknown,
+never Clear.
 
 Admin Sales report filters and CSV feedback are owned by `sales/SalesSection.tsx`
 and `useSalesData.ts`. The reporting API and export limits are documented in
