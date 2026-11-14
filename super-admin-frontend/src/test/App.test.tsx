@@ -505,6 +505,156 @@ describe("super-admin portal", () => {
     expect(api.cockpitSummary).toHaveBeenCalled();
   });
 
+  it.each([
+    {
+      section: "users",
+      label: "the user directory",
+      fail: (cause: RequestError) => vi.mocked(api.users).mockRejectedValueOnce(cause),
+    },
+    {
+      section: "orders",
+      label: "orders",
+      fail: (cause: RequestError) => vi.mocked(api.orders).mockRejectedValueOnce(cause),
+    },
+    {
+      section: "audit",
+      label: "audit events",
+      fail: (cause: RequestError) => vi.mocked(api.audit).mockRejectedValueOnce(cause),
+    },
+    {
+      section: "settings",
+      label: "system settings",
+      fail: (cause: RequestError) => vi.mocked(api.settings).mockRejectedValueOnce(cause),
+    },
+    {
+      section: "health",
+      label: "system health",
+      fail: (cause: RequestError) => vi.mocked(api.health).mockRejectedValueOnce(cause),
+    },
+  ])("reports a safe $section read failure", async ({ section, label, fail }) => {
+    window.history.replaceState(null, "", `/?section=${section}`);
+    fail(new RequestError("Private upstream details", 503, null, null, "read-ref"));
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <App />
+      </LanguageProvider>,
+    );
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain(`Could not load ${label}.`);
+    expect(alert.textContent).toContain("read-ref");
+    expect(screen.queryByText("Private upstream details")).toBeNull();
+    if (section === "settings")
+      expect(screen.queryByLabelText("Order webhook receiver URL")).toBeNull();
+  });
+
+  it("distinguishes a successful empty directory from a failed initial read", async () => {
+    window.history.replaceState(null, "", "/?section=users");
+    vi.mocked(api.users).mockResolvedValueOnce({
+      items: [],
+      totalCount: 0,
+      page: 1,
+      limit: 10,
+      nextPage: null,
+    });
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <App />
+      </LanguageProvider>,
+    );
+    expect(await screen.findByText("No users match the current search.")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("does not treat omitted runtime settings as false values", async () => {
+    window.history.replaceState(null, "", "/?section=settings");
+    vi.mocked(api.settings).mockResolvedValueOnce({ values: {} });
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <App />
+      </LanguageProvider>,
+    );
+    expect(
+      await screen.findByText("System settings are incomplete. Refresh data before editing."),
+    ).toBeTruthy();
+    expect(screen.queryByRole("checkbox", { name: "Buyer maintenance mode" })).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("labels retained directory data as stale after a failed refresh", async () => {
+    window.history.replaceState(null, "", "/?section=users");
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <App />
+      </LanguageProvider>,
+    );
+    expect(await screen.findByText("buyer@example.test", { selector: "small" })).toBeTruthy();
+    vi.mocked(api.users).mockRejectedValueOnce(
+      new RequestError("Private upstream details", 503, null, null, "stale-ref"),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Refresh data" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Showing the last loaded information.");
+    expect(alert.textContent).toContain("stale-ref");
+    expect(screen.getByText("buyer@example.test", { selector: "small" })).toBeTruthy();
+    expect(screen.queryByText("Private upstream details")).toBeNull();
+  });
+
+  it("hides cached directory data when access is denied", async () => {
+    window.history.replaceState(null, "", "/?section=users");
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <App />
+      </LanguageProvider>,
+    );
+    expect(await screen.findByText("buyer@example.test", { selector: "small" })).toBeTruthy();
+    vi.mocked(api.users).mockRejectedValueOnce(
+      new RequestError("Private authorization details", 403, null, null, "denied-ref"),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Refresh data" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Access to this section is unavailable.");
+    expect(alert.textContent).not.toContain("last loaded");
+    expect(screen.queryByText("buyer@example.test", { selector: "small" })).toBeNull();
+    expect(screen.queryByText("No users match")).toBeNull();
+    expect(screen.queryByText("Private authorization details")).toBeNull();
+  });
+
+  it("maps known settings validation and keeps the unsaved value for correction", async () => {
+    window.history.replaceState(null, "", "/?section=settings");
+    vi.mocked(api.saveSettings).mockRejectedValueOnce(
+      new RequestError("Private server details", 422, null, {
+        errors: [
+          {
+            field: "values.order_webhook_receiver_url",
+            code: "invalid_setting",
+            message: "Private server validation details",
+          },
+        ],
+      }),
+    );
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <App />
+      </LanguageProvider>,
+    );
+    const receiver = await screen.findByLabelText("Order webhook receiver URL");
+    fireEvent.change(receiver, { target: { value: "http://receiver.example.test" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
+    const dialog = within(screen.getByRole("dialog"));
+    fireEvent.change(dialog.getByLabelText("Reason for this privileged action"), {
+      target: { value: "Correct the receiver address" },
+    });
+    fireEvent.change(dialog.getByLabelText(/Type APPLY SETTINGS/), {
+      target: { value: "APPLY SETTINGS" },
+    });
+    fireEvent.click(dialog.getByRole("button", { name: "Confirm" }));
+    await dialog.findByText(
+      "Order webhook receiver URL: use HTTPS without credentials, query parameters, or a fragment.",
+    );
+    expect(receiver).toHaveProperty("value", "http://receiver.example.test");
+    expect(dialog.queryByText(/Private (server|validation)/)).toBeNull();
+  });
+
   it("opens and closes queue diagnostics through URL state while retaining other parameters", async () => {
     window.history.replaceState(null, "", "/?section=overview&retain=1");
     render(
@@ -687,7 +837,7 @@ describe("super-admin portal", () => {
       </LanguageProvider>,
     );
     await screen.findByRole("heading", { name: "System settings", level: 1 });
-    fireEvent.click(screen.getAllByRole("checkbox")[0]);
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Buyer maintenance mode" }));
 
     fireEvent.click(screen.getByRole("button", { name: "Notifications" }));
     fireEvent.click(await screen.findByRole("button", { name: "Notify feedback" }));
