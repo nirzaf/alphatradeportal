@@ -764,7 +764,7 @@ export const en = {
   authReadLogout: "Sign out",
   unexpectedErrorTitle: "Something went wrong",
   unexpectedErrorBody:
-    "This page could not continue safely. Reload it and try again. If the problem continues, share the reference below with support.",
+    "This page could not continue safely. Reload to reopen it. Unsaved edits may be lost. If you submitted a change, check its status before repeating it. Share the reference below if you need support.",
   errorReference: "Reference",
   reloadPage: "Reload page",
   wholesaleSimplified: "Wholesale, simplified",

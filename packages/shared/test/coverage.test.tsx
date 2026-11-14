@@ -1,4 +1,5 @@
 import QueryProvider from "../src/query/QueryProvider";
+import { lazy, Suspense } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -71,6 +72,10 @@ function TranslationProbe() {
 function BrokenView(): never {
   throw new Error("render failed");
 }
+
+const BrokenChunk = lazy(async () => {
+  throw new Error("Private chunk URL");
+});
 
 function ToastProbe() {
   const { toast, toastVariant, showToast } = useToast();
@@ -258,8 +263,35 @@ describe("shared control-plane support", () => {
     );
     expect(screen.getByRole("alert")).toBeTruthy();
     expect(screen.getByText("Something went wrong")).toBeTruthy();
+    expect(screen.getByText(/Unsaved edits may be lost/)).toBeTruthy();
+    expect(screen.getByText(/check its status before repeating it/)).toBeTruthy();
+    expect(screen.queryByText("render failed")).toBeNull();
     expect(screen.getByText(/Reference: client-/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Reload page" })).toBeTruthy();
+  });
+
+  it("shows the safe recovery fallback for a failed route chunk", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      render(
+        <LanguageProvider>
+          <ErrorBoundary>
+            <Suspense fallback={<p>Loading page…</p>}>
+              <BrokenChunk />
+            </Suspense>
+          </ErrorBoundary>
+        </LanguageProvider>,
+      );
+
+      const alert = await screen.findByRole("alert");
+      expect(alert.textContent).toContain("Something went wrong");
+      expect(alert.textContent).toContain("Reference: client-");
+      expect(alert.textContent).not.toContain("Private chunk URL");
+      expect(alert.textContent).toContain("Unsaved edits may be lost");
+      expect(screen.getByRole("button", { name: "Reload page" })).toBeTruthy();
+    } finally {
+      log.mockRestore();
+    }
   });
 
   it("loads localized privileged confirmation text", () => {
