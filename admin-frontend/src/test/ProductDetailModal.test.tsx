@@ -103,6 +103,63 @@ describe("ProductDetailModal", () => {
     expect(onEdit).toHaveBeenCalledWith(mockProduct, null);
   });
 
+  it("announces SKU copy only after the clipboard write succeeds and offers manual copy on rejection", async () => {
+    vi.mocked(getProductDetail).mockResolvedValue(mockProduct);
+    const originalClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    let resolveWrite!: () => void;
+    const writeText = vi
+      .fn()
+      .mockImplementation(() => new Promise<void>((resolve) => (resolveWrite = resolve)));
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    try {
+      render(
+        <LanguageProvider>
+          <ProductDetailModal productId={42} onClose={onClose} onEdit={onEdit} review={null} />
+        </LanguageProvider>,
+      );
+      const copyButton = await screen.findByTitle("Copy SKU");
+      fireEvent.click(copyButton);
+      expect(screen.queryByText("SKU copied to clipboard")).toBeNull();
+      await waitFor(() => expect(writeText).toHaveBeenCalledWith(mockProduct.sku));
+      resolveWrite();
+      await screen.findByText("SKU copied to clipboard");
+
+      writeText.mockRejectedValueOnce(new Error("permission denied"));
+      fireEvent.click(copyButton);
+      expect((await screen.findByRole("alert")).textContent).toContain("Unable to copy the SKU");
+      expect((screen.getByRole("textbox", { name: "SKU" }) as HTMLInputElement).value).toBe(
+        mockProduct.sku,
+      );
+      expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "SKU" }));
+      expect(screen.queryByText("SKU copied to clipboard")).toBeNull();
+    } finally {
+      if (originalClipboard) Object.defineProperty(navigator, "clipboard", originalClipboard);
+      else Reflect.deleteProperty(navigator, "clipboard");
+    }
+  });
+
+  it("offers selectable SKU text when the browser has no Clipboard API", async () => {
+    vi.mocked(getProductDetail).mockResolvedValue(mockProduct);
+    const originalClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
+    try {
+      render(
+        <LanguageProvider>
+          <ProductDetailModal productId={42} onClose={onClose} onEdit={onEdit} review={null} />
+        </LanguageProvider>,
+      );
+      fireEvent.click(await screen.findByTitle("Copy SKU"));
+      const manual = (await screen.findByRole("textbox", { name: "SKU" })) as HTMLInputElement;
+      expect(manual.value).toBe(mockProduct.sku);
+      expect(document.activeElement).toBe(manual);
+      manual.focus();
+      expect(manual.selectionEnd).toBe(mockProduct.sku.length);
+    } finally {
+      if (originalClipboard) Object.defineProperty(navigator, "clipboard", originalClipboard);
+      else Reflect.deleteProperty(navigator, "clipboard");
+    }
+  });
+
   it("opens fullscreen lightbox viewer from the semantic product-image button", async () => {
     vi.mocked(getProductDetail).mockResolvedValue(mockProduct);
 

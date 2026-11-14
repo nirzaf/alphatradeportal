@@ -695,6 +695,7 @@ export const en = {
   catalogRefreshRequired: "Refresh the product before saving; its edit version is missing.",
   catalogStockReserved: "Stock cannot be below units already reserved for orders.",
   catalogCopyFailed: "Unable to copy the SKU. Copy it manually.",
+  copyManually: "Clipboard unavailable. Copy this value manually.",
   catalogSaveUncertain:
     "The save could not be confirmed. Check the catalog by SKU before trying again.",
   productEditConflict:
@@ -1121,6 +1122,7 @@ export const en = {
   feedbackArtifactStorageUnavailable:
     "The diagnostic artifacts are temporarily unavailable. Try again later.",
   feedbackAttachmentUnavailable: "This feedback attachment is temporarily unavailable.",
+  feedbackAttachmentOpenFailed: "The attachment was retrieved, but the browser could not open it.",
   feedbackCaptureTimestamp: "Captured",
   feedbackStacksPresent: "stack traces available",
   feedbackStacksAbsent: "no stack traces available",
@@ -2009,6 +2011,10 @@ export const en = {
   logsInvalidSource: "The service or level filter is invalid. Choose an available option.",
   logsNarrowFilters: "The log request is too large. Narrow the time range or filters.",
   logsExportFailed: "Unable to export system logs.",
+  logsExportStartFailed: "The logs were retrieved, but the browser could not start the download.",
+  auditExportFailed: "Unable to retrieve the audit export.",
+  auditExportStartFailed:
+    "The audit export was retrieved, but the browser could not start the download.",
   logsExportInfoOnly:
     "JSON export includes INFO-level logs only. The level filter does not affect exports.",
   logsExportNoMatches: "No INFO-level logs matched the export filters. No file was downloaded.",
@@ -2820,7 +2826,9 @@ export const en = {
   salesExportLarge: "The export exceeds 10,000 rows or 8 MiB. Narrow the dates or filters.",
   salesExportDenied:
     "You no longer have access to this export. Check your sales export permissions.",
-  salesExportFailed: "The sales CSV could not be downloaded. Try exporting again.",
+  salesExportFailed: "The sales CSV could not be retrieved. Try exporting again.",
+  salesExportStartFailed:
+    "The sales CSV was retrieved, but the browser could not start the download.",
   salesReportFiltersRejected:
     "The report filters were rejected. Review the selection and try again.",
   salesEligibleOwner: "Choose an eligible active salesperson.",
@@ -3057,7 +3065,12 @@ export const en = {
   catalogDownloadAllHint:
     "Downloads all products, including archived products, regardless of filters.",
   catalogDownloading: "Downloading catalog…",
-  catalogDownloadError: "Could not download the catalog. Please try again.",
+  catalogDownloadError: "Could not retrieve the catalog. Please try again.",
+  catalogDownloadStartFailed:
+    "The catalog was retrieved, but the browser could not start the download.",
+  claimAttachmentUnavailable: "Could not retrieve this claim attachment. Try again.",
+  claimAttachmentOpenFailed:
+    "The browser could not open the attachment. Allow pop-ups or try again.",
   importIntro:
     "Choose a file and map its column headers. Nothing changes until you review and confirm.",
   importFile: "CSV or Excel file",

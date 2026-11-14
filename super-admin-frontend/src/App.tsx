@@ -899,6 +899,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
   );
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const [auditExportError, setAuditExportError] = useState("");
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const notificationTriggerRef = useRef<HTMLButtonElement>(null);
@@ -918,6 +919,20 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
   const healthQuery = useSuperAdminHealth(
     section === "health" || section === "enhancement" || section === "communications",
   );
+  async function runAuditExport(format: "csv" | "json") {
+    setAuditExportError("");
+    try {
+      await api.exportAudit(auditFilters, format);
+    } catch (cause) {
+      setAuditExportError(
+        t(
+          cause instanceof Error && cause.message === "AUDIT_EXPORT_START_FAILED"
+            ? "auditExportStartFailed"
+            : "auditExportFailed",
+        ),
+      );
+    }
+  }
   const settingsReady =
     settingsQuery.data !== undefined &&
     ["buyer_maintenance_mode", "enable_inventory", "outbox_flush_enabled"].every(
@@ -2115,7 +2130,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                     </button>
                     <button
                       type="button"
-                      onClick={() => void api.exportAudit(auditFilters)}
+                      onClick={() => void runAuditExport("csv")}
                       className="border border-border bg-white rounded-lg px-3 flex items-center gap-1.5 text-ink-muted text-xs font-bold min-h-11 hover:border-border-dark hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
                     >
                       <Download size={15} aria-hidden="true" />
@@ -2123,13 +2138,18 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                     </button>
                     <button
                       type="button"
-                      onClick={() => void api.exportAudit(auditFilters, "json")}
+                      onClick={() => void runAuditExport("json")}
                       className="border border-border bg-white rounded-lg px-3 flex items-center gap-1.5 text-ink-muted text-xs font-bold min-h-11 hover:border-border-dark hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
                     >
                       <Download size={15} aria-hidden="true" />
                       {t("exportJson")}
                     </button>
                   </form>
+                  {auditExportError && (
+                    <p role="alert" className="px-4 pt-3 text-sm text-red-700">
+                      {auditExportError}
+                    </p>
+                  )}
                   <ResponsiveTable
                     rows={queryDenied ? [] : audits}
                     getRowKey={(row, index) => `${row.event_type}-${row.created_at}-${index}`}

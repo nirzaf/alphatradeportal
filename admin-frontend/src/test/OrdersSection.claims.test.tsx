@@ -112,9 +112,51 @@ it("closes the opened tab and reports the error when the download fails", async 
 
   fireEvent.click(await screen.findByRole("button", { name: "damage.webp" }));
 
-  expect(await screen.findByText("Evidence unavailable")).toBeTruthy();
+  expect(
+    await screen.findByText("Could not retrieve this claim attachment. Try again."),
+  ).toBeTruthy();
   expect(preview.close).toHaveBeenCalled();
   expect(preview.location.href).toBe("about:blank");
+});
+
+it("reports browser opening failure separately after retrieving claim evidence", async () => {
+  const preview = {
+    opener: window as unknown,
+    location: {
+      set href(_value: string) {
+        throw new Error("browser refused the blob");
+      },
+    },
+    close: vi.fn(),
+  };
+  vi.spyOn(window, "open").mockReturnValue(preview as unknown as Window);
+  vi.mocked(downloadAdminClaimAttachment).mockResolvedValueOnce({
+    blob: new Blob(["proof"]),
+    filename: "damage.webp",
+  });
+  mount();
+  fireEvent.click(await screen.findByRole("button", { name: "damage.webp" }));
+  expect(
+    await screen.findByText(
+      "The browser could not open the attachment. Allow pop-ups or try again.",
+    ),
+  ).toBeTruthy();
+  expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:damage");
+  expect(preview.close).toHaveBeenCalledOnce();
+});
+
+it("reports a blocked evidence tab without requesting the attachment", async () => {
+  vi.spyOn(window, "open").mockImplementation(() => {
+    throw new Error("pop-up blocked");
+  });
+  mount();
+  fireEvent.click(await screen.findByRole("button", { name: "damage.webp" }));
+  expect(
+    await screen.findByText(
+      "The browser could not open the attachment. Allow pop-ups or try again.",
+    ),
+  ).toBeTruthy();
+  expect(downloadAdminClaimAttachment).not.toHaveBeenCalled();
 });
 
 it("shows claim evidence in this tab only when the browser blocks the new tab", async () => {

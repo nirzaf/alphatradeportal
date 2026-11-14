@@ -54,6 +54,10 @@ export default function ProductDetailModal({ productId, onClose, onEdit, review 
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [copiedSku, setCopiedSku] = useState(false);
   const [copyError, setCopyError] = useState("");
+  const manualSkuRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (copyError) manualSkuRef.current?.focus();
+  }, [copyError]);
   const loading = productQuery.isPending;
   const error = productQuery.error instanceof Error ? productQuery.error.message : "";
   const reviewOpened = useRef<string | null>(null);
@@ -128,6 +132,7 @@ export default function ProductDetailModal({ productId, onClose, onEdit, review 
 
   async function handleCopySku() {
     if (!product?.sku) return;
+    setCopiedSku(false);
     try {
       setCopyError("");
       await navigator.clipboard.writeText(product.sku);
@@ -188,7 +193,19 @@ export default function ProductDetailModal({ productId, onClose, onEdit, review 
           ) : undefined
         }
       >
-        {copyError && <p role="alert">{copyError}</p>}
+        {copyError && product && (
+          <div className="space-y-2">
+            <p role="alert">{copyError}</p>
+            <input
+              ref={manualSkuRef}
+              aria-label={t("sku")}
+              className="min-h-11 rounded-lg border px-2"
+              readOnly
+              value={product.sku}
+              onFocus={(event) => event.currentTarget.select()}
+            />
+          </div>
+        )}
         {loading && (
           <div className="py-16 text-center space-y-3" role="status" aria-live="polite">
             <div className="size-12 rounded-2xl bg-brand-soft text-brand grid place-items-center mx-auto animate-pulse">
@@ -270,6 +287,7 @@ export default function ProductDetailModal({ productId, onClose, onEdit, review 
                     />
                   )}
                 </button>
+                {copiedSku && <span role="status">{t("skuCopied")}</span>}
 
                 {/* Category Pill */}
                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold">

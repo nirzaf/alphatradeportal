@@ -465,4 +465,37 @@ describe("FeedbackPanel", () => {
       await waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith("blob:feedback-preview"));
     },
   );
+
+  it("distinguishes a browser open failure from retrieving a diagnostics attachment", async () => {
+    feedbackDetail.mockResolvedValue({
+      ...detail,
+      attachments: [
+        {
+          id: 23,
+          kind: "diagnostics",
+          filename: "diagnostics.json",
+          mimeType: "application/json",
+          sizeBytes: 40,
+          sha256: "hash",
+          createdAt: "2026-08-23T00:00:00Z",
+        },
+      ],
+    });
+    feedbackAttachment.mockResolvedValue({
+      blob: new Blob(['{"events":[]}']),
+      filename: "diagnostics.json",
+    });
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal("URL", { createObjectURL: vi.fn(() => "blob:diagnostics"), revokeObjectURL });
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {
+      throw new Error("browser refused the download");
+    });
+    await renderReview();
+    fireEvent.click(screen.getByRole("button", { name: "Download diagnostics" }));
+    expect(
+      await screen.findByText("The attachment was retrieved, but the browser could not open it."),
+    ).toBeTruthy();
+    expect(feedbackAttachment).toHaveBeenCalledWith(7, 23);
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:diagnostics");
+  });
 });

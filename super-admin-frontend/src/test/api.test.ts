@@ -45,7 +45,10 @@ describe("Super Admin API client", () => {
     });
   });
 
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
 
   it("builds filtered reads and all privileged mutation payloads", async () => {
     await api.users({ page: 2, search: "buyer", role: "buyer", status: "active" });
@@ -243,5 +246,25 @@ describe("Super Admin API client", () => {
 
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("failed", { status: 500 })));
     await expect(api.exportAudit({})).rejects.toThrow("AUDIT_EXPORT_FAILED");
+  });
+
+  it("reports browser-start failures separately and releases acquired object URLs", async () => {
+    const createObjectURL = vi.fn(() => "blob:download");
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL, revokeObjectURL }));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("audit", { status: 200 })));
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {
+      throw new Error("download blocked");
+    });
+
+    await expect(api.exportAudit({})).rejects.toThrow("AUDIT_EXPORT_START_FAILED");
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:download");
+
+    requestFile.mockResolvedValueOnce({
+      blob: new Blob(['{"rows":[{"message":"safe"}]}']),
+      filename: null,
+    });
+    await expect(api.exportLogs({ service: "app" })).rejects.toThrow("LOG_EXPORT_START_FAILED");
+    expect(revokeObjectURL).toHaveBeenCalledTimes(2);
   });
 });

@@ -7,7 +7,9 @@ import { downloadClaimAttachment, getClaim, listClaims } from "@/api/buyerFeatur
 export default function BuyerClaims() {
   const { t, language, formatDate, formatNumber } = useLanguage();
   const [attachmentAction, setAttachmentAction] = useState<string | null>(null);
-  const [attachmentError, setAttachmentError] = useState(false);
+  const [attachmentError, setAttachmentError] = useState<
+    "claimAttachmentUnavailable" | "claimAttachmentOpenFailed" | null
+  >(null);
   const [params, setParams] = useSearchParams();
   const filters = new URLSearchParams();
   for (const key of ["beforeId", "status", "orderNumber"]) {
@@ -64,23 +66,41 @@ export default function BuyerClaims() {
     const action = `${claimId}:${attachmentId}`;
     if (attachmentAction) return;
     setAttachmentAction(action);
-    setAttachmentError(false);
+    setAttachmentError(null);
     // Open the tab while the click still counts as user activation, and keep
     // its handle: with "noopener" window.open always returns null.
-    const preview = window.open("about:blank", "_blank");
+    let preview: Window | null;
     try {
-      const { blob } = await downloadClaimAttachment(claimId, attachmentId);
-      const url = URL.createObjectURL(blob);
-      if (preview) {
-        preview.opener = null;
-        preview.location.href = url;
-      } else {
-        window.location.assign(url);
-      }
-      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      preview = window.open("about:blank", "_blank");
+    } catch {
+      setAttachmentError("claimAttachmentOpenFailed");
+      setAttachmentAction(null);
+      return;
+    }
+    let blob: Blob;
+    try {
+      ({ blob } = await downloadClaimAttachment(claimId, attachmentId));
     } catch {
       preview?.close();
-      setAttachmentError(true);
+      setAttachmentError("claimAttachmentUnavailable");
+      setAttachmentAction(null);
+      return;
+    }
+    let url: string | undefined;
+    try {
+      const createdUrl = URL.createObjectURL(blob);
+      url = createdUrl;
+      if (preview) {
+        preview.opener = null;
+        preview.location.href = createdUrl;
+      } else {
+        window.location.assign(createdUrl);
+      }
+      window.setTimeout(() => URL.revokeObjectURL(createdUrl), 60_000);
+    } catch {
+      if (url) URL.revokeObjectURL(url);
+      preview?.close();
+      setAttachmentError("claimAttachmentOpenFailed");
     } finally {
       setAttachmentAction(null);
     }
@@ -112,7 +132,7 @@ export default function BuyerClaims() {
   }
   return (
     <section className="space-y-3" aria-label={t("claims")}>
-      {attachmentError && <p role="alert">{t("unableLoad")}</p>}
+      {attachmentError && <p role="alert">{t(attachmentError)}</p>}
       {focusedClaimId !== null && (
         <section
           className="rounded-xl border border-brand/30 bg-brand/5 p-4"

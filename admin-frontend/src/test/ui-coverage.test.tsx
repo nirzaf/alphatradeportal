@@ -217,6 +217,39 @@ describe("admin UI release coverage", () => {
     expect(screen.getByRole("row", { name: /Promotion banner/i })).toBeTruthy();
   });
 
+  it("offers the selected media URL for manual copy when clipboard permission is denied", async () => {
+    mediaMocks.listMediaAssets.mockResolvedValue({
+      items: [asset],
+      page: 1,
+      limit: 28,
+      totalCount: 1,
+      nextPage: null,
+    });
+    mediaMocks.getMediaAsset.mockResolvedValue(asset);
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    const writeText = vi.fn().mockRejectedValue(new Error("permission denied"));
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    try {
+      render(
+        <LanguageProvider>
+          <MediaSection />
+        </LanguageProvider>,
+      );
+      fireEvent.click(await screen.findByRole("button", { name: "Promotion banner" }));
+      const inspector = await screen.findByLabelText("Media Details");
+      fireEvent.click(within(inspector).getByRole("button", { name: "Copy image link" }));
+      const manual = (await screen.findByRole("textbox", {
+        name: "Clipboard unavailable. Copy this value manually.",
+      })) as HTMLInputElement;
+      expect(writeText).toHaveBeenCalledWith(asset.enhancedUrl);
+      expect(manual.value).toBe(asset.enhancedUrl);
+      expect(screen.queryByText("Copied to clipboard")).toBeNull();
+    } finally {
+      if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard);
+      else Reflect.deleteProperty(navigator, "clipboard");
+    }
+  });
+
   it("[NAV-ADMIN-005] opens the comparison inspector for a media asset from a deep link", async () => {
     mediaMocks.listMediaAssets.mockResolvedValue({
       items: [],

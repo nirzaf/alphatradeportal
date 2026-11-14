@@ -76,8 +76,25 @@ it("shows a retryable error when the download fails", async () => {
   renderCatalog();
   fireEvent.click(screen.getByRole("button", { name: "Download catalog (CSV)" }));
   expect((await screen.findByRole("alert")).textContent).toContain(
-    "Could not download the catalog",
+    "Could not retrieve the catalog",
   );
+});
+
+it("distinguishes a browser download-start failure after the catalog was retrieved", async () => {
+  state.download.mockResolvedValue({ blob: new Blob(["sku,name\\nA,Tea"]) });
+  vi.stubGlobal(
+    "URL",
+    Object.assign(URL, { createObjectURL: vi.fn(() => "blob:catalog"), revokeObjectURL: vi.fn() }),
+  );
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {
+    throw new Error("browser refused download");
+  });
+  renderCatalog();
+  fireEvent.click(screen.getByRole("button", { name: "Download catalog (CSV)" }));
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "browser could not start the download",
+  );
+  expect(state.download).toHaveBeenCalledOnce();
 });
 
 it("hides the download without catalog access or in a support session", () => {

@@ -70,8 +70,15 @@ const logErrorKeys = {
 function safeLogError(
   cause: unknown,
   t: ReturnType<typeof useLanguage>["t"],
-  fallback: "logsLoadFailed" | "logsServiceUnavailable" | "traceLoadFailed" | "logsExportFailed",
+  fallback:
+    | "logsLoadFailed"
+    | "logsServiceUnavailable"
+    | "traceLoadFailed"
+    | "logsExportFailed"
+    | "logsExportStartFailed",
 ) {
+  if (cause instanceof Error && cause.message === "LOG_EXPORT_START_FAILED")
+    return { message: t("logsExportStartFailed"), requestId: null };
   if (cause instanceof RequestError) {
     if (cause.status === 401) {
       return { message: t("logsSessionExpired"), requestId: cause.requestId };

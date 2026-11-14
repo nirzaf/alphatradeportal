@@ -273,6 +273,7 @@ export default function MediaSection({
     altText?: string;
   }>({});
   const [copiedUrl, setCopiedUrl] = useState(false);
+  const [manualCopyUrl, setManualCopyUrl] = useState("");
   const [pendingDeletionIds, setPendingDeletionIds] = useState<number[] | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteFailures, setDeleteFailures] = useState<MediaDeleteFailure[]>([]);
@@ -788,11 +789,16 @@ export default function MediaSection({
     }
   }
 
-  function handleCopyUrl(url: string) {
-    void navigator.clipboard.writeText(url).then(() => {
+  async function handleCopyUrl(url: string) {
+    setManualCopyUrl("");
+    setCopiedUrl(false);
+    try {
+      await navigator.clipboard.writeText(url);
       setCopiedUrl(true);
       setTimeout(() => setCopiedUrl(false), 2000);
-    });
+    } catch {
+      setManualCopyUrl(url);
+    }
   }
 
   function formatBytes(bytes: number): string {
@@ -1690,6 +1696,17 @@ export default function MediaSection({
                     )}
                     {copiedUrl ? t("copiedToClipboard") : t("copyImageUrl")}
                   </button>
+                  {manualCopyUrl === (selectedAsset.enhancedUrl || selectedAsset.publicUrl) && (
+                    <label className="block text-xs font-semibold">
+                      {t("copyManually")}
+                      <input
+                        className="w-full rounded-lg border p-2"
+                        value={manualCopyUrl}
+                        readOnly
+                        onFocus={(event) => event.currentTarget.select()}
+                      />
+                    </label>
+                  )}
 
                   <PermissionGate permission="media.write">
                     <button

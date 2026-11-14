@@ -160,6 +160,14 @@ describe("admin order detail", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Copy support reference" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("support-reference-42"));
+    writeText.mockRejectedValueOnce(new Error("Clipboard permission denied"));
+    fireEvent.click(screen.getByRole("button", { name: "Copy support reference" }));
+    expect(
+      (await screen.findByText("Clipboard unavailable. Copy this value manually.")).textContent,
+    ).toContain("Copy this value manually");
+    expect((screen.getByRole("textbox", { name: "Reference" }) as HTMLInputElement).value).toBe(
+      "support-reference-42",
+    );
     if (originalClipboard) Object.defineProperty(navigator, "clipboard", originalClipboard);
     else Reflect.deleteProperty(navigator, "clipboard");
   });

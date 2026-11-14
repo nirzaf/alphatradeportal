@@ -35,7 +35,10 @@ import {
 import TargetsTab from "./TargetsTab";
 
 type Update = (updates: Record<string, AdminQueryUpdate>) => void;
-const exportErrorKey = (error: unknown) => salesReportErrorKey(error, true);
+const exportErrorKey = (error: unknown) =>
+  error instanceof Error && error.message === "SALES_EXPORT_START_FAILED"
+    ? "salesExportStartFailed"
+    : salesReportErrorKey(error, true);
 export default function SalesSection({
   onOpenOrder,
   onDirtyChange,
@@ -164,25 +167,35 @@ function ReportsTab({
       "reports.export",
       (signal) => exportSales(f, projection, signal),
       (file) => {
-        const url = URL.createObjectURL(file.blob);
-        urls.current.add(url);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download =
-          (file.filename
-            ? Array.from(file.filename, (char) =>
-                char.charCodeAt(0) < 32 || char === "/" || char === "\\" ? "_" : char,
-              ).join("")
-            : null) || `sales-${colomboToday()}.csv`;
+        let url: string | undefined;
         try {
-          document.body.append(a);
-          a.click();
-        } finally {
-          a.remove();
+          const createdUrl = URL.createObjectURL(file.blob);
+          url = createdUrl;
+          urls.current.add(createdUrl);
+          const a = document.createElement("a");
+          a.href = createdUrl;
+          a.download =
+            (file.filename
+              ? Array.from(file.filename, (char) =>
+                  char.charCodeAt(0) < 32 || char === "/" || char === "\\" ? "_" : char,
+                ).join("")
+              : null) || `sales-${colomboToday()}.csv`;
+          try {
+            document.body.append(a);
+            a.click();
+          } finally {
+            a.remove();
+          }
           window.setTimeout(() => {
+            URL.revokeObjectURL(createdUrl);
+            urls.current.delete(createdUrl);
+          }, 0);
+        } catch {
+          if (url) {
             URL.revokeObjectURL(url);
             urls.current.delete(url);
-          }, 0);
+          }
+          throw new Error("SALES_EXPORT_START_FAILED");
         }
       },
       false,

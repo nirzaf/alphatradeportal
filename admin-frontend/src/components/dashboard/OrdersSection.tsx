@@ -135,20 +135,38 @@ export default function OrdersSection({
     setClaimsError("");
     // Open the tab while the click still counts as user activation, and keep
     // its handle: with "noopener" window.open always returns null.
-    const preview = window.open("about:blank", "_blank");
+    let preview: Window | null;
     try {
-      const { blob } = await downloadAdminClaimAttachment(claimId, attachmentId);
-      const url = URL.createObjectURL(blob);
+      preview = window.open("about:blank", "_blank");
+    } catch {
+      setClaimsError(t("claimAttachmentOpenFailed"));
+      setAttachmentAction(null);
+      return;
+    }
+    let blob: Blob;
+    try {
+      ({ blob } = await downloadAdminClaimAttachment(claimId, attachmentId));
+    } catch {
+      preview?.close();
+      setClaimsError(t("claimAttachmentUnavailable"));
+      setAttachmentAction(null);
+      return;
+    }
+    let url: string | undefined;
+    try {
+      const createdUrl = URL.createObjectURL(blob);
+      url = createdUrl;
       if (preview) {
         preview.opener = null;
-        preview.location.href = url;
+        preview.location.href = createdUrl;
       } else {
-        window.location.assign(url);
+        window.location.assign(createdUrl);
       }
-      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    } catch (cause) {
+      window.setTimeout(() => URL.revokeObjectURL(createdUrl), 60_000);
+    } catch {
+      if (url) URL.revokeObjectURL(url);
       preview?.close();
-      setClaimsError(cause instanceof Error ? cause.message : t("unableLoad"));
+      setClaimsError(t("claimAttachmentOpenFailed"));
     } finally {
       setAttachmentAction(null);
     }

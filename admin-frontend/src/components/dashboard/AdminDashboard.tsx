@@ -539,6 +539,11 @@ function AdminDashboardContent({
   const [catalogError, setCatalogError] = useState("");
   const [productEditorRequestId, setProductEditorRequestId] = useState<string | null>(null);
   const [productReferenceCopied, setProductReferenceCopied] = useState(false);
+  const [productReferenceCopyFailed, setProductReferenceCopyFailed] = useState(false);
+  const productReferenceInputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (productReferenceCopyFailed) productReferenceInputRef.current?.focus();
+  }, [productReferenceCopyFailed]);
   // Success feedback (for example a generated SKU). Kept apart from catalogError
   // so it never renders in the error alert channel.
   const [productNotice, setProductNotice] = useState("");
@@ -837,12 +842,17 @@ function AdminDashboardContent({
     return error instanceof Error ? error.message : fallback;
   }
 
-  function copyProductRequestReference() {
+  async function copyProductRequestReference() {
     if (!productEditorRequestId) return;
-    void navigator.clipboard
-      .writeText(productEditorRequestId)
-      .then(() => setProductReferenceCopied(true))
-      .catch(() => setProductReferenceCopied(false));
+    setProductReferenceCopied(false);
+    setProductReferenceCopyFailed(false);
+    try {
+      await navigator.clipboard.writeText(productEditorRequestId);
+      setProductReferenceCopied(true);
+    } catch {
+      setProductReferenceCopyFailed(true);
+      productReferenceInputRef.current?.focus();
+    }
   }
 
   function updateQuery(updates: Record<string, AdminQueryUpdate>) {
@@ -3168,6 +3178,19 @@ function AdminDashboardContent({
                               {productReferenceCopied && (
                                 <span role="status">{t("copiedToClipboard")}</span>
                               )}
+                              {productReferenceCopyFailed && (
+                                <>
+                                  <span role="status">{t("copyManually")}</span>
+                                  <input
+                                    ref={productReferenceInputRef}
+                                    aria-label={t("errorReference")}
+                                    readOnly
+                                    value={productEditorRequestId}
+                                    onFocus={(event) => event.currentTarget.select()}
+                                    className="min-h-11 w-48 rounded-lg border px-2"
+                                  />
+                                </>
+                              )}
                             </div>
                           )}
                         </div>
@@ -3334,6 +3357,19 @@ function AdminDashboardContent({
                               </button>
                               {productReferenceCopied && (
                                 <span role="status">{t("copiedToClipboard")}</span>
+                              )}
+                              {productReferenceCopyFailed && (
+                                <>
+                                  <span role="status">{t("copyManually")}</span>
+                                  <input
+                                    ref={productReferenceInputRef}
+                                    aria-label={t("errorReference")}
+                                    readOnly
+                                    value={productEditorRequestId}
+                                    onFocus={(event) => event.currentTarget.select()}
+                                    className="min-h-11 w-48 rounded-lg border px-2"
+                                  />
+                                </>
                               )}
                             </div>
                           )}

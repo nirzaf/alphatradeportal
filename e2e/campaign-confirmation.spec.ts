@@ -198,7 +198,13 @@ test("@regression promotion requires independent approval before preview, broadc
       (window as Window & { promotionClipboardFailure?: boolean }).promotionClipboardFailure = true;
     });
     await reviewer.getByRole("button", { name: "Open share options" }).click();
-    await expect(reviewer.getByRole("alert")).toContainText("Copy is unavailable");
+    const manualCopy = reviewer.getByRole("textbox", {
+      name: "Clipboard unavailable. Copy this value manually.",
+    });
+    await expect(manualCopy).toBeVisible();
+    const manualCopyText = await manualCopy.inputValue();
+    expect(manualCopyText).toContain("சோதனை விளம்பரம்");
+    expect(manualCopyText).toContain(`promotion=${revisionId}`);
     await expect(reviewer.getByText("The Buyer product link was copied.")).toHaveCount(0);
 
     const buyerContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
