@@ -602,6 +602,15 @@ function AdminDashboardContent({
     setProductFormDirty(value);
   }
 
+  function clearSellingUnitCorrectionReadinessError() {
+    setCatalogError((current) =>
+      current === t("sellingUnitCorrectionNotInitialized") ||
+      current === t("sellingUnitCorrectionReadinessUnknown")
+        ? ""
+        : current,
+    );
+  }
+
   const buyerQuery = useAdminBuyers(
     {
       page: buyerId ? 1 : buyerPage,
@@ -673,25 +682,18 @@ function AdminDashboardContent({
   const enhancementQuery = useAdminImageEnhancements(enhancementProductId);
   const enhancementLoading = enhancementQuery.isPending;
   const editProductQuery = useAdminProduct(editingProductId, Boolean(editingProduct));
-  const productDetailLoading = editProductQuery.isPending;
+  const productDetailLoading = editProductQuery.isPending || editProductQuery.isFetching;
   const productDetailError = editProductQuery.error
     ? catalogErrorMessage(editProductQuery.error, t("unableLoadProductImages"))
     : "";
   const hasSellingUnitCorrection = Boolean(
     editingProduct &&
-    (editProductQuery.data || originalSellingUnit.current) &&
-    (editingProduct.price_unit !==
-      (editProductQuery.data?.priceUnit ?? originalSellingUnit.current?.priceUnit) ||
-      Number(editingProduct.pieces_per_unit) !==
-        (editProductQuery.data
-          ? storedPiecesPerUnit(editProductQuery.data)
-          : originalSellingUnit.current?.piecesPerUnit) ||
+    originalSellingUnit.current &&
+    (editingProduct.price_unit !== originalSellingUnit.current.priceUnit ||
+      Number(editingProduct.pieces_per_unit) !== originalSellingUnit.current.piecesPerUnit ||
       (editingProduct.price_unit === "custom"
         ? editingProduct.custom_unit_label.trim() || null
-        : null) !==
-        (editProductQuery.data?.customUnitLabel ??
-          originalSellingUnit.current?.customUnitLabel ??
-          null)),
+        : null) !== originalSellingUnit.current.customUnitLabel),
   );
 
   useEffect(() => {
@@ -710,6 +712,12 @@ function AdminDashboardContent({
       }
       return;
     }
+    originalSellingUnit.current = {
+      priceUnit: detail.priceUnit,
+      piecesPerUnit: storedPiecesPerUnit(detail),
+      customUnitLabel:
+        detail.priceUnit === "custom" ? detail.customUnitLabel?.trim() || null : null,
+    };
     setEditingProduct((current) =>
       current?.id === detail.id
         ? {
@@ -3438,6 +3446,9 @@ function AdminDashboardContent({
                         onFieldChange={(field: ProductFormField, value) => {
                           if (productSaving) return;
                           updateProductFormDirty(true);
+                          if (field === "pieces_per_unit" || field === "custom_unit_label") {
+                            clearSellingUnitCorrectionReadinessError();
+                          }
                           setEditingProduct((product) =>
                             product
                               ? {
@@ -3464,6 +3475,7 @@ function AdminDashboardContent({
                         onPriceUnitChange={(price_unit: PriceUnit) => {
                           if (productSaving) return;
                           updateProductFormDirty(true);
+                          clearSellingUnitCorrectionReadinessError();
                           setEditingProduct((product) =>
                             product
                               ? {
