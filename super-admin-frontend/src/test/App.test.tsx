@@ -1149,7 +1149,9 @@ describe("super-admin portal", () => {
     ).toBeTruthy();
     vi.mocked(api.exportLogs).mockRejectedValueOnce(new Error("Export failed"));
     fireEvent.click(screen.getByRole("button", { name: "Export JSON" }));
-    expect((await screen.findByRole("alert")).textContent).toContain("Export failed");
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Unable to export system logs.",
+    );
     fireEvent.click(screen.getByRole("button", { name: "trace-123" }));
     await waitFor(() =>
       expect(api.logTrace).toHaveBeenCalledWith(

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Download, Pause, Play, Search } from "lucide-react";
 import { AsyncButton, useLanguage } from "@alphatrade/shared";
+import { RequestError, resolveErrorPresentation } from "@alphatrade/shared/api";
 import * as api from "@/api/superAdmin";
 import { useOperationalQuery, useQueryDraft } from "@/hooks/useOperationalQuery";
 import {
@@ -48,6 +49,80 @@ const LEVEL_BORDER: Record<string, string> = {
   debug: "border-l-slate-400",
 };
 
+const logErrorKeys = {
+  LOG_SERVICE_TIMEOUT: "logsServiceUnavailable",
+  LOG_SERVICE_UNAVAILABLE: "logsServiceUnavailable",
+  LOG_QUERY_TIMEOUT: "logsServiceUnavailable",
+  LOG_QUERY_FAILED: "logsServiceUnavailable",
+  LOG_PAYLOAD_PARSE_ERROR: "logsServiceUnavailable",
+  INVALID_LOG_WINDOW: "logsInvalidTimeRange",
+  TIME_WINDOW_TOO_WIDE: "logsInvalidTimeRange",
+  INVALID_LOG_SERVICE: "logsInvalidSource",
+  INVALID_LOG_LEVEL: "logsInvalidSource",
+  INVALID_SERVICE_FILTER: "logsInvalidSource",
+  INVALID_DIRECTION: "logsInvalidSource",
+  INVALID_CORRELATION_ID: "traceInvalidId",
+  CORRELATION_ID_REQUIRED: "traceInvalidId",
+  LOG_RESPONSE_TOO_LARGE: "logsNarrowFilters",
+  INVALID_LOG_CURSOR: "logsNarrowFilters",
+} as const;
+
+function safeLogError(
+  cause: unknown,
+  t: ReturnType<typeof useLanguage>["t"],
+  fallback: "logsLoadFailed" | "logsServiceUnavailable" | "traceLoadFailed" | "logsExportFailed",
+) {
+  if (cause instanceof RequestError) {
+    if (cause.status === 401) {
+      return { message: t("logsSessionExpired"), requestId: cause.requestId };
+    }
+    if (cause.status === 403) {
+      const elevated =
+        cause.code === "SUPER_ADMIN_STEP_UP_REQUIRED" ||
+        cause.code?.startsWith("SUPER_ADMIN_ELEVATION_") === true;
+      return {
+        message: t(elevated ? "superAdminElevationRequired" : "accessForbidden"),
+        requestId: cause.requestId,
+      };
+    }
+
+    const codeKey = cause.code ? logErrorKeys[cause.code as keyof typeof logErrorKeys] : undefined;
+    if (codeKey) return { message: t(codeKey), requestId: cause.requestId };
+  }
+
+  return resolveErrorPresentation(cause, {
+    operation: "read",
+    language: "en",
+    fallback,
+    validationFallback: "logsInvalidSource",
+    fieldMappings: {
+      q: "logsInvalidSearch",
+      query: "logsInvalidSearch",
+      search: "logsInvalidSearch",
+      from: "logsInvalidTimeRange",
+      to: "logsInvalidTimeRange",
+      date_from: "logsInvalidTimeRange",
+      date_to: "logsInvalidTimeRange",
+      service: "logsInvalidSource",
+      level: "logsInvalidSource",
+      correlation_id: "traceInvalidId",
+      limit: "logsNarrowFilters",
+      cursor: "logsNarrowFilters",
+    },
+  });
+}
+
+function logErrorFingerprint(cause: unknown): string {
+  if (cause instanceof RequestError) {
+    return `${cause.status}:${cause.code ?? ""}:${cause.fieldErrors.map(({ field }) => field).join(",")}`;
+  }
+  return cause instanceof Error ? cause.name : "unknown";
+}
+
+function isAccessDenied(cause: unknown): boolean {
+  return cause instanceof RequestError && (cause.status === 401 || cause.status === 403);
+}
+
 export default function LogsPanel() {
   const { t, formatDateTime } = useLanguage();
   const [entries, setEntries] = useState<api.LogEntry[]>([]);
@@ -74,8 +149,10 @@ export default function LogsPanel() {
   const [cursor, setCursor] = useState<string>();
   const live = route.Live !== "false";
   const [requesting, setRequesting] = useState(true);
-  const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState<unknown>(null);
+  const [exportError, setExportError] = useState<unknown>(null);
   const [exportNotice, setExportNotice] = useState("");
+  const [logsReadSucceeded, setLogsReadSucceeded] = useState(false);
   const [traceId, setTraceId] = useQueryDraft(route.Trace);
   const [loadRequest, setLoadRequest] = useState({
     incremental: false,
@@ -83,9 +160,10 @@ export default function LogsPanel() {
     token: 0,
   });
   const loadInFlight = useRef(false);
+  const lastLiveError = useRef<string | null>(null);
   const sourcesQuery = useSuperAdminLogSources();
   const traceQuery = useSuperAdminLogTrace(route.Trace);
-  const sources = sourcesQuery.data?.sources ?? [];
+  const sources = isAccessDenied(sourcesQuery.error) ? [] : (sourcesQuery.data?.sources ?? []);
   const trace = traceQuery.data ?? null;
   const requestFilters = useMemo<api.LogFilters>(
     () => ({
@@ -110,7 +188,11 @@ export default function LogsPanel() {
       if (loadInFlight.current) return;
       loadInFlight.current = true;
       setRequesting(true);
-      setError("");
+      if (!incremental) {
+        setLoadError(null);
+        setLogsReadSucceeded(false);
+        lastLiveError.current = null;
+      }
       const nextCursor = incremental && !requestFilters.to ? cursor : undefined;
       setLoadRequest((current) => ({
         incremental,
@@ -129,16 +211,24 @@ export default function LogsPanel() {
         if (!active) return;
         if (result.error) throw result.error;
         const response = result.data;
-        if (!response) throw new Error(t("logsLoadFailed"));
+        if (!response) throw new Error("LOG_RESPONSE_MISSING");
         setCursor(response.cursor || undefined);
         setEntries((current) =>
           uniqueLogs(
             loadRequest.incremental ? [...response.results, ...current] : response.results,
           ),
         );
+        setLogsReadSucceeded(true);
+        setLoadError(null);
+        lastLiveError.current = null;
       })
       .catch((cause) => {
-        if (active) setError(cause instanceof Error ? cause.message : t("logsLoadFailed"));
+        if (active) {
+          const fingerprint = logErrorFingerprint(cause);
+          if (!loadRequest.incremental || lastLiveError.current !== fingerprint)
+            setLoadError(cause);
+          if (loadRequest.incremental) lastLiveError.current = fingerprint;
+        }
       })
       .finally(() => {
         if (active) {
@@ -150,21 +240,16 @@ export default function LogsPanel() {
       active = false;
       loadInFlight.current = false;
     };
-  }, [loadRequest, refetchLogs, t]);
+  }, [loadRequest, refetchLogs]);
   const loading = requesting || logsQuery.isFetching;
-  const queryError = sourcesQuery.error ?? traceQuery.error ?? logsQuery.error;
   const exportLogs = async () => {
-    setError("");
+    setExportError(null);
     setExportNotice("");
     try {
       const downloaded = await api.exportLogs(requestFilters);
       if (downloaded === false) setExportNotice(t("logsExportNoMatches"));
     } catch (cause) {
-      const isInvalidResponse =
-        cause instanceof Error && cause.message === "LOG_EXPORT_INVALID_RESPONSE";
-      setError(
-        isInvalidResponse || !(cause instanceof Error) ? t("logsExportFailed") : cause.message,
-      );
+      setExportError(cause);
     }
   };
   useEffect(() => {
@@ -183,7 +268,34 @@ export default function LogsPanel() {
 
   const inspectTrace = (id: string) => {
     updateRoute({ Trace: id });
-    setError("");
+    setLoadError(null);
+  };
+
+  const accessError = [sourcesQuery.error, traceQuery.error, loadError].find(isAccessDenied);
+  const sessionExpired = [sourcesQuery.error, traceQuery.error, loadError].some(
+    (cause) => cause instanceof RequestError && cause.status === 401,
+  );
+  const errorPresentation = accessError
+    ? safeLogError(accessError, t, "logsLoadFailed")
+    : loadError
+      ? safeLogError(loadError, t, "logsLoadFailed")
+      : traceQuery.error
+        ? safeLogError(traceQuery.error, t, "traceLoadFailed")
+        : sourcesQuery.error
+          ? safeLogError(sourcesQuery.error, t, "logsServiceUnavailable")
+          : null;
+  const exportErrorPresentation = exportError
+    ? safeLogError(exportError, t, "logsExportFailed")
+    : null;
+  const visibleEntries = sessionExpired || isAccessDenied(loadError) ? [] : entries;
+  const visibleTrace = sessionExpired || isAccessDenied(traceQuery.error) ? null : trace;
+  const retryAvailable = Boolean(sourcesQuery.error || traceQuery.error || loadError);
+  const retryRead = async () => {
+    const reads: Promise<unknown>[] = [];
+    if (sourcesQuery.error) reads.push(sourcesQuery.refetch());
+    if (traceQuery.error) reads.push(traceQuery.refetch());
+    if (loadError) load(false);
+    await Promise.all(reads);
   };
 
   return (
@@ -339,19 +451,48 @@ export default function LogsPanel() {
           {exportNotice}
         </div>
       )}
-      {(error || (queryError instanceof Error ? queryError.message : "")) && (
+      {errorPresentation && (
         <div
           className="m-0 px-4 py-3 rounded-lg border border-error/20 bg-error-soft text-error-text text-xs"
           role="alert"
         >
-          {error || (queryError instanceof Error ? queryError.message : "")}
+          {errorPresentation.message}
+          {errorPresentation.requestId && (
+            <p className="m-0 mt-1">
+              {t("readFailureReference", { requestId: errorPresentation.requestId })}
+            </p>
+          )}
+          {retryAvailable && (
+            <AsyncButton
+              pending={loading}
+              pendingLabel={t("loading")}
+              type="button"
+              className="mt-2 min-h-11"
+              onClick={() => void retryRead()}
+            >
+              {t("databaseRetryRead")}
+            </AsyncButton>
+          )}
+        </div>
+      )}
+      {exportErrorPresentation && (
+        <div
+          className="m-0 px-4 py-3 rounded-lg border border-error/20 bg-error-soft text-error-text text-xs"
+          role="alert"
+        >
+          {exportErrorPresentation.message}
+          {exportErrorPresentation.requestId && (
+            <p className="m-0 mt-1">
+              {t("readFailureReference", { requestId: exportErrorPresentation.requestId })}
+            </p>
+          )}
         </div>
       )}
       <div className="max-h-[680px] min-h-[240px] overflow-auto p-2.5 bg-brand-black text-slate-100">
-        {!loading && entries.length === 0 && (
+        {!loading && logsReadSucceeded && visibleEntries.length === 0 && !errorPresentation && (
           <p className="m-0 p-4 text-slate-400 text-xs">{t("noLogsMatch")}</p>
         )}
-        {entries.map((entry, index) => {
+        {visibleEntries.map((entry, index) => {
           const id = correlationId(entry);
           const date = logDate(entry.ts);
           const level = entry.level || "unknown";
@@ -418,24 +559,30 @@ export default function LogsPanel() {
           {t("inspectTrace")}
         </button>
       </form>
-      {trace && (
+      {visibleTrace && (
         <section className="m-3.5 p-3.5 rounded-lg border border-border">
           <h2 className="m-0 mb-[5px] font-display font-extrabold text-[15px]">
-            {t("correlationTrace")}: {trace.correlation_id}
+            {t("correlationTrace")}: {visibleTrace.correlation_id}
           </h2>
           <p className="text-ink-muted text-[10px]">
-            {trace.count} {t("logEntries")} · {trace.duration_ms} ms
+            {visibleTrace.count} {t("logEntries")} · {visibleTrace.duration_ms} ms
           </p>
-          {trace.events.map((event, index) => (
-            <article key={`${event.ts}-${index}`} className="py-2 border-t border-border">
-              <b className="block mb-1 text-[10px]">{event.service || t("unknownService")}</b>
-              <pre className="m-0 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-[1.55]">
-                {typeof event.message === "string"
-                  ? event.message
-                  : JSON.stringify(event.message, null, 2)}
-              </pre>
-            </article>
-          ))}
+          {visibleTrace.events.length === 0 ? (
+            <p className="m-0 py-2 text-ink-muted text-xs" role="status">
+              {t("traceNoEvents")}
+            </p>
+          ) : (
+            visibleTrace.events.map((event, index) => (
+              <article key={`${event.ts}-${index}`} className="py-2 border-t border-border">
+                <b className="block mb-1 text-[10px]">{event.service || t("unknownService")}</b>
+                <pre className="m-0 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-[1.55]">
+                  {typeof event.message === "string"
+                    ? event.message
+                    : JSON.stringify(event.message, null, 2)}
+                </pre>
+              </article>
+            ))
+          )}
         </section>
       )}
     </section>
