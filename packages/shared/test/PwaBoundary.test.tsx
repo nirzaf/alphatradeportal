@@ -260,6 +260,7 @@ it("discards retiring workers and rejects invalid release manifests", async () =
   await act(async () => {});
   expect(screen.queryByRole("region", { name: en.pwaUpdateAvailable })).toBeNull();
   expect(screen.queryByRole("button", { name: en.pwaUpdateThisApp })).toBeNull();
+  expect(screen.queryByRole("button", { name: en.pwaUpdateAvailable })).toBeNull();
 });
 
 it("automatically checks a stale offline hint and keeps the portal blocked on auth failure", async () => {
@@ -539,6 +540,30 @@ describe("PWA safety boundary", () => {
     expect(screen.getByRole("region", { name: en.pwaUpdateAvailable })).toBeTruthy();
     expect(postMessage).not.toHaveBeenCalled();
   });
+
+  it("hides the dismissed update control while update activation is disabled", async () => {
+    waitingWorker();
+    state.user = { id: 9 };
+    mount();
+    await screen.findByRole("button", { name: en.pwaUpdateNow });
+    fireEvent.click(screen.getByRole("button", { name: en.pwaLater }));
+
+    const details = screen
+      .getByRole("complementary", { name: en.pwaAppOptions })
+      .querySelector("details")!;
+    fireEvent.click(details.querySelector("summary")!);
+    expect(screen.getByRole("button", { name: en.pwaUpdateAvailable })).toBeTruthy();
+
+    state.getAppUpdateState.mockResolvedValue({
+      target: { ...state.workerIdentity, deploymentGeneration: "different-generation" },
+      request: null,
+    });
+    act(() => window.dispatchEvent(new Event("atc:app-update-state-check")));
+    await waitFor(() => expect(details.textContent).toContain(en.pwaUpdateMismatch));
+    expect(screen.queryByRole("button", { name: en.pwaUpdateAvailable })).toBeNull();
+    expect(screen.queryByRole("button", { name: en.pwaUpdateNow })).toBeNull();
+  });
+
   it("prompts installation only from a user click and never declares success", async () => {
     mount();
     const prompt = vi.fn().mockResolvedValue(undefined);

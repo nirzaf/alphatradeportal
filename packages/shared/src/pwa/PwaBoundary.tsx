@@ -975,7 +975,7 @@ function EnabledPwaBoundary({
                 ))}
               <p>{t(publicOfflineContent ? "pwaShellAndGuide" : "pwaShellOnly")}</p>
               {showNotice && <p>{t("pwaUpdateHelp")}</p>}
-              {showNotice && noticeDismissed && (
+              {showNotice && noticeDismissed && !updateActionDisabled && (
                 <Button type="button" variant="secondary" onClick={() => setNoticeDismissed(false)}>
                   {t("pwaUpdateAvailable")}
                 </Button>
