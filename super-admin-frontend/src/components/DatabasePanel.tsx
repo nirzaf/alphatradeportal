@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { queryPage, useOperationalQuery, useQueryDraft } from "@/hooks/useOperationalQuery";
 import { ArrowUpRight, Database, Search } from "lucide-react";
 import { AsyncButton, Pagination, useLanguage } from "@alphatrade/shared";
+import { RequestError, resolveErrorPresentation } from "@alphatrade/shared/api";
 import * as api from "@/api/superAdmin";
 import {
   useSuperAdminDatabaseEntities,
@@ -38,6 +39,61 @@ function displayValue(value: unknown): string {
   return String(value);
 }
 
+const databaseErrorKeys = {
+  DATABASE_ENTITY_NOT_FOUND: "databaseEntityUnavailable",
+  DATABASE_FILTER_INCOMPLETE: "databaseFilterIncomplete",
+  DATABASE_FILTER_NOT_ALLOWED: "databaseFilterNotAllowed",
+  DATABASE_SORT_NOT_ALLOWED: "databaseInvalidSort",
+  DATABASE_SEARCH_NOT_SUPPORTED: "databaseSearchNotSupported",
+  DATABASE_INSPECTION_UNAVAILABLE: "databaseInspectionUnavailable",
+} as const;
+
+function safeDatabaseError(
+  cause: unknown,
+  t: ReturnType<typeof useLanguage>["t"],
+): { message: string; requestId: string | null } {
+  if (cause instanceof RequestError) {
+    if (cause.status === 401) {
+      return { message: t("databaseSessionExpired"), requestId: cause.requestId };
+    }
+    if (cause.status === 403) {
+      const elevated =
+        cause.code === "SUPER_ADMIN_STEP_UP_REQUIRED" ||
+        cause.code?.startsWith("SUPER_ADMIN_ELEVATION_") === true;
+      return {
+        message: t(elevated ? "superAdminElevationRequired" : "accessForbidden"),
+        requestId: cause.requestId,
+      };
+    }
+
+    const codeKey = cause.code
+      ? databaseErrorKeys[cause.code as keyof typeof databaseErrorKeys]
+      : undefined;
+    if (codeKey) return { message: t(codeKey), requestId: cause.requestId };
+  }
+
+  const presentation = resolveErrorPresentation(cause, {
+    operation: "read",
+    language: "en",
+    fallback: "databaseLoadFailed",
+    validationFallback: "databaseInvalidRequest",
+    fieldMappings: {
+      filter_field: "databaseInvalidFilter",
+      filter_value: "databaseInvalidFilter",
+      sort: "databaseInvalidSort",
+      direction: "databaseInvalidSort",
+      search: "databaseInvalidSearch",
+      page: "databaseInvalidPage",
+      limit: "databaseInvalidPage",
+    },
+  });
+  return presentation;
+}
+
+function isAccessDenied(cause: unknown): boolean {
+  return cause instanceof RequestError && (cause.status === 401 || cause.status === 403);
+}
+
 export default function DatabasePanel({ baseDomain, onNavigate }: Props) {
   const { t } = useLanguage();
   const [route, updateRoute] = useOperationalQuery("database", {
@@ -52,13 +108,18 @@ export default function DatabasePanel({ baseDomain, onNavigate }: Props) {
   const page = queryPage(route.Page);
   const setPage = (value: number) => updateRoute({ Page: String(value) });
   const entitiesQuery = useSuperAdminDatabaseEntities();
-  const entityData = entitiesQuery.data?.entities;
+  const entitiesAccessDenied = isAccessDenied(entitiesQuery.error);
+  const entityData = entitiesAccessDenied ? undefined : entitiesQuery.data?.entities;
   const entities = useMemo(() => entityData ?? [], [entityData]);
   const selected = useMemo(
-    () => entities.find((entity) => entity.key === route.Entity) ?? entities[0],
+    () => (route.Entity ? entities.find((entity) => entity.key === route.Entity) : entities[0]),
     [entities, route.Entity],
   );
   const selectedKey = selected?.key ?? "";
+  const entitySelectionUnknown = Boolean(
+    route.Entity && entitiesQuery.isSuccess && entities.length > 0 && !selected,
+  );
+  const entityListEmpty = entitiesQuery.isSuccess && !entitiesAccessDenied && entities.length === 0;
   const applied = useMemo(
     () => ({
       search: route.Search,
@@ -105,11 +166,25 @@ export default function DatabasePanel({ baseDomain, onNavigate }: Props) {
     recordFilters,
     Boolean(selected),
   );
-  const records = recordsQuery.data?.items ?? [];
-  const totalCount = recordsQuery.data?.totalCount ?? 0;
+  const recordsAccessDenied = isAccessDenied(recordsQuery.error);
+  const recordsEntityUnavailable =
+    recordsQuery.error instanceof RequestError && recordsQuery.error.status === 404;
+  const recordsUnavailable =
+    entitiesAccessDenied || recordsAccessDenied || recordsEntityUnavailable;
+  const records = recordsUnavailable ? [] : (recordsQuery.data?.items ?? []);
+  const totalCount = recordsUnavailable ? 0 : (recordsQuery.data?.totalCount ?? 0);
   const loading = entitiesQuery.isFetching || recordsQuery.isFetching;
   const queryError = entitiesQuery.error ?? recordsQuery.error;
-  const displayError = queryError instanceof Error ? queryError.message : "";
+  const errorPresentation = queryError ? safeDatabaseError(queryError, t) : null;
+  const displayError =
+    errorPresentation?.message ?? (entitySelectionUnknown ? t("databaseEntityUnavailable") : "");
+  const retryRead = async () => {
+    const reads: Promise<unknown>[] = [];
+    if (entitiesQuery.error || !entitiesQuery.data || entitySelectionUnknown)
+      reads.push(entitiesQuery.refetch());
+    if (selected && recordsQuery.error) reads.push(recordsQuery.refetch());
+    await Promise.all(reads);
+  };
   const applyFilters = () => {
     updateRoute({
       Page: "1",
@@ -157,6 +232,11 @@ export default function DatabasePanel({ baseDomain, onNavigate }: Props) {
             {entityLabel(entity)}
           </button>
         ))}
+        {entityListEmpty && (
+          <p className="m-0 px-2 py-4 text-ink-muted text-xs" role="status">
+            {t("databaseEntitiesUnavailable")}
+          </p>
+        )}
       </aside>
       <div className="min-w-0 overflow-hidden rounded-xl border border-border bg-white shadow-sm">
         <header className="p-5 flex items-start justify-between gap-4 border-b border-border">
@@ -274,12 +354,34 @@ export default function DatabasePanel({ baseDomain, onNavigate }: Props) {
             role="alert"
           >
             {displayError}
+            {errorPresentation?.requestId && (
+              <p className="m-0 mt-1">
+                {t("readFailureReference", { requestId: errorPresentation.requestId })}
+              </p>
+            )}
+            {(queryError || entitySelectionUnknown) && (
+              <AsyncButton
+                pending={loading}
+                pendingLabel={t("loading")}
+                type="button"
+                className="mt-2 min-h-11"
+                onClick={() => void retryRead()}
+              >
+                {t("databaseRetryRead")}
+              </AsyncButton>
+            )}
           </div>
         )}
         <div className="min-h-[180px] p-3 grid gap-2" aria-live="polite">
-          {!loading && records.length === 0 && (
-            <p className="m-0 text-ink-muted text-xs py-8 text-center">{t("noDatabaseRecords")}</p>
-          )}
+          {!loading &&
+            selected &&
+            recordsQuery.isSuccess &&
+            records.length === 0 &&
+            !queryError && (
+              <p className="m-0 text-ink-muted text-xs py-8 text-center">
+                {t("noDatabaseRecords")}
+              </p>
+            )}
           {records.map((record) => (
             <details className="rounded-lg border border-border bg-white" key={record.id}>
               <summary className="flex items-center gap-3 min-h-12 px-3.5 py-2.5 cursor-pointer">
