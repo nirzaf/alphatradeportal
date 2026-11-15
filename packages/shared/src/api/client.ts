@@ -209,7 +209,7 @@ async function executeRequest(
     response = await fetch(`${API_BASE_URL}${path}`, requestOptions);
   } catch (cause) {
     if (isAbortError(cause, fetchOptions.signal)) {
-      updateWork?.complete();
+      updateWork?.outcomeUnknown();
       throw cause instanceof DOMException && cause.name === "AbortError"
         ? cause
         : new DOMException("The user aborted a request.", "AbortError");

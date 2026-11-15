@@ -296,6 +296,31 @@ describe("shared API failure diagnostics", () => {
     expect(updateMocks.outcomeUnknown).toHaveBeenCalledOnce();
   });
 
+  it("keeps an unreadable successful mutation unconfirmed without sending a second write", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(
+        new Response("not-json", { status: 200, headers: { "x-request-id": "write-ref-1234" } }),
+      );
+    const body = JSON.stringify({ items: [{ product_id: 7, quantity: 2 }] });
+
+    await expect(
+      request("/orders", {
+        method: "POST",
+        headers: { "Idempotency-Key": "order-write-identity" },
+        body,
+      }),
+    ).rejects.toMatchObject({ status: 200, code: "RESPONSE_UNREADABLE" });
+
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({
+      method: "POST",
+      body,
+      headers: expect.objectContaining({ "Idempotency-Key": "order-write-identity" }),
+    });
+    expect(updateMocks.outcomeUnknown).toHaveBeenCalledOnce();
+  });
+
   it("normalizes unreadable successful file responses without exposing decoder text", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response("file", { status: 200, headers: { "x-request-id": "file-request" } }),
@@ -541,6 +566,38 @@ describe("shared API failure diagnostics", () => {
       name: "AbortError",
       message: "The user aborted a request.",
     });
+  });
+
+  it("keeps a dispatched write abort unknown while read cancellation stays quiet", async () => {
+    const readController = new AbortController();
+    const writeController = new AbortController();
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementationOnce(async () => {
+        readController.abort();
+        throw new DOMException("The user aborted a request.", "AbortError");
+      })
+      .mockImplementationOnce(async () => {
+        writeController.abort();
+        throw new DOMException("The user aborted a request.", "AbortError");
+      });
+
+    await expect(request("/catalog", { signal: readController.signal })).rejects.toMatchObject({
+      name: "AbortError",
+    });
+    expect(updateMocks.outcomeUnknown).not.toHaveBeenCalled();
+
+    await expect(
+      request("/orders", {
+        method: "POST",
+        body: JSON.stringify({ items: [] }),
+        signal: writeController.signal,
+      }),
+    ).rejects.toMatchObject({ name: "AbortError" });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(updateMocks.complete).not.toHaveBeenCalled();
+    expect(updateMocks.outcomeUnknown).toHaveBeenCalledOnce();
   });
 
   it("uses the bearer transport for SSE without putting the token in the URL", async () => {
