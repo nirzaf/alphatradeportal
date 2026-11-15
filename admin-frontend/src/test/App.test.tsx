@@ -187,6 +187,44 @@ vi.mock("@alphatrade/shared/api", () => ({
   ProfileModal: () => <div>Profile modal</div>,
 }));
 
+vi.mock("@alphatrade/shared/components/common/FeedbackDialog", () => ({
+  default: ({
+    open,
+    onClose,
+    onSubmissionUnknown,
+    onStartNewSubmission,
+    onSubmitted,
+  }: {
+    open: boolean;
+    onClose: () => void;
+    onSubmissionUnknown?: () => void;
+    onStartNewSubmission?: () => void;
+    onSubmitted?: (response: { id: number }) => void;
+  }) =>
+    open ? (
+      <div role="dialog" aria-label="Feedback test dialog">
+        <button type="button" onClick={onSubmissionUnknown}>
+          Mark submission unknown
+        </button>
+        <button type="button" onClick={onStartNewSubmission}>
+          Start new submission
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            onSubmitted?.({ id: 42 });
+            onClose();
+          }}
+        >
+          Mark submission successful
+        </button>
+        <button type="button" onClick={onClose}>
+          Close feedback dialog
+        </button>
+      </div>
+    ) : null,
+}));
+
 vi.mock("@alphatrade/shared/components/common/NotificationMenu", () => ({
   default: ({
     onNavigate,
@@ -524,6 +562,34 @@ describe("admin application workflows", () => {
     expect(screen.getByRole("button", { name: "Send feedback" })).toBeTruthy();
     expect(getBuyers).not.toHaveBeenCalled();
     expect(listAdminOrders).not.toHaveBeenCalled();
+  });
+
+  it("retains an uncertain feedback acknowledgement across close and clears it on recovery", async () => {
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Send feedback" }));
+    let dialog = await screen.findByRole("dialog", { name: "Feedback test dialog" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Mark submission unknown" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close feedback dialog" }));
+    expect(screen.queryByRole("dialog", { name: "Feedback test dialog" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Send feedback" }));
+    dialog = await screen.findByRole("dialog", { name: "Feedback test dialog" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Start new submission" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Mark submission successful" }));
+
+    await waitFor(() =>
+      expect(
+        screen
+          .getAllByRole("status")
+          .map((status) => status.textContent)
+          .join(" "),
+      ).toContain("Feedback submitted. Reference #42."),
+    );
   });
 
   it("opens and closes the mobile navigation drawer", async () => {

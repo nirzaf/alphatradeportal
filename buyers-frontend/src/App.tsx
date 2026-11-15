@@ -161,6 +161,7 @@ export function AppContent() {
   const [showDeliveryPolicy, setShowDeliveryPolicy] = useState(false);
   const [showSupplierAssurance, setShowSupplierAssurance] = useState(false);
   const [selectedTrackingOrder, setSelectedTrackingOrder] = useState<TrackingOrder | null>(null);
+  const [feedbackRetentionUserId, setFeedbackRetentionUserId] = useState<number | null>(null);
 
   useEffect(() => {
     void applyBuyerSeo({
@@ -873,13 +874,19 @@ export function AppContent() {
           )}
           {toast && <Toast message={toast} aboveMobileNavigation />}
         </main>
-        {showFeedbackDialog && (
+        {user && (showFeedbackDialog || feedbackRetentionUserId === user.id) && (
           <Suspense fallback={null}>
             <FeedbackDialog
-              open
+              key={user.id}
+              open={showFeedbackDialog}
               onClose={() => setShowFeedbackDialog(false)}
               submitFeedback={submitBuyerFeedback}
-              onSubmitted={(response) => showToast(t("feedbackSubmitted", { id: response.id }))}
+              onSubmissionUnknown={() => setFeedbackRetentionUserId(user.id)}
+              onStartNewSubmission={() => setFeedbackRetentionUserId(null)}
+              onSubmitted={(response) => {
+                setFeedbackRetentionUserId(null);
+                showToast(t("feedbackSubmitted", { id: response.id }));
+              }}
             />
           </Suspense>
         )}

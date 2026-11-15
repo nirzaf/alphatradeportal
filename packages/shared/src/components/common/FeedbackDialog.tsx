@@ -19,6 +19,8 @@ type Props = {
   open: boolean;
   onClose: () => void;
   submitFeedback: SubmitFeedback;
+  onSubmissionUnknown?: () => void;
+  onStartNewSubmission?: () => void;
   onSubmitted?: (response: FeedbackSubmissionResponse) => void;
 };
 const categories: Array<{
@@ -42,7 +44,14 @@ function parseCategory(value: string): FeedbackCategory {
     : "general";
 }
 
-export default function FeedbackDialog({ open, onClose, submitFeedback, onSubmitted }: Props) {
+export default function FeedbackDialog({
+  open,
+  onClose,
+  submitFeedback,
+  onSubmissionUnknown,
+  onStartNewSubmission,
+  onSubmitted,
+}: Props) {
   const { t, language, formatTime } = useLanguage();
   const [category, setCategory] = useState<FeedbackCategory>("general");
   const [subject, setSubject] = useState("");
@@ -51,6 +60,7 @@ export default function FeedbackDialog({ open, onClose, submitFeedback, onSubmit
   const [subjectError, setSubjectError] = useState("");
   const [messageError, setMessageError] = useState("");
   const [pending, setPending] = useState(false);
+  const [submissionUnknown, setSubmissionUnknown] = useState(false);
   const [screenshot, setScreenshot] = useState<Blob | null>(null);
   const [screenshotFailureCode, setScreenshotFailureCode] = useState<
     "SCREENSHOT_CAPTURE_FAILED" | "SCREENSHOT_CAPTURE_UNSUPPORTED"
@@ -69,7 +79,7 @@ export default function FeedbackDialog({ open, onClose, submitFeedback, onSubmit
   const feedbackDirty =
     category !== "general" || Boolean(subject) || Boolean(message) || acknowledged;
   useUpdateBlocker(
-    open && (feedbackDirty || screenshot !== null || capturing || pending),
+    submissionUnknown || (open && (feedbackDirty || screenshot !== null || capturing || pending)),
     pending || capturing ? "write_in_flight" : "volatile_work",
     "feedback",
   );
@@ -103,10 +113,12 @@ export default function FeedbackDialog({ open, onClose, submitFeedback, onSubmit
 
   useEffect(() => {
     if (!open) return;
+    if (submissionUnknown) return;
     setCategory("general");
     setSubject("");
     setMessage("");
     setError("");
+    setSubmissionUnknown(false);
     setSubjectError("");
     setMessageError("");
     setAcknowledged(false);
@@ -115,14 +127,20 @@ export default function FeedbackDialog({ open, onClose, submitFeedback, onSubmit
     setDiagnosticSnapshot(null);
     setCapturedAt(null);
     void capture();
-  }, [open]);
+  }, [open, submissionUnknown]);
 
   useEffect(() => {
     if (!screenshot) {
       setPreviewUrl(null);
       return;
     }
-    const url = URL.createObjectURL(screenshot);
+    let url: string;
+    try {
+      url = URL.createObjectURL(screenshot);
+    } catch {
+      setPreviewUrl(null);
+      return;
+    }
     setPreviewUrl(url);
     return () => {
       URL.revokeObjectURL(url);
@@ -150,7 +168,7 @@ export default function FeedbackDialog({ open, onClose, submitFeedback, onSubmit
       messageRef.current?.focus();
       return;
     }
-    if (pending || capturing || !diagnosticSnapshot || !acknowledged) return;
+    if (pending || submissionUnknown || capturing || !diagnosticSnapshot || !acknowledged) return;
     setPending(true);
     setError("");
     try {
@@ -183,10 +201,18 @@ export default function FeedbackDialog({ open, onClose, submitFeedback, onSubmit
       onSubmitted?.(response);
       onClose();
     } catch (cause) {
+      const request = cause instanceof RequestError ? cause : undefined;
+      const knownRejection =
+        request && request.status >= 400 && request.status < 500 && request.status !== 408;
+      const message = knownRejection
+        ? localizeErrorCode(language, request.code, request.requestId) || t("feedbackSubmitError")
+        : t("feedbackSubmissionUnknown");
+      setSubmissionUnknown(!knownRejection);
+      if (!knownRejection) onSubmissionUnknown?.();
       setError(
-        cause instanceof RequestError
-          ? localizeErrorCode(language, cause.code, cause.requestId) || t("feedbackSubmitError")
-          : t("feedbackSubmitError"),
+        request?.requestId && !message.includes(request.requestId)
+          ? `${message} ${t("readFailureReference", { requestId: request.requestId })}`
+          : message,
       );
     } finally {
       setPending(false);
@@ -200,6 +226,10 @@ export default function FeedbackDialog({ open, onClose, submitFeedback, onSubmit
 
   function requestClose() {
     if (pending) return;
+    if (submissionUnknown) {
+      onClose();
+      return;
+    }
     if (feedbackDirty) {
       setDiscardPromptOpen(true);
       return;
@@ -249,6 +279,7 @@ export default function FeedbackDialog({ open, onClose, submitFeedback, onSubmit
                 type="button"
                 className="mt-2 text-brand-dark underline"
                 onClick={() => void capture()}
+                disabled={submissionUnknown}
               >
                 {t("feedbackRetakeScreenshot")}
               </button>
@@ -265,6 +296,7 @@ export default function FeedbackDialog({ open, onClose, submitFeedback, onSubmit
             name="feedback-category"
             autoComplete="off"
             value={category}
+            disabled={submissionUnknown}
             onChange={(event: ChangeEvent<HTMLSelectElement>) =>
               setCategory(parseCategory(event.target.value))
             }
@@ -281,6 +313,7 @@ export default function FeedbackDialog({ open, onClose, submitFeedback, onSubmit
             label={t("feedbackSubject")}
             error={subjectError}
             value={subject}
+            disabled={submissionUnknown}
             onChange={(event: ChangeEvent<HTMLInputElement>) => {
               setSubject(event.target.value);
               setSubjectError("");
@@ -301,6 +334,7 @@ export default function FeedbackDialog({ open, onClose, submitFeedback, onSubmit
               name="feedback-message"
               autoComplete="off"
               value={message}
+              disabled={submissionUnknown}
               onChange={(event) => {
                 setMessage(event.target.value);
                 setMessageError("");
@@ -326,6 +360,7 @@ export default function FeedbackDialog({ open, onClose, submitFeedback, onSubmit
               type="checkbox"
               name="feedback-privacy-acknowledgement"
               checked={acknowledged}
+              disabled={submissionUnknown}
               onChange={(event) => setAcknowledged(event.target.checked)}
             />
             {t("feedbackPrivacyAcknowledgement")}
@@ -338,6 +373,18 @@ export default function FeedbackDialog({ open, onClose, submitFeedback, onSubmit
               {error}
             </p>
           )}
+          {submissionUnknown && (
+            <button
+              type="button"
+              className="min-h-11 rounded-xl border border-border bg-white px-4 text-sm font-bold text-ink"
+              onClick={() => {
+                setSubmissionUnknown(false);
+                onStartNewSubmission?.();
+              }}
+            >
+              {t("feedbackStartNewSubmission")}
+            </button>
+          )}
           <div className="flex justify-end gap-2.5">
             <button
               type="button"
@@ -345,12 +392,12 @@ export default function FeedbackDialog({ open, onClose, submitFeedback, onSubmit
               onClick={requestClose}
               disabled={pending}
             >
-              {t("cancel")}
+              {t(submissionUnknown ? "close" : "cancel")}
             </button>
             <AsyncButton
               type="submit"
               pending={pending}
-              disabled={capturing || !diagnosticSnapshot || !acknowledged}
+              disabled={submissionUnknown || capturing || !diagnosticSnapshot || !acknowledged}
               pendingLabel={t("submitting")}
             >
               <Send size={15} aria-hidden="true" />

@@ -1101,6 +1101,9 @@ export const en = {
   feedbackSubjectError: "Enter a subject of at least 3 characters.",
   feedbackMessageError: "Enter a message of at least 10 characters.",
   feedbackSubmitError: "We could not send your feedback. Try again.",
+  feedbackSubmissionUnknown:
+    "We couldn't confirm whether the server received this feedback. Check with an administrator before starting another submission.",
+  feedbackStartNewSubmission: "I checked for it; start a new submission",
   feedbackPrivacyNotice:
     "A screenshot of this application and technical diagnostics will be sent to Super Admin. Passwords, tokens, form values, and contact details are masked.",
   feedbackPrivacyAcknowledgement:

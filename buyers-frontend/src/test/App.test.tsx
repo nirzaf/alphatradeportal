@@ -13,12 +13,15 @@ const activeBuyer = {
 };
 let appUser: typeof activeBuyer | null = activeBuyer;
 
-const { mockedUseCatalogProduct, promotionHook, portalRead, translate } = vi.hoisted(() => ({
-  mockedUseCatalogProduct: vi.fn(),
-  promotionHook: vi.fn(),
-  portalRead: vi.fn(),
-  translate: (key: string) => key,
-}));
+const { mockedUseCatalogProduct, promotionHook, portalRead, translate, showToast } = vi.hoisted(
+  () => ({
+    mockedUseCatalogProduct: vi.fn(),
+    promotionHook: vi.fn(),
+    portalRead: vi.fn(),
+    translate: (key: string) => key,
+    showToast: vi.fn(),
+  }),
+);
 
 vi.mock("@/analytics/usePromotionAttribution", () => ({
   usePromotionAttribution: promotionHook,
@@ -88,11 +91,13 @@ vi.mock("@/components/layout/Header", () => ({
     onOpenBuyerSection,
     onNotificationNavigate,
     onPromotionPrivacy,
+    onFeedback,
     setView,
   }: {
     onOpenBuyerSection: (section: "orders") => void;
     onNotificationNavigate: (destination: { kind: "order"; orderNumber: string }) => void;
     onPromotionPrivacy?: () => void;
+    onFeedback?: () => void;
     setView: (view: "catalog") => void;
   }) => (
     <>
@@ -107,6 +112,9 @@ vi.mock("@/components/layout/Header", () => ({
           Open promotion privacy
         </button>
       )}
+      <button type="button" onClick={onFeedback}>
+        Open feedback
+      </button>
       <button
         type="button"
         onClick={() => onNotificationNavigate({ kind: "order", orderNumber: "ORD-99" })}
@@ -296,6 +304,44 @@ vi.mock("@alphatrade/shared/api", () => ({
   })(),
 }));
 
+vi.mock("@alphatrade/shared/components/common/FeedbackDialog", () => ({
+  default: ({
+    open,
+    onClose,
+    onSubmissionUnknown,
+    onStartNewSubmission,
+    onSubmitted,
+  }: {
+    open: boolean;
+    onClose: () => void;
+    onSubmissionUnknown?: () => void;
+    onStartNewSubmission?: () => void;
+    onSubmitted?: (response: { id: number }) => void;
+  }) =>
+    open ? (
+      <div role="dialog" aria-label="Feedback test dialog">
+        <button type="button" onClick={onSubmissionUnknown}>
+          Mark submission unknown
+        </button>
+        <button type="button" onClick={onStartNewSubmission}>
+          Start new submission
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            onSubmitted?.({ id: 42 });
+            onClose();
+          }}
+        >
+          Mark submission successful
+        </button>
+        <button type="button" onClick={onClose}>
+          Close feedback dialog
+        </button>
+      </div>
+    ) : null,
+}));
+
 vi.mock("@alphatrade/shared", () => ({
   QueryProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
   AuthReadBoundaryScreen: () => null,
@@ -323,7 +369,7 @@ vi.mock("@alphatrade/shared", () => ({
     formatDateTime: () => "Nov 11, 2026",
     language: "en",
   }),
-  useToast: () => ({ toast: null, showToast: vi.fn() }),
+  useToast: () => ({ toast: null, showToast }),
   useCatalogProduct: mockedUseCatalogProduct,
   useCatalogProductsByIds: () => ({
     products: [],
@@ -346,6 +392,7 @@ beforeEach(() => {
   localStorage.clear();
   activeBuyer.id = 1;
   appUser = activeBuyer;
+  showToast.mockReset();
   promotionHook.mockReset().mockReturnValue({ available: false, pending: null });
   portalRead.mockReset();
   vi.mocked(getSavedProductIds).mockReset().mockResolvedValue([]);
@@ -389,6 +436,29 @@ function promotionState(overrides: Record<string, unknown> = {}) {
 }
 
 describe("Buyer app workflow navigation", () => {
+  it("keeps uncertain feedback scoped to the Buyer and clears it after recovery", async () => {
+    const view = render(<App />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Open feedback" }));
+    let dialog = await screen.findByRole("dialog", { name: "Feedback test dialog" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Mark submission unknown" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close feedback dialog" }));
+    expect(screen.queryByRole("dialog", { name: "Feedback test dialog" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Open feedback" }));
+    dialog = await screen.findByRole("dialog", { name: "Feedback test dialog" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close feedback dialog" }));
+    appUser = { ...activeBuyer, id: 2 };
+    view.rerender(<App />);
+    expect(screen.queryByRole("dialog", { name: "Feedback test dialog" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Open feedback" }));
+    dialog = await screen.findByRole("dialog", { name: "Feedback test dialog" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Start new submission" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Mark submission successful" }));
+    expect(showToast).toHaveBeenCalledWith("feedbackSubmitted");
+  });
+
   it("keeps late privacy availability out of the catalog and exposes withdrawal on demand", async () => {
     const attribution = promotionState({ available: false });
     promotionHook.mockImplementation(() => attribution);

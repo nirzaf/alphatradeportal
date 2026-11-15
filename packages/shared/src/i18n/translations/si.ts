@@ -1107,6 +1107,9 @@ export const si = {
   feedbackSubjectError: "අවම වශයෙන් අක්ෂර 3ක විෂයයක් ඇතුළත් කරන්න.",
   feedbackMessageError: "අවම වශයෙන් අක්ෂර 10ක පණිවිඩයක් ඇතුළත් කරන්න.",
   feedbackSubmitError: "ඔබගේ ප්‍රතිචාරය යැවීමට නොහැකි විය. නැවත උත්සාහ කරන්න.",
+  feedbackSubmissionUnknown:
+    "සේවාදායකයට මෙම ප්‍රතිචාරය ලැබුණාදැයි තහවුරු කළ නොහැක. නැවත ඉදිරිපත් කිරීමට පෙර පරිපාලකයෙකුගෙන් විමසන්න.",
+  feedbackStartNewSubmission: "මම පරීක්ෂා කළා; නව ඉදිරිපත් කිරීමක් අරඹන්න",
   feedbackPrivacyNotice:
     "මෙම යෙදුමේ තිරපිටපතක් සහ තාක්ෂණික තොරතුරු Super Admin වෙත යවනු ලැබේ. මුරපද, ටෝකන, පෝරම අගයන් සහ සම්බන්ධතා තොරතුරු ආවරණය කරනු ලැබේ.",
   feedbackPrivacyAcknowledgement:
