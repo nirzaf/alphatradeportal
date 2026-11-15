@@ -2,6 +2,7 @@ import { BrowserRouter } from "react-router-dom";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { LanguageProvider, QueryProvider } from "@alphatrade/shared";
+import { RequestError } from "@alphatrade/shared/api";
 import MailTransactionsPanel from "@/components/MailTransactionsPanel";
 import * as api from "@/api/superAdmin";
 
@@ -49,6 +50,7 @@ describe("MailTransactionsPanel", () => {
       </LanguageProvider>,
     );
     expect(await screen.findByText("buyer@example.test")).toBeTruthy();
+    expect(screen.getAllByText("Bounced")).toHaveLength(3);
     expect(screen.getByText("NoEmail")).toBeTruthy();
     fireEvent.change(
       screen.getByLabelText(
@@ -63,5 +65,49 @@ describe("MailTransactionsPanel", () => {
         expect.objectContaining({ signal: expect.any(AbortSignal) }),
       ),
     );
+  });
+
+  it("shows unavailable counts instead of zeros when the first read fails", async () => {
+    mailTransactions.mockRejectedValueOnce(
+      new RequestError("Private provider response", 503, null, null, "mail-ref"),
+    );
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <BrowserRouter>
+          <QueryProvider>
+            <MailTransactionsPanel />
+          </QueryProvider>
+        </BrowserRouter>
+      </LanguageProvider>,
+    );
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Could not load mail transactions.");
+    expect(alert.textContent).toContain("mail-ref");
+    expect(screen.queryByText("Private provider response")).toBeNull();
+    expect(screen.getAllByText("—")).toHaveLength(5);
+    expect(screen.queryByText("No mail transactions match these filters.")).toBeNull();
+  });
+
+  it("distinguishes a successful empty result from an unavailable read", async () => {
+    mailTransactions.mockResolvedValueOnce({
+      items: [],
+      page: 1,
+      limit: 25,
+      totalCount: 0,
+      nextPage: null,
+      eventCounts: {},
+    });
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <BrowserRouter>
+          <QueryProvider>
+            <MailTransactionsPanel />
+          </QueryProvider>
+        </BrowserRouter>
+      </LanguageProvider>,
+    );
+
+    expect(await screen.findByText("No mail transactions match these filters.")).toBeTruthy();
   });
 });

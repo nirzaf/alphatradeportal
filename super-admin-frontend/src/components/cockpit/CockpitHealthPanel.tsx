@@ -11,6 +11,32 @@ const labels: Record<string, string> = {
   email_provider: "Email provider",
   sms_provider: "SMS provider",
 };
+const requiredChecks = [
+  "database",
+  "auth_service",
+  "object_storage",
+  "logs",
+  "email_provider",
+  "sms_provider",
+  "gemini",
+];
+
+export function cockpitHealthStatus(health: CockpitSummary["health"]) {
+  if (health.status !== "healthy") return health.status;
+  const checks = health.checks ?? {};
+  if (requiredChecks.some((key) => checks[key] === undefined)) return "unknown";
+  if (requiredChecks.some((key) => checks[key] === "unknown")) return "unknown";
+  if (
+    requiredChecks.some(
+      (key) =>
+        !["ok", "configured", "development", "delegated", "disabled", "not_configured"].includes(
+          checks[key]!,
+        ),
+    )
+  )
+    return "degraded";
+  return health.status;
+}
 
 function dependencyState(status: string) {
   if (status === "ok") return { label: "Checked · OK", tone: "text-success-text" };
@@ -32,14 +58,18 @@ export default function CockpitHealthPanel({
   summary: CockpitSummary;
   onNavigate: (destination: CockpitDestination, href: string) => void;
 }) {
-  const overall = summary.health.status;
+  const overall = cockpitHealthStatus(summary.health);
   const overallClass =
     overall === "critical"
       ? "border-error-soft bg-error-soft text-error-text"
       : overall === "degraded"
         ? "border-warning-soft bg-warning-soft text-warning-text"
-        : "border-success-soft bg-success-soft text-success-text";
+        : overall === "healthy"
+          ? "border-success-soft bg-success-soft text-success-text"
+          : "border-border bg-surface-subtle text-ink-muted";
   const observability = summary.health.observability;
+  const healthChecks = summary.health.checks ?? {};
+  const missingChecks = requiredChecks.filter((key) => healthChecks[key] === undefined);
   return (
     <section aria-labelledby="cockpit-health-title" className="grid gap-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -66,7 +96,7 @@ export default function CockpitHealthPanel({
         </span>
       </div>
       <dl className="m-0 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-        {Object.entries(summary.health.checks).map(([key, status]) => {
+        {Object.entries(healthChecks).map(([key, status]) => {
           const state = dependencyState(status);
           return (
             <div key={key} className="rounded-lg border border-border bg-white p-3">
@@ -76,6 +106,12 @@ export default function CockpitHealthPanel({
           );
         })}
       </dl>
+      {missingChecks.length > 0 && (
+        <p role="status" className="m-0 text-xs text-warning-text">
+          Dependency checks are incomplete. Not reported:{" "}
+          {missingChecks.map((key) => labels[key] ?? key).join(", ")}.
+        </p>
+      )}
       {observability && (
         <div className="rounded-lg border border-border bg-surface-subtle p-3">
           <h4 className="m-0 text-sm font-bold text-ink">Recent log sample</h4>

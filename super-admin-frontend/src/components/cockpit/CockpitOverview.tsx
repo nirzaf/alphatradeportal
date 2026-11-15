@@ -8,7 +8,7 @@ import CockpitBusinessPanel, { CockpitBuyerDetailPanel } from "./CockpitBusiness
 import CockpitOperationsPanel, { CockpitQueueDetail } from "./CockpitOperationsPanel";
 import CockpitRecentActivity from "./CockpitRecentActivity";
 import CockpitSecurityPanel from "./CockpitSecurityPanel";
-import CockpitHealthPanel from "./CockpitHealthPanel";
+import CockpitHealthPanel, { cockpitHealthStatus } from "./CockpitHealthPanel";
 import CockpitOrdersPanel from "./CockpitOrdersPanel";
 import CockpitInventoryPanel from "./CockpitInventoryPanel";
 import CockpitCommunicationsPanel from "./CockpitCommunicationsPanel";
@@ -90,9 +90,8 @@ function formatDateTimeUtc(value: string) {
 }
 function errorDetails(error: unknown) {
   if (error instanceof RequestError)
-    return { message: error.message, status: error.status, code: error.code };
-  if (error instanceof Error) return { message: error.message, status: 0, code: null };
-  return { message: "Unable to load the overview.", status: 0, code: null };
+    return { status: error.status, code: error.code, requestId: error.requestId };
+  return { status: 0, code: null, requestId: null };
 }
 
 export default function CockpitOverview({
@@ -244,10 +243,10 @@ export default function CockpitOverview({
         <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
           {summary && (
             <span
-              className={`inline-flex min-h-10 items-center gap-2 rounded-full border px-3 text-xs font-extrabold capitalize ${summary.health.status === "critical" ? "border-error-soft bg-error-soft text-error-text" : summary.health.status === "degraded" ? "border-warning-soft bg-warning-soft text-warning-text" : "border-success-soft bg-success-soft text-success-text"}`}
+              className={`inline-flex min-h-10 items-center gap-2 rounded-full border px-3 text-xs font-extrabold capitalize ${cockpitHealthStatus(summary.health) === "critical" ? "border-error-soft bg-error-soft text-error-text" : cockpitHealthStatus(summary.health) === "degraded" ? "border-warning-soft bg-warning-soft text-warning-text" : cockpitHealthStatus(summary.health) === "healthy" ? "border-success-soft bg-success-soft text-success-text" : "border-border bg-surface-subtle text-ink-muted"}`}
             >
               <ServerCog size={15} aria-hidden="true" />
-              Services &amp; queues: {summary.health.status}
+              Services &amp; queues: {cockpitHealthStatus(summary.health)}
             </span>
           )}
           <button
@@ -309,8 +308,11 @@ export default function CockpitOverview({
             <CircleAlert size={17} aria-hidden="true" className="mt-0.5 shrink-0" />
             <span>
               {summary
-                ? `Refresh failed. Showing the last successful summary from ${formatDateTimeUtc(summary.generatedAt)}. ${details.message}`
-                : `The overview could not be loaded. ${details.message}`}
+                ? `Refresh failed. Showing the last successful summary from ${formatDateTimeUtc(summary.generatedAt)}.`
+                : details.status === 422
+                  ? "The reporting period was not accepted. Choose a valid period and retry."
+                  : "The overview could not be loaded. Retry the read to try again."}
+              {details.requestId ? ` Reference: ${details.requestId}` : ""}
             </span>
           </div>
           <button
@@ -477,7 +479,7 @@ export default function CockpitOverview({
             </Disclosure>
             <Disclosure
               title="Communications"
-              summary={`${summary.operations.communications.totalSent.toLocaleString("en-LK")} accepted for sending in the selected period`}
+              summary={`${summary.operations.communications.totalSent.toLocaleString("en-LK")} provider-accepted communications in the selected period`}
             >
               <CockpitCommunicationsPanel summary={summary} onNavigate={navigate} />
             </Disclosure>

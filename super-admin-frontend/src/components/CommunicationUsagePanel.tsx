@@ -1,3 +1,4 @@
+import { RequestError } from "@alphatrade/shared/api";
 import { useMemo } from "react";
 import { useOperationalQuery, useQueryDraft } from "@/hooks/useOperationalQuery";
 import { useLanguage } from "@alphatrade/shared";
@@ -53,9 +54,23 @@ export default function CommunicationUsagePanel() {
   const appliedFilters =
     route.Mode === "month" ? { month: route.Month } : { date_from: route.From, date_to: route.To };
   const reportQuery = useSuperAdminCommunicationUsage(appliedFilters);
-  const report = reportQuery.data;
+  const request = reportQuery.error instanceof RequestError ? reportQuery.error : undefined;
+  const denied = request?.status === 401 || request?.status === 403;
+  const report = denied ? undefined : reportQuery.data;
   const loading = reportQuery.isFetching;
-  const error = reportQuery.error instanceof Error ? reportQuery.error.message : "";
+  const error = reportQuery.error
+    ? [
+        denied
+          ? "Access is unavailable."
+          : request?.status === 422
+            ? "Choose a valid month or date range."
+            : "Could not load communication usage.",
+        report ? "Showing the last loaded information." : "",
+        request?.requestId ? t("readFailureReference", { requestId: request.requestId }) : "",
+      ]
+        .filter(Boolean)
+        .join(" ")
+    : "";
 
   function loadUsage() {
     const nextFilters =
@@ -67,28 +82,26 @@ export default function CommunicationUsagePanel() {
     updateRoute(draft);
   }
 
-  const metrics = report
-    ? [
-        {
-          label: t("emailsSent"),
-          value: report.emailSent,
-          icon: Mail,
-          tone: "text-brand-dark",
-        },
-        {
-          label: t("smsSent"),
-          value: report.smsSent,
-          icon: MessageSquare,
-          tone: "text-success-text",
-        },
-        {
-          label: t("totalMessagesSent"),
-          value: report.totalSent,
-          icon: Activity,
-          tone: "text-ink",
-        },
-      ]
-    : [];
+  const metrics = [
+    {
+      label: t("emailsSent"),
+      value: report?.emailSent,
+      icon: Mail,
+      tone: "text-brand-dark",
+    },
+    {
+      label: t("smsSent"),
+      value: report?.smsSent,
+      icon: MessageSquare,
+      tone: "text-success-text",
+    },
+    {
+      label: t("totalMessagesSent"),
+      value: report?.totalSent,
+      icon: Activity,
+      tone: "text-ink",
+    },
+  ];
 
   return (
     <section
@@ -241,7 +254,7 @@ export default function CommunicationUsagePanel() {
               <strong
                 className={`mt-2 block font-display text-2xl font-extrabold leading-none tabular-nums ${metric.tone}`}
               >
-                {loading ? "—" : formatNumber(metric.value)}
+                {loading || metric.value === undefined ? "—" : formatNumber(metric.value)}
               </strong>
             </article>
           );

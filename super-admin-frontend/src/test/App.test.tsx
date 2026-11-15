@@ -258,7 +258,18 @@ vi.mock("@/api/superAdmin", () => ({
       productUpload: { pending: 0, processing: 0, failed: 0, completed: 0, oldestPendingAt: null },
       queueHealth: "configured",
     },
-    health: { status: "healthy", checks: { database: "ok" } },
+    health: {
+      status: "healthy",
+      checks: {
+        database: "ok",
+        auth_service: "ok",
+        object_storage: "ok",
+        logs: "ok",
+        email_provider: "configured",
+        sms_provider: "delegated",
+        gemini: "disabled",
+      },
+    },
     security: {
       failedLogins: 0,
       otpFailures: 0,
@@ -941,9 +952,9 @@ describe("super-admin portal", () => {
     await waitFor(() =>
       expect(screen.getByRole("heading", { name: "Communication Usage", level: 2 })).toBeTruthy(),
     );
-    expect(await screen.findByText("Emails Sent")).toBeTruthy();
-    expect(screen.getByText("SMS Sent")).toBeTruthy();
-    expect(screen.getByText("Total Messages Sent")).toBeTruthy();
+    expect(await screen.findByText("Emails accepted by provider")).toBeTruthy();
+    expect(screen.getByText("SMS accepted by provider")).toBeTruthy();
+    expect(screen.getByText("Total accepted by providers")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Month" }));
     fireEvent.change(screen.getByLabelText("Select Month"), { target: { value: "2026-08" } });
@@ -1128,6 +1139,123 @@ describe("super-admin portal", () => {
     await waitFor(() =>
       expect(vi.mocked(api.health).mock.calls.length).toBeGreaterThan(healthCalls),
     );
+  });
+
+  it("marks partial health checks incomplete and refreshes health without retrying mail", async () => {
+    vi.mocked(api.health).mockResolvedValueOnce({
+      status: "ok",
+      checks: { database: "unknown" },
+      settings: {},
+      outboxPending: 0,
+      outboxFailed: 0,
+      imageEnhancement: { queued: 0, processing: 0, failed: 0, lastError: null },
+    } as Awaited<ReturnType<typeof api.health>>);
+    window.history.replaceState(null, "", "/?section=health");
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <App />
+      </LanguageProvider>,
+    );
+
+    expect(await screen.findByText(/Health checks are incomplete\. Not reported:/)).toBeTruthy();
+    const unknownCheck = screen.getByText("unknown").closest("article");
+    expect(unknownCheck?.querySelector("span")?.className).toContain("bg-warning");
+    const callsBeforeRefresh = vi.mocked(api.health).mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Refresh health" }));
+    await waitFor(() =>
+      expect(vi.mocked(api.health).mock.calls.length).toBe(callsBeforeRefresh + 1),
+    );
+    expect(api.outboxRetry).not.toHaveBeenCalled();
+  });
+
+  it("keeps unknown cockpit health neutral in both overview and detail", async () => {
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <App />
+      </LanguageProvider>,
+    );
+    expect(await screen.findByText("Services & queues: healthy")).toBeTruthy();
+    const result = vi
+      .mocked(api.cockpitSummary)
+      .mock.results.find((entry) => entry.type === "return");
+    const currentSummary = await result?.value;
+    if (!currentSummary) throw new Error("Expected the cockpit summary read to complete.");
+    vi.mocked(api.cockpitSummary).mockResolvedValueOnce({
+      ...currentSummary,
+      health: { ...currentSummary.health, status: "unknown" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Refresh overview" }));
+    const overviewStatus = await screen.findByText("Services & queues: unknown");
+    expect(overviewStatus.className).toContain("bg-surface-subtle");
+    expect(overviewStatus.className).not.toContain("bg-success-soft");
+
+    fireEvent.click(screen.getByText("Service checks and log sample"));
+    const healthRegion = screen.getByRole("region", { name: "Services & queues status" });
+    const detailStatus = within(healthRegion).getByText("unknown");
+    expect(detailStatus.className).toContain("bg-surface-subtle");
+    expect(detailStatus.className).not.toContain("bg-success-soft");
+  });
+
+  it("downgrades a healthy cockpit summary when dependency checks are missing", async () => {
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <App />
+      </LanguageProvider>,
+    );
+    expect(await screen.findByText("Services & queues: healthy")).toBeTruthy();
+    const result = vi
+      .mocked(api.cockpitSummary)
+      .mock.results.find((entry) => entry.type === "return");
+    const currentSummary = await result?.value;
+    if (!currentSummary) throw new Error("Expected the cockpit summary read to complete.");
+    vi.mocked(api.cockpitSummary).mockResolvedValueOnce({
+      ...currentSummary,
+      health: { status: "healthy", checks: { database: "ok" } },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Refresh overview" }));
+    const overviewStatus = await screen.findByText("Services & queues: unknown");
+    expect(overviewStatus.className).not.toContain("bg-success-soft");
+
+    fireEvent.click(screen.getByText("Service checks and log sample"));
+    expect(screen.getByText(/Dependency checks are incomplete\. Not reported:/)).toBeTruthy();
+  });
+
+  it("describes cockpit communication totals as provider accepted, not delivered", async () => {
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <App />
+      </LanguageProvider>,
+    );
+    const summaryText = await screen.findByText(
+      /provider-accepted communications in the selected period/i,
+    );
+    fireEvent.click(summaryText);
+
+    expect(screen.getByText("Communications accepted by providers")).toBeTruthy();
+    expect(screen.getByText("Email provider accepted")).toBeTruthy();
+    expect(screen.getByText("SMS provider accepted")).toBeTruthy();
+    expect(screen.getByText("Total provider accepted")).toBeTruthy();
+    expect(screen.getByText(/acceptance does not confirm delivery to the recipient/i)).toBeTruthy();
+  });
+
+  it("keeps the last cockpit summary and hides raw errors after a failed refresh", async () => {
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <App />
+      </LanguageProvider>,
+    );
+    expect(await screen.findByText("Services & queues: healthy")).toBeTruthy();
+    vi.mocked(api.cockpitSummary).mockRejectedValueOnce(
+      new RequestError("Private upstream details", 503, null, null, "cockpit-read-ref"),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Refresh overview" }));
+
+    const alert = await screen.findByText(/Refresh failed\. Showing the last successful summary/);
+    expect(alert.textContent).toContain("cockpit-read-ref");
+    expect(screen.getByText("Services & queues: healthy")).toBeTruthy();
+    expect(screen.queryByText("Private upstream details")).toBeNull();
   });
 
   it("names search and audit filters and disables browser autocomplete", async () => {

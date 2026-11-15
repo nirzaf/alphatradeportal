@@ -19,7 +19,7 @@ export default function CockpitCommunicationsPanel({
             id="cockpit-communications-title"
             className="m-0 font-display text-base font-extrabold"
           >
-            Communications accepted for sending
+            Communications accepted by providers
           </h3>
           <p className="m-0 mt-1 text-xs text-ink-muted">
             Selected period: {summary.period.dateFrom} – {summary.period.dateTo} UTC
@@ -39,19 +39,19 @@ export default function CockpitCommunicationsPanel({
       <div className="grid gap-3 sm:grid-cols-3">
         <Metric
           icon={<Mail size={15} aria-hidden="true" />}
-          label="Email accepted"
+          label="Email provider accepted"
           value={communications.emailSent}
         />
         <Metric
           icon={<MessagesSquare size={15} aria-hidden="true" />}
-          label="SMS accepted"
+          label="SMS provider accepted"
           value={communications.smsSent}
         />
-        <Metric label="Total accepted" value={communications.totalSent} />
+        <Metric label="Total provider accepted" value={communications.totalSent} />
       </div>
       <p className="m-0 text-xs leading-5 text-ink-muted">
-        Accepted by the application delivery ledger for sending; acceptance does not confirm
-        provider delivery. The ledger may not cover events before its recorded availability date.
+        Accepted by the sending provider; acceptance does not confirm delivery to the recipient. The
+        ledger may not cover events before its recorded availability date.
         {communications.dataAvailableFrom && (
           <>
             {" "}
