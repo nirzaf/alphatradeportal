@@ -83,6 +83,7 @@ const AuthContext = createContext<AuthContextType | null>(null);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
   const sessionGeneration = useRef(0);
+  const identityReadGeneration = useRef(0);
   const [logoutUnconfirmed, setLogoutUnconfirmed] = useState(hasLogoutIntent);
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
@@ -103,16 +104,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const resetSessionState = useCallback(async () => {
-    sessionGeneration.current += 1;
-    await resetSessionQueryCache(queryClient);
-    clearAccessToken();
-    resetAccessTokenPrincipalState();
-    setUser(null);
-    setMfaEnabled(false);
-    setTwoFactorRequired(false);
-    setAuthReadState("ready");
-  }, [queryClient]);
+  const resetSessionState = useCallback(
+    async (expectedReadGeneration?: number) => {
+      sessionGeneration.current += 1;
+      const resetGeneration = sessionGeneration.current;
+      await resetSessionQueryCache(queryClient);
+      if (
+        resetGeneration !== sessionGeneration.current ||
+        (expectedReadGeneration !== undefined &&
+          expectedReadGeneration !== identityReadGeneration.current)
+      )
+        return false;
+      clearAccessToken();
+      resetAccessTokenPrincipalState();
+      setUser(null);
+      setMfaEnabled(false);
+      setTwoFactorRequired(false);
+      setAuthReadState("ready");
+      return true;
+    },
+    [queryClient],
+  );
 
   const resetQueriesForIdentityChange = useCallback(async () => {
     sessionGeneration.current += 1;
@@ -126,11 +138,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       const requestGeneration = sessionGeneration.current;
+      const readGeneration = ++identityReadGeneration.current;
+      const isCurrentRead = () =>
+        requestGeneration === sessionGeneration.current &&
+        readGeneration === identityReadGeneration.current;
       const failSessionEstablishment = async (
         reason: SessionEstablishmentReason,
       ): Promise<void> => {
-        if (requestGeneration !== sessionGeneration.current) return;
-        await resetSessionState();
+        if (!isCurrentRead()) return;
+        const reset = await resetSessionState(readGeneration);
+        if (!reset) return;
         if (requireSession) {
           const metadata = getLastAuthResponseMetadata();
           console.warn(
@@ -155,7 +172,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       };
 
       const failAuthRead = async (error: unknown): Promise<void> => {
-        if (requestGeneration !== sessionGeneration.current) return;
+        if (!isCurrentRead()) return;
         const metadata = getLastAuthResponseMetadata();
         const errorStatus =
           error instanceof RequestError
@@ -164,16 +181,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               ? Number((error as { status?: unknown }).status)
               : metadata?.status;
         if (errorStatus === 401) {
-          await resetSessionState();
+          const reset = await resetSessionState(readGeneration);
+          if (!reset) return;
           if (requireSession) throw new SessionEstablishmentError("session-read-failed");
           return;
         }
         if (requireSession) {
-          await resetSessionState();
+          const reset = await resetSessionState(readGeneration);
+          if (!reset) return;
           throw new SessionEstablishmentError("session-read-failed");
         }
-        sessionGeneration.current += 1;
+        const failureGeneration = ++sessionGeneration.current;
         await resetSessionQueryCache(queryClient);
+        if (
+          failureGeneration !== sessionGeneration.current ||
+          readGeneration !== identityReadGeneration.current
+        )
+          return;
         clearAccessToken();
         setUser(null);
         setMfaEnabled(false);
@@ -192,7 +216,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (isSupportSession()) {
         try {
           const currentUser = await getMe();
-          if (requestGeneration !== sessionGeneration.current) return;
+          if (!isCurrentRead()) return;
           setUser(currentUser);
           void queryClient.invalidateQueries({ queryKey: ["effective-access"] });
           setMfaEnabled(getAccessTokenClaims().mfa === true);
@@ -209,7 +233,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         await failAuthRead(error);
         return;
       }
-      if (requestGeneration !== sessionGeneration.current) return;
+      if (!isCurrentRead()) return;
       if (session.error) {
         await failAuthRead(session.error);
         return;
@@ -226,7 +250,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         await failAuthRead(error);
         return;
       }
-      if (requestGeneration !== sessionGeneration.current) return;
+      if (!isCurrentRead()) return;
       if (!token) {
         const tokenStatus = getLastAuthResponseMetadata()?.status;
         if (tokenStatus !== undefined && tokenStatus !== 401) {
@@ -238,7 +262,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       try {
         const currentUser = await getMe(allowPrincipalTransition);
-        if (requestGeneration !== sessionGeneration.current) return;
+        if (!isCurrentRead()) return;
         if (!token || !establishAccessTokenPrincipal(token)) {
           await failAuthRead(new RequestError("Unable to verify token identity", 503));
           return;
@@ -266,7 +290,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             await failAuthRead(onboardingError);
             return;
           }
-          if (requestGeneration !== sessionGeneration.current) return;
+          if (!isCurrentRead()) return;
           if (
             !onboardingStatus.profile_required ||
             onboardingStatus.status !== "profile_required"
@@ -274,7 +298,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             await failAuthRead(error);
             return;
           }
-          if (requestGeneration !== sessionGeneration.current) return;
+          if (!isCurrentRead()) return;
           if (!token || !establishAccessTokenPrincipal(token)) {
             await failAuthRead(new RequestError("Unable to verify token identity", 503));
             return;
@@ -303,7 +327,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         await failAuthRead(error);
         return;
       }
-      if (requestGeneration !== sessionGeneration.current) return;
+      if (!isCurrentRead()) return;
       setMfaEnabled(getAccessTokenClaims().mfa === true);
     },
     [queryClient, resetSessionState],
@@ -334,12 +358,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   useEffect(() => {
-    refreshUser()
+    let mounted = true;
+    const initialRefresh = refreshUser();
+    const readGeneration = identityReadGeneration.current;
+    initialRefresh
       .catch(() => {
+        if (!mounted || readGeneration !== identityReadGeneration.current) return;
         setUser(null);
         setAuthReadState("unavailable");
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (mounted && readGeneration === identityReadGeneration.current) setLoading(false);
+      });
+    return () => {
+      mounted = false;
+      sessionGeneration.current += 1;
+      identityReadGeneration.current += 1;
+    };
   }, [refreshUser, resetSessionState]);
 
   const login = useCallback(

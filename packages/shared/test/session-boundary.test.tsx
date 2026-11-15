@@ -1,6 +1,6 @@
 import { clearLogoutIntent, hasLogoutIntent } from "../src/auth/logout-intent";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { QueryClient, useQueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const authMocks = vi.hoisted(() => ({
@@ -42,9 +42,9 @@ vi.mock("../src/api/auth", () => ({
 }));
 vi.mock("../src/auth/token-manager", () => tokenMocks);
 
-import { AuthProvider, useAuth } from "../src/contexts/AuthContext";
+import { AuthProvider, SessionEstablishmentError, useAuth } from "../src/contexts/AuthContext";
 import { RequestError } from "../src/api/client";
-import QueryProvider, { createAppQueryClient } from "../src/query/QueryProvider";
+import { createAppQueryClient } from "../src/query/QueryProvider";
 import { resetSessionQueryCache } from "../src/query/session-cache";
 
 const buyer = {
@@ -70,7 +70,18 @@ const superAdmin = {
   role: "super_admin" as const,
 };
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((done, fail) => {
+    resolve = done;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
+}
+
 let activeQueryClient: QueryClient | undefined;
+let refreshIdentity: ((options?: { requireSession?: boolean }) => Promise<void>) | undefined;
 
 function QueryClientCapture() {
   activeQueryClient = useQueryClient();
@@ -78,6 +89,7 @@ function QueryClientCapture() {
 }
 
 function BoundaryHarness() {
+  const auth = useAuth();
   const {
     user,
     logout,
@@ -86,7 +98,8 @@ function BoundaryHarness() {
     verifySuperAdminOtp,
     authReadState,
     refreshUser,
-  } = useAuth();
+  } = auth;
+  refreshIdentity = refreshUser;
 
   return (
     <>
@@ -115,14 +128,14 @@ function BoundaryHarness() {
   );
 }
 
-function renderBoundary() {
+function renderBoundary(queryClient = createAppQueryClient()) {
   return render(
-    <QueryProvider>
+    <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <QueryClientCapture />
         <BoundaryHarness />
       </AuthProvider>
-    </QueryProvider>,
+    </QueryClientProvider>,
   );
 }
 
@@ -163,6 +176,7 @@ describe("authenticated session boundary", () => {
     clearLogoutIntent();
     sessionStorage.clear();
     cleanup();
+    refreshIdentity = undefined;
     document.body.removeAttribute("data-logout-error");
     activeQueryClient = undefined;
   });
@@ -200,6 +214,182 @@ describe("authenticated session boundary", () => {
     fireEvent.click(screen.getByRole("button", { name: "Retry identity" }));
     await waitFor(() => expect(screen.getByLabelText("auth-read-state").textContent).toBe("ready"));
     expect(screen.getByLabelText("current-user").textContent).toBe(buyer.email);
+  });
+
+  it("does not let an older identity-read failure overwrite a newer success", async () => {
+    const nextBuyer = { ...buyer, id: 2, email: "buyer-b@example.com", name: "Buyer B" };
+    renderBoundary();
+    await waitFor(() =>
+      expect(screen.getByLabelText("current-user").textContent).toBe(buyer.email),
+    );
+
+    const olderRead = deferred<typeof buyer>();
+    const newerRead = deferred<typeof buyer>();
+    apiMocks.getMe
+      .mockReset()
+      .mockImplementationOnce(() => olderRead.promise)
+      .mockImplementationOnce(() => newerRead.promise);
+    let olderRequest!: Promise<void>;
+    let newerRequest!: Promise<void>;
+    act(() => {
+      olderRequest = refreshIdentity!();
+    });
+    await waitFor(() => expect(apiMocks.getMe).toHaveBeenCalledTimes(1));
+    act(() => {
+      newerRequest = refreshIdentity!();
+    });
+    await waitFor(() => expect(apiMocks.getMe).toHaveBeenCalledTimes(2));
+
+    await act(async () => {
+      newerRead.resolve(nextBuyer);
+      await newerRequest;
+    });
+    await act(async () => {
+      olderRead.reject(new RequestError("Old identity read failed", 503));
+      await olderRequest;
+    });
+
+    expect(screen.getByLabelText("current-user").textContent).toBe(nextBuyer.email);
+    expect(screen.getByLabelText("auth-read-state").textContent).toBe("ready");
+  });
+
+  it("does not let a missing-session response clear a newer identity", async () => {
+    const queryClient = createAppQueryClient();
+    const cancellation = deferred<void>();
+    vi.spyOn(queryClient, "cancelQueries").mockReturnValue(cancellation.promise);
+    const nextBuyer = { ...buyer, id: 2, email: "buyer-b@example.com", name: "Buyer B" };
+    renderBoundary(queryClient);
+    await waitFor(() =>
+      expect(screen.getByLabelText("current-user").textContent).toBe(buyer.email),
+    );
+
+    authMocks.getSession.mockResolvedValueOnce({ data: { user: null } });
+    let olderRequest!: Promise<void>;
+    act(() => {
+      olderRequest = refreshIdentity!();
+    });
+    await waitFor(() => expect(queryClient.cancelQueries).toHaveBeenCalledOnce());
+
+    apiMocks.getMe.mockResolvedValueOnce(nextBuyer);
+    let newerRequest!: Promise<void>;
+    act(() => {
+      newerRequest = refreshIdentity!();
+    });
+    await act(async () => newerRequest);
+    await act(async () => {
+      cancellation.resolve();
+      await olderRequest;
+    });
+
+    expect(screen.getByLabelText("current-user").textContent).toBe(nextBuyer.email);
+  });
+
+  it.each([401, 503])(
+    "requires an established session after a %s profile failure",
+    async (status) => {
+      renderBoundary();
+      await waitFor(() =>
+        expect(screen.getByLabelText("current-user").textContent).toBe(buyer.email),
+      );
+      apiMocks.getMe.mockRejectedValueOnce(new RequestError("Profile read failed", status));
+
+      await expect(refreshIdentity!({ requireSession: true })).rejects.toBeInstanceOf(
+        SessionEstablishmentError,
+      );
+    },
+  );
+
+  it.each([401, 503])(
+    "does not let a superseded %s login failure clear the new identity",
+    async (status) => {
+      const queryClient = createAppQueryClient();
+      const cancellation = deferred<void>();
+      vi.spyOn(queryClient, "cancelQueries").mockReturnValue(cancellation.promise);
+      const nextBuyer = { ...buyer, id: 2, email: "buyer-b@example.com", name: "Buyer B" };
+      renderBoundary(queryClient);
+      await waitFor(() =>
+        expect(screen.getByLabelText("current-user").textContent).toBe(buyer.email),
+      );
+      apiMocks.getMe.mockRejectedValueOnce(new RequestError("Profile read failed", status));
+
+      let olderRequest!: Promise<void>;
+      act(() => {
+        olderRequest = refreshIdentity!({ requireSession: true });
+      });
+      await waitFor(() => expect(queryClient.cancelQueries).toHaveBeenCalledOnce());
+
+      apiMocks.getMe.mockResolvedValueOnce(nextBuyer);
+      let newerRequest!: Promise<void>;
+      act(() => {
+        newerRequest = refreshIdentity!();
+      });
+      await act(async () => newerRequest);
+      await act(async () => {
+        cancellation.resolve();
+        await olderRequest;
+      });
+
+      expect(screen.getByLabelText("current-user").textContent).toBe(nextBuyer.email);
+    },
+  );
+
+  it("keeps a newer identity when a transient failure finishes cache cleanup late", async () => {
+    const queryClient = createAppQueryClient();
+    const cancellation = deferred<void>();
+    vi.spyOn(queryClient, "cancelQueries").mockReturnValue(cancellation.promise);
+    const nextBuyer = { ...buyer, id: 2, email: "buyer-b@example.com", name: "Buyer B" };
+    renderBoundary(queryClient);
+    await waitFor(() =>
+      expect(screen.getByLabelText("current-user").textContent).toBe(buyer.email),
+    );
+    apiMocks.getMe.mockRejectedValueOnce(new RequestError("Profile read failed", 503));
+
+    let olderRequest!: Promise<void>;
+    act(() => {
+      olderRequest = refreshIdentity!();
+    });
+    await waitFor(() => expect(queryClient.cancelQueries).toHaveBeenCalledOnce());
+
+    apiMocks.getMe.mockResolvedValueOnce(nextBuyer);
+    let newerRequest!: Promise<void>;
+    act(() => {
+      newerRequest = refreshIdentity!();
+    });
+    await act(async () => newerRequest);
+    await act(async () => {
+      cancellation.resolve();
+      await olderRequest;
+    });
+
+    expect(screen.getByLabelText("current-user").textContent).toBe(nextBuyer.email);
+    expect(screen.getByLabelText("auth-read-state").textContent).toBe("ready");
+  });
+
+  it("marks the initial identity unavailable if session cleanup fails", async () => {
+    const queryClient = createAppQueryClient();
+    vi.spyOn(queryClient, "cancelQueries").mockRejectedValueOnce(new Error("cache cleanup failed"));
+    authMocks.getSession.mockResolvedValueOnce({ data: { user: null } });
+    renderBoundary(queryClient);
+
+    await waitFor(() =>
+      expect(screen.getByLabelText("auth-read-state").textContent).toBe("unavailable"),
+    );
+    expect(screen.getByLabelText("current-user").textContent).toBe("signed-out");
+  });
+
+  it("ignores initial identity completion after the provider unmounts", async () => {
+    const identityRead = deferred<typeof buyer>();
+    apiMocks.getMe.mockReturnValueOnce(identityRead.promise);
+    const view = renderBoundary();
+    await waitFor(() => expect(apiMocks.getMe).toHaveBeenCalledOnce());
+
+    view.unmount();
+    await act(async () => {
+      identityRead.resolve(buyer);
+      await identityRead.promise;
+    });
+
+    expect(tokenMocks.establishAccessTokenPrincipal).not.toHaveBeenCalled();
   });
 
   it("does not turn an unrelated profile denial into a synthetic Buyer", async () => {
@@ -273,6 +463,13 @@ describe("authenticated session boundary", () => {
       expect(screen.getByLabelText("current-user").textContent).toBe(buyer.email),
     );
     activeQueryClient?.setQueryData(["private-data"], "buyer A data");
+    const oldIdentityRead = deferred<typeof buyer>();
+    apiMocks.getMe.mockImplementationOnce(() => oldIdentityRead.promise);
+    let staleRequest!: Promise<void>;
+    act(() => {
+      staleRequest = refreshIdentity!();
+    });
+    await waitFor(() => expect(apiMocks.getMe).toHaveBeenCalledTimes(2));
     authMocks.getSession.mockResolvedValueOnce({
       data: { user: { email: nextBuyer.email, name: nextBuyer.name } },
     });
@@ -288,6 +485,11 @@ describe("authenticated session boundary", () => {
     expect(tokenMocks.clearEstablishedAccessTokenPrincipal).toHaveBeenCalledOnce();
     expect(tokenMocks.getAccessToken).toHaveBeenLastCalledWith(true, true);
     expect(apiMocks.getMe).toHaveBeenLastCalledWith(true);
+    await act(async () => {
+      oldIdentityRead.resolve(buyer);
+      await staleRequest;
+    });
+    expect(screen.getByLabelText("current-user").textContent).toBe(nextBuyer.email);
   });
 
   it("hydrates a support target and logs out only the support session", async () => {
