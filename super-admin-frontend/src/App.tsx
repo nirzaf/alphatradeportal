@@ -1252,6 +1252,14 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
             : value === "gemini"
               ? t("healthGemini")
               : value;
+  const healthChecks = displayedSystem?.checks ?? {};
+  const missingHealthChecks = [
+    "database",
+    "auth_service",
+    "object_storage",
+    "logs",
+    "gemini",
+  ].filter((key) => !(key in healthChecks));
   const healthValueLabel = (value: string) =>
     value === "ok"
       ? t("healthy")
@@ -2402,14 +2410,23 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
             )}
             {section === "health" && (
               <section className="overflow-hidden rounded-xl border border-border bg-white shadow-sm p-[22px]">
+                {displayedSystem && missingHealthChecks.length > 0 && (
+                  <p
+                    role="status"
+                    className="mb-4 rounded-lg bg-warning-soft p-3 text-xs text-warning-text"
+                  >
+                    Health checks are incomplete. Not reported:{" "}
+                    {missingHealthChecks.map(healthCheckLabel).join(", ")}.
+                  </p>
+                )}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-5">
-                  {Object.entries(displayedSystem?.checks ?? {}).map(([key, value]) => (
+                  {Object.entries(healthChecks).map(([key, value]) => (
                     <article
                       key={key}
                       className="p-4 rounded-xl border border-border flex items-center gap-[11px]"
                     >
                       <span
-                        className={`size-2.5 rounded-full ${value === "ok" || value === "configured" || value === "disabled" ? "bg-success shadow-[0_0_0_4px_var(--color-success-soft)]" : "bg-error shadow-[0_0_0_4px_var(--color-error-soft)]"}`}
+                        className={`size-2.5 rounded-full ${value === "ok" ? "bg-success shadow-[0_0_0_4px_var(--color-success-soft)]" : ["configured", "disabled", "not_configured"].includes(value) ? "bg-slate-400" : value === "unknown" ? "bg-warning" : "bg-error shadow-[0_0_0_4px_var(--color-error-soft)]"}`}
                       />
                       <div className="grid gap-[3px]">
                         <b className="text-xs capitalize">{healthCheckLabel(key)}</b>
@@ -2420,6 +2437,15 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                     </article>
                   ))}
                 </div>
+                <button
+                  type="button"
+                  onClick={() => void healthQuery.refetch()}
+                  disabled={healthQuery.isFetching}
+                  className="mr-2 inline-flex items-center justify-center gap-2 min-h-11 px-3.5 rounded-lg border border-border bg-white text-xs font-extrabold hover:border-brand disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+                >
+                  <RefreshCw size={15} aria-hidden="true" />
+                  {healthQuery.isFetching ? t("refreshing") : "Refresh health"}
+                </button>
                 <button
                   type="button"
                   onClick={() =>

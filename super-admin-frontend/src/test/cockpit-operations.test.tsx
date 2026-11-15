@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { BrowserRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
@@ -417,6 +417,16 @@ describe("CockpitOperationsPanel", () => {
       screen.getByText(/Log sample timed out; no error or warning count is reported/),
     ).toBeTruthy();
     expect(screen.queryByText(/99 errors/)).toBeNull();
+
+    cleanup();
+    const partialSummary = {
+      ...summary,
+      health: { status: "healthy", checks: { database: "ok" } },
+    } as unknown as CockpitSummary;
+    renderCockpit(<CockpitHealthPanel summary={partialSummary} onNavigate={vi.fn()} />);
+    const healthRegion = screen.getByRole("region", { name: "Services & queues status" });
+    expect(within(healthRegion).getByText("unknown")).toBeTruthy();
+    expect(screen.getByText(/Dependency checks are incomplete\. Not reported:/)).toBeTruthy();
   });
 
   it("renders a bounded activity preview with safe labels and related-event search links", () => {

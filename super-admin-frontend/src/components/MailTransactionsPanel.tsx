@@ -2,6 +2,7 @@ import { queryPage, useOperationalQuery, useQueryDraft } from "@/hooks/useOperat
 import type { SubmitEvent } from "react";
 import { CircleAlert, MailCheck, RefreshCw, Search } from "lucide-react";
 import { Pagination, useLanguage } from "@alphatrade/shared";
+import { RequestError } from "@alphatrade/shared/api";
 import { useSuperAdminMailTransactions } from "@/hooks/useSuperAdminData";
 
 const eventTypes = [
@@ -61,11 +62,26 @@ export default function MailTransactionsPanel() {
     date_from: "",
     date_to: "",
   });
-  const items = transactionsQuery.data?.items ?? [];
-  const eventCounts = transactionsQuery.data?.eventCounts ?? {};
-  const totalCount = transactionsQuery.data?.totalCount ?? 0;
+  const request =
+    transactionsQuery.error instanceof RequestError ? transactionsQuery.error : undefined;
+  const denied = request?.status === 401 || request?.status === 403;
+  const transactions = denied ? undefined : transactionsQuery.data;
   const loading = transactionsQuery.isFetching;
-  const error = transactionsQuery.error instanceof Error ? transactionsQuery.error.message : "";
+  const error = transactionsQuery.error
+    ? [
+        denied
+          ? "Access is unavailable."
+          : request?.status === 422
+            ? "Review the search and event filter."
+            : "Could not load mail transactions.",
+        transactions ? "Showing the last loaded information." : "",
+        request?.requestId ? t("readFailureReference", { requestId: request.requestId }) : "",
+      ]
+        .filter(Boolean)
+        .join(" ")
+    : "";
+  const items = transactions?.items ?? [];
+  const eventCounts = transactions?.eventCounts;
   const load = () => void transactionsQuery.refetch();
 
   function applySearch(event: SubmitEvent<HTMLFormElement>) {
@@ -119,7 +135,7 @@ export default function MailTransactionsPanel() {
           <article key={type} className="rounded-lg border border-border bg-white p-3">
             <span className="block text-[10px] font-bold text-ink-muted">{eventLabel(type)}</span>
             <strong className="mt-1 block text-xl tabular-nums">
-              {formatNumber(eventCounts[type] ?? 0)}
+              {eventCounts ? formatNumber(eventCounts[type] ?? 0) : "—"}
             </strong>
           </article>
         ))}
@@ -238,13 +254,15 @@ export default function MailTransactionsPanel() {
         )}
       </div>
       <div className="border-t border-border p-4">
-        <Pagination
-          page={page}
-          pageSize={25}
-          totalCount={totalCount}
-          onPageChange={setPage}
-          disabled={loading}
-        />
+        {transactions && (
+          <Pagination
+            page={page}
+            pageSize={25}
+            totalCount={transactions.totalCount}
+            onPageChange={setPage}
+            disabled={loading}
+          />
+        )}
       </div>
     </section>
   );
