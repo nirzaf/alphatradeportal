@@ -47,7 +47,8 @@ class FakeCredential:
 
 
 @pytest.mark.asyncio
-async def test_mai_edit_uses_bounded_official_edit_endpoint(monkeypatch):
+@pytest.mark.parametrize("model", ["mai-image-2-5-flash", "mai-image-2-6-flash"])
+async def test_mai_edit_uses_bounded_official_edit_endpoint(monkeypatch, model):
     client = FakeClient(FakeResponse())
 
     async def fake_client(*_args, **_kwargs):
@@ -58,7 +59,7 @@ async def test_mai_edit_uses_bounded_official_edit_endpoint(monkeypatch):
     generated = await mai_image.edit_image(
         b"source",
         "image/png",
-        "mai-image-2-5-flash",
+        model,
         "configured-key",
         "Preserve the product on white.",
     )
@@ -67,16 +68,17 @@ async def test_mai_edit_uses_bounded_official_edit_endpoint(monkeypatch):
     url, request = client.request
     assert url.endswith("/mai/v1/images/edits")
     assert request["headers"] == {"api-key": "configured-key"}
-    assert request["data"]["model"] == "mai-image-2-5-flash"
+    assert request["data"]["model"] == model
     assert request["files"]["image"][2] == "image/png"
 
 
 @pytest.mark.asyncio
-async def test_mai_edit_returns_provider_model_evidence(monkeypatch):
+@pytest.mark.parametrize("model", ["mai-image-2-5-flash", "mai-image-2-6-flash"])
+async def test_mai_edit_returns_provider_model_evidence(monkeypatch, model):
     client = FakeClient(
         FakeResponse(
             payload={
-                "model": "mai-image-2-5-flash",
+                "model": model,
                 "data": [{"b64_json": base64.b64encode(PNG).decode("ascii")}],
             }
         )
@@ -87,11 +89,11 @@ async def test_mai_edit_returns_provider_model_evidence(monkeypatch):
 
     monkeypatch.setattr(mai_image, "get_http_client", fake_client)
     result = await mai_image.edit_image_with_evidence(
-        b"source", "image/png", "mai-image-2-5-flash", "key", "prompt"
+        b"source", "image/png", model, "key", "prompt"
     )
 
     assert result.image == PNG
-    assert result.provider_model == "mai-image-2-5-flash"
+    assert result.provider_model == model
 
 
 @pytest.mark.asyncio
@@ -110,17 +112,18 @@ async def test_mai_edit_maps_provider_failures_without_payloads(
         await mai_image.edit_image(b"source", "image/png", "mai-image-2-5-flash", "key", "prompt")
 
 
-def test_mai_provider_input_is_png_and_batch_is_disabled():
+@pytest.mark.parametrize("model", ["mai-image-2-5-flash", "mai-image-2-6-flash"])
+def test_mai_provider_input_is_png_and_batch_is_disabled(model):
     source = io.BytesIO()
     Image.new("RGB", (1200, 800), "white").save(source, format="JPEG")
 
     prepared, mime_type = image_processing.prepare_image_provider_input(
-        source.getvalue(), 1024, "mai-image-2-5-flash"
+        source.getvalue(), 1024, model
     )
 
     assert mime_type == "image/png"
     assert prepared.startswith(b"\x89PNG\r\n\x1a\n")
-    assert mai_image.supports_batch_image("mai-image-2-5-flash") is False
+    assert mai_image.supports_batch_image(model) is False
     assert mai_image.supports_batch_image("gemini-3.1-flash-lite-image") is True
 
 

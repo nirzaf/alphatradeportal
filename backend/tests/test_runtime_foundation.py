@@ -152,11 +152,24 @@ def test_runtime_setting_validators_cover_valid_types_and_boundaries(key, valid,
 def test_model_setting_validator_uses_allow_list():
     validator = runtime_settings.SETTING_VALIDATORS["image_enhancement_model"]
     assert validator(settings.gemini_allowed_model_list[0]) is True
+    assert validator("mai-image-2-6-flash") is True
     assert validator("not-an-allowed-model") is False
     assert validator(123) is False
 
 
+def test_mai_image_2_6_is_the_default_model_and_deployment(monkeypatch):
+    for name in ("GEMINI_MODEL", "GEMINI_ALLOWED_MODELS", "AZURE_MAI_DEPLOYMENT_NAME"):
+        monkeypatch.delenv(name, raising=False)
+
+    defaults = Settings(_env_file=None)
+
+    assert defaults.gemini_model == "mai-image-2-6-flash"
+    assert "mai-image-2-6-flash" in defaults.gemini_allowed_model_list
+    assert defaults.azure_mai_deployment_name == "mai-image-2-6-flash"
+
+
 def test_default_runtime_values_follow_gemini_configuration(monkeypatch):
+    monkeypatch.setattr(settings, "gemini_model", "gemini-3.1-flash-lite-image")
     monkeypatch.setattr(settings, "gemini_api_key", "")
     monkeypatch.setattr(settings, "gemini_worker_enabled", False)
     assert runtime_settings.default_values()["image_enhancement_enabled"] is False

@@ -112,9 +112,9 @@ class Settings(BaseSettings):
     slow_query_threshold_ms: int = 1000
     # Gemini image enhancement. The API key is supplied only through deployment secrets.
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-3.1-flash-lite-image"
+    gemini_model: str = "mai-image-2-6-flash"
     gemini_allowed_models: str = (
-        "gemini-3.1-flash-lite-image,gemini-3.1-flash-image,mai-image-2-5-flash"
+        "gemini-3.1-flash-lite-image,gemini-3.1-flash-image,mai-image-2-5-flash,mai-image-2-6-flash"
     )
     gemini_prompt_version: str = "product-white-background-v1"
     gemini_worker_enabled: bool = True
@@ -127,7 +127,7 @@ class Settings(BaseSettings):
     gemini_output_size: int = 1024
     gemini_output_quality: int = 88
     azure_mai_endpoint: str = "https://mfmfazrinnew-resource.services.ai.azure.com"
-    azure_mai_deployment_name: str = "mai-image-2-5-flash"
+    azure_mai_deployment_name: str = "mai-image-2-6-flash"
     azure_mai_api_key: str = ""
     azure_mai_use_entra_id: bool = False
     runtime_settings_encryption_key: str = ""

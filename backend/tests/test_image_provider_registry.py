@@ -20,6 +20,9 @@ def test_registry_routes_models_by_capability():
     assert image_provider_for_model("gemini-3.1-flash-lite-image").id == "google-gemini"
     assert supports_batch_image("gemini-3.1-flash-image") is True
     assert image_provider_for_model("mai-image-2-5-flash").id == "azure-mai"
+    assert image_provider_for_model("mai-image-2-6-flash").id == "azure-mai"
+    assert supports_batch_image("mai-image-2-6-flash") is False
     assert requires_committed_rate_limit("mai-image-2-5-flash") is True
+    assert requires_committed_rate_limit("mai-image-2-6-flash") is True
     with pytest.raises(ValueError, match="Unsupported image enhancement model"):
         image_provider_for_model("qwen-not-yet-registered")

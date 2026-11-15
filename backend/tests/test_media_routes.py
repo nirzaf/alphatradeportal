@@ -191,7 +191,14 @@ async def test_enhance_media_asset_queues_without_running_provider(monkeypatch):
         {"type": "http", "method": "POST", "path": "/api/admin/media/4/enhance", "headers": []}
     )
     monkeypatch.setattr(
-        media, "get_values", AsyncMock(return_value={"image_enhancement_enabled": True})
+        media,
+        "get_values",
+        AsyncMock(
+            return_value={
+                "image_enhancement_enabled": True,
+                "image_enhancement_model": "gemini-3.1-flash-lite-image",
+            }
+        ),
     )
     monkeypatch.setattr(media, "get_gemini_api_key", AsyncMock(return_value="configured"))
 
@@ -270,7 +277,14 @@ async def test_enhance_media_asset_rejects_uncertain_dispatch_retry(monkeypatch)
         {"type": "http", "method": "POST", "path": "/api/admin/media/7/enhance", "headers": []}
     )
     monkeypatch.setattr(
-        media, "get_values", AsyncMock(return_value={"image_enhancement_enabled": True})
+        media,
+        "get_values",
+        AsyncMock(
+            return_value={
+                "image_enhancement_enabled": True,
+                "image_enhancement_model": "gemini-3.1-flash-lite-image",
+            }
+        ),
     )
     monkeypatch.setattr(media, "get_gemini_api_key", AsyncMock(return_value="configured"))
     monkeypatch.setattr(

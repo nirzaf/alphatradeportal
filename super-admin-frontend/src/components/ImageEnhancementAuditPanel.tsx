@@ -223,6 +223,7 @@ export default function ImageEnhancementAuditPanel() {
             <option value="gemini-3.1-flash-image">Gemini 3.1 Flash Image</option>
             <option value="gemini-3.1-flash-lite-preview">Gemini 3.1 Flash Lite Preview</option>
             <option value="mai-image-2-5-flash">MAI Image 2.5 Flash</option>
+            <option value="mai-image-2-6-flash">MAI Image 2.6 Flash (Preview)</option>
           </select>
         </label>
         <label
