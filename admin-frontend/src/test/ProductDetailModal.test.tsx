@@ -130,7 +130,9 @@ describe("ProductDetailModal", () => {
       expect((screen.getByRole("textbox", { name: "SKU" }) as HTMLInputElement).value).toBe(
         mockProduct.sku,
       );
-      expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "SKU" }));
+      await waitFor(() =>
+        expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "SKU" })),
+      );
       expect(screen.queryByText("SKU copied to clipboard")).toBeNull();
     } finally {
       if (originalClipboard) Object.defineProperty(navigator, "clipboard", originalClipboard);

@@ -447,7 +447,7 @@ describe("super-admin portal", () => {
 
   async function confirmImageReprocess() {
     fireEvent.click(await screen.findByRole("link", { name: "AI image enhancement" }));
-    fireEvent.click(screen.getByRole("button", { name: "Reprocess selected products" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Reprocess selected products" }));
     fireEvent.change(screen.getByLabelText("Product IDs"), { target: { value: "4" } });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
 
@@ -1020,7 +1020,7 @@ describe("super-admin portal", () => {
       </LanguageProvider>,
     );
     fireEvent.click(await screen.findByRole("link", { name: "AI image enhancement" }));
-    fireEvent.click(screen.getByRole("button", { name: "Reprocess selected products" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Reprocess selected products" }));
     const input = screen.getByLabelText("Product IDs");
     expect(input.getAttribute("name")).toBe("reprocess-product-ids");
     expect(input.getAttribute("autocomplete")).toBe("off");
@@ -1045,7 +1045,7 @@ describe("super-admin portal", () => {
       </LanguageProvider>,
     );
     fireEvent.click(await screen.findByRole("link", { name: "AI image enhancement" }));
-    fireEvent.click(screen.getByRole("button", { name: "Reprocess selected products" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Reprocess selected products" }));
     fireEvent.change(screen.getByLabelText("Product IDs"), { target: { value: "4, 5" } });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
 
