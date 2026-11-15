@@ -45,8 +45,12 @@ if (missingScripts.length > 0) {
 
 run(process.execPath, ["--check", "scripts/check-agent.mjs"]);
 run(process.execPath, ["--check", "scripts/test-agent-tooling.mjs"]);
+run(process.execPath, ["--check", "scripts/check-ui-feedback.mjs"]);
+run(process.execPath, ["--check", "scripts/check-ui-feedback.test.mjs"]);
 run(process.execPath, ["--check", "scripts/lint-ts.mjs"]);
 run("pnpm", ["run", "test:agent-tooling"]);
+run(process.execPath, ["scripts/check-ui-feedback.mjs"]);
+run(process.execPath, ["--test", "scripts/check-ui-feedback.test.mjs"]);
 run("pnpm", ["run", "test:quality-ratchet"]);
 run("pnpm", ["run", "test:affected:unit"]);
 run("pnpm", ["run", "test:docs-tooling"]);
