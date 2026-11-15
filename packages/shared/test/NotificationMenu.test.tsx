@@ -1,20 +1,26 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useState, type ReactNode } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import NotificationMenu from "../src/components/common/NotificationMenu";
 import { notificationMenuId } from "../src/api/notification-menu";
 import { RequestError } from "../src/api/client";
-import QueryProvider from "../src/query/QueryProvider";
+import QueryProvider, { createAppQueryClient } from "../src/query/QueryProvider";
+import { queryKeys } from "../src/query/keys";
 import { LanguageProvider as BaseLanguageProvider } from "../src/i18n";
 import type { NotificationItem, NotificationListResponse, User } from "../src/types";
 
 const api = vi.hoisted(() => ({ getNotificationPage: vi.fn(), markNotificationsRead: vi.fn() }));
 vi.mock("../src/api/notifications", () => api);
 
-function TestProvider({ children }: { children: ReactNode }) {
+function TestProvider({ children, client }: { children: ReactNode; client?: QueryClient }) {
   return (
     <BaseLanguageProvider fixedLanguage="en">
-      <QueryProvider>{children}</QueryProvider>
+      {client ? (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ) : (
+        <QueryProvider>{children}</QueryProvider>
+      )}
     </BaseLanguageProvider>
   );
 }
@@ -67,9 +73,9 @@ function page(
     ...overrides,
   };
 }
-function renderMenu(onNavigate = vi.fn(), onClose = vi.fn()) {
+function renderMenu(onNavigate = vi.fn(), onClose = vi.fn(), client?: QueryClient) {
   render(
-    <TestProvider>
+    <TestProvider client={client}>
       <NotificationMenu user={user} onClose={onClose} onNavigate={onNavigate} />
     </TestProvider>,
   );
@@ -408,11 +414,30 @@ describe("NotificationMenu", () => {
 
   it("keeps an initial load failure actionable and retries it", async () => {
     api.getNotificationPage
-      .mockRejectedValueOnce(new Error("offline"))
+      .mockRejectedValueOnce(new RequestError("offline", 503, null, null, "notif-451"))
       .mockResolvedValueOnce(page([]));
     renderMenu();
+    expect(await screen.findByText("Reference: notif-451")).toBeTruthy();
+    expect(screen.queryByText("Notifications (0)")).toBeNull();
     fireEvent.click(await screen.findByRole("button", { name: /try again/i }));
+    expect(await screen.findByText("Notifications (0)")).toBeTruthy();
     expect(await screen.findByText("All caught up")).toBeTruthy();
+  });
+
+  it("labels stale notifications and shows a failed refresh reference", async () => {
+    const client = createAppQueryClient();
+    client.setQueryData(queryKeys.notifications(user.id, 20), page([notification()]), {
+      updatedAt: Date.now() - 6_000,
+    });
+    api.getNotificationPage.mockRejectedValue(
+      new RequestError("offline", 503, null, null, "notif-452"),
+    );
+
+    renderMenu(vi.fn(), vi.fn(), client);
+
+    expect(await screen.findByText(/Showing the last loaded results/)).toBeTruthy();
+    expect(screen.getByText("Reference: notif-452")).toBeTruthy();
+    expect(screen.getByText("Order AT-0000000007 updated")).toBeTruthy();
   });
 
   it("opens older cursor pages and returns to the latest page", async () => {
