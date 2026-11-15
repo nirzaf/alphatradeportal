@@ -283,9 +283,15 @@ test("@regression admin corrects a stocked catalog item's selling unit and reloa
   await editor.getByRole("combobox", { name: "Price unit", exact: true }).selectOption("card");
   await editor.getByRole("spinbutton", { name: "Pieces per selling unit", exact: true }).fill("12");
   const productPatches: string[] = [];
+  const corrections: string[] = [];
   page.on("request", (request) => {
     if (request.method() === "PATCH" && request.url().endsWith(`/admin/products/${product.id}`))
       productPatches.push(request.url());
+    if (
+      request.method() === "POST" &&
+      request.url().endsWith(`/admin/products/${product.id}/selling-unit-correction`)
+    )
+      corrections.push(request.url());
   });
   await editor.getByRole("button", { name: "Save changes", exact: true }).click();
 
@@ -295,10 +301,17 @@ test("@regression admin corrects a stocked catalog item's selling unit and reloa
   await expect(
     correction.getByText(/On hand 100; reserved 0; non-sellable 0; available 100\./),
   ).toBeVisible();
-  await correction
-    .getByRole("textbox", { name: "Correction reason" })
-    .fill("The existing 100 units already represent cards of twelve.");
+  const reason = correction.getByRole("textbox", { name: "Correction reason" });
+  await reason.fill("so");
   await correction.getByRole("checkbox").check();
+  await correction.getByRole("button", { name: "Confirm correction", exact: true }).click();
+  await expect(correction.getByRole("alert")).toContainText(
+    "Enter a reason of at least 10 characters.",
+  );
+  await expect(reason).toHaveAttribute("aria-invalid", "true");
+  expect(corrections).toEqual([]);
+
+  await reason.fill("The existing 100 units already represent cards of twelve.");
   const correctionResponse = page.waitForResponse(
     (response) =>
       response.url().endsWith(`/admin/products/${product.id}/selling-unit-correction`) &&
@@ -306,6 +319,7 @@ test("@regression admin corrects a stocked catalog item's selling unit and reloa
   );
   await correction.getByRole("button", { name: "Confirm correction", exact: true }).click();
   const corrected = await correctionResponse;
+  expect(corrections).toHaveLength(1);
   expect(corrected.status()).toBe(200);
   expect((await corrected.json()).product).toMatchObject({
     price: 380,

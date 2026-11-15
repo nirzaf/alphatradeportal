@@ -1296,6 +1296,16 @@ test("verified admin email recovery resets credentials and revokes existing sess
   const originalPassword = "OriginalPassword12!";
   const replacementPassword = "ReplacedPwd12!";
   const callbackUrl = "http://localhost:5174/reset-password";
+  const missingEmailReset = await harness.post(
+    "/api/auth/request-password-reset",
+    {
+      email: "missing@example.test",
+      redirectTo: callbackUrl,
+    },
+    undefined,
+    "192.0.2.101",
+  );
+  assert.equal(missingEmailReset.response.status, 200);
 
   const registration = await harness.post("/api/auth/sign-up/email", {
     name: "Administrator",
@@ -1309,6 +1319,7 @@ test("verified admin email recovery resets credentials and revokes existing sess
     redirectTo: callbackUrl,
   });
   assert.equal(unverifiedRequest.response.status, 200);
+  assert.deepEqual(unverifiedRequest.payload, missingEmailReset.payload);
   assert.equal(harness.passwordResetDeliveries.length, 0);
 
   harness.database.prepare("UPDATE auth_users SET email_verified = 1 WHERE email = ?").run(email);
@@ -1318,12 +1329,34 @@ test("verified admin email recovery resets credentials and revokes existing sess
   });
   assert.equal(existingSession.response.status, 200);
   assert.ok(existingSession.cookie);
+  const unknownEmailSignIn = await harness.post(
+    "/api/auth/sign-in/email",
+    {
+      email: "missing@example.test",
+      password: originalPassword,
+    },
+    undefined,
+    "192.0.2.102",
+  );
+  const incorrectPasswordSignIn = await harness.post(
+    "/api/auth/sign-in/email",
+    {
+      email,
+      password: "IncorrectPassword12!",
+    },
+    undefined,
+    "192.0.2.103",
+  );
+  assert.equal(unknownEmailSignIn.response.status, 401);
+  assert.equal(incorrectPasswordSignIn.response.status, 401);
+  assert.deepEqual(unknownEmailSignIn.payload, incorrectPasswordSignIn.payload);
 
   const resetRequest = await harness.post("/api/auth/request-password-reset", {
     email: email.toUpperCase(),
     redirectTo: callbackUrl,
   });
   assert.equal(resetRequest.response.status, 200);
+  assert.deepEqual(resetRequest.payload, missingEmailReset.payload);
   assert.equal(harness.passwordResetDeliveries.length, 1);
   const resetDelivery = harness.passwordResetDeliveries[0];
   assert.equal(resetDelivery.email, email);

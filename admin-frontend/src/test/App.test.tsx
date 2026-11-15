@@ -604,6 +604,9 @@ describe("admin application workflows", () => {
 
     fireEvent.click(menuTrigger);
 
+    await waitFor(() =>
+      expect(document.querySelector("#admin-dashboard-navigation")).not.toBeNull(),
+    );
     const navigation = document.querySelector<HTMLElement>("#admin-dashboard-navigation");
     expect(navigation?.className).not.toContain("-translate-x-full");
     expect(menuTrigger.getAttribute("aria-expanded")).toBe("true");
