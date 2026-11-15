@@ -542,6 +542,32 @@ and HBA restrictions before activation. See
 for activation, credentials, certificate renewal, schema drift and recovery boundaries.
 Manual Compose operations must also include these two files when the publisher is active.
 
+## Production backend operator CLI
+
+The deployed release includes a bounded terminal operator for read-only status,
+sanitized request-focused logs, and an explicitly confirmed restart of only the
+FastAPI app container:
+
+    sudo python3 /opt/ckc/scripts/alphatrade-prodctl.py status
+    sudo python3 /opt/ckc/scripts/alphatrade-prodctl.py logs --correlation-id corr-example-1234
+    sudo python3 /opt/ckc/scripts/alphatrade-prodctl.py restart-backend
+
+The restart prompts for the exact text RESTART BACKEND. Use --yes only for
+an intentional non-interactive operator action. It acquires the same
+/run/lock/alphatrade-deploy.lock as release and recovery operations, refuses
+to run while activation-pending.json exists, targets only the existing app
+container, and succeeds only after readiness reports the unchanged deployed
+SHA. It does not build images, apply migrations, or restart the database,
+auth-service, or workers. A backend restart briefly interrupts API requests;
+if readiness does not recover within 90 seconds, the command fails and the
+operator must inspect status and sanitized focused logs.
+
+status delegates to the existing read-only scripts/diagnose.py report.
+logs requires one correlation ID, order ID, or job ID and uses that
+diagnostic's bounded sanitizer; it does not dump arbitrary production logs.
+All commands require sudo on the VPS and reject execution from a developer
+checkout.
+
 ## Post-release verification
 
 On the VPS, prepare the production Compose command without displaying secrets:
