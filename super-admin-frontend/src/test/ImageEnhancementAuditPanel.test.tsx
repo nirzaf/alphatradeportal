@@ -91,6 +91,7 @@ describe("ImageEnhancementAuditPanel", () => {
     expect(screen.getAllByText("mai-image-2-5-flash").length).toBeGreaterThan(0);
     expect(screen.getByRole("option", { name: "Gemini 3.1 Flash Image" })).toBeTruthy();
     expect(screen.getByRole("option", { name: "MAI Image 2.5 Flash" })).toBeTruthy();
+    expect(screen.getByRole("option", { name: "MAI Image 2.6 Flash (Preview)" })).toBeTruthy();
     expect(imageEnhancementAudit).toHaveBeenCalledWith(
       {
         page: 1,
