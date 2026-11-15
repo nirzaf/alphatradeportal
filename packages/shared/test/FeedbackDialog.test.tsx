@@ -1,7 +1,10 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import FeedbackDialog from "../src/components/common/FeedbackDialog";
 import { LanguageProvider } from "../src/i18n";
+import { RequestError } from "../src/api/client";
+import type { SubmitFeedback } from "../src/api/feedback";
 
 afterEach(cleanup);
 
@@ -33,7 +36,91 @@ function renderDialog(
   return { onClose, onSubmitted };
 }
 
+function RetainedDialogHarness({ submitFeedback }: { submitFeedback: SubmitFeedback }) {
+  const [open, setOpen] = useState(true);
+  const [retained, setRetained] = useState(false);
+  return (
+    <LanguageProvider fixedLanguage="en">
+      {!open && (
+        <button type="button" onClick={() => setOpen(true)}>
+          Open feedback
+        </button>
+      )}
+      {(open || retained) && (
+        <FeedbackDialog
+          open={open}
+          onClose={() => setOpen(false)}
+          onSubmissionUnknown={() => setRetained(true)}
+          onStartNewSubmission={() => setRetained(false)}
+          submitFeedback={submitFeedback}
+        />
+      )}
+    </LanguageProvider>
+  );
+}
+
 describe("FeedbackDialog", () => {
+  it("keeps the draft and blocks a duplicate submission when the response is lost", async () => {
+    const submitFeedback = vi
+      .fn()
+      .mockRejectedValue(
+        new RequestError("Private transport detail", 503, null, null, "feedback-ref"),
+      );
+    render(<RetainedDialogHarness submitFeedback={submitFeedback} />);
+    fireEvent.change(screen.getByLabelText("Subject"), { target: { value: "Checkout issue" } });
+    const message = screen.getByRole("textbox", { name: /^Message/ });
+    fireEvent.change(message, { target: { value: "The order summary does not load." } });
+    fireEvent.click(screen.getByRole("checkbox"));
+    const send = screen.getByRole("button", { name: "Submit feedback" });
+    await waitFor(() => expect(send).toHaveProperty("disabled", false));
+    fireEvent.click(send);
+    await screen.findByText(/couldn't confirm whether the server received.*feedback-ref/i);
+    expect(send).toHaveProperty("disabled", true);
+    expect(message).toHaveProperty("value", "The order summary does not load.");
+    expect(screen.getByRole("alert").textContent).not.toContain("Private transport detail");
+    expect(submitFeedback).toHaveBeenCalledOnce();
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0]);
+    expect(screen.queryByLabelText("Message")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Open feedback" }));
+    expect(screen.getByRole("textbox", { name: /^Message/ })).toHaveProperty(
+      "value",
+      "The order summary does not load.",
+    );
+    expect(screen.getByRole("button", { name: "Submit feedback" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    expect(submitFeedback).toHaveBeenCalledOnce();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "I checked for it; start a new submission" }),
+    );
+    expect(screen.getByRole("textbox", { name: /^Message/ })).toHaveProperty("value", "");
+    expect(screen.queryByText(/could not confirm whether the server received/i)).toBeNull();
+  });
+
+  it("keeps correctable attachment failures actionable and preserves the draft", async () => {
+    const submitFeedback = vi
+      .fn()
+      .mockRejectedValue(
+        new RequestError("Private validation detail", 422, "SCREENSHOT_TOO_LARGE"),
+      );
+    renderDialog(submitFeedback);
+    fireEvent.change(screen.getByLabelText("Subject"), { target: { value: "Checkout issue" } });
+    const message = screen.getByRole("textbox", { name: /^Message/ });
+    fireEvent.change(message, { target: { value: "The order summary does not load." } });
+    fireEvent.click(screen.getByRole("checkbox"));
+    const send = screen.getByRole("button", { name: "Submit feedback" });
+    await waitFor(() => expect(send).toHaveProperty("disabled", false));
+    fireEvent.click(send);
+    await screen.findByText("The screenshot is too large. Retake it and try again.");
+
+    expect(message).toHaveProperty("value", "The order summary does not load.");
+    expect(send).toHaveProperty("disabled", false);
+    expect(screen.getByRole("alert").textContent).not.toContain("Private validation detail");
+    expect(submitFeedback).toHaveBeenCalledOnce();
+  });
   it("validates short feedback before making a request", () => {
     const submitFeedback = vi.fn();
     renderDialog(submitFeedback);

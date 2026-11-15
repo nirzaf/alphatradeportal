@@ -147,6 +147,7 @@ function AppContent() {
   }
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [showFeedbackDialog, setShowFeedbackDialog] = useState(false);
+  const [feedbackRetentionUserId, setFeedbackRetentionUserId] = useState<number | null>(null);
   const [adminNavOpen, setAdminNavOpen] = useState(false);
   const adminNavTriggerRef = useRef<HTMLButtonElement>(null);
   const [adminNavCollapsed, setAdminNavCollapsed] = useState(readAdminNavCollapsed);
@@ -373,16 +374,23 @@ function AppContent() {
       )}
 
       {showProfileModal && <ProfileModal user={user} onClose={() => setShowProfileModal(false)} />}
-      {access.can("feedback.submit") && showFeedbackDialog && (
-        <Suspense fallback={null}>
-          <FeedbackDialog
-            open
-            onClose={() => setShowFeedbackDialog(false)}
-            submitFeedback={submitAdminFeedback}
-            onSubmitted={(response) => showToast(t("feedbackSubmitted", { id: response.id }))}
-          />
-        </Suspense>
-      )}
+      {access.can("feedback.submit") &&
+        (showFeedbackDialog || feedbackRetentionUserId === user?.id) && (
+          <Suspense fallback={null}>
+            <FeedbackDialog
+              key={user?.id}
+              open={showFeedbackDialog}
+              onClose={() => setShowFeedbackDialog(false)}
+              submitFeedback={submitAdminFeedback}
+              onSubmissionUnknown={() => setFeedbackRetentionUserId(user?.id ?? null)}
+              onStartNewSubmission={() => setFeedbackRetentionUserId(null)}
+              onSubmitted={(response) => {
+                setFeedbackRetentionUserId(null);
+                showToast(t("feedbackSubmitted", { id: response.id }));
+              }}
+            />
+          </Suspense>
+        )}
       {toast && <Toast message={toast} />}
       {error && (user.role === "catalog_staff" || currentSection !== "overview") && (
         <div
