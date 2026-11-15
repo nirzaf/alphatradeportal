@@ -291,7 +291,7 @@ def log_event(
         **extra,
     )
     if error is not None:
-        payload.update(_safe_error_payload(error))
+        payload.update(redact_sensitive(_safe_error_payload(error)))
     logger.log(_safe_level(level), json.dumps(payload, ensure_ascii=False))
 
 
