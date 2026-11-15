@@ -2509,7 +2509,17 @@ export const en = {
   retakePhoto: "Retake",
   usePhoto: "Use Photo",
   cameraPermissionDenied:
-    "Camera access was denied or is unavailable. Please check browser permissions.",
+    "Camera permission is denied or blocked for this site. Allow access in browser settings, or use Upload Files.",
+  cameraUnavailable:
+    "Camera capture is not available in this browser or page. Use Upload Files to choose an image.",
+  cameraNotFound:
+    "No compatible camera was found. Connect or enable a camera, or use Upload Files.",
+  cameraInUse:
+    "The camera is already in use or could not start. Close other apps using it, or use Upload Files.",
+  cameraStartFailed:
+    "The camera could not start. Close and reopen the camera, or use Upload Files.",
+  cameraCaptureFailed:
+    "The photo could not be captured. Use Upload Files to choose an image instead.",
   dropFilesToUpload: "Drag & drop images here or click to browse",
   mediaDetails: "Media Details",
   dimensions: "Dimensions",

@@ -7,12 +7,38 @@ type Props = {
   onClose: () => void;
 };
 
+type CameraErrorKey =
+  "cameraPermissionDenied" | "cameraNotFound" | "cameraInUse" | "cameraStartFailed";
+
+function cameraErrorKey(error: unknown): CameraErrorKey {
+  const name =
+    error !== null && typeof error === "object" && "name" in error && typeof error.name === "string"
+      ? error.name
+      : "";
+
+  if (name === "NotAllowedError" || name === "SecurityError") return "cameraPermissionDenied";
+  if (
+    name === "NotFoundError" ||
+    name === "DevicesNotFoundError" ||
+    name === "OverconstrainedError"
+  )
+    return "cameraNotFound";
+  if (name === "NotReadableError" || name === "TrackStartError") return "cameraInUse";
+  return "cameraStartFailed";
+}
+
+function stopCamera(streamRef: { current: MediaStream | null }) {
+  streamRef.current?.getTracks().forEach((track) => track.stop());
+  streamRef.current = null;
+}
+
 export default function CameraCaptureModal({ onCapture, onClose }: Props) {
   const { t } = useLanguage();
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const fallbackInputRef = useRef<HTMLInputElement>(null);
+  const captureGenerationRef = useRef(0);
 
   const [facingMode, setFacingMode] = useState<"environment" | "user">("environment");
   const [capturedBlobUrl, setCapturedBlobUrl] = useState<string | null>(null);
@@ -41,14 +67,13 @@ export default function CameraCaptureModal({ onCapture, onClose }: Props) {
       setLoading(true);
       setError(null);
 
-      if (streamRef.current) {
-        streamRef.current.getTracks().forEach((track) => track.stop());
-        streamRef.current = null;
-      }
+      stopCamera(streamRef);
 
       try {
         if (!navigator.mediaDevices?.getUserMedia) {
-          throw new Error("getUserMedia not supported");
+          setLoading(false);
+          setError(t("cameraUnavailable"));
+          return;
         }
         const stream = await navigator.mediaDevices.getUserMedia({
           video: {
@@ -67,13 +92,22 @@ export default function CameraCaptureModal({ onCapture, onClose }: Props) {
         streamRef.current = stream;
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
-          await videoRef.current.play().catch(() => {});
+          try {
+            await videoRef.current.play();
+          } catch {
+            if (!active) return;
+            stopCamera(streamRef);
+            setLoading(false);
+            setError(t("cameraStartFailed"));
+            return;
+          }
         }
         setLoading(false);
       } catch (err) {
         if (!active) return;
+        stopCamera(streamRef);
         setLoading(false);
-        setError(t("cameraPermissionDenied"));
+        setError(t(cameraErrorKey(err)));
       }
     }
 
@@ -83,43 +117,60 @@ export default function CameraCaptureModal({ onCapture, onClose }: Props) {
 
     return () => {
       active = false;
-      if (streamRef.current) {
-        streamRef.current.getTracks().forEach((track) => track.stop());
-        streamRef.current = null;
-      }
+      captureGenerationRef.current += 1;
+      stopCamera(streamRef);
     };
   }, [facingMode, capturedBlobUrl, t]);
 
+  function reportCaptureFailure() {
+    stopCamera(streamRef);
+    setError(t("cameraCaptureFailed"));
+  }
+
   function takeSnapshot() {
-    if (!videoRef.current || !canvasRef.current) return;
+    if (!videoRef.current || !canvasRef.current) {
+      reportCaptureFailure();
+      return;
+    }
     const video = videoRef.current;
     const canvas = canvasRef.current;
     const width = video.videoWidth || 1280;
     const height = video.videoHeight || 720;
+    const captureGeneration = ++captureGenerationRef.current;
 
     canvas.width = width;
     canvas.height = height;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-
-    ctx.drawImage(video, 0, 0, width, height);
-    canvas.toBlob(
-      (blob) => {
-        if (!blob) return;
-        const filename = `camera-${Date.now()}.jpg`;
-        const file = new File([blob], filename, { type: "image/jpeg" });
-        const url = URL.createObjectURL(blob);
-        setCapturedFile(file);
-        setCapturedBlobUrl(url);
-
-        if (streamRef.current) {
-          streamRef.current.getTracks().forEach((track) => track.stop());
-          streamRef.current = null;
-        }
-      },
-      "image/jpeg",
-      0.92,
-    );
+    try {
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        reportCaptureFailure();
+        return;
+      }
+      ctx.drawImage(video, 0, 0, width, height);
+      canvas.toBlob(
+        (blob) => {
+          if (captureGenerationRef.current !== captureGeneration) return;
+          if (!blob) {
+            reportCaptureFailure();
+            return;
+          }
+          try {
+            const filename = `camera-${Date.now()}.jpg`;
+            const file = new File([blob], filename, { type: "image/jpeg" });
+            const url = URL.createObjectURL(blob);
+            setCapturedFile(file);
+            setCapturedBlobUrl(url);
+            stopCamera(streamRef);
+          } catch {
+            reportCaptureFailure();
+          }
+        },
+        "image/jpeg",
+        0.92,
+      );
+    } catch {
+      reportCaptureFailure();
+    }
   }
 
   function handleRetake() {
@@ -158,6 +209,8 @@ export default function CameraCaptureModal({ onCapture, onClose }: Props) {
       kicker={t("camera")}
       closeLabel={t("closeCamera")}
       onClose={() => {
+        captureGenerationRef.current += 1;
+        stopCamera(streamRef);
         if (capturedBlobUrl) URL.revokeObjectURL(capturedBlobUrl);
         onClose();
       }}
