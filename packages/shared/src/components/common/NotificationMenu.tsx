@@ -75,7 +75,11 @@ function NotificationMenuForOwner({
   const unreadOnly = tab === "unread";
   const query = useNotifications(user.id, 20, { unreadOnly, cursor });
   const notifications = useMemo(() => query.data?.notifications ?? [], [query.data?.notifications]);
-  const unreadCount = query.data?.unreadCount ?? 0;
+  const unreadCount = query.data?.unreadCount;
+  const readFailureReference =
+    query.error instanceof RequestError && query.error.requestId
+      ? t("readFailureReference", { requestId: query.error.requestId })
+      : null;
 
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -432,7 +436,7 @@ function NotificationMenuForOwner({
                 {t("notifications")}
               </h3>
               <p className="text-xs text-slate-600" aria-live="polite">
-                {t("notificationsWithCount", { count: unreadCount })}
+                {unreadCount !== undefined && t("notificationsWithCount", { count: unreadCount })}
               </p>
             </div>
           </div>
@@ -486,7 +490,9 @@ function NotificationMenuForOwner({
               className={`min-h-11 rounded-lg px-3 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${tab === value ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"}`}
             >
               {value === "all" ? t("allNotifications") : t("unreadNotifications")}
-              {value === "unread" && unreadCount > 0 ? ` (${unreadCount})` : ""}
+              {value === "unread" && unreadCount !== undefined && unreadCount > 0
+                ? ` (${unreadCount})`
+                : ""}
             </button>
           ))}
         </div>
@@ -527,6 +533,7 @@ function NotificationMenuForOwner({
               <AlertCircle size={16} />
               {notificationText("loadFailed")}
             </p>
+            {readFailureReference && <p className="mt-1">{readFailureReference}</p>}
             <button
               type="button"
               onClick={() => void query.refetch()}
@@ -543,7 +550,8 @@ function NotificationMenuForOwner({
                 className="mx-3 my-2 rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900"
                 role="status"
               >
-                {notificationText("loadFailed")}{" "}
+                {notificationText("staleLoadFailed")}{" "}
+                {readFailureReference && <span>{readFailureReference} </span>}
                 <button
                   type="button"
                   onClick={() => void query.refetch()}
@@ -566,7 +574,7 @@ function NotificationMenuForOwner({
                   <BellOff size={22} aria-hidden="true" />
                 </span>
                 <p className="text-sm font-bold text-slate-800">
-                  {unreadOnly && unreadCount > 0
+                  {unreadOnly && unreadCount !== undefined && unreadCount > 0
                     ? notificationText("unreadElsewhere")
                     : tab === "unread"
                       ? t("noUnreadNotifications")
@@ -575,7 +583,7 @@ function NotificationMenuForOwner({
                 <p className="mt-1 text-xs text-slate-600">
                   {notificationText("noItemsDescription")}
                 </p>
-                {unreadOnly && unreadCount > 0 && (
+                {unreadOnly && unreadCount !== undefined && unreadCount > 0 && (
                   <button
                     type="button"
                     disabled={query.isFetching}

@@ -4,6 +4,7 @@ import { normalizeSinhalaText, useLanguage, type Language } from "../i18n";
 const notificationMessages = {
   en: {
     loadFailed: "Notifications could not be loaded.",
+    staleLoadFailed: "Notifications could not be refreshed. Showing the last loaded results.",
     markDisplayedRead: "Mark displayed as read",
     viewNotification: "View notification",
     older: "Older notifications",
@@ -26,6 +27,8 @@ const notificationMessages = {
   },
   ta: {
     loadFailed: "அறிவிப்புகளை ஏற்ற முடியவில்லை.",
+    staleLoadFailed:
+      "அறிவிப்புகளைப் புதுப்பிக்க முடியவில்லை. கடைசியாக ஏற்றப்பட்டவை காட்டப்படுகின்றன.",
     markDisplayedRead: "காட்டப்பட்டவற்றைப் படித்ததாகக் குறிக்கவும்",
     viewNotification: "அறிவிப்பைப் பார்க்கவும்",
     older: "பழைய அறிவிப்புகள்",
@@ -48,6 +51,7 @@ const notificationMessages = {
   },
   si: {
     loadFailed: "දැනුම්දීම් පූරණය කළ නොහැකි විය.",
+    staleLoadFailed: "දැනුම්දීම් යාවත්කාලීන කළ නොහැකි විය. අවසන් වරට පූරණය කළ ප්‍රතිඵල පෙන්වයි.",
     markDisplayedRead: "පෙන්වන ඒවා කියවූ ලෙස සලකුණු කරන්න",
     viewNotification: "දැනුම්දීම බලන්න",
     older: "පැරණි දැනුම්දීම්",
