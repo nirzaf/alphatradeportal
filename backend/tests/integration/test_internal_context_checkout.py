@@ -662,7 +662,10 @@ async def test_quote_rejects_invalid_input(api_client, catalog_book, item):
         headers=catalog_book["auth"]["integration-buyer"],
         json={"items": [item]},
     )
-    assert response.status_code == 422 and response.json()["code"] == "INPUT_INVALID"
+    assert response.status_code == 422
+    assert response.json() == {"detail": "INPUT_INVALID", "code": "INPUT_INVALID"}
+    assert "buyer_id" not in response.text
+    assert '"2"' not in response.text
 
 
 async def test_price_rule_change_after_quote_requires_review_and_no_order(api_client, catalog_book):
