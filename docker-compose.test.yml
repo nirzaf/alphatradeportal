@@ -2,7 +2,7 @@ name: alphatrade-test
 
 services:
   test-db:
-    image: postgres:18.4-alpine@sha256:9a8afca54e7861fd90fab5fdf4c42477a6b1cb7d293595148e674e0a3181de15
+    image: postgres:18.7-alpine@sha256:b6972e1115a4ff8eba5d7f7d19184926d1e16d7d1136ae1e1a7ebf286da0f015
     environment:
       POSTGRES_DB: alphatrade_test
       POSTGRES_USER: alphatrade_test
@@ -18,7 +18,7 @@ services:
       retries: 30
 
   test-mailpit:
-    image: axllent/mailpit:v1.32@sha256:0790692be935ea4420d085694f7985b1f692ca6a8771ab0e0bd8ba75ac180498
+    image: axllent/mailpit:v1.33@sha256:aef2aacc11f075ec0fb6874275ee4a421e688e11a96ebb296134d1735c7761ce
     environment:
       MP_DATABASE: /tmp/mailpit.db
       MP_SMTP_AUTH_ACCEPT_ANY: "1"
@@ -209,7 +209,7 @@ services:
       retries: 30
 
   test-resend-failure:
-    image: python:3.15.2-alpine@sha256:20a82dbc2783112ddb91d1534603f802d222a3e63e593cd002eb2ac534e70211
+    image: python:3.15.2-alpine@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
     command: ["python", "-m", "http.server", "8080"]
     read_only: true
     tmpfs:
