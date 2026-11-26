@@ -47,7 +47,7 @@ class FakeCredential:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("model", ["mai-image-2-5-flash", "mai-image-2-6-flash"])
+@pytest.mark.parametrize("model", ["mai-image-2-5-flash", "mai-image-2-6-flash", "mai-image-2-7"])
 async def test_mai_edit_uses_bounded_official_edit_endpoint(monkeypatch, model):
     client = FakeClient(FakeResponse())
 
@@ -73,7 +73,7 @@ async def test_mai_edit_uses_bounded_official_edit_endpoint(monkeypatch, model):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("model", ["mai-image-2-5-flash", "mai-image-2-6-flash"])
+@pytest.mark.parametrize("model", ["mai-image-2-5-flash", "mai-image-2-6-flash", "mai-image-2-7"])
 async def test_mai_edit_returns_provider_model_evidence(monkeypatch, model):
     client = FakeClient(
         FakeResponse(
@@ -112,7 +112,7 @@ async def test_mai_edit_maps_provider_failures_without_payloads(
         await mai_image.edit_image(b"source", "image/png", "mai-image-2-5-flash", "key", "prompt")
 
 
-@pytest.mark.parametrize("model", ["mai-image-2-5-flash", "mai-image-2-6-flash"])
+@pytest.mark.parametrize("model", ["mai-image-2-5-flash", "mai-image-2-6-flash", "mai-image-2-7"])
 def test_mai_provider_input_is_png_and_batch_is_disabled(model):
     source = io.BytesIO()
     Image.new("RGB", (1200, 800), "white").save(source, format="JPEG")
