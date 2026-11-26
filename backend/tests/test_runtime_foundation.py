@@ -153,8 +153,12 @@ def test_model_setting_validator_uses_allow_list():
     validator = runtime_settings.SETTING_VALIDATORS["image_enhancement_model"]
     assert validator(settings.gemini_allowed_model_list[0]) is True
     assert validator("mai-image-2-6-flash") is True
+    assert validator("mai-image-2-7") is True
     assert validator("not-an-allowed-model") is False
     assert validator(123) is False
+
+    values = runtime_settings.default_values()
+    assert "mai-image-2-7" in values["image_enhancement_allowed_models"]
 
 
 def test_mai_image_2_6_is_the_default_model_and_deployment(monkeypatch):

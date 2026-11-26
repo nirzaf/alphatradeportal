@@ -82,6 +82,7 @@ register_image_provider(
         models=(
             ImageModelDefinition("mai-image-2-5-flash", "MAI Image 2.5 Flash"),
             ImageModelDefinition("mai-image-2-6-flash", "MAI Image 2.6 Flash (Preview)"),
+            ImageModelDefinition("mai-image-2-7", "MAI Image 2.7 (Preview)"),
         ),
         request_interval_seconds=60,
     )
