@@ -22,7 +22,7 @@ from scripts import recovery_release_plan as policy
 pytestmark = pytest.mark.integration
 ROOT = Path(__file__).parents[2]
 OLD_PROBE = runpy.run_path(str(ROOT / "scripts/recovery-forward-probe-058-to-069.py"))
-FALLBACK_SHA = "4a569ae13dcc62598d33495380cbb2d18668b04c"
+FALLBACK_SHA = "b6bd75f6f368a5a873f09c2e834e8486a288c628"
 POSTGRES_IMAGE = (
     "postgres:18.4-alpine@sha256:9a8afca54e7861fd90fab5fdf4c42477a6b1cb7d293595148e674e0a3181de15"
 )
