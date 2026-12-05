@@ -14,7 +14,7 @@
   distinct from verified database/media Recovery Point evidence required for schema or data
   changes.
 
-> **Last code audit:** 2026-10-19. Start at [docs/README.md](docs/README.md) for
+> **Last code audit:** 2026-12-05. Start at [docs/README.md](docs/README.md) for
 > document ownership, authority, historical-snapshot rules, and the required
 > documentation gate.
 
@@ -27,10 +27,14 @@ documented aggregate workflows.
 Pushing to `main` deploys the exact Release-Gate-passed commit to production automatically:
 `.github/workflows/release-gate.yml` runs on the self-hosted `alphatrade-ci` runner;
 `.github/workflows/cd.yml` runs on the self-hosted `alphatrade-prod` runner and calls
-`infra/github-runners/deploy-commit` against the live VPS. Self-hosted CI (`alphatrade-ci`,
-`.github/workflows/ci.yml`) runs two jobs: `Repository checks` (documentation/API
-contract checks, unit/typecheck suites, builds, and Compose validation) and
-`Navigation regression gate` (`bun run test:e2e:navigation`). Release Gate runs
+`infra/github-runners/deploy-commit` against the live VPS. Fast CI
+(`.github/workflows/ci.yml`) stages source on GitHub-hosted infrastructure and
+runs both test jobs on separate GitHub-hosted runners with no token permissions
+or repository secrets. Release Gate and trusted operational tests use
+self-hosted runners, with non-main manual dispatches kept off those runners.
+The fast CI jobs are `Repository checks` (documentation/API contract checks,
+unit/typecheck suites, builds, and Compose validation) and `Navigation
+regression gate` (`bun run test:e2e:navigation`). Release Gate runs
 coverage, PostgreSQL integration, and blocking Playwright E2E; operational
 restore remains manual and warn-only. `navigation-stability.yml` and
 `quarantine.yml` are scheduled, non-blocking signals. `bun run test:ci` remains

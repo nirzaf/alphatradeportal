@@ -14,8 +14,9 @@ function jobBlock(workflow, jobId) {
   const start = workflow.indexOf(`\n  ${jobId}:\n`);
   assert.notEqual(start, -1, `workflow is missing job ${jobId}`);
   const body = workflow.slice(start + 1);
-  const nextJob = body.slice(`  ${jobId}:\n`.length).search(/\n {2}[A-Za-z0-9_-]+:\n/);
-  return nextJob === -1 ? body : body.slice(0, nextJob + 1);
+  const headerLength = `  ${jobId}:\n`.length;
+  const nextJob = body.slice(headerLength).search(/\n {2}[A-Za-z0-9_-]+:\n/);
+  return nextJob === -1 ? body : body.slice(0, headerLength + nextJob);
 }
 
 describe("navigation automation", () => {
@@ -56,9 +57,11 @@ describe("navigation automation", () => {
   it("[NAV-CI-003] makes the pull-request navigation job mandatory and isolated", () => {
     const navigationJob = jobBlock(read(".github/workflows/ci.yml"), "navigation");
     assert.match(navigationJob, /name: Navigation regression gate/);
-    assert.match(navigationJob, /needs: quality/);
-    assert.match(navigationJob, /runs-on: \[self-hosted, linux, alphatrade-ci\]/);
+    assert.match(navigationJob, /needs: \[prepare-source, quality\]/);
+    assert.match(navigationJob, /runs-on: ubuntu-latest/);
+    assert.match(navigationJob, /permissions: \{\}/);
     assert.match(navigationJob, /timeout-minutes: 60/);
+    assert.match(navigationJob, /actions\/download-artifact@v6/);
     assert.match(
       navigationJob,
       /COMPOSE_PROJECT_NAME: alphatrade-ci-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}-\$\{\{ github\.job \}\}/,
@@ -105,6 +108,10 @@ describe("navigation automation", () => {
     const navigationJob = jobBlock(workflow, "navigation-stability");
     assert.match(navigationJob, /name: Cross-browser navigation stability/);
     assert.match(navigationJob, /runs-on: \[self-hosted, linux, alphatrade-ci\]/);
+    assert.match(
+      navigationJob,
+      /if: github\.event_name != 'workflow_dispatch' \|\| github\.ref == 'refs\/heads\/main'/,
+    );
     assert.match(navigationJob, /timeout-minutes: 90/);
     assert.match(
       navigationJob,

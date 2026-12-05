@@ -44,11 +44,13 @@ if (missingScripts.length > 0) {
 }
 
 run(process.execPath, ["--check", "scripts/check-agent.mjs"]);
+run(process.execPath, ["--check", "scripts/check-ci-public-pr-security.mjs"]);
 run(process.execPath, ["--check", "scripts/test-agent-tooling.mjs"]);
 run(process.execPath, ["--check", "scripts/check-ui-feedback.mjs"]);
 run(process.execPath, ["--check", "scripts/check-ui-feedback.test.mjs"]);
 run(process.execPath, ["--check", "scripts/lint-ts.mjs"]);
 run("bun", ["run", "test:agent-tooling"]);
+run(process.execPath, ["scripts/check-ci-public-pr-security.mjs"]);
 run(process.execPath, ["scripts/check-ui-feedback.mjs"]);
 run(process.execPath, ["--test", "scripts/check-ui-feedback.test.mjs"]);
 run("bun", ["run", "test:quality-ratchet"]);

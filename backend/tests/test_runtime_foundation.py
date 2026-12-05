@@ -1100,7 +1100,8 @@ def test_release_workflows_keep_all_blocking_gates_and_quarantine_separate():
         encoding="utf-8"
     )
 
-    assert "pull_request:" in fast_ci
+    assert "pull_request_target:" in fast_ci
+    assert "pull_request:" not in fast_ci
     assert "  push:" not in fast_ci.split("jobs:", 1)[0]
     assert "pull_request:" not in release_gate
     for job in ("quality:", "coverage:", "blocking-e2e:"):

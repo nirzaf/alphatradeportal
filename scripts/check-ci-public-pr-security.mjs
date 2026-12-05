@@ -1,0 +1,85 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const readWorkflow = (name) =>
+  readFileSync(resolve(repositoryRoot, ".github/workflows", name), "utf8");
+const ciWorkflow = readWorkflow("ci.yml");
+const count = (workflow, value) => workflow.split(value).length - 1;
+const jobBlock = (workflow, jobId) => {
+  const start = workflow.indexOf(`\n  ${jobId}:\n`);
+  assert.notEqual(start, -1, `workflow is missing job ${jobId}`);
+  const body = workflow.slice(start + 1);
+  const headerLength = `  ${jobId}:\n`.length;
+  const nextJob = body.slice(headerLength).search(/\n {2}[A-Za-z0-9_-]+:\n/);
+  return nextJob === -1 ? body : body.slice(0, headerLength + nextJob);
+};
+
+assert.match(ciWorkflow, /^  pull_request_target:\n    branches: \[main\]$/m);
+assert.doesNotMatch(ciWorkflow, /^  pull_request:\s*$/m);
+assert.match(ciWorkflow, /^permissions:\n  contents: read$/m);
+assert.equal(count(ciWorkflow, "GITHUB_READ_TOKEN: ${{ github.token }}"), 1);
+assert.doesNotMatch(ciWorkflow, /secrets\./);
+
+const sourceJob = jobBlock(ciWorkflow, "prepare-source");
+assert.match(sourceJob, /runs-on: ubuntu-latest/);
+assert.match(sourceJob, /permissions:\n      contents: read/);
+assert.match(sourceJob, /uses: actions\/checkout@v6/);
+assert.match(sourceJob, /format\('refs\/pull\/\{0\}\/head', github\.event\.pull_request\.number\)/);
+assert.match(sourceJob, /persist-credentials: false/);
+assert.match(sourceJob, /actions\/upload-artifact@v6/);
+assert.match(sourceJob, /retention-days: 1/);
+assert.match(sourceJob, /test "\$\(git rev-parse HEAD\)" = "\$expected_sha"/);
+assert.match(sourceJob, /git cat-file -e "\$\{fixture_sha\}\^\{commit\}"/);
+assert.match(sourceJob, /unset GITHUB_READ_TOKEN/);
+assert.doesNotMatch(sourceJob, /uses: \.\/\.github\/|bun run|pytest|npm test/);
+assert.doesNotMatch(sourceJob, /actions\/checkout@v6[\s\S]*?persist-credentials: true/);
+
+for (const jobName of ["quality", "navigation"]) {
+  const job = jobBlock(ciWorkflow, jobName);
+  assert.match(job, /runs-on: ubuntu-latest/);
+  assert.match(job, /permissions: \{\}/);
+  assert.match(job, /actions\/download-artifact@v6/);
+  assert.match(job, /tar -xzf "\$RUNNER_TEMP\/ci-source\/ci-source\.tar\.gz"/);
+  assert.match(job, /test "\$\(git rev-parse HEAD\)" = "\$EXPECTED_SOURCE_SHA"/);
+  assert.doesNotMatch(job, /github\.token|GITHUB_READ_TOKEN|secrets\.|self-hosted/);
+}
+
+assert.doesNotMatch(ciWorkflow, /runs-on: \[self-hosted/);
+
+const mainDispatchGuard =
+  "if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'";
+for (const [workflowName, jobs] of [
+  ["release-gate.yml", 3],
+  ["quarantine.yml", 1],
+  ["navigation-stability.yml", 1],
+]) {
+  const workflow = readWorkflow(workflowName);
+  assert.equal(
+    count(workflow, mainDispatchGuard),
+    jobs,
+    `${workflowName} must keep non-main manual dispatches off persistent CI runners`,
+  );
+}
+
+const cdWorkflow = readWorkflow("cd.yml");
+assert.match(
+  cdWorkflow,
+  /github\.event_name == 'workflow_dispatch' &&\s+github\.ref == 'refs\/heads\/main'/,
+  "manual production deployment must not schedule on a non-main workflow definition",
+);
+
+const incidentWorkflow = readWorkflow("incident-remediation.yml");
+assert.match(
+  incidentWorkflow,
+  /github\.event\.repository\.private == true/,
+  "the incident bridge must remain disabled for public issue intake",
+);
+
+const dependabot = readFileSync(resolve(repositoryRoot, ".github/dependabot.yml"), "utf8");
+assert.match(dependabot, /package-ecosystem: "bun"/);
+assert.doesNotMatch(dependabot, /package-ecosystem: "npm"/);
+
+console.log("Public pull-request CI runner boundary checks passed.");

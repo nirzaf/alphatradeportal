@@ -1,7 +1,7 @@
 version: 2
 updates:
   # Bun owns the whole workspace and its single root lockfile.
-  - package-ecosystem: "npm"
+  - package-ecosystem: "bun"
     directory: "/"
     schedule:
       interval: "weekly"

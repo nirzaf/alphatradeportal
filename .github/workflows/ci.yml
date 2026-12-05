@@ -1,12 +1,13 @@
 name: CI
 
 on:
-  pull_request:
+  # The trusted base workflow stages source; tokenless test jobs run on hosted VMs.
+  pull_request_target:
     branches: [main]
   workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -16,10 +17,60 @@ env:
   PIP_CACHE_DIR: /home/runner/.cache/pip
 
 jobs:
+  prepare-source:
+    name: Prepare test source
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      source_sha: ${{ steps.verify.outputs.source_sha }}
+    steps:
+      - name: Fetch source without persisting credentials
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event_name == 'pull_request_target' && format('refs/pull/{0}/head', github.event.pull_request.number) || github.sha }}
+          fetch-depth: 1
+          token: ${{ github.token }}
+          persist-credentials: false
+      - name: Verify source identity and fetch pinned test fixture
+        id: verify
+        env:
+          GITHUB_READ_TOKEN: ${{ github.token }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          expected_sha="$GITHUB_SHA"
+          if [ "$GITHUB_EVENT_NAME" = pull_request_target ]; then
+            expected_sha="$PR_HEAD_SHA"
+          fi
+          test "$(git rev-parse HEAD)" = "$expected_sha"
+          fixture_sha="$(cat backend/tests/recovery_073_fallback.sha)"
+          [[ "$fixture_sha" =~ ^[0-9a-f]{40}$ ]]
+          if ! git cat-file -e "${fixture_sha}^{commit}" 2>/dev/null; then
+            remote_url="https://github.com/${GITHUB_REPOSITORY}.git"
+            auth_header="$(printf 'x-access-token:%s' "$GITHUB_READ_TOKEN" | base64 | tr -d '\n')"
+            git -c "http.extraheader=AUTHORIZATION: basic $auth_header" fetch --no-tags --depth=1 "$remote_url" "$fixture_sha"
+            unset auth_header
+          fi
+          unset GITHUB_READ_TOKEN
+          git cat-file -e "${fixture_sha}^{commit}"
+          printf 'source_sha=%s\n' "$expected_sha" >> "$GITHUB_OUTPUT"
+      - name: Archive source and verified Git objects
+        run: tar -czf "$RUNNER_TEMP/ci-source.tar.gz" -C "$GITHUB_WORKSPACE" .
+      - name: Upload source archive
+        uses: actions/upload-artifact@v6
+        with:
+          name: ci-source-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ci-source.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
   quality:
     name: Repository checks
-    runs-on: [self-hosted, linux, alphatrade-ci]
+    needs: prepare-source
+    runs-on: ubuntu-latest
     timeout-minutes: 45
+    permissions: {}
     env:
       COMPOSE_PROJECT_NAME: alphatrade-ci-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
     steps:
@@ -29,22 +80,18 @@ jobs:
             git reset --hard HEAD
             git clean -ffdx -e .runner-cache/
           fi
-      - name: Fetch exact source commit
+      - name: Download staged source
+        uses: actions/download-artifact@v6
+        with:
+          name: ci-source-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ci-source
+      - name: Extract and verify exact source commit
+        env:
+          EXPECTED_SOURCE_SHA: ${{ needs.prepare-source.outputs.source_sha }}
         run: |
-          if [ ! -d .git ]; then
-            git init
-            git remote add origin "https://github.com/${{ github.repository }}.git"
-          else
-            git remote set-url origin "https://github.com/${{ github.repository }}.git"
-          fi
-          git fetch --no-tags --depth=1 "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "${GITHUB_SHA}"
-          git checkout --detach "${GITHUB_SHA}"
-          test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
+          tar -xzf "$RUNNER_TEMP/ci-source/ci-source.tar.gz" -C "$GITHUB_WORKSPACE"
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_SHA"
           fixture_sha="$(cat backend/tests/recovery_073_fallback.sha)"
-          [[ "$fixture_sha" =~ ^[0-9a-f]{40}$ ]]
-          if ! git cat-file -e "${fixture_sha}^{commit}" 2>/dev/null; then
-            git fetch --no-tags --depth=1 "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "$fixture_sha"
-          fi
           git cat-file -e "${fixture_sha}^{commit}"
       - name: Set up repository runtime
         uses: ./.github/actions/setup-repository-runtime
@@ -52,12 +99,6 @@ jobs:
         run: |
           python --version
           node --version
-      - name: Protect the active CI Docker workload from scheduled cleanup
-        run: |
-          docker run -d --pull=missing \
-            --name "${COMPOSE_PROJECT_NAME}-maintenance-lock" \
-            --label com.alphatrade.ci.lock=true \
-            alpine:3.21 sh -c 'while :; do sleep 60; done'
       - name: Create isolated Python environment
         run: |
           python -m venv .runner-cache/ci-venv
@@ -128,9 +169,10 @@ jobs:
 
   navigation:
     name: Navigation regression gate
-    needs: quality
-    runs-on: [self-hosted, linux, alphatrade-ci]
+    needs: [prepare-source, quality]
+    runs-on: ubuntu-latest
     timeout-minutes: 60
+    permissions: {}
     env:
       COMPOSE_PROJECT_NAME: alphatrade-ci-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
     steps:
@@ -140,29 +182,23 @@ jobs:
             git reset --hard HEAD
             git clean -ffdx -e .runner-cache/
           fi
-      - name: Fetch exact source commit
+      - name: Download staged source
+        uses: actions/download-artifact@v6
+        with:
+          name: ci-source-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ci-source
+      - name: Extract and verify exact source commit
+        env:
+          EXPECTED_SOURCE_SHA: ${{ needs.prepare-source.outputs.source_sha }}
         run: |
-          if [ ! -d .git ]; then
-            git init
-            git remote add origin "https://github.com/${{ github.repository }}.git"
-          else
-            git remote set-url origin "https://github.com/${{ github.repository }}.git"
-          fi
-          git fetch --no-tags --depth=1 "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "${GITHUB_SHA}"
-          git checkout --detach "${GITHUB_SHA}"
-          test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
+          tar -xzf "$RUNNER_TEMP/ci-source/ci-source.tar.gz" -C "$GITHUB_WORKSPACE"
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_SHA"
       - name: Set up repository runtime
         uses: ./.github/actions/setup-repository-runtime
       - name: Verify runner Docker toolchain
         run: |
           node --version
           docker compose version
-      - name: Protect the active CI Docker workload from scheduled cleanup
-        run: |
-          docker run -d --pull=missing \
-            --name "${COMPOSE_PROJECT_NAME}-maintenance-lock" \
-            --label com.alphatrade.ci.lock=true \
-            alpine:3.21 sh -c 'while :; do sleep 60; done'
       - name: Run navigation regression gate
         run: bun run test:e2e:navigation
       - name: Upload navigation artifacts
