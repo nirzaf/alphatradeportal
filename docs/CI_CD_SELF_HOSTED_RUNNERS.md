@@ -7,22 +7,24 @@ and gate ownership are owned by
 by [Deployment](./DEPLOYMENT.md).
 
 > **Status:** Current runner trust and release reference
-> **Last code audit:** 2026-09-03
+> **Last code audit:** 2026-12-05
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Release procedure:** [Production deployment runbook](./DEPLOYMENT.md)
 
-GitHub Actions self-hosted runners are the active automatic CI/CD provider.
-This guide is authoritative for the source-controlled runner model in
-[`infra/github-runners`](../infra/github-runners/) and its two workflows.
+GitHub Actions uses GitHub-hosted runners for pull-request CI and self-hosted
+runners for trusted release and production operations. This guide is authoritative
+for the source-controlled runner topology in
+[`infra/github-runners`](../infra/github-runners/).
 Registration state, runner version, online status, and host credentials must be
 verified in GitHub and on the runner host.
 
 ## Runner separation
 
-| Runner     | Exact labels                        | Purpose                                                                                                  | Production capability                                                   |
-| ---------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| CI         | `self-hosted,linux,alphatrade-ci`   | Fast PR checks plus required Release Gate quality, coverage, integration-evidence, and blocking E2E jobs | Release-gate execution only                                             |
-| Production | `self-hosted,linux,alphatrade-prod` | Deployment of one successful Release Gate push SHA                                                       | Root SSH deployment through read-only-mounted key and known-hosts files |
+| Runner     | Exact labels                        | Purpose                                                                                                   | Production capability                                                   |
+| ---------- | ----------------------------------- | --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| Fast CI    | `ubuntu-latest`                     | Pull-request and manual checks; source staging is read-only and test jobs have no token permissions       | None                                                                    |
+| CI         | `self-hosted,linux,alphatrade-ci`   | Release Gate and trusted scheduled/main-branch manual checks                                              | Release-gate execution only                                             |
+| Production | `self-hosted,linux,alphatrade-prod` | Deployment of one successful Release Gate push SHA and separately authorized incident evidence collection | Root SSH deployment through read-only-mounted key and known-hosts files |
 
 The production key file is mounted read-only inside the runner container. The
 credential itself is not read-only: it authorizes root-level deployment on the
@@ -50,9 +52,8 @@ The source-controlled runner Compose file requires:
 - GitHub Actions runner version 2.327.1 or newer (required by Node 24-based
   JavaScript actions);
 - the source-controlled Node.js 26.13.0 runner runtime;
-- the source-controlled pnpm 12.1.0 runtime. Workflows install pinned
-  Corepack 0.36.0, then verify pnpm against the repository `packageManager`
-  field before use;
+- the source-controlled Bun version pinned by the root `packageManager` field
+  (currently 1.4.5), installed and verified by the repository runtime action;
 - matching runner and Node architecture build arguments (`x64` by default;
   use `RUNNER_ARCH=arm64 NODE_ARCH=arm64` on ARM64 runner hosts);
 - short-lived CI and production registration tokens;
@@ -92,13 +93,13 @@ capacity change; it is operational state, not a source-controlled guarantee.
 
 ## Dependency download caches
 
-The CI runner persists only the pnpm content-addressed store and the pip
+The CI runner persists only the Bun package download cache and the pip
 download cache in dedicated named volumes. Workspaces, `node_modules`, Docker
 credentials, and production files are never mounted into these caches. CI and
 Release Gate installs use `--prefer-offline`, so a cache hit avoids repeated
 downloads while a miss still resolves from the lockfile and requirements. The
-workflows pass the mounted pnpm store explicitly as
-`/home/runner/.local/share/pnpm/store`, so the cache cannot be bypassed by a
+workflows pass the mounted Bun cache explicitly as
+`/home/runner/.bun/install/cache`, so the cache cannot be bypassed by a
 runner-image default-path change.
 
 Playwright keeps every stateful desktop project at one worker. When a single
@@ -109,31 +110,36 @@ global worker limit rises to two. Selecting multiple engines, or running the
 navigation suite, keeps the global limit at one so the stateful suites continue to
 share the test database serially.
 
-Developer workspaces use one pnpm virtual store for this monorepo with isolated
-linking: all workspace packages share `node_modules/.pnpm`, while each package
-retains safe dependency symlinks. The machine-level content-addressed store is
-also reused across projects. A literal global virtual store is not enabled
-because TypeScript/Vite bundler resolution can require package-local transitive
-links; no job shares mutable `node_modules` directories across checkouts.
-The volumes may be removed deliberately during runner maintenance when the
-host needs storage reclamation; they are disposable acceleration only and are
-not a source of build correctness.
+Developer workspaces use the root `bun.lock` and Bun's workspace install
+behavior. No job shares mutable `node_modules` directories across checkouts.
+The package-download volumes may be removed deliberately during runner
+maintenance when the host needs storage reclamation; they are disposable
+acceleration only and are not a source of build correctness.
 
 ## CI workflow
 
-[`ci.yml`](../.github/workflows/ci.yml) runs on pull requests to `main`, with a
-manual dispatch option. Pushes to `main` are owned by the Release Gate so the
-fast checks are not repeated on the release critical path.
+[`ci.yml`](../.github/workflows/ci.yml) uses `pull_request_target` for pull
+requests to `main`, with a manual dispatch option. A trusted `prepare-source`
+job stages the exact source and required Git fixture on `ubuntu-latest` with a
+read-only token and no persisted checkout credentials. It does not execute
+repository code. The `Repository checks` and `Navigation regression gate` jobs
+download that archive and run it on separate GitHub-hosted runners with
+`permissions: {}`. This applies to both PRs and manual dispatches. Pushes to
+`main` are owned by Release Gate so fast checks are not repeated on the release
+critical path.
 
-The runner-trust facts are the job set and the source-identity rule: the jobs
-are `Repository checks` (45-minute timeout) and `Navigation regression gate`
-(60-minute timeout, `needs: quality`), both on
-`[self-hosted, linux, alphatrade-ci]`. Each cleans the workspace, fetches the
-exact `GITHUB_SHA`, checks it out detached, and fails before running tests
-if `HEAD` does not match that SHA. Repository checks and Release Gate coverage
-also fetch the exact commit named in `backend/tests/recovery_073_fallback.sha`
-when their shallow checkout does not already contain that recovery-test fixture;
-they do not check it out. Every job in the separate `Release Gate`
+The runner-trust facts are the job set and source-identity rule: the jobs are
+`Repository checks` (45-minute timeout) and `Navigation regression gate`
+(60-minute timeout, `needs: quality`). The source job checks out the PR head
+through the advertised `refs/pull/<number>/head` ref, verifies its exact SHA,
+and fetches the pinned recovery-test commit if needed. It uploads a source
+archive with Git objects; checkout credentials are not persisted. No repository
+code or local action is run while the read-only token is available. Both test
+jobs run on `ubuntu-latest` with `permissions: {}` and verify the extracted
+archive's source SHA before executing it. No CI job uses a persistent runner.
+Repository checks and Release Gate coverage also fetch the exact commit named in
+`backend/tests/recovery_073_fallback.sha` when their shallow checkout does not
+already contain that recovery-test fixture; they do not check it out. Every job in the separate `Release Gate`
 enforces the same source-identity check, and the full gate pins `origin/main`
 to the checked-out commit's first parent so changed-line coverage compares the
 candidate with its actual base without checking out or testing that revision.
@@ -146,23 +152,20 @@ operational restore drill remains manual and warn-only.
 
 ## Docker dependency-install contract
 
-The self-hosted runner must build dependencies in the relevant image layer and
+The runner and images must build dependencies in the relevant image layer and
 reuse them at container startup; `test-e2e` must never run a second
-`pnpm install` after the image starts. The full rationale — the Alpine
-`better-sqlite3` lifecycle failure, script-free frozen installs for
-PostgreSQL-backed auth and static frontend images, and pnpm 12's
-`verify-deps-before-run` auto-install being disabled after that explicit frozen
-install — is owned by
+`bun install` after the image starts. Auth and E2E images use a frozen
+`bun.lock` install with lifecycle scripts disabled where they are not needed.
+The exact image behavior is owned by
 [GITHUB_CI_CD_OPERATIONS.md](./GITHUB_CI_CD_OPERATIONS.md) §Dependency
-installation guard. A pnpm version update alone is not a diagnosis; read the
-failed step output to distinguish resolver, lifecycle, network, and runner
-architecture failures.
+installation guard. Read the failed step output to distinguish resolver,
+lifecycle, network, and runner architecture failures.
 
-`pnpm run check:compose` fails if the E2E command contains a runtime dependency
+`bun run check:compose` fails if the E2E command contains a runtime dependency
 installation. Before changing dependency or Docker configuration, run:
 
 ```bash
-pnpm run check:compose
+bun run check:compose
 docker build --target runtime -f auth-service/Dockerfile .
 docker build --target apps-build -f nginx/Dockerfile .
 docker build -f e2e/Dockerfile .
@@ -173,7 +176,7 @@ docker build -f e2e/Dockerfile .
 Before pushing a production candidate:
 
 ```bash
-pnpm run test:ci
+bun run test:ci
 ```
 
 This runs documentation validation, builds, coverage, PostgreSQL integration,
@@ -184,7 +187,7 @@ include the restore drill. Run that separately
 for migration, database, backup, or restore changes:
 
 ```bash
-pnpm run test:operational
+bun run test:operational
 ```
 
 The source-controlled `Release Gate` workflow runs on pushes to `main` and
@@ -195,7 +198,7 @@ archiving the reports. Docker-backed jobs use
 isolated Compose project names, and every blocking check must succeed.
 Production CD still waits for the successful push-triggered workflow. Browser
 E2E is also the documented local pre-release check; the local command is
-`pnpm run test:e2e:blocking`.
+`bun run test:e2e:blocking`.
 
 The coverage job runs backend integration coverage on its Compose service
 network and copies the measured coverage and JUnit reports back with `docker cp`;
@@ -218,8 +221,9 @@ The separate
 [`navigation-stability.yml`](../.github/workflows/navigation-stability.yml)
 workflow is scheduled daily at 02:17 UTC or manually dispatched, runs
 `Cross-browser navigation stability` on `[self-hosted, linux, alphatrade-ci]`
-with a 90-minute timeout, and executes
-`pnpm run test:e2e:navigation:cross-browser` (Chromium, Firefox, and WebKit
+with a 90-minute timeout for scheduled and main-branch manual runs. Non-main
+manual dispatches are skipped before runner assignment. It executes
+`bun run test:e2e:navigation:cross-browser` (Chromium, Firefox, and WebKit
 with two retries). It is a stability signal for the URL-authoritative
 navigation contract and is not a Release Gate job, so it cannot authorize
 production deployment.
@@ -298,6 +302,10 @@ automate this evidence.
 - Protect GitHub `production` with the required environment policy.
 - Keep workflow permissions at `contents: read` unless a reviewed change needs
   more.
+- Never execute public or otherwise untrusted pull-request code on a persistent
+  self-hosted runner. Keep CI source staging separate from code execution, and
+  run PR code only on ephemeral GitHub-hosted runners without token permissions
+  or repository secrets.
 - Keep production key and `known_hosts` mounts read-only and host files
   permission-restricted.
 - Review the SSH server-side authorization separately; a read-only mount does
@@ -307,9 +315,11 @@ automate this evidence.
 - Never mount the VPS Docker socket or `/opt/ckc/.env` into either runner.
 - Do not use global Docker cleanup on the shared production VPS.
 
-Each Docker-backed CI job sets a unique `alphatrade-ci-<run>-<job>` Compose
-project and keeps a labeled workload sentinel running while Docker-backed work
-is active. The always-run teardown calls `scripts/cleanup-ci-run.sh`, which
+Each Docker-backed job on the dedicated `ci-dind` daemon sets a unique
+`alphatrade-ci-<run>-<job>` Compose project and keeps a labeled workload
+sentinel running while Docker-backed work is active. Ephemeral hosted CI jobs
+use isolated runner Docker engines outside that daemon's scheduled cleanup. The
+always-run teardown calls `scripts/cleanup-ci-run.sh`, which
 removes only that job's test stack, volumes, sentinel, and Compose-labeled
 images. It never prunes the shared daemon cache; this prevents one concurrent
 job from deleting another job's layers. The host's daily
@@ -333,8 +343,10 @@ The application images are built on the production host from the exact staged
 commit and fully pinned inputs: every Dockerfile `FROM` and pulled Compose image
 names an `@sha256` digest, and the backend installs only the hashed
 `backend/requirements.txt` lock with `--require-hashes`. Building on a separate
-host and deploying by digest waits on moving CI off the production host, because
-today's only other Docker daemon also runs Dependabot pull-request code.
+host and deploying by digest remains a separate release architecture change.
+The dedicated `ci-dind` daemon serves trusted Release Gate and scheduled/main-
+branch manual jobs; public pull-request Docker checks run on GitHub-hosted
+runners.
 
 RustFS is
 pinned by repository digest to the healthy `1.0.0-beta.12` production identity
@@ -345,10 +357,11 @@ use one matching immutable digest.
 
 ## Verification checklist
 
-- Self-hosted CI and production runners execute the active release path.
+- GitHub-hosted CI executes pull-request and all manual fast-CI jobs; self-hosted
+  CI and production runners execute only trusted release/operational paths.
 - GitHub Release Gate and Production CD use the `alphatrade-ci` and
   `alphatrade-prod` runners.
-- A pull request runs CI and cannot start production CD.
+- A pull request runs on GitHub-hosted runners and cannot start production CD.
 - A failed `main` Release Gate cannot start deployment.
 - A successful `main` push deploys the verified `GITHUB_SHA` exactly.
 - `/opt/ckc/.deployed-commit` equals that SHA after successful gates.

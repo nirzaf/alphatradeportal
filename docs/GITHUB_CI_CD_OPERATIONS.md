@@ -5,8 +5,8 @@ which gate owns which release decision. Runner trust, images, labels, and caches
 are owned by [Self-hosted runners](./CI_CD_SELF_HOSTED_RUNNERS.md), and the
 release, verification, and rollback procedure by [Deployment](./DEPLOYMENT.md).
 
-> **Status:** Current GitHub self-hosted release-operations guide
-> **Last code audit:** 2026-09-03
+> **Status:** Current GitHub release-operations guide
+> **Last code audit:** 2026-12-05
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Canonical release procedure:** [Production deployment runbook](./DEPLOYMENT.md)
 
@@ -16,49 +16,90 @@ runbook's staging, health, rollback, backup, or recovery commands.
 
 ## Provider ownership
 
-Automatic CI/CD is currently owned by the GitHub self-hosted workflows. The
-workflows run on the `alphatrade-ci` and `alphatrade-prod` runners and deploy
-only the exact successful `main` push SHA.
+GitHub-hosted runners execute pull-request and manual CI. A read-only
+`prepare-source` job stages the exact commit and pinned Git fixture without
+executing repository code. Test jobs run that archive with
+`permissions: {}`. Persistent self-hosted runners execute trusted Release Gate,
+scheduled/main-branch test, production deployment, and separately authorized
+incident-evidence jobs. CD deploys only an exact successful `main` push SHA.
+
+## Public repository readiness
+
+This source change prepares the runner boundary; it does not change repository
+visibility or remote GitHub settings. Before making the repository public:
+
+- Keep public pull-request CI on `ubuntu-latest`. Only the source-staging job
+  has `contents: read`; it checks out the advertised PR ref without persisting
+  credentials, fetches the pinned recovery fixture if required, verifies the
+  exact SHA, and archives the source. It executes no repository code. Both test
+  jobs use that archive with `permissions: {}` and no repository secrets. Never
+  run public PR code on persistent runners or while a token is available.
+- Keep self-hosted manual jobs restricted to `main`; the fast CI workflow uses
+  GitHub-hosted runners for PRs and manual dispatches. Production CD rejects
+  manual dispatches from non-main refs before scheduling its production runner.
+- In GitHub Actions policy, explicitly allow `pull_request_target` for the
+  public repository after reviewing the base-branch workflow. GitHub's default
+  policy blocks this event for public repositories unless an applicable policy
+  allows it. Do not replace it with an untrusted `pull_request` workflow that
+  can select persistent runners.
+- Verify main-branch rules externally: require review and both current PR CI
+  jobs, block force pushes and deletion, and restrict bypass. The Release Gate
+  runs after a push to `main`, then successful qualification can deploy through
+  Production CD; it is not a pre-merge status check in the current design.
+- Run current-working-tree and full-history secret scans. Review every finding;
+  rotate and remove any real credential before publication. Review tracked
+  audit archives and spreadsheets for private operational or customer data.
+- Review infrastructure identifiers in tracked workflow files. The CD workflow
+  currently embeds the production deployment host; decide whether that network
+  detail is acceptable to publish or should move to protected GitHub environment
+  configuration. A source edit would not remove older copies from Git history.
+- The incident-evidence workflow deliberately requires a private repository.
+  Making this repository public disables its issue-triggered production
+  collector. Move incident intake to a private approved channel before changing
+  visibility; do not weaken its privacy guard.
+
+Remote visibility, Actions event policy, branch rules, and artifact approval
+remain owner-operated GitHub settings. They are not changed by this local
+preparation.
 
 ## Workflow inventory
 
 ### Dependency updates
 
 Dependabot uses [`.github/dependabot.yml`](../.github/dependabot.yml) with the
-`npm` ecosystem at `/` to resolve the complete pnpm workspace and its root
-`pnpm-lock.yaml`. Version-update checks run weekly, with at most five open
+`bun` ecosystem at `/` to resolve the complete Bun workspace and its root
+`bun.lock`. Version-update checks run weekly, with at most five open
 version-update pull requests; security updates retain GitHub's separate limits.
-Do not add a workspace-local npm lockfile: it selects npm instead of pnpm,
-cannot resolve `workspace:*`, and reports obsolete dependency versions. The
-existing `.gitignore` excludes `package-lock.json`; all builds and CI installs
-use the frozen root pnpm lockfile. Dependency updates require the ordinary
-checks and release authorization; Dependabot does not merge or deploy them.
+Do not add a workspace-local package-manager lockfile: all builds and CI
+installs use the frozen root Bun lockfile. Dependency updates require the
+ordinary checks and release authorization; Dependabot does not merge or deploy
+them.
 
 The `pip` ecosystem at `/backend` maintains the Python locks:
 `requirements.in` and `requirements-test.in` hold the top-level ranges, and
 `requirements.txt` and `requirements-test.txt` are universal, hashed
 `uv pip compile` locks that every image and CI install consumes with
 `--require-hashes`. After editing an input, regenerate both locks with
-`pnpm run lock:py`. The `docker` and `docker-compose` ecosystems refresh the
+`bun run lock:py`. The `docker` and `docker-compose` ecosystems refresh the
 digest-pinned base and service images, each grouped into one pull request.
-`pnpm run check:compose` fails if a pulled image loses its `@sha256` digest or
+`bun run check:compose` fails if a pulled image loses its `@sha256` digest or
 one tag is pinned to two digests, for example when only one ecosystem's pull
 request has moved `nginx:1.27.4-alpine`.
 
 ### Application workflows
 
-All six workflows live in [`.github/workflows/`](../.github/workflows). Both CI
-and Release Gate run on self-hosted runners; only the incident-authorization
-job uses a GitHub-hosted runner.
+All six workflows live in [`.github/workflows/`](../.github/workflows). Public
+pull-request checks use GitHub-hosted runners. Release Gate and production
+operations use self-hosted runners only for trusted events and approved refs.
 
-| Workflow file                                                               | `name:`                        | Trigger                                                                  | Runner                                                   | Release role                                                                  |
-| --------------------------------------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------ | -------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| [`ci.yml`](../.github/workflows/ci.yml)                                     | `CI`                           | `pull_request` → `main`; `workflow_dispatch`                             | `alphatrade-ci`                                          | Fast PR gate: `Repository checks` then `Navigation regression gate`           |
-| [`release-gate.yml`](../.github/workflows/release-gate.yml)                 | `Release Gate`                 | `push` → `main`; `workflow_dispatch`                                     | `alphatrade-ci`                                          | Blocking quality, coverage, integration-evidence, and blocking-e2e jobs       |
-| [`cd.yml`](../.github/workflows/cd.yml)                                     | `Production CD`                | `workflow_run` on `Release Gate`; `workflow_dispatch` with `release_sha` | `alphatrade-prod`                                        | Exact-SHA staged production deployment                                        |
-| [`quarantine.yml`](../.github/workflows/quarantine.yml)                     | `Quarantine E2E`               | `schedule` 02:17 UTC; `workflow_dispatch`                                | `alphatrade-ci`                                          | Warn-only quarantined Playwright; cannot authorize deployment                 |
-| [`navigation-stability.yml`](../.github/workflows/navigation-stability.yml) | `Navigation Stability`         | `schedule` 02:17 UTC; `workflow_dispatch`                                | `alphatrade-ci`                                          | Cross-browser navigation stability signal; cannot authorize deployment        |
-| [`incident-remediation.yml`](../.github/workflows/incident-remediation.yml) | `Production Incident Evidence` | `issues` opened/reopened by the monitoring bot                           | `ubuntu-latest` (authorize), `alphatrade-prod` (collect) | Sanitized incident evidence bridge; see [AWS monitoring](./AWS_MONITORING.md) |
+| Workflow file                                                               | `name:`                        | Trigger                                                                            | Runner                                                          | Release role                                                                  |
+| --------------------------------------------------------------------------- | ------------------------------ | ---------------------------------------------------------------------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| [`ci.yml`](../.github/workflows/ci.yml)                                     | `CI`                           | `pull_request_target` → `main`; `workflow_dispatch`                                | `ubuntu-latest` (read-only source staging; tokenless test jobs) | Fast PR gate: `Repository checks` then `Navigation regression gate`           |
+| [`release-gate.yml`](../.github/workflows/release-gate.yml)                 | `Release Gate`                 | `push` → `main`; `workflow_dispatch` on `main` only                                | `alphatrade-ci`                                                 | Blocking quality, coverage, integration-evidence, and blocking-e2e jobs       |
+| [`cd.yml`](../.github/workflows/cd.yml)                                     | `Production CD`                | `workflow_run` on `Release Gate`; `workflow_dispatch` with `release_sha` on `main` | `alphatrade-prod`                                               | Exact-SHA staged production deployment                                        |
+| [`quarantine.yml`](../.github/workflows/quarantine.yml)                     | `Quarantine E2E`               | `schedule` 02:17 UTC; `workflow_dispatch` on `main` only                           | `alphatrade-ci`                                                 | Warn-only quarantined Playwright; cannot authorize deployment                 |
+| [`navigation-stability.yml`](../.github/workflows/navigation-stability.yml) | `Navigation Stability`         | `schedule` 02:17 UTC; `workflow_dispatch` on `main` only                           | `alphatrade-ci`                                                 | Cross-browser navigation stability signal; cannot authorize deployment        |
+| [`incident-remediation.yml`](../.github/workflows/incident-remediation.yml) | `Production Incident Evidence` | `issues` opened/reopened by the monitoring bot                                     | `ubuntu-latest` (authorize), `alphatrade-prod` (collect)        | Sanitized incident evidence bridge; see [AWS monitoring](./AWS_MONITORING.md) |
 
 ## Release model
 
@@ -79,12 +120,12 @@ Pull-request CI never deploys. The runner trust boundary is documented separatel
 
 ## Gate ownership
 
-| Layer                                     | What it proves                                                                                                                          | What it does not prove                                                                              |
-| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| Fast GitHub CI                            | Pull-request unit tests/typechecks, docs/API contract, builds, Compose configuration, and the `@navigation` Playwright regression suite | Docker-backed coverage, PostgreSQL integration, blocking browser E2E, restore drill, live providers |
-| `Release Gate` / local `pnpm run test:ci` | Push-to-main documentation, API contract, build, coverage, PostgreSQL integration, and blocking Playwright E2E in blocking jobs         | Production state and restore drill                                                                  |
-| Local `pnpm run test:operational`         | Isolated PostgreSQL dump/restore and current migration head; test RustFS/reference checks when Docker is available                      | Production backup, Neon, SharePoint credentials, provider recovery                                  |
-| Production CD                             | Exact-source validation, staged build, activation, migration/startup, and bounded health gates                                          | Automatic database backup/downgrade, worker progress, complete business smoke test                  |
+| Layer                                    | What it proves                                                                                                                          | What it does not prove                                                                              |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Fast GitHub CI                           | Pull-request unit tests/typechecks, docs/API contract, builds, Compose configuration, and the `@navigation` Playwright regression suite | Docker-backed coverage, PostgreSQL integration, blocking browser E2E, restore drill, live providers |
+| `Release Gate` / local `bun run test:ci` | Push-to-main documentation, API contract, build, coverage, PostgreSQL integration, and blocking Playwright E2E in blocking jobs         | Production state and restore drill                                                                  |
+| Local `bun run test:operational`         | Isolated PostgreSQL dump/restore and current migration head; test RustFS/reference checks when Docker is available                      | Production backup, Neon, SharePoint credentials, provider recovery                                  |
+| Production CD                            | Exact-source validation, staged build, activation, migration/startup, and bounded health gates                                          | Automatic database backup/downgrade, worker progress, complete business smoke test                  |
 
 The coverage job runs the complete backend and auth PostgreSQL integration
 cohorts while collecting coverage. Backend tests run on the Compose service
@@ -102,34 +143,38 @@ and evidence boundary.
 The release gate is mandatory before pushing a production candidate:
 
 ```bash
-pnpm run test:ci
+bun run test:ci
 ```
 
 Run the operational drill separately when database, migration, backup, or
 restore behavior changes:
 
 ```bash
-pnpm run test:operational
+bun run test:operational
 ```
 
 ## Fast CI workflow
 
-`CI` runs on pull requests to `main` and can be manually dispatched on
-`[self-hosted, linux, alphatrade-ci]`. It cleans its workspace,
-fetches only the event SHA, checks it out detached, and verifies
-`HEAD == GITHUB_SHA` before checks run. The separate Release Gate applies the
-same source-identity rule. For changed-line coverage, it points `origin/main`
-at the verified candidate's first parent while keeping the worktree on the
-candidate SHA.
+`CI` uses `pull_request_target` for pull requests to `main`. Its `prepare-source`
+job uses `contents: read` to check out the advertised PR-head ref, fetch the
+required recovery fixture, verify the exact source SHA, and upload a short-lived
+source archive. Checkout credentials are not persisted; this job executes no
+repository code. The `Repository checks` and `Navigation regression gate` jobs
+run on `ubuntu-latest` with `permissions: {}` for PRs and manual dispatches.
+They download the archive, verify the same exact SHA, and then execute it. No
+CI test code receives a repository token or secret. The separate Release Gate
+applies the same source-identity rule. For changed-line coverage, it points
+`origin/main` at the verified candidate's first parent while keeping the
+worktree on the candidate SHA.
 
-The fast workflow runs two jobs on `[self-hosted, linux, alphatrade-ci]`:
+The fast workflow runs both jobs on GitHub-hosted runners:
 
-- `Repository checks` — `pnpm run check:phase` for the repository-owned agent
+- `Repository checks` — `bun run check:phase` for the repository-owned agent
   quality gate; backend non-integration tests; shared, Buyer, Admin, Super
-  Admin, and auth-service checks; `pnpm run check:docs` and
-  `pnpm run check:api-contract`; all application builds; and test and
+  Admin, and auth-service checks; `bun run check:docs` and
+  `bun run check:api-contract`; all application builds; and test and
   production Compose configuration validation.
-- `Navigation regression gate` (`needs: quality`) — `pnpm run test:e2e:navigation`,
+- `Navigation regression gate` (`needs: quality`) — `bun run test:e2e:navigation`,
   the `@navigation` Playwright suite against `e2e/navigation-regressions.spec.ts`
   on Chromium with `failOnFlakyTests`, so a pass on retry still fails.
 
@@ -144,7 +189,7 @@ and is warn-only. Cross-browser navigation stability runs from
 job. The operational restore drill is manual and cannot
 authorize deployment.
 
-The Release Gate quality job runs the same `pnpm run check:phase` command before
+The Release Gate quality job runs the same `bun run check:phase` command before
 its documentation, contract, and build checks. This keeps toolchain failures
 visible on pull requests and on the exact SHA that can trigger production CD;
 the gate does not rely on a developer's global ESLint, Ruff, Pyright, or
@@ -154,7 +199,7 @@ formatter installation.
 
 The blocking Release Gate contains three mandatory jobs.
 
-- `quality` runs `pnpm run check:phase` and `pnpm run build`. The quality ratchet
+- `quality` runs `bun run check:phase` and `bun run build`. The quality ratchet
   runs ESLint and Pyright once, checks their exits, and enforces warning ceilings.
 - `coverage` enforces package and changed-line coverage floors, runs the backend
   and auth PostgreSQL cohorts, and validates the same-run, exact-SHA reports.
@@ -241,14 +286,14 @@ Docker daemon; no such CI runner is registered currently.
 The fast local loop is intentionally separate from release qualification:
 
 ```bash
-pnpm run check:agent
-pnpm run test:affected -- --base origin/main --dry-run
+bun run check:agent
+bun run test:affected -- --base origin/main --dry-run
 ```
 
 `test:affected` prints the reason for every selected check and uses a
 conservative full-gate selection for authentication, shared API/query state,
 migrations, workflows, Compose, infrastructure, root manifests, and unknown
-paths. It is advisory only; `pnpm run check:phase` and `pnpm run test:ci` remain
+paths. It is advisory only; `bun run check:phase` and `bun run test:ci` remain
 mandatory before release.
 
 The phase gate runs `check:quality-ratchet`, which compares normalized
@@ -294,28 +339,27 @@ not pretend that GitHub enforcement is already active. The post-merge
 
 ## Dependency installation guard
 
-All CI and image builds use the repository-pinned Node.js and pnpm versions,
-but a recent package-manager change must not be treated as the root cause
-without reading the failing step. The release containers previously exposed a
-native-module failure because workspace installs executed the optional
-`better-sqlite3` lifecycle path inside Node-on-Alpine images. The prebuild
-request timed out, then the fallback compiler path failed when Python/build
-tools were unavailable. The E2E service also repeated a full dependency install
-when it started, turning the same avoidable failure into a blocking browser
-gate failure.
+All CI and image builds use the repository-pinned Node.js and Bun versions.
+When a dependency-install failure occurs, inspect the failing step rather than
+assuming the package manager is the cause. The release containers previously
+exposed a native-module failure because workspace installs executed the
+optional `better-sqlite3` lifecycle path inside Node-on-Alpine images. The
+prebuild request timed out, then the fallback compiler path failed when
+Python/build tools were unavailable. The E2E service also repeated a full
+dependency install when it started, turning the same avoidable failure into a
+blocking browser gate failure.
 
 The release invariant is now:
 
 - PostgreSQL-backed auth and static frontend images install with
   `--frozen-lockfile --ignore-scripts` when their dependency scripts are not
   needed.
-- The Auth image disables pnpm 12's `verify-deps-before-run` auto-install after
-  that explicit frozen install, so build and migration commands cannot trigger
-  a second dependency mutation with lifecycle scripts enabled.
+- The Auth image uses Bun's frozen lockfile install with lifecycle scripts
+  disabled, so the optional SQLite peer cannot trigger a native build.
 - The E2E image installs dependencies once during image construction.
 - The E2E runtime command only invokes Playwright; it never reinstalls the
-  workspace or pnpm.
-- `pnpm run check:compose` fails if the E2E command contains a runtime
+  workspace or dependencies.
+- `bun run check:compose` fails if the E2E command contains a runtime
   dependency installation.
 
 The root [`.dockerignore`](../.dockerignore) excludes host virtual environments,
@@ -328,9 +372,9 @@ this is a local measurement, not a hosted-runner timing claim.
 When this failure signature appears, inspect the actual Dockerfile and Compose
 command first. Keep native compilation out of production images unless the
 service truly needs it and the toolchain/build is deliberately provisioned.
-Validate with `pnpm run check:compose`, the three affected Docker builds, and
-then the complete `pnpm run test:ci`/Release Gate. Do not solve it by silently
-downgrading pnpm or by adding a redundant install at container startup.
+Validate with `bun run check:compose`, the three affected Docker builds, and
+then the complete `bun run test:ci`/Release Gate. Do not add a redundant install
+at container startup.
 
 ## Production CD selection
 

@@ -15,6 +15,7 @@ permissions:
 jobs:
   navigation-stability:
     name: Cross-browser navigation stability
+    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
     runs-on: [self-hosted, linux, alphatrade-ci]
     timeout-minutes: 90
     env:

@@ -19,6 +19,7 @@ env:
 jobs:
   quality:
     name: Release quality and build
+    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
     runs-on: [self-hosted, linux, alphatrade-ci]
     timeout-minutes: 45
     steps:
@@ -62,6 +63,7 @@ jobs:
 
   coverage:
     name: Coverage and changed-line gate
+    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
     runs-on: [self-hosted, linux, alphatrade-ci]
     timeout-minutes: 45
     env:
@@ -160,6 +162,7 @@ jobs:
 
   blocking-e2e:
     name: Blocking Playwright gate
+    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
     runs-on: [self-hosted, linux, alphatrade-ci]
     timeout-minutes: 60
     env:

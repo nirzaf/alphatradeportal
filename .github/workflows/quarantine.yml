@@ -19,6 +19,7 @@ env:
 jobs:
   quarantine:
     name: Quarantine Playwright (warn-only)
+    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
     runs-on: [self-hosted, linux, alphatrade-ci]
     timeout-minutes: 60
     continue-on-error: true
