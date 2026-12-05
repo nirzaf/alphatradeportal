@@ -97,7 +97,7 @@ jobs:
       - name: Upload short-retention incident artifact
         id: upload
         if: steps.collect.outcome == 'success'
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: production-incident-${{ needs.authorize.outputs.issue-number }}-${{ github.run_id }}
           path: ${{ steps.prepare.outputs.directory }}/incident.json

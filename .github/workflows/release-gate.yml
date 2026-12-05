@@ -130,7 +130,7 @@ jobs:
       - name: Archive verified PostgreSQL integration evidence
         if: success()
         continue-on-error: true
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: release-integration-evidence-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
           path: |
@@ -149,7 +149,7 @@ jobs:
       - name: Upload coverage artifacts
         if: failure()
         continue-on-error: true
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: release-coverage-${{ github.sha }}
           if-no-files-found: ignore
@@ -202,7 +202,7 @@ jobs:
       - name: Upload blocking artifacts
         if: failure()
         continue-on-error: true
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: release-e2e-${{ github.sha }}
           if-no-files-found: ignore

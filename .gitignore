@@ -15,8 +15,14 @@ test-results/
 .venv/
 **/.venv/
 *.egg-info/
-.env*
+.env
+.env.*
 !.env.example
+output/
+*.pem
+*.key
+*.p12
+*.pfx
 
 .qoder
 .commandcode/

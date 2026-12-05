@@ -31,7 +31,7 @@ evidence and is not inferred from defaults.
 | Nginx propagates request/correlation identifiers and applies route-specific rate limits           | Source-confirmed               | [API routing](../../nginx/snippets/api.conf), [Nginx configuration](../../nginx/nginx.conf)                                             |
 | PostgreSQL 18.4 is the shared database; FastAPI and Better Auth use separate migration mechanisms | Source-confirmed               | [Base Compose](../../docker-compose.yml), [Alembic config](../../backend/alembic.ini), [auth manifest](../../auth-service/package.json) |
 | Production hostnames derive from `BASE_DOMAIN`; database and object-storage ports are unpublished | Source-confirmed               | [Production Compose](../../docker-compose.prod.yml), [Nginx configuration](../../nginx/nginx.conf)                                      |
-| The Cloudflare tunnel and `l4l` preservation boundary are release constraints                     | Source-confirmed documentation | [Deployment runbook](../DEPLOYMENT.md), [VPS infrastructure](../VPS-INFRASTRUCTURE.md)                                                  |
+| The Cloudflare tunnel and `l4l` preservation boundary are release constraints                     | Source-confirmed documentation | [Deployment runbook](../DEPLOYMENT.md)                                                                                                  |
 
 ## B. Modular-monolith boundaries
 

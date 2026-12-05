@@ -17,31 +17,31 @@ const jobBlock = (workflow, jobId) => {
   return nextJob === -1 ? body : body.slice(0, headerLength + nextJob);
 };
 
-assert.match(ciWorkflow, /^  pull_request_target:\n    branches: \[main\]$/m);
-assert.doesNotMatch(ciWorkflow, /^  pull_request:\s*$/m);
-assert.match(ciWorkflow, /^permissions:\n  contents: read$/m);
+assert.match(ciWorkflow, /^ {2}pull_request_target:\n {4}branches: \[main\]$/m);
+assert.doesNotMatch(ciWorkflow, /^ {2}pull_request:\s*$/m);
+assert.match(ciWorkflow, /^permissions:\n {2}contents: read$/m);
 assert.equal(count(ciWorkflow, "GITHUB_READ_TOKEN: ${{ github.token }}"), 1);
 assert.doesNotMatch(ciWorkflow, /secrets\./);
 
 const sourceJob = jobBlock(ciWorkflow, "prepare-source");
 assert.match(sourceJob, /runs-on: ubuntu-latest/);
-assert.match(sourceJob, /permissions:\n      contents: read/);
-assert.match(sourceJob, /uses: actions\/checkout@v6/);
+assert.match(sourceJob, /permissions:\n {6}contents: read/);
+assert.match(sourceJob, /uses: actions\/checkout@[0-9a-f]{40}/);
 assert.match(sourceJob, /format\('refs\/pull\/\{0\}\/head', github\.event\.pull_request\.number\)/);
 assert.match(sourceJob, /persist-credentials: false/);
-assert.match(sourceJob, /actions\/upload-artifact@v6/);
+assert.match(sourceJob, /actions\/upload-artifact@[0-9a-f]{40}/);
 assert.match(sourceJob, /retention-days: 1/);
 assert.match(sourceJob, /test "\$\(git rev-parse HEAD\)" = "\$expected_sha"/);
 assert.match(sourceJob, /git cat-file -e "\$\{fixture_sha\}\^\{commit\}"/);
 assert.match(sourceJob, /unset GITHUB_READ_TOKEN/);
 assert.doesNotMatch(sourceJob, /uses: \.\/\.github\/|bun run|pytest|npm test/);
-assert.doesNotMatch(sourceJob, /actions\/checkout@v6[\s\S]*?persist-credentials: true/);
+assert.doesNotMatch(sourceJob, /actions\/checkout@[0-9a-f]{40}[\s\S]*?persist-credentials: true/);
 
 for (const jobName of ["quality", "navigation"]) {
   const job = jobBlock(ciWorkflow, jobName);
   assert.match(job, /runs-on: ubuntu-latest/);
   assert.match(job, /permissions: \{\}/);
-  assert.match(job, /actions\/download-artifact@v6/);
+  assert.match(job, /actions\/download-artifact@[0-9a-f]{40}/);
   assert.match(job, /tar -xzf "\$RUNNER_TEMP\/ci-source\/ci-source\.tar\.gz"/);
   assert.match(job, /test "\$\(git rev-parse HEAD\)" = "\$EXPECTED_SOURCE_SHA"/);
   assert.doesNotMatch(job, /github\.token|GITHUB_READ_TOKEN|secrets\.|self-hosted/);

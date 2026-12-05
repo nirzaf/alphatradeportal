@@ -766,7 +766,6 @@ def test_runner_provenance_binds_the_exact_transitive_toolchain(
         ("buyers-frontend/src/components/dashboard/buyer/BuyerOrders.tsx", True),
         ("buyers-frontend/src/test/BuyerRemediation.test.tsx", True),
         ("backend/tests/test_release_checkpoint.py", True),
-        ("docs/VPS-INFRASTRUCTURE.md", True),
         ("buyers-frontend/src/App.tsx", False),
         ("backend/app/platform/auth/access.py", False),
         ("backend/app/platform/auth/permissions.py", False),

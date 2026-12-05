@@ -13,7 +13,7 @@ preservation, and rollback.
 
 This document describes expected production configuration. It does not prove
 the state of the live VPS. Host topology, ports, filesystem and preservation
-boundaries are owned by [VPS infrastructure](./VPS-INFRASTRUCTURE.md), and the
+boundaries are owned by [Deployment](./DEPLOYMENT.md), and the
 release, verification and rollback procedure by
 [Deployment](./DEPLOYMENT.md); this document links to them instead of restating
 them. The authoritative configuration is

@@ -61,13 +61,13 @@ describe("navigation automation", () => {
     assert.match(navigationJob, /runs-on: ubuntu-latest/);
     assert.match(navigationJob, /permissions: \{\}/);
     assert.match(navigationJob, /timeout-minutes: 60/);
-    assert.match(navigationJob, /actions\/download-artifact@v6/);
+    assert.match(navigationJob, /actions\/download-artifact@[0-9a-f]{40}/);
     assert.match(
       navigationJob,
       /COMPOSE_PROJECT_NAME: alphatrade-ci-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}-\$\{\{ github\.job \}\}/,
     );
     assert.match(navigationJob, /bun run test:e2e:navigation/);
-    assert.match(navigationJob, /actions\/upload-artifact@v6/);
+    assert.match(navigationJob, /actions\/upload-artifact@[0-9a-f]{40}/);
     assert.match(navigationJob, /if: failure\(\)/);
     assert.match(navigationJob, /continue-on-error: true/);
     assert.match(navigationJob, /if-no-files-found: ignore/);
@@ -118,7 +118,7 @@ describe("navigation automation", () => {
       /COMPOSE_PROJECT_NAME: alphatrade-ci-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}-\$\{\{ github\.job \}\}/,
     );
     assert.match(navigationJob, /bun run test:e2e:navigation:cross-browser/);
-    assert.match(navigationJob, /actions\/upload-artifact@v6/);
+    assert.match(navigationJob, /actions\/upload-artifact@[0-9a-f]{40}/);
     assert.match(navigationJob, /if: failure\(\)/);
     assert.match(navigationJob, /continue-on-error: true/);
     assert.match(navigationJob, /if-no-files-found: ignore/);

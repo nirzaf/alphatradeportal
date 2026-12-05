@@ -455,7 +455,6 @@ def test_schema_069_profile_requires_registry_v4_and_an_exact_ancestor_fallback(
     buyer_pagination_test = "buyers-frontend/src/test/BuyerRemediation.test.tsx"
     assert buyer_pagination_runtime in allowlist
     assert buyer_pagination_test in allowlist
-    assert "docs/VPS-INFRASTRUCTURE.md" in allowlist
     assert "backend/app/platform/auth/permissions.py" not in allowlist
     runtime_prefixes = (
         "auth-service/src/",

@@ -27,7 +27,7 @@ jobs:
       source_sha: ${{ steps.verify.outputs.source_sha }}
     steps:
       - name: Fetch source without persisting credentials
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ github.event_name == 'pull_request_target' && format('refs/pull/{0}/head', github.event.pull_request.number) || github.sha }}
           fetch-depth: 1
@@ -58,7 +58,7 @@ jobs:
       - name: Archive source and verified Git objects
         run: tar -czf "$RUNNER_TEMP/ci-source.tar.gz" -C "$GITHUB_WORKSPACE" .
       - name: Upload source archive
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: ci-source-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/ci-source.tar.gz
@@ -81,7 +81,7 @@ jobs:
             git clean -ffdx -e .runner-cache/
           fi
       - name: Download staged source
-        uses: actions/download-artifact@v6
+        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
         with:
           name: ci-source-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/ci-source
@@ -183,7 +183,7 @@ jobs:
             git clean -ffdx -e .runner-cache/
           fi
       - name: Download staged source
-        uses: actions/download-artifact@v6
+        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
         with:
           name: ci-source-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/ci-source
@@ -204,7 +204,7 @@ jobs:
       - name: Upload navigation artifacts
         if: failure()
         continue-on-error: true
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: navigation-e2e-${{ github.sha }}
           if-no-files-found: ignore

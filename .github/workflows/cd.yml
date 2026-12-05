@@ -103,7 +103,7 @@ jobs:
       - name: Deploy through host maintenance wrapper
         env:
           DEPLOY_BASE_DOMAIN: ${{ vars.BASE_DOMAIN }}
-          DEPLOY_HOST: DEPLOYMENT_HOST_REDACTED
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
         run: bash infra/github-runners/deploy-commit "$RELEASE_SHA"
       - name: Remove workspace state
         if: always()

@@ -21,7 +21,7 @@
 
 **Date:** 2026-08-09 · **Skill:** `architecture-health` (architecture-visualization plugin)
 **Validated artifacts:** `docs/architecture/` — `system-context.dot`, `system-containers.dot`, `business-flow.dot`, `ARCHITECTURE_UNDERSTANDING.md`, `SYSTEM_MODEL_EVIDENCE.md`, `system-model.summary.md`
-**Controlling evidence:** backend modules/platform, auth-service source, nginx config, docker-compose files, docs (DEPLOYMENT.md, VPS-INFRASTRUCTURE.md), git history
+**Controlling evidence:** backend modules/platform, auth-service source, nginx config, docker-compose files, docs (DEPLOYMENT.md), git history
 
 > **Current-status refresh (2026-08-14):** The 2026-08-09 findings are retained
 > as architecture history. Current mail delivery is not nodemailer/SMTP only:

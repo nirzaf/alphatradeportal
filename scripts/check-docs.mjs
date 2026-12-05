@@ -358,7 +358,6 @@ const operationalLoggingDocuments = [
   "docs/MAINTAINER_LOG_OPERATIONS.md",
   "docs/PRODUCTION_DEPLOYMENT.md",
   "docs/RELIABILITY.md",
-  "docs/VPS-INFRASTRUCTURE.md",
 ];
 for (const container of criticalCentralLogContainers) {
   if (!vectorIncludedContainers.includes(container)) {

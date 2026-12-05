@@ -1135,7 +1135,7 @@ def test_release_workflows_keep_all_blocking_gates_and_quarantine_separate():
     assert (
         coverage_job.index("bun run test:coverage")
         < coverage_job.index("scripts/verify-integration-evidence.py")
-        < coverage_job.index("actions/upload-artifact@v6")
+        < coverage_job.index("actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f")
     )
     assert "actions/download-artifact" not in release_gate
     assert (

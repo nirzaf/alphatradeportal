@@ -236,7 +236,7 @@ Gate for that same SHA before the production runner is allowed to proceed.
 This runbook owns release, verification, preservation and rollback. Production
 variables, providers and the service/health matrix are owned by
 [Production configuration reference](./PRODUCTION_DEPLOYMENT.md), host topology
-and isolation by [VPS infrastructure](./VPS-INFRASTRUCTURE.md), and workflow
+and isolation by [Production deployment](./PRODUCTION_DEPLOYMENT.md), and workflow
 triggers and the workflow inventory by
 [GitHub CI/CD operations](./GITHUB_CI_CD_OPERATIONS.md). Those documents link here
 for the procedure instead of copying it.
@@ -595,7 +595,7 @@ a partial pair, symlink or unsafe ownership fails closed. Without both files the
 normal production topology is unchanged. This override publishes only the dedicated
 PostgreSQL TLS endpoint; the publisher helper separately installs its regional firewall
 and HBA restrictions before activation. See
-[hourly incremental Neon query mirror](VPS-INFRASTRUCTURE.md#hourly-incremental-neon-query-mirror)
+hourly incremental Neon query mirror (`scripts/neon-mirror.py`)
 for activation, credentials, certificate renewal, schema drift and recovery boundaries.
 Manual Compose operations must also include these two files when the publisher is active.
 
@@ -1281,7 +1281,7 @@ WebKit remain unchanged; no-retry stability and flaky-test rejection still apply
 ## Neon mirror and object-storage recovery
 
 The scheduled hourly query mirror uses `scripts/neon-mirror.py` and the
-[incremental mirror procedure](VPS-INFRASTRUCTURE.md#hourly-incremental-neon-query-mirror).
+incremental mirror procedure (`scripts/neon-mirror.py`).
 Its schema and WAL checks fail closed. Do not run the legacy full-mirror script
 to repair an unhealthy incremental mirror: it replaces target data and needs a
 separately reviewed destructive operation. Review both endpoint catalogs and

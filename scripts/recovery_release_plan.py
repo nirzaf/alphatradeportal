@@ -59,7 +59,6 @@ COMPATIBLE_069_SOURCE_DIFF_ALLOWLIST = (
     "docs/PROJECT_FEATURES.md",
     "docs/README.md",
     "docs/RELIABILITY.md",
-    "docs/VPS-INFRASTRUCTURE.md",
     "docs/architecture/ARCHITECTURE_UNDERSTANDING.md",
     "docs/architecture/LIVING_ARCHITECTURE_CHECKS.md",
     "docs/architecture/SYSTEM_MODEL_EVIDENCE.md",

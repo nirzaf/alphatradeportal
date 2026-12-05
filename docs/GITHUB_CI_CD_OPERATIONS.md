@@ -88,7 +88,7 @@ request has moved `nginx:1.27.4-alpine`.
 
 ### Application workflows
 
-All six workflows live in [`.github/workflows/`](../.github/workflows). Public
+All seven workflows live in [`.github/workflows/`](../.github/workflows). Public
 pull-request checks use GitHub-hosted runners. Release Gate and production
 operations use self-hosted runners only for trusted events and approved refs.
 
@@ -100,6 +100,7 @@ operations use self-hosted runners only for trusted events and approved refs.
 | [`quarantine.yml`](../.github/workflows/quarantine.yml)                     | `Quarantine E2E`               | `schedule` 02:17 UTC; `workflow_dispatch` on `main` only                           | `alphatrade-ci`                                                 | Warn-only quarantined Playwright; cannot authorize deployment                 |
 | [`navigation-stability.yml`](../.github/workflows/navigation-stability.yml) | `Navigation Stability`         | `schedule` 02:17 UTC; `workflow_dispatch` on `main` only                           | `alphatrade-ci`                                                 | Cross-browser navigation stability signal; cannot authorize deployment        |
 | [`incident-remediation.yml`](../.github/workflows/incident-remediation.yml) | `Production Incident Evidence` | `issues` opened/reopened by the monitoring bot                                     | `ubuntu-latest` (authorize), `alphatrade-prod` (collect)        | Sanitized incident evidence bridge; see [AWS monitoring](./AWS_MONITORING.md) |
+| [`security.yml`](../.github/workflows/security.yml)                         | `Security Checks`              | `push` → `main`; `pull_request` → `main`; weekly `schedule`                        | `ubuntu-latest`                                                 | Secret scanning (`gitleaks`) and CodeQL (`python`, `javascript-typescript`)   |
 
 ## Release model
 
