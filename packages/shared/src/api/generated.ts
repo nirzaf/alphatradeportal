@@ -6629,7 +6629,7 @@ export interface components {
             /** Attemptdurationms */
             attemptDurationMs: number;
             /** Provider */
-            provider?: ("azure-mai" | "google-gemini") | null;
+            provider?: ("azure-mai" | "google-gemini" | "openai") | null;
             /**
              * Providerhttpstatus
              * @description HTTP status returned by the image provider, when available.
@@ -6637,7 +6637,7 @@ export interface components {
             providerHttpStatus?: number | null;
             /**
              * Providerrequestid
-             * @description Allowlisted MAI request ID when supplied by the provider.
+             * @description Allowlisted provider request ID when supplied.
              */
             providerRequestId?: string | null;
             /**

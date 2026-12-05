@@ -308,13 +308,16 @@ category mapping to `GENERAL HOUSEHOLDS`; Admin can subsequently move a
 product to a more specific active category.
 
 Product image enhancement remains asynchronous: source upload/claim, queued
-processing, durable Gemini Batch API submission/polling or bounded Microsoft
-Foundry MAI image-edit execution, candidate review,
-approved optimized image, or retryable failure. The default provider path uses
+processing, durable Gemini Batch API submission/polling or bounded synchronous
+Microsoft Foundry MAI and OpenAI GPT Image edits, candidate review, approved
+optimized image, or retryable failure. The selected provider receives the
+source image and catalog-edit prompt; credentials and image content are not
+retained in failure diagnostics. The default provider path remains
 `gemini-3.1-flash-lite-image` at its minimum supported 1K output; provider input
-is resized to a maximum 1024px and encoded as WebP before submission. Persisted
-batch references prevent worker restarts from re-submitting and re-charging the
-same in-flight request.
+is resized to a maximum 1024px and encoded as WebP before submission. OpenAI
+GPT Image 2.6 Sunburst and Flare are optional registered models, available only
+when `OPENAI_API_KEY` is configured. Persisted batch references prevent worker
+restarts from re-submitting and re-charging the same in-flight request.
 Catalog display keeps the original safe fallback until an optimized asset is
 approved.
 

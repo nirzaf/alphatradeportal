@@ -44,6 +44,12 @@ from app.platform.storage.image_provider_registry import image_provider_for_mode
 from app.platform.storage.mai_image import MaiImageProviderError, edit_image_with_evidence
 from app.platform.storage.models import DerivedAssetCleanupJob
 from app.platform.storage.object_storage import get_s3_client, read_storage_object
+from app.platform.storage.openai_image import (
+    OpenAIImageProviderError,
+)
+from app.platform.storage.openai_image import (
+    edit_image_with_evidence as edit_openai_image_with_evidence,
+)
 
 try:
     from pillow_heif.as_plugin import register_heif_opener
@@ -64,6 +70,10 @@ NON_RETRYABLE_ERROR_CODES = {
     "GEMINI_REQUEST_REJECTED",
     "MAI_AUTH_FAILED",
     "MAI_REQUEST_REJECTED",
+    "OPENAI_AUTH_FAILED",
+    "OPENAI_NOT_CONFIGURED",
+    "OPENAI_REQUEST_REJECTED",
+    "OPENAI_MODEL_NOT_ALLOWED",
     "SOURCE_IMAGE_INVALID",
     "SOURCE_IMAGE_UNSUPPORTED_FORMAT",
     "MODEL_RETURNED_INVALID_IMAGE",
@@ -139,7 +149,7 @@ def build_image_failure_diagnostic(
         if math.isfinite(provider_duration) and 0 <= provider_duration <= 600_000:
             provider_duration_ms = round(provider_duration)
     provider_name = safe_token(provider_details.get("provider"))
-    if provider_name not in {"azure-mai", "google-gemini"}:
+    if provider_name not in {"azure-mai", "google-gemini", "openai"}:
         provider_name = None
 
     return {
@@ -910,6 +920,8 @@ async def generate_gemini_image(
             raise ImageEnhancementError("IMAGE_MODEL_NOT_ALLOWED") from error
         if provider_id == "azure-mai":
             result = await edit_image_with_evidence(data, mime_type, model, api_key, prompt)
+        elif provider_id == "openai":
+            result = await edit_openai_image_with_evidence(data, mime_type, model, api_key, prompt)
         elif provider_id == "google-gemini":
             result = await generate_image_with_evidence(data, mime_type, model, api_key, prompt)
         else:
@@ -922,7 +934,7 @@ async def generate_gemini_image(
             )
         )
         return result.image
-    except (GeminiImageProviderError, MaiImageProviderError) as error:
+    except (GeminiImageProviderError, MaiImageProviderError, OpenAIImageProviderError) as error:
         raise ImageEnhancementError(error.code, getattr(error, "diagnostics", None)) from error
 
 

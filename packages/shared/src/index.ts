@@ -53,6 +53,12 @@ export {
 export { default as AsyncButton } from "./components/common/AsyncButton";
 export { default as AsyncState } from "./components/common/AsyncState";
 export { default as ErrorBoundary } from "./components/common/ErrorBoundary";
+export {
+  default as RecoveryGuidance,
+  type RecoveryGuidanceAction,
+  type RecoveryGuidanceProps,
+  type RecoveryGuidanceStep,
+} from "./components/common/RecoveryGuidance";
 export * from "./diagnostics";
 export { default as Pagination } from "./components/common/Pagination";
 export { default as IconButton, type IconButtonProps } from "./components/common/IconButton";

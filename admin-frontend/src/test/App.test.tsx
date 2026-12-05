@@ -67,7 +67,10 @@ const authState = vi.hoisted(() => ({
   role: "admin",
   mfaEnabled: true,
   withoutInventoryAdjust: false,
+  withoutInventoryRead: false,
+  withoutCatalogRead: false,
   withLowStockAlertManage: false,
+  withPricingRuleManage: false,
 }));
 const logout = vi.fn();
 const refetch = vi.fn();
@@ -407,7 +410,10 @@ describe("admin application workflows", () => {
     authState.role = "admin";
     authState.mfaEnabled = true;
     authState.withoutInventoryAdjust = false;
+    authState.withoutInventoryRead = false;
+    authState.withoutCatalogRead = false;
     authState.withLowStockAlertManage = false;
+    authState.withPricingRuleManage = false;
     cleanup();
     vi.clearAllMocks();
     const storage = new Map<string, string>();
@@ -2301,10 +2307,15 @@ describe("admin application workflows", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete subcategory" }));
 
     expect(
-      await within(dialog).findByText(
-        "This subcategory has products assigned. Reassign those products before deleting it.",
-      ),
+      await within(dialog).findByRole("heading", { name: "Assigned products prevent deletion" }),
     ).toBeTruthy();
+    const assignedProducts = within(dialog).getByRole("link", { name: "View assigned products" });
+    const assignedQuery = new URLSearchParams(assignedProducts.getAttribute("href")?.split("?")[1]);
+    expect(assignedQuery.get("section")).toBe("catalog");
+    expect(assignedQuery.get("catalogCategory")).toBe(child.name);
+    expect(assignedQuery.get("catalogActivity")).toBe("all");
+    expect(assignedQuery.get("catalogSearch")).toBeNull();
+    expect(assignedQuery.get("catalogStock")).toBeNull();
   });
 
   it("explains why a category with active products cannot be disabled", async () => {
@@ -2324,9 +2335,17 @@ describe("admin application workflows", () => {
     const confirmation = await screen.findByRole("dialog", { name: "Disable: Beverages" });
     fireEvent.click(within(confirmation).getByRole("button", { name: "Disable" }));
 
-    expect((await within(confirmation).findByRole("alert")).textContent).toContain(
-      "Move or deactivate active products before disabling this category.",
-    );
+    expect(
+      await within(confirmation).findByRole("heading", {
+        name: "Active products prevent deactivation",
+      }),
+    ).toBeTruthy();
+    const activeProducts = within(confirmation).getByRole("link", {
+      name: "View active products",
+    });
+    const activeQuery = new URLSearchParams(activeProducts.getAttribute("href")?.split("?")[1]);
+    expect(activeQuery.get("catalogCategory")).toBe("Beverages");
+    expect(activeQuery.get("catalogActivity") ?? "active").toBe("active");
     expect(within(confirmation).queryByText("CATEGORY_HAS_ACTIVE_PRODUCTS")).toBeNull();
     fireEvent.click(within(confirmation).getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("dialog", { name: "Disable: Beverages" })).toBeNull();
@@ -2336,6 +2355,105 @@ describe("admin application workflows", () => {
     });
     fireEvent.click(within(reopenedConfirmation).getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("dialog", { name: "Disable: Beverages" })).toBeNull();
+  });
+
+  it("clears old category-toggle recovery when a retry fails for a different reason", async () => {
+    vi.mocked(updateCategory)
+      .mockRejectedValueOnce(
+        new RequestError(
+          "Category has active products",
+          409,
+          "CATEGORY_HAS_ACTIVE_PRODUCTS",
+          null,
+          "old-toggle-reference",
+        ),
+      )
+      .mockRejectedValueOnce(
+        new RequestError("Private update failure", 503, "UPSTREAM_FAILURE", null, "new-reference"),
+      );
+    window.history.replaceState(null, "", "/?section=catalog");
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Manage categories" }));
+    const manager = await screen.findByRole("dialog", { name: "Manage categories" });
+    fireEvent.click(within(manager).getByRole("button", { name: "Disable" }));
+    const confirmation = await screen.findByRole("dialog", { name: "Disable: Beverages" });
+    fireEvent.click(within(confirmation).getByRole("button", { name: "Disable" }));
+    expect(
+      await within(confirmation).findByRole("heading", {
+        name: "Active products prevent deactivation",
+      }),
+    ).toBeTruthy();
+    expect(within(confirmation).getByText("old-toggle-reference")).toBeTruthy();
+
+    fireEvent.click(within(confirmation).getByRole("button", { name: "Disable" }));
+
+    await waitFor(() => expect(within(confirmation).queryByRole("alert")).toBeTruthy());
+    expect(
+      within(confirmation).queryByRole("heading", {
+        name: "Active products prevent deactivation",
+      }),
+    ).toBeNull();
+    expect(within(confirmation).queryByText("old-toggle-reference")).toBeNull();
+  });
+
+  it("clears old category-delete recovery when a retry fails for a different reason", async () => {
+    const root = { id: 51, name: "Retry root", sortOrder: 1, active: true };
+    const child = {
+      id: 52,
+      name: "Retry child",
+      sortOrder: 1,
+      active: true,
+      parentId: root.id,
+      depth: 2,
+      path: [root.name, "Retry child"],
+      ancestorIds: [root.id],
+      effectiveActive: true,
+    };
+    vi.mocked(listCategories).mockResolvedValue([root, child]);
+    vi.mocked(deleteCategory)
+      .mockRejectedValueOnce(
+        new RequestError(
+          "Category has products",
+          409,
+          "CATEGORY_HAS_PRODUCTS",
+          null,
+          "old-delete-reference",
+        ),
+      )
+      .mockRejectedValueOnce(
+        new RequestError("Private delete failure", 503, "UPSTREAM_FAILURE", null, "new-reference"),
+      );
+    window.history.replaceState(null, "", "/?section=catalog");
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Manage categories" }));
+    const dialog = await screen.findByRole("dialog", { name: "Manage categories" });
+    fireEvent.change(within(dialog).getByRole("combobox", { name: "Level 1 · Main category" }), {
+      target: { value: String(root.id) },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete subcategory Retry child" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete subcategory" }));
+    expect(
+      await within(dialog).findByRole("heading", { name: "Assigned products prevent deletion" }),
+    ).toBeTruthy();
+    expect(within(dialog).getByText("old-delete-reference")).toBeTruthy();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete subcategory" }));
+
+    await waitFor(() => expect(within(dialog).queryByRole("alert")).toBeTruthy());
+    expect(
+      within(dialog).queryByRole("heading", { name: "Assigned products prevent deletion" }),
+    ).toBeNull();
+    expect(within(dialog).queryByText("old-delete-reference")).toBeNull();
   });
 
   it("rejects oversized uploads at the image field before calling the API", async () => {
@@ -2511,6 +2629,11 @@ describe("admin application workflows", () => {
       expect((name as HTMLInputElement).value).toBe("My preserved draft");
       if (action === "reload") {
         fireEvent.click(screen.getByRole("button", { name: "Reload latest" }));
+        const reloadConfirmation = await screen.findByRole("dialog", {
+          name: "Replace your draft with the latest product?",
+        });
+        expect((name as HTMLInputElement).value).toBe("My preserved draft");
+        fireEvent.click(within(reloadConfirmation).getByRole("button", { name: "Reload latest" }));
         await waitFor(() =>
           expect((screen.getByLabelText("Product name") as HTMLInputElement).value).toBe(
             "Other editor",
@@ -2538,6 +2661,42 @@ describe("admin application workflows", () => {
       }
     },
   );
+
+  it("keeps a dirty conflicting draft when a confirmed latest-product read fails with cached data", async () => {
+    vi.mocked(patchProduct).mockRejectedValueOnce(
+      new RequestError("Conflict", 409, "PRODUCT_EDIT_CONFLICT", null, "conflict-read-ref"),
+    );
+    window.history.replaceState(null, "", "/?section=catalog");
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+    fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
+    const name = (await screen.findByLabelText("Product name")) as HTMLInputElement;
+    await waitFor(() => expect(name.closest("fieldset")?.disabled).toBe(false));
+    fireEvent.change(name, { target: { value: "Keep this draft" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await screen.findByRole("heading", { name: "Product changed while you were editing" });
+    fireEvent.click(screen.getByRole("button", { name: "Reload latest" }));
+    const reloadConfirmation = await screen.findByRole("dialog", {
+      name: "Replace your draft with the latest product?",
+    });
+    vi.mocked(getProductDetail).mockRejectedValueOnce(
+      new RequestError("Read failed", 503, null, null, "product-read-ref-1234"),
+    );
+    fireEvent.click(within(reloadConfirmation).getByRole("button", { name: "Reload latest" }));
+
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.getByText("product-read-ref-1234")).toBeTruthy();
+    expect((screen.getByLabelText("Product name") as HTMLInputElement).value).toBe(
+      "Keep this draft",
+    );
+    expect(patchProduct).toHaveBeenCalledOnce();
+    expect(
+      await screen.findByRole("heading", { name: "Product changed while you were editing" }),
+    ).toBeTruthy();
+  });
 
   it("maps localized server field errors and keeps exact decimal drafts", async () => {
     window.history.replaceState(null, "", "/?section=catalog");
@@ -2932,11 +3091,9 @@ describe("admin application workflows", () => {
     fireEvent.change(screen.getByRole("spinbutton", { name: "Pieces per selling unit" }), {
       target: { value: "12" },
     });
-    expect(
-      screen.getByText(
-        "This product has legacy stock without a reviewed inventory opening. An authorized inventory operator must complete and review the controlled opening first. Refresh this product after it is verified. This correction does not convert stock quantities.",
-      ),
-    ).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Inventory setup required" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Refresh product" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Keep current selling unit" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     expect(screen.queryByRole("dialog", { name: /Correct selling unit/ })).toBeNull();
     expect(correctSellingUnit).not.toHaveBeenCalled();
@@ -2949,11 +3106,7 @@ describe("admin application workflows", () => {
       target: { value: "each" },
     });
     await waitFor(() =>
-      expect(
-        screen.queryAllByText(
-          "This product has legacy stock without a reviewed inventory opening. An authorized inventory operator must complete and review the controlled opening first. Refresh this product after it is verified. This correction does not convert stock quantities.",
-        ),
-      ).toHaveLength(0),
+      expect(screen.queryByRole("heading", { name: "Inventory setup required" })).toBeNull(),
     );
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() =>
@@ -2968,6 +3121,490 @@ describe("admin application workflows", () => {
       ),
     );
     expect(correctSellingUnit).not.toHaveBeenCalled();
+  });
+
+  it("keeps the unrelated product draft when the user restores the current selling unit", async () => {
+    const product = {
+      id: 41,
+      sku: "3278",
+      name: "SPEED FABRIC PAINT MIX 10SET",
+      category: "Arts",
+      pack: "set",
+      priceUnit: "card" as const,
+      piecesPerUnit: 10,
+      price: 100,
+      stock: 12,
+      onHandStock: 12,
+      reservedStock: 0,
+      nonSellableStock: 0,
+      inventoryInitialized: false,
+      inventoryUnitVersion: 1,
+      images: [],
+      active: true,
+      updatedAt: "2026-10-20T07:00:00Z",
+    };
+    vi.mocked(getProductDetail).mockResolvedValue(product);
+    vi.mocked(listAdminProducts).mockResolvedValue({
+      items: [product],
+      page: 1,
+      limit: 10,
+      totalCount: 1,
+      nextPage: null,
+    });
+    window.history.replaceState(null, "", "/?section=catalog");
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
+    await screen.findByRole("heading", { name: product.name });
+    const name = screen.getByRole("textbox", { name: "Product name" });
+    fireEvent.change(name, { target: { value: "SPEED FABRIC PAINT MIX reviewed" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Price unit" }), {
+      target: { value: "pack" },
+    });
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Pieces per selling unit" }), {
+      target: { value: "20" },
+    });
+
+    const inventoryLink = screen.getByRole("link", { name: "View inventory" });
+    const inventoryUrl = new URL(inventoryLink.getAttribute("href")!, window.location.origin);
+    expect(inventoryUrl.searchParams.get("section")).toBe("inventory");
+    expect(inventoryUrl.searchParams.get("inventoryTab")).toBe("balances");
+    expect(inventoryUrl.searchParams.get("inventoryProduct")).toBe("41");
+    expect(inventoryUrl.searchParams.get("inventoryProduct")).not.toBe(product.sku);
+    expect(inventoryLink.getAttribute("target")).toBe("_blank");
+
+    fireEvent.click(screen.getByRole("button", { name: "Keep current selling unit" }));
+    expect(name).toHaveProperty("value", "SPEED FABRIC PAINT MIX reviewed");
+    expect((screen.getByRole("combobox", { name: "Price unit" }) as HTMLSelectElement).value).toBe(
+      "card",
+    );
+    expect(
+      (screen.getByRole("spinbutton", { name: "Pieces per selling unit" }) as HTMLInputElement)
+        .value,
+    ).toBe("10");
+    expect(correctSellingUnit).not.toHaveBeenCalled();
+    expect(patchProduct).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() =>
+      expect(patchProduct).toHaveBeenCalledWith(
+        41,
+        expect.objectContaining({
+          name: "SPEED FABRIC PAINT MIX reviewed",
+          price_unit: "card",
+          pieces_per_unit: 10,
+        }),
+      ),
+    );
+    expect(correctSellingUnit).not.toHaveBeenCalled();
+  });
+
+  it("hides inventory navigation when the current actor lacks inventory read access", async () => {
+    authState.withoutInventoryRead = true;
+    const product = {
+      id: 42,
+      sku: "LEGACY-42",
+      name: "Legacy stock product",
+      category: "Beverages",
+      pack: "case",
+      priceUnit: "each" as const,
+      piecesPerUnit: 1,
+      price: 100,
+      stock: 10,
+      onHandStock: 10,
+      reservedStock: 0,
+      nonSellableStock: 0,
+      inventoryInitialized: false,
+      inventoryUnitVersion: 1,
+      images: [],
+      active: true,
+      updatedAt: "2026-10-20T07:00:00Z",
+    };
+    vi.mocked(getProductDetail).mockResolvedValue(product);
+    vi.mocked(listAdminProducts).mockResolvedValue({
+      items: [product],
+      page: 1,
+      limit: 10,
+      totalCount: 1,
+      nextPage: null,
+    });
+    window.history.replaceState(null, "", "/?section=catalog");
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
+    await screen.findByRole("heading", { name: product.name });
+    fireEvent.change(screen.getByRole("combobox", { name: "Price unit" }), {
+      target: { value: "card" },
+    });
+    expect(screen.getByRole("button", { name: "Refresh product" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "View inventory" })).toBeNull();
+  });
+
+  it("requires a fresh product read and explicit review before reopening correction", async () => {
+    const product = {
+      id: 43,
+      sku: "LEGACY-43",
+      name: "Legacy stock product",
+      category: "Beverages",
+      pack: "case",
+      priceUnit: "each" as const,
+      piecesPerUnit: 1,
+      price: 100,
+      stock: 10,
+      onHandStock: 10,
+      reservedStock: 0,
+      nonSellableStock: 0,
+      inventoryInitialized: false,
+      inventoryUnitVersion: 1,
+      images: [],
+      active: true,
+      updatedAt: "2026-10-20T07:00:00Z",
+    };
+    const initialized = {
+      ...product,
+      inventoryInitialized: true,
+      updatedAt: "2026-10-20T07:01:00Z",
+    };
+    vi.mocked(getProductDetail).mockResolvedValueOnce(product).mockResolvedValueOnce(initialized);
+    vi.mocked(listAdminProducts).mockResolvedValue({
+      items: [product],
+      page: 1,
+      limit: 10,
+      totalCount: 1,
+      nextPage: null,
+    });
+    window.history.replaceState(null, "", "/?section=catalog");
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
+    await screen.findByRole("heading", { name: product.name });
+    fireEvent.change(screen.getByRole("combobox", { name: "Price unit" }), {
+      target: { value: "card" },
+    });
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Pieces per selling unit" }), {
+      target: { value: "10" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Refresh product" }));
+
+    const review = await screen.findByRole("button", { name: "Review correction" });
+    expect(correctSellingUnit).not.toHaveBeenCalled();
+    expect(patchProduct).not.toHaveBeenCalled();
+    fireEvent.click(review);
+    const correctionDialog = screen.getAllByRole("dialog", { name: product.name }).at(-1)!;
+    expect(correctionDialog).toBeTruthy();
+    expect(
+      within(correctionDialog).getByText(
+        "Inventory is initialized; final safety checks will run when you confirm.",
+      ),
+    ).toBeTruthy();
+    expect(correctSellingUnit).not.toHaveBeenCalled();
+  });
+
+  it("invalidates a selling-unit confirmation when the authoritative product changes in the open dialog", async () => {
+    const product = {
+      id: 47,
+      sku: "SNAPSHOT-47",
+      name: "Snapshot product",
+      category: "Beverages",
+      pack: "case",
+      priceUnit: "each" as const,
+      piecesPerUnit: 1,
+      price: 100,
+      stock: 10,
+      onHandStock: 10,
+      reservedStock: 0,
+      nonSellableStock: 0,
+      inventoryInitialized: true,
+      inventoryUnitVersion: 3,
+      images: [],
+      active: true,
+      updatedAt: "2026-10-20T07:00:00Z",
+    };
+    const updated = {
+      ...product,
+      stock: 11,
+      onHandStock: 11,
+      inventoryUnitVersion: 4,
+    };
+    vi.mocked(getProductDetail).mockResolvedValue(product);
+    vi.mocked(listAdminProducts).mockResolvedValue({
+      items: [product],
+      page: 1,
+      limit: 10,
+      totalCount: 1,
+      nextPage: null,
+    });
+    vi.mocked(correctSellingUnit).mockResolvedValue({
+      ok: true,
+      product: {
+        ...updated,
+        priceUnit: "card",
+        piecesPerUnit: 12,
+        customUnitLabel: null,
+      },
+    });
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, gcTime: 0, staleTime: 0 } },
+    });
+    window.history.replaceState(null, "", "/?section=catalog");
+    render(
+      <QueryClientProvider client={client}>
+        <BaseLanguageProvider fixedLanguage="en">
+          <App />
+        </BaseLanguageProvider>
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
+    await screen.findByRole("heading", { name: product.name });
+    fireEvent.change(screen.getByRole("combobox", { name: "Price unit" }), {
+      target: { value: "card" },
+    });
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Pieces per selling unit" }), {
+      target: { value: "12" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    const correctionDialog = screen.getAllByRole("dialog").at(-1)!;
+    fireEvent.change(within(correctionDialog).getByRole("textbox", { name: "Correction reason" }), {
+      target: { value: "Correct the verified selling unit" },
+    });
+    fireEvent.click(within(correctionDialog).getByRole("checkbox"));
+    client.setQueryData(queryKeys.adminProduct(product.id), updated);
+
+    expect(
+      await within(correctionDialog).findByRole("heading", {
+        name: "Inventory review is out of date",
+      }),
+    ).toBeTruthy();
+    expect((within(correctionDialog).getByRole("checkbox") as HTMLInputElement).checked).toBe(
+      false,
+    );
+    fireEvent.click(within(correctionDialog).getByRole("button", { name: "Confirm correction" }));
+    expect(correctSellingUnit).not.toHaveBeenCalled();
+
+    fireEvent.click(within(correctionDialog).getByRole("checkbox"));
+    fireEvent.click(within(correctionDialog).getByRole("button", { name: "Confirm correction" }));
+    await waitFor(() => expect(correctSellingUnit).toHaveBeenCalledOnce());
+    expect(correctSellingUnit).toHaveBeenCalledWith(
+      product.id,
+      expect.objectContaining({
+        expected_updated_at: updated.updatedAt,
+        expected_inventory_unit_version: updated.inventoryUnitVersion,
+        expected_stock: updated.stock,
+        price_unit: "card",
+        pieces_per_unit: 12,
+      }),
+    );
+  });
+
+  it("blocks a selling-unit correction during and after a failed authoritative refresh", async () => {
+    const product = {
+      id: 49,
+      sku: "REFRESH-49",
+      name: "Refresh-fenced product",
+      category: "Beverages",
+      pack: "case",
+      priceUnit: "each" as const,
+      piecesPerUnit: 1,
+      price: 100,
+      stock: 10,
+      onHandStock: 10,
+      reservedStock: 0,
+      nonSellableStock: 0,
+      inventoryInitialized: true,
+      inventoryUnitVersion: 1,
+      images: [],
+      active: true,
+      updatedAt: "2026-10-20T07:00:00Z",
+    };
+    let rejectRefresh: (error: Error) => void = () => {};
+    const pendingRefresh = new Promise<Awaited<ReturnType<typeof getProductDetail>>>(
+      (_resolve, reject) => {
+        rejectRefresh = reject;
+      },
+    );
+    vi.mocked(getProductDetail).mockResolvedValueOnce(product).mockReturnValueOnce(pendingRefresh);
+    vi.mocked(listAdminProducts).mockResolvedValue({
+      items: [product],
+      page: 1,
+      limit: 10,
+      totalCount: 1,
+      nextPage: null,
+    });
+    window.history.replaceState(null, "", "/?section=catalog");
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, gcTime: 0, staleTime: 0 } },
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <BaseLanguageProvider fixedLanguage="en">
+          <App />
+        </BaseLanguageProvider>
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
+    await screen.findByRole("heading", { name: product.name });
+    fireEvent.change(screen.getByRole("combobox", { name: "Price unit" }), {
+      target: { value: "card" },
+    });
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Pieces per selling unit" }), {
+      target: { value: "12" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    const correctionDialog = screen.getAllByRole("dialog").at(-1)!;
+    fireEvent.change(within(correctionDialog).getByRole("textbox", { name: "Correction reason" }), {
+      target: { value: "Correct the reviewed selling unit" },
+    });
+    const confirmation = within(correctionDialog).getByRole("checkbox") as HTMLInputElement;
+    fireEvent.click(confirmation);
+    expect(confirmation.checked).toBe(true);
+
+    const refresh = client.refetchQueries({
+      queryKey: queryKeys.adminProduct(product.id),
+      type: "active",
+    });
+    await waitFor(() => expect(getProductDetail).toHaveBeenCalledTimes(2));
+    const confirmButton = within(correctionDialog).getByRole("button", {
+      name: "Confirm correction",
+    }) as HTMLButtonElement;
+    await waitFor(() => expect(confirmation.disabled).toBe(true));
+    await waitFor(() => expect(confirmation.checked).toBe(false));
+    expect(confirmButton.disabled).toBe(true);
+    fireEvent.click(confirmButton);
+    expect(correctSellingUnit).not.toHaveBeenCalled();
+
+    rejectRefresh(
+      new RequestError("private refresh failure", 503, null, null, "fresh-read-ref-49"),
+    );
+    await refresh;
+
+    expect(
+      await within(correctionDialog).findByRole("heading", {
+        name: "Inventory readiness could not be verified",
+      }),
+    ).toBeTruthy();
+    expect(within(correctionDialog).getByText("fresh-read-ref-49")).toBeTruthy();
+    expect(confirmButton.disabled).toBe(true);
+    fireEvent.click(confirmButton);
+    expect(correctSellingUnit).not.toHaveBeenCalled();
+  });
+
+  it("keeps a false opening status blocked after a successful refresh still reports false", async () => {
+    const product = {
+      id: 44,
+      sku: "LEGACY-44",
+      name: "Legacy stock product",
+      category: "Beverages",
+      pack: "case",
+      priceUnit: "each" as const,
+      piecesPerUnit: 1,
+      price: 100,
+      stock: 10,
+      onHandStock: 10,
+      reservedStock: 0,
+      nonSellableStock: 0,
+      inventoryInitialized: false,
+      inventoryUnitVersion: 1,
+      images: [],
+      active: true,
+      updatedAt: "2026-10-20T07:00:00Z",
+    };
+    vi.mocked(getProductDetail).mockResolvedValue(product);
+    vi.mocked(listAdminProducts).mockResolvedValue({
+      items: [product],
+      page: 1,
+      limit: 10,
+      totalCount: 1,
+      nextPage: null,
+    });
+    window.history.replaceState(null, "", "/?section=catalog");
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
+    await screen.findByRole("heading", { name: product.name });
+    fireEvent.change(screen.getByRole("combobox", { name: "Price unit" }), {
+      target: { value: "card" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Refresh product" }));
+
+    expect(await screen.findByRole("heading", { name: "Inventory setup required" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Review correction" })).toBeNull();
+    expect(correctSellingUnit).not.toHaveBeenCalled();
+    expect(patchProduct).not.toHaveBeenCalled();
+  });
+
+  it("does not treat cached readiness as fresh when refresh fails", async () => {
+    const product = {
+      id: 45,
+      sku: "LEGACY-45",
+      name: "Legacy stock product",
+      category: "Beverages",
+      pack: "case",
+      priceUnit: "each" as const,
+      piecesPerUnit: 1,
+      price: 100,
+      stock: 10,
+      onHandStock: 10,
+      reservedStock: 0,
+      nonSellableStock: 0,
+      inventoryInitialized: false,
+      inventoryUnitVersion: 1,
+      images: [],
+      active: true,
+      updatedAt: "2026-10-20T07:00:00Z",
+    };
+    vi.mocked(getProductDetail)
+      .mockResolvedValueOnce(product)
+      .mockRejectedValueOnce(
+        new RequestError("private read failure", 503, null, null, "inventory-read-1234"),
+      );
+    vi.mocked(listAdminProducts).mockResolvedValue({
+      items: [product],
+      page: 1,
+      limit: 10,
+      totalCount: 1,
+      nextPage: null,
+    });
+    window.history.replaceState(null, "", "/?section=catalog");
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
+    await screen.findByRole("heading", { name: product.name });
+    fireEvent.change(screen.getByRole("combobox", { name: "Price unit" }), {
+      target: { value: "card" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Refresh product" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Inventory readiness could not be verified" }),
+    ).toBeTruthy();
+    expect(screen.getByText("inventory-read-1234")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Review correction" })).toBeNull();
+    expect(correctSellingUnit).not.toHaveBeenCalled();
+    expect(patchProduct).not.toHaveBeenCalled();
   });
 
   it("loads the authoritative selling unit before allowing ordinary edits to legacy stock", async () => {
@@ -3164,23 +3801,13 @@ describe("admin application workflows", () => {
       target: { value: "12" },
     });
 
-    const readinessNotice = screen
-      .getAllByRole("status")
-      .find((element) =>
-        element.textContent?.includes("Inventory readiness could not be verified."),
-      );
-    expect(readinessNotice).toBeTruthy();
     expect(
-      (screen.getByRole("button", { name: "Correct selling unit" }) as HTMLButtonElement).disabled,
-    ).toBe(true);
+      screen.getByRole("heading", { name: "Inventory readiness could not be verified" }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Correct selling unit" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Refresh product" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
-    expect(
-      screen
-        .getAllByRole("alert")
-        .some((element) =>
-          element.textContent?.includes("Inventory readiness could not be verified."),
-        ),
-    ).toBe(true);
+    expect(screen.queryByRole("alert")).toBeNull();
     expect(correctSellingUnit).not.toHaveBeenCalled();
     expect(patchProduct).not.toHaveBeenCalled();
   });
@@ -3344,13 +3971,26 @@ describe("admin application workflows", () => {
     await waitFor(() => expect((confirm as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(confirm);
     await waitFor(() => expect(correctSellingUnit).toHaveBeenCalledTimes(3));
-    expect(within(correctionDialog).getByRole("alert").textContent).toContain(
-      "Inventory changed while this dialog was open.",
-    );
+    expect(
+      within(correctionDialog).getByRole("heading", { name: "Inventory review is out of date" }),
+    ).toBeTruthy();
     expect(reasonInput.value).toBe("  The actual selling unit was always a card of twelve.  ");
     expect(screen.getByRole("button", { name: "Save changes" })).toBeTruthy();
-    await waitFor(() => expect((confirm as HTMLButtonElement).disabled).toBe(false));
-    fireEvent.click(confirm);
+    expect(within(correctionDialog).getByRole("checkbox").getAttribute("checked")).toBeNull();
+    fireEvent.click(within(correctionDialog).getByRole("button", { name: "Refresh product" }));
+    expect(
+      await screen.findByRole("heading", { name: "Inventory readiness verified" }),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Review correction" }));
+    const reviewedDialog = screen.getAllByRole("dialog").at(-1)!;
+    const reviewedReason = within(reviewedDialog).getByRole("textbox", {
+      name: "Correction reason",
+    });
+    expect((reviewedReason as HTMLTextAreaElement).value).toBe(
+      "  The actual selling unit was always a card of twelve.  ",
+    );
+    fireEvent.click(within(reviewedDialog).getByRole("checkbox"));
+    fireEvent.click(within(reviewedDialog).getByRole("button", { name: "Confirm correction" }));
     await waitFor(() => expect(correctSellingUnit).toHaveBeenCalledTimes(4));
     expect(correctSellingUnit).toHaveBeenCalledWith(1, {
       expected_updated_at: product.updatedAt,
@@ -3379,6 +4019,238 @@ describe("admin application workflows", () => {
     expect((screen.getByRole("textbox", { name: "Product name" }) as HTMLInputElement).value).toBe(
       draftName,
     );
+  });
+
+  it("shows the same inventory setup guidance for a server rejection and keeps its request reference", async () => {
+    const product = {
+      id: 46,
+      sku: "SERVER-46",
+      name: "Server-guarded product",
+      category: "Beverages",
+      pack: "case",
+      priceUnit: "each" as const,
+      piecesPerUnit: 1,
+      price: 100,
+      stock: 10,
+      onHandStock: 10,
+      reservedStock: 0,
+      nonSellableStock: 0,
+      inventoryInitialized: true,
+      inventoryUnitVersion: 1,
+      images: [],
+      active: true,
+      updatedAt: "2026-10-20T07:00:00Z",
+    };
+    vi.mocked(getProductDetail).mockResolvedValue(product);
+    vi.mocked(correctSellingUnit).mockRejectedValueOnce(
+      new RequestError(
+        "private inventory detail",
+        409,
+        "SELLING_UNIT_CORRECTION_NOT_INITIALIZED",
+        null,
+        "server-unit-ref-1234",
+      ),
+    );
+    vi.mocked(listAdminProducts).mockResolvedValue({
+      items: [product],
+      page: 1,
+      limit: 10,
+      totalCount: 1,
+      nextPage: null,
+    });
+    window.history.replaceState(null, "", "/?section=catalog");
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
+    await screen.findByRole("heading", { name: product.name });
+    fireEvent.change(screen.getByRole("combobox", { name: "Price unit" }), {
+      target: { value: "card" },
+    });
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Pieces per selling unit" }), {
+      target: { value: "10" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    const correctionDialog = screen.getAllByRole("dialog").at(-1)!;
+    fireEvent.change(within(correctionDialog).getByRole("textbox", { name: "Correction reason" }), {
+      target: { value: "Correct the saved selling unit after review." },
+    });
+    fireEvent.click(within(correctionDialog).getByRole("checkbox"));
+    fireEvent.click(within(correctionDialog).getByRole("button", { name: "Confirm correction" }));
+
+    expect(
+      await within(correctionDialog).findByRole("heading", { name: "Inventory setup required" }),
+    ).toBeTruthy();
+    expect(within(correctionDialog).getByText("server-unit-ref-1234")).toBeTruthy();
+    expect(within(correctionDialog).getByText(/does not convert units/i)).toBeTruthy();
+    expect(within(correctionDialog).queryByText(/private inventory detail/)).toBeNull();
+    expect(correctSellingUnit).toHaveBeenCalledOnce();
+    expect(patchProduct).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])(
+    "offers the commercial pricing list for an active rule only with all current read prerequisites (pricing manage=%s)",
+    async (hasPricingManage) => {
+      authState.withPricingRuleManage = hasPricingManage;
+      const product = {
+        id: 48,
+        sku: "RULE-48",
+        name: "Rule-blocked product",
+        category: "Beverages",
+        pack: "case",
+        priceUnit: "each" as const,
+        piecesPerUnit: 1,
+        price: 100,
+        stock: 5,
+        onHandStock: 5,
+        reservedStock: 0,
+        nonSellableStock: 0,
+        inventoryInitialized: true,
+        inventoryUnitVersion: 1,
+        images: [],
+        active: true,
+        updatedAt: "2026-10-20T07:00:00Z",
+      };
+      vi.mocked(getProductDetail).mockResolvedValue(product);
+      vi.mocked(listAdminProducts).mockResolvedValue({
+        items: [product],
+        page: 1,
+        limit: 10,
+        totalCount: 1,
+        nextPage: null,
+      });
+      vi.mocked(correctSellingUnit).mockRejectedValueOnce(
+        new RequestError(
+          "active price rule",
+          409,
+          "INVENTORY_UNIT_ACTIVE_PRICE_RULE",
+          null,
+          "price-rule-ref-48",
+        ),
+      );
+      window.history.replaceState(null, "", "/?section=catalog&catalogSearch=old&catalogPage=3");
+      render(
+        <LanguageProvider>
+          <App />
+        </LanguageProvider>,
+      );
+
+      fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
+      await screen.findByRole("heading", { name: product.name });
+      fireEvent.change(screen.getByRole("combobox", { name: "Price unit" }), {
+        target: { value: "card" },
+      });
+      fireEvent.change(screen.getByRole("spinbutton", { name: "Pieces per selling unit" }), {
+        target: { value: "12" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+      const correctionDialog = screen.getAllByRole("dialog").at(-1)!;
+      fireEvent.change(
+        within(correctionDialog).getByRole("textbox", { name: "Correction reason" }),
+        {
+          target: { value: "Update the reviewed selling unit" },
+        },
+      );
+      fireEvent.click(within(correctionDialog).getByRole("checkbox"));
+      fireEvent.click(within(correctionDialog).getByRole("button", { name: "Confirm correction" }));
+
+      expect(
+        await within(correctionDialog).findByRole("heading", {
+          name: "Active price rule needs review",
+        }),
+      ).toBeTruthy();
+      const pricingLink = within(correctionDialog).queryByRole("link", {
+        name: "Review commercial pricing",
+      });
+      if (!hasPricingManage) {
+        expect(pricingLink).toBeNull();
+        return;
+      }
+      expect(pricingLink).toBeTruthy();
+      expect(pricingLink?.getAttribute("target")).toBe("_blank");
+      const url = new URL(pricingLink!.getAttribute("href")!, window.location.origin);
+      expect(url.searchParams.get("section")).toBe("catalog");
+      expect(url.searchParams.get("catalogView")).toBe("commercialPricing");
+      expect(url.searchParams.get("catalogSearch")).toBeNull();
+      expect(url.searchParams.get("catalogPage")).toBeNull();
+      expect(correctSellingUnit).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("refreshes an uncertain correction before allowing an explicit new review", async () => {
+    const product = {
+      id: 47,
+      sku: "UNKNOWN-47",
+      name: "Uncertain correction product",
+      category: "Beverages",
+      pack: "case",
+      priceUnit: "each" as const,
+      piecesPerUnit: 1,
+      price: 100,
+      stock: 10,
+      onHandStock: 10,
+      reservedStock: 0,
+      nonSellableStock: 0,
+      inventoryInitialized: true,
+      inventoryUnitVersion: 1,
+      images: [],
+      active: true,
+      updatedAt: "2026-10-20T07:00:00Z",
+    };
+    vi.mocked(getProductDetail).mockResolvedValue(product);
+    vi.mocked(correctSellingUnit).mockRejectedValueOnce(
+      new RequestError("ambiguous transport failure", 503, null, null, "correction-op-1234"),
+    );
+    vi.mocked(listAdminProducts).mockResolvedValue({
+      items: [product],
+      page: 1,
+      limit: 10,
+      totalCount: 1,
+      nextPage: null,
+    });
+    window.history.replaceState(null, "", "/?section=catalog");
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
+    await screen.findByRole("heading", { name: product.name });
+    fireEvent.change(screen.getByRole("combobox", { name: "Price unit" }), {
+      target: { value: "card" },
+    });
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Pieces per selling unit" }), {
+      target: { value: "10" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    const dialog = screen.getAllByRole("dialog").at(-1)!;
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Correction reason" }), {
+      target: { value: "Correct the saved selling unit after review." },
+    });
+    fireEvent.click(within(dialog).getByRole("checkbox"));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Confirm correction" }));
+
+    expect(
+      await within(dialog).findByRole("heading", { name: "Correction result not confirmed" }),
+    ).toBeTruthy();
+    expect(within(dialog).getByText("correction-op-1234")).toBeTruthy();
+    expect(correctSellingUnit).toHaveBeenCalledOnce();
+    expect(within(dialog).queryByRole("button", { name: "Retry correction" })).toBeNull();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Refresh product" }));
+    expect(
+      await screen.findByRole("heading", { name: "Inventory readiness verified" }),
+    ).toBeTruthy();
+    expect(correctSellingUnit).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole("button", { name: "Review correction" }));
+    const reviewedDialog = screen.getAllByRole("dialog").at(-1)!;
+    expect(within(reviewedDialog).getByRole("checkbox").getAttribute("checked")).toBeNull();
+    expect(correctSellingUnit).toHaveBeenCalledOnce();
   });
 
   it("includes unchanged stock as unit-review evidence without granting inventory edits", async () => {
@@ -3607,10 +4479,18 @@ vi.mock("../../../packages/shared/src/hooks/useEffectiveAccess", async () => {
       const withLowStockAlertManage = authState.withLowStockAlertManage
         ? [...permissions, "inventory.alerts.manage"]
         : permissions;
+      const withPricingRuleManage = authState.withPricingRuleManage
+        ? [...withLowStockAlertManage, "pricing.rules.manage"]
+        : withLowStockAlertManage;
+      const scopedPermissions = withPricingRuleManage.filter((permission) => {
+        if (authState.withoutInventoryRead && permission === "inventory.read") return false;
+        if (authState.withoutCatalogRead && permission === "catalog.read") return false;
+        return true;
+      });
       return accessFixture(
         authState.withoutInventoryAdjust
-          ? withLowStockAlertManage.filter((permission) => permission !== "inventory.adjust")
-          : withLowStockAlertManage,
+          ? scopedPermissions.filter((permission) => permission !== "inventory.adjust")
+          : scopedPermissions,
       );
     },
   };

@@ -69,15 +69,10 @@ async def get_runtime_values(db: AsyncSession) -> dict[str, Any]:
     secret_val = values.get("image_enhancement_api_key")
     decrypted_secret = decrypt_secret(str(secret_val)) if secret_val else None
     selected_model = str(values.get("image_enhancement_model", settings.gemini_model))
-    selected_provider = image_provider_for_model(selected_model)
-    if selected_provider.id == "azure-mai":
-        values["image_enhancement_api_key_configured"] = bool(
-            settings.azure_mai_api_key or settings.azure_mai_use_entra_id or decrypted_secret
-        )
-    elif secret_val:
-        values["image_enhancement_api_key_configured"] = bool(
-            settings.gemini_api_key or decrypted_secret
-        )
+    provider = image_provider_for_model(selected_model)
+    values["image_enhancement_api_key_configured"] = image_provider_configured(selected_model) or (
+        provider.id != "openai" and bool(decrypted_secret)
+    )
     return values
 
 
@@ -105,6 +100,8 @@ def image_provider_configured(model: str) -> bool:
     provider = image_provider_for_model(model)
     if provider.id == "azure-mai":
         return bool(settings.azure_mai_api_key or settings.azure_mai_use_entra_id)
+    if provider.id == "openai":
+        return bool(settings.openai_api_key)
     return bool(settings.gemini_api_key)
 
 
@@ -124,6 +121,12 @@ def image_provider_auth_configured(model: str, api_key: str | None) -> bool:
 async def get_image_provider_api_key(db: AsyncSession, model: str) -> str:
     """Resolve only the credential for the selected allowlisted image provider."""
     provider = image_provider_for_model(model)
+    if provider.id == "openai":
+        # This legacy database override is not tagged with a provider. Never
+        # send a Gemini or MAI credential to OpenAI; OpenAI credentials are
+        # configured only through OPENAI_API_KEY until provider-bound storage
+        # is introduced.
+        return settings.openai_api_key
     stored_secret = await _get_stored_image_enhancement_secret(db)
     if provider.id == "azure-mai":
         # The database value is the encrypted active-provider override managed

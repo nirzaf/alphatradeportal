@@ -1159,9 +1159,10 @@ Jobs created before migration `044_image_model_provenance` are shown as
 read-only, bounded to 50 rows per page, returns only metadata and existing
 image URLs, and records access in the Super Admin audit trail. Each product or
 Media Gallery job retains at most its 10 latest failed-attempt diagnostics:
-stage, safe application/provider error codes, HTTP status, an allowlisted MAI
-request ID when supplied, and provider/attempt durations. Provider response messages and
-bodies, prompts, credentials, and image bytes are never retained in this record.
+stage, safe application/provider error codes, HTTP status, an allowlisted
+provider request ID when supplied, and provider/attempt durations. Provider
+response messages and bodies, prompts, credentials, and image bytes are never
+retained in this record.
 Older jobs without these records remain without historical diagnostics; they
 cannot be reconstructed from the stored error code alone.
 

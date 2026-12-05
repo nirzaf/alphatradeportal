@@ -1611,7 +1611,6 @@ describe("buyer catalog and cart", () => {
   });
 
   it.each([
-    { code: "INSUFFICIENT_STOCK", status: 409, expected: /not enough stock/i },
     { code: "UNKNOWN_FAILURE", status: 409, expected: /Try again.*Reference: checkout-ref-123/i },
     {
       code: "UNRECOGNIZED_FAILURE",
@@ -1661,6 +1660,107 @@ describe("buyer catalog and cart", () => {
       ).toBe(false);
     },
   );
+
+  it("guides a known stock rejection to the identified cart line without losing checkout details", async () => {
+    vi.mocked(submitOrder).mockRejectedValueOnce(
+      new RequestError(
+        "stock unavailable",
+        409,
+        "INSUFFICIENT_STOCK",
+        { product_id: 1, available_stock: null, requested_quantity: 1 },
+        "checkout-ref-123",
+      ),
+    );
+    function StockFailureHarness() {
+      const cart = useCart();
+      return (
+        <>
+          <button onClick={() => cart.add(1)}>Seed tea</button>
+          <CartDrawer products={products} onClose={vi.fn()} showToast={vi.fn()} />
+        </>
+      );
+    }
+
+    render(<StockFailureHarness />, { wrapper: Providers });
+    fireEvent.click(screen.getByRole("button", { name: "Seed tea" }));
+    fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
+    await waitFor(() =>
+      expect(
+        (screen.getByRole("button", { name: /Confirm and submit order/i }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(false),
+    );
+    fireEvent.change(screen.getByLabelText("Delivery address"), {
+      target: { value: "Keep this delivery address" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Confirm and submit order/i }));
+
+    const guidance = await screen.findByRole("alert");
+    expect(guidance.textContent).toContain("Not enough stock for your order");
+    expect(guidance.textContent).toContain("Ceylon Tea");
+    expect(guidance.textContent).toContain("checkout-ref-123");
+    expect(guidance.textContent).not.toContain("stock unavailable");
+    expect(guidance.textContent).not.toContain("available_stock");
+    expect((screen.getByLabelText("Delivery address") as HTMLTextAreaElement).value).toBe(
+      "Keep this delivery address",
+    );
+    expect(submitOrder).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Review cart quantities" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Review your order" })).toBeNull(),
+    );
+    const quantity = screen.getByRole("spinbutton", { name: "Qty for Ceylon Tea" });
+    await waitFor(() => expect(document.activeElement).toBe(quantity));
+    expect((quantity as HTMLInputElement).value).toBe("1");
+    expect(submitOrder).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not expose an unmatched stock detail or submit again when availability is refreshed", async () => {
+    vi.mocked(submitOrder).mockRejectedValueOnce(
+      new RequestError(
+        "stock unavailable",
+        409,
+        "INSUFFICIENT_STOCK",
+        { product_id: 999, available_stock: 0, requested_quantity: 4 },
+        "checkout-ref-abc",
+      ),
+    );
+    function StockFailureHarness() {
+      const cart = useCart();
+      return (
+        <>
+          <button onClick={() => cart.add(1)}>Seed tea</button>
+          <CartDrawer products={products} onClose={vi.fn()} showToast={vi.fn()} />
+        </>
+      );
+    }
+
+    render(<StockFailureHarness />, { wrapper: Providers });
+    fireEvent.click(screen.getByRole("button", { name: "Seed tea" }));
+    fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
+    await waitFor(() =>
+      expect(
+        (screen.getByRole("button", { name: /Confirm and submit order/i }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(false),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Confirm and submit order/i }));
+
+    const guidance = await screen.findByRole("alert");
+    expect(guidance.textContent).toContain("stock check did not identify a specific item");
+    expect(guidance.textContent).not.toContain("product_id");
+    expect(guidance.textContent).not.toContain("available_stock");
+    fireEvent.click(within(guidance).getByRole("button", { name: "Refresh availability" }));
+    await waitFor(() =>
+      expect(
+        (screen.getByRole("button", { name: /Confirm and submit order/i }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(false),
+    );
+    expect(submitOrder).toHaveBeenCalledTimes(1);
+    expect(screen.getByLabelText("Delivery address")).toBeTruthy();
+  });
 
   it("supports cart review cancellation and removing a single item", async () => {
     const showToast = vi.fn();

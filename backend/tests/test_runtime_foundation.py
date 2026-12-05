@@ -185,6 +185,27 @@ def test_default_runtime_values_follow_gemini_configuration(monkeypatch):
     assert values["image_enhancement_api_key_configured"] is True
 
 
+def test_default_runtime_values_include_openai_models_when_key_is_configured(monkeypatch):
+    monkeypatch.setattr(settings, "openai_api_key", "configured-openai-key")
+
+    values = runtime_settings.default_values()
+    providers = {provider["id"]: provider for provider in values["image_enhancement_providers"]}
+
+    assert providers["openai"]["configured"] is True
+    assert {model["id"] for model in providers["openai"]["models"]} == {
+        "gpt-image-2.6-sunburst",
+        "gpt-image-2.6-flare",
+    }
+    assert "gpt-image-2.6-sunburst" in values["image_enhancement_allowed_models"]
+    assert platform_runtime_values.image_provider_configured("gpt-image-2.6-sunburst") is True
+    assert (
+        platform_runtime_values.image_provider_auth_configured(
+            "gpt-image-2.6-sunburst", "configured-openai-key"
+        )
+        is True
+    )
+
+
 def test_mai_entra_authentication_does_not_require_an_api_key(monkeypatch):
     monkeypatch.setattr(settings, "azure_mai_use_entra_id", True)
     assert platform_runtime_values.image_provider_auth_configured("mai-image-2-5-flash", "") is True
@@ -259,6 +280,34 @@ async def test_active_mai_provider_falls_back_to_environment_secret(monkeypatch)
 
 
 @pytest.mark.asyncio
+async def test_active_openai_provider_ignores_untyped_runtime_secret(monkeypatch):
+    monkeypatch.setattr(settings, "openai_api_key", "environment-openai-key")
+    session = RuntimeSession([FakeResult(value=encrypt_secret("stored-openai-key"))])
+
+    assert (
+        await platform_runtime_values.get_image_provider_api_key(
+            session,
+            "gpt-image-2.6-sunburst",
+        )
+        == "environment-openai-key"
+    )
+
+
+@pytest.mark.asyncio
+async def test_active_openai_provider_falls_back_to_environment_secret(monkeypatch):
+    monkeypatch.setattr(settings, "openai_api_key", "environment-openai-key")
+    session = RuntimeSession([FakeResult(value=None)])
+
+    assert (
+        await platform_runtime_values.get_image_provider_api_key(
+            session,
+            "gpt-image-2.6-flare",
+        )
+        == "environment-openai-key"
+    )
+
+
+@pytest.mark.asyncio
 async def test_platform_runtime_values_report_encrypted_mai_secret_as_configured(monkeypatch):
     monkeypatch.setattr(settings, "azure_mai_api_key", "")
     monkeypatch.setattr(settings, "azure_mai_use_entra_id", False)
@@ -302,6 +351,31 @@ async def test_platform_runtime_values_report_encrypted_gemini_secret_as_configu
 
 
 @pytest.mark.asyncio
+async def test_platform_runtime_values_do_not_treat_untyped_secret_as_openai_configured(
+    monkeypatch,
+):
+    monkeypatch.setattr(settings, "openai_api_key", "")
+    monkeypatch.setattr(platform_runtime_values, "_settings_provider", None)
+    session = RuntimeSession(
+        [
+            MappingResult(
+                rows=[
+                    {"key": "image_enhancement_model", "value": "gpt-image-2.6-sunburst"},
+                    {
+                        "key": "image_enhancement_api_key",
+                        "value": encrypt_secret("stored-openai-key"),
+                    },
+                ]
+            )
+        ]
+    )
+
+    values = await platform_runtime_values.get_runtime_values(session)
+
+    assert values["image_enhancement_api_key_configured"] is False
+
+
+@pytest.mark.asyncio
 async def test_active_gemini_provider_uses_the_shared_runtime_secret(monkeypatch):
     monkeypatch.setattr(settings, "gemini_api_key", "environment-gemini-key")
     session = RuntimeSession([FakeResult(value=None)])
@@ -335,6 +409,26 @@ async def test_runtime_status_marks_mai_configured_when_active_secret_is_stored(
 
     assert values["image_enhancement_model"] == "mai-image-2-5-flash"
     assert values["image_enhancement_api_key_configured"] is True
+
+
+@pytest.mark.asyncio
+async def test_administration_runtime_status_ignores_untyped_secret_for_openai(monkeypatch):
+    monkeypatch.setattr(settings, "openai_api_key", "")
+    model = SystemSetting(key="image_enhancement_model", value_json="gpt-image-2.6-sunburst")
+    secret = SystemSetting(
+        key="image_enhancement_api_key",
+        value_json=encrypt_secret("stored-gemini-key"),
+    )
+    session = RuntimeSession(
+        [
+            FakeResult(rows=[model, secret]),
+            FakeResult(rows=[]),
+        ]
+    )
+
+    values = await runtime_settings.get_values(session)
+
+    assert values["image_enhancement_api_key_configured"] is False
 
 
 def test_runtime_secret_round_trip_and_safe_rejection():

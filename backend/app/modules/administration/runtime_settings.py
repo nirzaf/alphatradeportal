@@ -158,6 +158,8 @@ def default_values() -> dict[str, Any]:
             return bool(settings.azure_mai_api_key or settings.azure_mai_use_entra_id)
         if provider_id == "google-gemini":
             return bool(settings.gemini_api_key)
+        if provider_id == "openai":
+            return bool(settings.openai_api_key)
         return False
 
     provider_catalog = image_provider_catalog(configured=provider_configured)
@@ -347,13 +349,11 @@ async def get_values(db: AsyncSession) -> dict[str, Any]:
             }
         secret_row = next((row for row in rows if row.key == "image_enhancement_api_key"), None)
         selected_model = str(values["image_enhancement_model"])
-        selected_provider = image_provider_for_model(selected_model)
         decrypted_secret = decrypt_secret(str(secret_row.value_json)) if secret_row else None
-        values["image_enhancement_api_key_configured"] = (
-            bool(settings.azure_mai_api_key or settings.azure_mai_use_entra_id or decrypted_secret)
-            if selected_provider.id == "azure-mai"
-            else bool(settings.gemini_api_key or decrypted_secret)
-        )
+        selected_provider = image_provider_for_model(selected_model)
+        values["image_enhancement_api_key_configured"] = image_provider_configured(
+            selected_model
+        ) or (selected_provider.id != "openai" and bool(decrypted_secret))
         return {key: value for key, value in values.items() if key not in LIVE_RUNTIME_KEYS}
 
     scope = _cache_scope(db)

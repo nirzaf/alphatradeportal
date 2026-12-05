@@ -1,7 +1,8 @@
-import { useId, useState } from "react";
+import { Fragment, useId, useState } from "react";
 import {
   Dialog,
   IconButton,
+  RecoveryGuidance,
   useLanguage,
   localizeCategory,
   categoryPathLabel,
@@ -112,6 +113,8 @@ type Props = {
   error?: string;
   onReset?: () => void;
   saving: boolean;
+  deleteRecovery?: { categoryId: number; requestId: string | null } | null;
+  onViewProducts?: (category: ProductCategory, activity: "active" | "all") => string | null;
   actionId: number | null;
   newCategoryName: string;
   onNameChange: (value: string) => void;
@@ -138,6 +141,8 @@ export default function CategoryManagerDialog({
   error,
   onReset,
   saving,
+  deleteRecovery,
+  onViewProducts,
   actionId,
   newCategoryName,
   onNameChange,
@@ -362,232 +367,264 @@ export default function CategoryManagerDialog({
             const isEditing = editingId === category.id;
             const isBusy = actionId !== null || (isEditing && isRenaming);
 
+            const deleteRecoveryHref =
+              deleteRecovery?.categoryId === category.id ? onViewProducts?.(category, "all") : null;
+
             return (
-              <div
-                key={category.id}
-                style={{ marginLeft: ((category.depth ?? 1) - 1) * 14 }}
-                className={`flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl border ${!(category.effectiveActive ?? category.active) ? "border-slate-200 bg-slate-50/70 opacity-75" : "border-slate-200 bg-white"} transition-colors`}
-              >
-                {categories.some((child) => child.parentId === category.id) && (
-                  <IconButton
-                    label={t("categoryExpand", { name: category.name })}
-                    aria-expanded={expanded.has(category.id)}
-                    icon={
-                      <ChevronRight
-                        size={16}
-                        className={expanded.has(category.id) ? "rotate-90" : ""}
-                      />
-                    }
-                    onClick={() =>
-                      setExpanded((current) => {
-                        const next = new Set(current);
-                        if (next.has(category.id)) next.delete(category.id);
-                        else next.add(category.id);
-                        return next;
-                      })
-                    }
-                  />
-                )}
-                {isEditing ? (
-                  <form
-                    className="flex-1 flex flex-wrap items-center gap-2"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      void saveRename(category);
-                    }}
-                  >
-                    <input
-                      type="text"
-                      className="flex-1 h-11 rounded-xl border border-brand bg-white px-3 text-xs text-ink focus:outline-none focus:ring-2 focus:ring-brand/20"
-                      value={editingName}
-                      onChange={(e) => setEditingName(e.target.value)}
-                      maxLength={100}
-                      autoFocus
-                      disabled={isBusy}
-                      aria-label={t("editCategory")}
-                      onKeyDown={(e) => {
-                        if (e.key === "Escape") cancelEditing();
-                      }}
-                    />
-                    <CategoryParentFields
-                      categories={categories.filter(
-                        (node) =>
-                          node.id !== category.id &&
-                          !(node.ancestorIds ?? []).includes(category.id),
-                      )}
-                      parentId={editingParentId}
-                      onChange={setEditingParentId}
-                      disabled={isBusy}
-                      editing
-                    />
-                    {(["ta", "si"] as Language[]).map((locale) => (
-                      <label key={locale} className="text-xs">
-                        {t(locale === "ta" ? "tamil" : "sinhala")}
-                        <input
-                          className="w-full min-h-11 border rounded px-2"
-                          value={editingLocalized[locale] ?? ""}
-                          onChange={(event) =>
-                            setEditingLocalized((current) => ({
-                              ...current,
-                              [locale]: event.target.value,
-                            }))
-                          }
+              <Fragment key={category.id}>
+                <div
+                  style={{ marginLeft: ((category.depth ?? 1) - 1) * 14 }}
+                  className={`flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl border ${!(category.effectiveActive ?? category.active) ? "border-slate-200 bg-slate-50/70 opacity-75" : "border-slate-200 bg-white"} transition-colors`}
+                >
+                  {categories.some((child) => child.parentId === category.id) && (
+                    <IconButton
+                      label={t("categoryExpand", { name: category.name })}
+                      aria-expanded={expanded.has(category.id)}
+                      icon={
+                        <ChevronRight
+                          size={16}
+                          className={expanded.has(category.id) ? "rotate-90" : ""}
                         />
-                      </label>
-                    ))}
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="submit"
-                        className="size-11 rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 grid place-items-center cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
-                        disabled={isBusy || !editingName.trim()}
-                        title={t("saveChanges")}
-                        aria-label={t("saveChanges")}
-                      >
-                        {isBusy ? (
-                          <Loader2 size={14} className="animate-spin" aria-hidden="true" />
-                        ) : (
-                          <Check size={14} aria-hidden="true" />
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        className="size-11 rounded-xl bg-slate-100 text-slate-600 hover:bg-slate-200 border border-slate-200 grid place-items-center cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500"
-                        disabled={isBusy}
-                        onClick={cancelEditing}
-                        title={t("cancel")}
-                        aria-label={t("cancel")}
-                      >
-                        <X size={14} aria-hidden="true" />
-                      </button>
-                    </div>
-                    {renameError && (
-                      <small className="block text-xs text-red-600 font-semibold">
-                        {renameError}
-                      </small>
-                    )}
-                  </form>
-                ) : (
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span
-                      title={(category.path ?? [category.name]).join(" › ")}
-                      className="flex items-center gap-2 truncate"
-                    >
-                      <strong className="text-xs font-bold text-ink truncate">
-                        {localizeCategory(category.name, language, category.localized)}
-                      </strong>
-                      <small
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${(category.effectiveActive ?? category.active) ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-slate-100 text-slate-600 border-slate-200"}`}
-                      >
-                        {(category.effectiveActive ?? category.active)
-                          ? t("active")
-                          : t("disabled")}
-                      </small>
-                    </span>
-
-                    <button
-                      type="button"
-                      className="size-11 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 grid place-items-center cursor-pointer transition-colors border border-transparent hover:border-slate-200 bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-                      onClick={() => startEditing(category)}
-                      disabled={actionId !== null}
-                      title={t("edit")}
-                      aria-label={`${t("edit")} ${category.name}`}
-                    >
-                      <Pencil size={14} aria-hidden="true" />
-                    </button>
-                  </div>
-                )}
-
-                <div className="flex flex-wrap items-center gap-1 shrink-0">
-                  {(category.depth ?? 1) < 3 && (category.effectiveActive ?? category.active) && (
-                    <button
-                      type="button"
-                      disabled={saving || actionId !== null}
-                      className="min-h-11 text-xs px-2 text-brand"
-                      onClick={() => {
-                        selectParent(category.id);
-                        onNameChange("");
+                      }
+                      onClick={() =>
+                        setExpanded((current) => {
+                          const next = new Set(current);
+                          if (next.has(category.id)) next.delete(category.id);
+                          else next.add(category.id);
+                          return next;
+                        })
+                      }
+                    />
+                  )}
+                  {isEditing ? (
+                    <form
+                      className="flex-1 flex flex-wrap items-center gap-2"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void saveRename(category);
                       }}
                     >
-                      {t("categoryAddChild")}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className={`size-11 rounded-xl border grid place-items-center cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${category.active ? "bg-slate-100 border-slate-200 text-slate-600 hover:bg-slate-200" : "bg-amber-50 border-amber-200 text-amber-700 hover:bg-amber-100"}`}
-                    disabled={actionId !== null || isEditing}
-                    onClick={() => onToggle(category)}
-                    title={
-                      actionId === category.id
-                        ? t("saving")
-                        : category.active
-                          ? t("disable")
-                          : t("reactivate")
-                    }
-                    aria-label={
-                      actionId === category.id
-                        ? t("saving")
-                        : category.active
-                          ? t("disable")
-                          : t("reactivate")
-                    }
-                  >
-                    {actionId === category.id ? (
-                      <Loader2 size={14} className="animate-spin" aria-hidden="true" />
-                    ) : category.active ? (
-                      <LockOpen size={14} aria-hidden="true" />
-                    ) : (
-                      <Lock size={14} aria-hidden="true" />
-                    )}
-                    <span className="sr-only">
-                      {actionId === category.id
-                        ? t("saving")
-                        : category.active
-                          ? t("disable")
-                          : t("reactivate")}
-                    </span>
-                  </button>
-                  {onDelete &&
-                    (category.depth ?? 1) > 1 &&
-                    (deleteRequestId === category.id ? (
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="basis-full text-[11px] text-slate-600">
-                          {t("categoryDeleteWarning")}
-                        </span>
+                      <input
+                        type="text"
+                        className="flex-1 h-11 rounded-xl border border-brand bg-white px-3 text-xs text-ink focus:outline-none focus:ring-2 focus:ring-brand/20"
+                        value={editingName}
+                        onChange={(e) => setEditingName(e.target.value)}
+                        maxLength={100}
+                        autoFocus
+                        disabled={isBusy}
+                        aria-label={t("editCategory")}
+                        onKeyDown={(e) => {
+                          if (e.key === "Escape") cancelEditing();
+                        }}
+                      />
+                      <CategoryParentFields
+                        categories={categories.filter(
+                          (node) =>
+                            node.id !== category.id &&
+                            !(node.ancestorIds ?? []).includes(category.id),
+                        )}
+                        parentId={editingParentId}
+                        onChange={setEditingParentId}
+                        disabled={isBusy}
+                        editing
+                      />
+                      {(["ta", "si"] as Language[]).map((locale) => (
+                        <label key={locale} className="text-xs">
+                          {t(locale === "ta" ? "tamil" : "sinhala")}
+                          <input
+                            className="w-full min-h-11 border rounded px-2"
+                            value={editingLocalized[locale] ?? ""}
+                            onChange={(event) =>
+                              setEditingLocalized((current) => ({
+                                ...current,
+                                [locale]: event.target.value,
+                              }))
+                            }
+                          />
+                        </label>
+                      ))}
+                      <div className="flex items-center gap-1.5">
                         <button
-                          type="button"
-                          className="min-h-11 rounded-xl px-2 text-xs font-bold text-white bg-red-600 hover:bg-red-700 disabled:opacity-50"
-                          disabled={saving || actionId !== null || isEditing}
-                          onClick={() => void confirmDelete(category)}
+                          type="submit"
+                          className="size-11 rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 grid place-items-center cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+                          disabled={isBusy || !editingName.trim()}
+                          title={t("saveChanges")}
+                          aria-label={t("saveChanges")}
                         >
-                          {t("confirmDeleteCategory")}
+                          {isBusy ? (
+                            <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+                          ) : (
+                            <Check size={14} aria-hidden="true" />
+                          )}
                         </button>
                         <button
                           type="button"
-                          className="min-h-11 rounded-xl px-2 text-xs text-slate-600"
-                          disabled={saving || actionId !== null}
-                          onClick={() => setDeleteRequestId(null)}
+                          className="size-11 rounded-xl bg-slate-100 text-slate-600 hover:bg-slate-200 border border-slate-200 grid place-items-center cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500"
+                          disabled={isBusy}
+                          onClick={cancelEditing}
+                          title={t("cancel")}
+                          aria-label={t("cancel")}
                         >
-                          {t("cancel")}
+                          <X size={14} aria-hidden="true" />
                         </button>
                       </div>
-                    ) : (
+                      {renameError && (
+                        <small className="block text-xs text-red-600 font-semibold">
+                          {renameError}
+                        </small>
+                      )}
+                    </form>
+                  ) : (
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        title={(category.path ?? [category.name]).join(" › ")}
+                        className="flex items-center gap-2 truncate"
+                      >
+                        <strong className="text-xs font-bold text-ink truncate">
+                          {localizeCategory(category.name, language, category.localized)}
+                        </strong>
+                        <small
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${(category.effectiveActive ?? category.active) ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-slate-100 text-slate-600 border-slate-200"}`}
+                        >
+                          {(category.effectiveActive ?? category.active)
+                            ? t("active")
+                            : t("disabled")}
+                        </small>
+                      </span>
+
                       <button
                         type="button"
-                        className="size-11 rounded-xl border border-red-100 text-red-700 hover:bg-red-50 grid place-items-center cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
-                        disabled={saving || actionId !== null || isEditing}
-                        onClick={() => setDeleteRequestId(category.id)}
-                        title={
-                          categories.some((child) => child.parentId === category.id)
-                            ? t("categoryHasChildren")
-                            : t("deleteCategory")
-                        }
-                        aria-label={t("deleteSubcategory", { name: category.name })}
+                        className="size-11 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 grid place-items-center cursor-pointer transition-colors border border-transparent hover:border-slate-200 bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                        onClick={() => startEditing(category)}
+                        disabled={actionId !== null}
+                        title={t("edit")}
+                        aria-label={`${t("edit")} ${category.name}`}
                       >
-                        <Trash2 size={14} aria-hidden="true" />
+                        <Pencil size={14} aria-hidden="true" />
                       </button>
-                    ))}
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-1 shrink-0">
+                    {(category.depth ?? 1) < 3 && (category.effectiveActive ?? category.active) && (
+                      <button
+                        type="button"
+                        disabled={saving || actionId !== null}
+                        className="min-h-11 text-xs px-2 text-brand"
+                        onClick={() => {
+                          selectParent(category.id);
+                          onNameChange("");
+                        }}
+                      >
+                        {t("categoryAddChild")}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className={`size-11 rounded-xl border grid place-items-center cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${category.active ? "bg-slate-100 border-slate-200 text-slate-600 hover:bg-slate-200" : "bg-amber-50 border-amber-200 text-amber-700 hover:bg-amber-100"}`}
+                      disabled={actionId !== null || isEditing}
+                      onClick={() => onToggle(category)}
+                      title={
+                        actionId === category.id
+                          ? t("saving")
+                          : category.active
+                            ? t("disable")
+                            : t("reactivate")
+                      }
+                      aria-label={
+                        actionId === category.id
+                          ? t("saving")
+                          : category.active
+                            ? t("disable")
+                            : t("reactivate")
+                      }
+                    >
+                      {actionId === category.id ? (
+                        <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+                      ) : category.active ? (
+                        <LockOpen size={14} aria-hidden="true" />
+                      ) : (
+                        <Lock size={14} aria-hidden="true" />
+                      )}
+                      <span className="sr-only">
+                        {actionId === category.id
+                          ? t("saving")
+                          : category.active
+                            ? t("disable")
+                            : t("reactivate")}
+                      </span>
+                    </button>
+                    {onDelete &&
+                      (category.depth ?? 1) > 1 &&
+                      (deleteRequestId === category.id ? (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="basis-full text-[11px] text-slate-600">
+                            {t("categoryDeleteWarning")}
+                          </span>
+                          <button
+                            type="button"
+                            className="min-h-11 rounded-xl px-2 text-xs font-bold text-white bg-red-600 hover:bg-red-700 disabled:opacity-50"
+                            disabled={saving || actionId !== null || isEditing}
+                            onClick={() => void confirmDelete(category)}
+                          >
+                            {t("confirmDeleteCategory")}
+                          </button>
+                          <button
+                            type="button"
+                            className="min-h-11 rounded-xl px-2 text-xs text-slate-600"
+                            disabled={saving || actionId !== null}
+                            onClick={() => setDeleteRequestId(null)}
+                          >
+                            {t("cancel")}
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          className="size-11 rounded-xl border border-red-100 text-red-700 hover:bg-red-50 grid place-items-center cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
+                          disabled={saving || actionId !== null || isEditing}
+                          onClick={() => setDeleteRequestId(category.id)}
+                          title={
+                            categories.some((child) => child.parentId === category.id)
+                              ? t("categoryHasChildren")
+                              : t("deleteCategory")
+                          }
+                          aria-label={t("deleteSubcategory", { name: category.name })}
+                        >
+                          <Trash2 size={14} aria-hidden="true" />
+                        </button>
+                      ))}
+                  </div>
                 </div>
-              </div>
+                {deleteRecovery?.categoryId === category.id && (
+                  <RecoveryGuidance
+                    titleKey="categoryDeleteRecoveryTitle"
+                    descriptionKey="categoryDeleteRecoveryDescription"
+                    severity="warning"
+                    steps={[
+                      { key: "categoryDeleteRecoveryStepAccess" },
+                      { key: "categoryDeleteRecoveryStepReassign" },
+                      { key: "categoryDeleteRecoveryStepRetry" },
+                    ]}
+                    requestId={deleteRecovery.requestId}
+                    actions={
+                      deleteRecoveryHref
+                        ? [
+                            {
+                              type: "link",
+                              id: "view-assigned-products",
+                              labelKey: "categoryViewAssignedProducts",
+                              href: deleteRecoveryHref,
+                              target: "_blank",
+                              primary: true,
+                            },
+                          ]
+                        : []
+                    }
+                    defaultExpanded
+                  />
+                )}
+              </Fragment>
             );
           })}
         </div>

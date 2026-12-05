@@ -112,6 +112,7 @@ class Settings(BaseSettings):
     slow_query_threshold_ms: int = 1000
     # Gemini image enhancement. The API key is supplied only through deployment secrets.
     gemini_api_key: str = ""
+    openai_api_key: str = ""
     gemini_model: str = "mai-image-2-6-flash"
     gemini_allowed_models: str = (
         "gemini-3.1-flash-lite-image,gemini-3.1-flash-image,mai-image-2-5-flash,mai-image-2-6-flash"

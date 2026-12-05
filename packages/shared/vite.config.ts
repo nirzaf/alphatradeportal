@@ -86,6 +86,7 @@ export default defineConfig({
         "src/components/common/AuthReadBoundaryScreen.tsx",
         "src/components/common/SupportSessionBoundary.tsx",
         "src/components/common/ProfileModal.tsx",
+        "src/components/common/RecoveryGuidance.tsx",
         "src/components/common/ResponsiveTable.tsx",
         "src/components/common/Toast.tsx",
         "src/components/common/ErrorBoundary.tsx",

@@ -686,7 +686,9 @@ describe("T025 explicit counts and review", () => {
     confirm(dialog);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(screen.queryByText(current.reason)).toBeNull();
-    expect(client.getQueriesData({ queryKey: ["admin", "inventory"] })).toEqual([]);
+    await waitFor(() =>
+      expect(client.getQueriesData({ queryKey: ["admin", "inventory"] })).toEqual([]),
+    );
   });
   it("creator_cancel_is_version_only_and_has_no_command_link", async () => {
     mocks.cancel.mockImplementationOnce(async () => {
