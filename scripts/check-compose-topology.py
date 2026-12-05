@@ -108,7 +108,11 @@ def assert_no_runtime_dependency_install(config: dict, name: str) -> None:
     command = service(config, name).get("command") or []
     parts = command if isinstance(command, list) else [command]
     command_text = " ".join(str(part) for part in parts)
-    if "pnpm install" in command_text or "npm install" in command_text:
+    if (
+        "bun install" in command_text
+        or "pnpm install" in command_text
+        or "npm install" in command_text
+    ):
         raise AssertionError(
             f"test service {name} must not install dependencies at runtime; "
             "build them once in the image so native lifecycle scripts cannot fail during test startup"

@@ -15,4 +15,4 @@ export TEST_RUSTFS_PUBLIC_URL="${TEST_RUSTFS_PUBLIC_URL:-http://127.0.0.1:59000/
 export E2E_BROWSERS="${E2E_BROWSERS:-chromium}"
 export E2E_MOBILE="${E2E_MOBILE:-true}"
 
-exec pnpm exec playwright test "$@"
+exec bunx playwright test "$@"

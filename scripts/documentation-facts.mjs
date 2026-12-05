@@ -36,7 +36,7 @@ const PROHIBITION_LINE = /never run|must not run|do not run|must never/i;
 const BARE_NPM_COMMAND =
   /(^|[^pA-Za-z0-9])npm\s+(?:run|start|test|ci|install|exec|update|uninstall|publish|pack|version|audit|outdated|prune|config|link|root|prefix|whoami|help|init|view|search|login|logout|add|remove|dedupe|fund|doctor|cache|completion|query|pkg|explore|owner|team|deprecate|dist-tag|access|token|profile|set|get|edit)\b/i;
 const DOCUMENTED_COMMAND =
-  /pnpm(?:(?:\s+--filter\s+([A-Za-z0-9@_./-]+))?)\s+run ([a-z0-9][a-z0-9:_-]*)/g;
+  /\bbun(?:\s+run\s+([a-z0-9][a-z0-9:_-]*)|\s+--filter\s+([A-Za-z0-9@_./-]+)\s+(?:run\s+)?(?!exec\b|x\b|install\b|add\b|remove\b)([a-z0-9][a-z0-9:_-]*))|\bpnpm(?:\s+--filter\s+([A-Za-z0-9@_./-]+))?\s+run\s+([a-z0-9][a-z0-9:_-]*)/g;
 const TRACKED_COUNT_CLAIM = /(\d{2,3})\s+tracked\s+Markdown\s+files/gi;
 const CURRENT_HEAD_CLAIM =
   /(?:(?:is\s+the\s+)?(?<!then-)\bcurrent(?:\s+[a-z-]+){0,3}\s+(?:head|baseline)(?:\s+is)?\s*(?:[,:;=-]\s*)?(?:migration\s+)?`?(0\d{2})(?:_[a-z0-9_]+)?`?|`?(0\d{2})(?:_[a-z0-9_]+)?`?\s+(?:is\s+)?(?:the\s+)?(?<!then-)\bcurrent(?:\s+[a-z-]+){0,3}\s+(?:head|baseline))/gi;
@@ -116,7 +116,7 @@ export function expectedWorkerContainerName(serviceName) {
   return `ckc-${serviceName}-1`;
 }
 
-/** Lines that invoke npm where the repository requires pnpm. */
+/** Lines that invoke npm where the repository requires bun. */
 export function findBareNpmCommands(markdown) {
   const findings = [];
   markdown.split("\n").forEach((line, index) => {
@@ -127,15 +127,15 @@ export function findBareNpmCommands(markdown) {
 }
 
 /**
- * `pnpm run <name>` invocations whose script is not declared in the selected
- * workspace. Unfiltered commands run from the repository root; filtered
- * commands are checked against the named package.
+ * `bun run <name>` or `bun --filter <pkg> <name>` invocations whose script is
+ * not declared in the selected workspace. Unfiltered commands run from the
+ * repository root; filtered commands are checked against the named package.
  */
 export function findUnknownScripts(markdown, scriptsByScope) {
   const findings = [];
   for (const match of markdown.matchAll(DOCUMENTED_COMMAND)) {
-    const scope = match[1] ?? "root";
-    const script = match[2];
+    const scope = match[2] ?? match[4] ?? "root";
+    const script = match[1] ?? match[3] ?? match[5];
     const scripts = scriptsByScope.get(scope);
     if (!scripts?.has(script)) {
       findings.push({ line: lineNumberAt(markdown, match.index), scope, script });

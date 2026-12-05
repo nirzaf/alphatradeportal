@@ -21,4 +21,4 @@ env \
   AUTH_JWT_ISSUER=http://localhost:3000 \
   AUTH_JWT_AUDIENCE=alpha-trade-fastapi-test \
   AUTH_TRUSTED_ORIGINS=http://localhost:5173,http://localhost:5174,http://localhost:5175 \
-  pnpm --dir "$repo_dir" --filter alpha-trade-auth-service run auth:migrate
+  bun run --cwd "$repo_dir/auth-service" auth:migrate

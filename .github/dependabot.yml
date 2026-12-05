@@ -1,6 +1,6 @@
 version: 2
 updates:
-  # pnpm owns the whole workspace and its single root lockfile.
+  # Bun owns the whole workspace and its single root lockfile.
   - package-ecosystem: "npm"
     directory: "/"
     schedule:

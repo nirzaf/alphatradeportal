@@ -138,7 +138,8 @@ describe("command vocabulary drift", () => {
     assert.deepEqual(findBareNpmCommands("npm update\nnpm uninstall package\n"), [1, 2]);
   });
 
-  it("accepts the pnpm form and substring matches inside pnpm", () => {
+  it("accepts the bun form and substring matches inside pnpm", () => {
+    assert.deepEqual(findBareNpmCommands("Run bun run build and bun start.\n"), []);
     assert.deepEqual(findBareNpmCommands("Run pnpm run build and pnpm start.\n"), []);
   });
 
@@ -160,7 +161,7 @@ describe("command vocabulary drift", () => {
       ["alpha-trade-auth-service", new Set(["auth:migrate"])],
     ]);
     const findings = findUnknownScripts(
-      "Run `pnpm run check:docs` then `pnpm run test:documents`.\n",
+      "Run `bun run check:docs` then `bun run test:documents`.\n",
       known,
     );
     assert.equal(findings.length, 1);
@@ -175,10 +176,10 @@ describe("command vocabulary drift", () => {
       ["alpha-trade-auth-service", new Set(["auth:migrate"])],
     ]);
     assert.deepEqual(
-      findUnknownScripts("pnpm --filter alpha-trade-auth-service run auth:migrate\n", known),
+      findUnknownScripts("bun --filter alpha-trade-auth-service auth:migrate\n", known),
       [],
     );
-    const findings = findUnknownScripts("pnpm run auth:migrate\n", known);
+    const findings = findUnknownScripts("bun run auth:migrate\n", known);
     assert.equal(findings.length, 1);
     assert.equal(findings[0].scope, "root");
   });

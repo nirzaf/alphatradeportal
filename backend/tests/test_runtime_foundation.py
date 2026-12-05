@@ -45,12 +45,15 @@ def test_backend_runtime_image_packages_and_smoke_checks_inventory_operator():
     assert "python scripts/initialize_inventory_ledger.py --help" in runtime
 
 
-def test_auth_image_disables_pnpm_hidden_pre_run_install():
+def test_auth_image_installs_frozen_bun_dependencies_without_scripts():
     dockerfile = (REPOSITORY_ROOT / "auth-service" / "Dockerfile").read_text(encoding="utf-8")
 
-    assert dockerfile.count("ENV pnpm_config_verify_deps_before_run=false") == 2
     assert (
-        "pnpm install --frozen-lockfile --ignore-scripts --filter alpha-trade-auth-service..."
+        "bun install --frozen-lockfile --ignore-scripts --filter alpha-trade-auth-service"
+        in dockerfile
+    )
+    assert (
+        "bun install --frozen-lockfile --production --ignore-scripts --filter alpha-trade-auth-service"
         in dockerfile
     )
 
@@ -1105,8 +1108,8 @@ def test_release_workflows_keep_all_blocking_gates_and_quarantine_separate():
     assert "\n  integration:\n" not in release_gate
     assert release_gate.count("continue-on-error: true") == 3
     for test_command in (
-        "pnpm run test:coverage",
-        "pnpm run test:e2e:blocking",
+        "bun run test:coverage",
+        "bun run test:e2e:blocking",
     ):
         command_start = release_gate.index(f"run: {test_command}")
         next_step = release_gate.find("\n      - name:", command_start)
@@ -1126,10 +1129,10 @@ def test_release_workflows_keep_all_blocking_gates_and_quarantine_separate():
     assert "test-auth-migrate" in coverage_runner and "test-integration" in coverage_runner
     assert 'docker cp "$container_name:/tmp/backend-integration-coverage.xml"' in coverage_runner
     assert 'docker cp "$container_name:/tmp/backend-integration-junit.xml"' in coverage_runner
-    assert "run: pnpm run test:coverage" in release_gate
+    assert "run: bun run test:coverage" in release_gate
     coverage_job = release_gate.split("  coverage:\n", 1)[1].split("\n  blocking-e2e:", 1)[0]
     assert (
-        coverage_job.index("pnpm run test:coverage")
+        coverage_job.index("bun run test:coverage")
         < coverage_job.index("scripts/verify-integration-evidence.py")
         < coverage_job.index("actions/upload-artifact@v6")
     )
@@ -1138,14 +1141,14 @@ def test_release_workflows_keep_all_blocking_gates_and_quarantine_separate():
         "release-integration-evidence-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}"
         in release_gate
     )
-    assert "run: pnpm run test:integration" not in release_gate
-    assert "run: pnpm run test:e2e:blocking" in release_gate
+    assert "run: bun run test:integration" not in release_gate
+    assert "run: bun run test:e2e:blocking" in release_gate
     assert "workflow_dispatch:" in quarantine
     assert "schedule:" in quarantine
     assert "continue-on-error: true" in quarantine
 
 
-def test_every_workflow_job_using_pnpm_sets_up_the_repository_runtime_first():
+def test_every_workflow_job_using_bun_sets_up_the_repository_runtime_first():
     runtime_action = "uses: ./.github/actions/setup-repository-runtime"
     for workflow_path in sorted((REPOSITORY_ROOT / ".github" / "workflows").glob("*.yml")):
         workflow = workflow_path.read_text(encoding="utf-8")
@@ -1155,38 +1158,38 @@ def test_every_workflow_job_using_pnpm_sets_up_the_repository_runtime_first():
                 job_starts[index + 1].start() if index + 1 < len(job_starts) else len(workflow)
             )
             job = workflow[job_start.start() : job_end]
-            pnpm = re.search(r"\bpnpm\b", job)
-            if pnpm:
-                assert runtime_action in job[: pnpm.start()], workflow_path
+            bun = re.search(r"\bbun\b", job)
+            if bun:
+                assert runtime_action in job[: bun.start()], workflow_path
 
     action = (
         REPOSITORY_ROOT / ".github" / "actions" / "setup-repository-runtime" / "action.yml"
     ).read_text(encoding="utf-8")
     assert "node-version-file: .nvmrc" in action
     assert 'require("./package.json").packageManager' in action
-    assert "npm install --global --ignore-scripts corepack@0.36.0" in action
-    assert 'test "$actual_corepack" = "0.36.0"' in action
-    assert "corepack pnpm --version" in action
-    assert "12.1.0" not in action
+    assert "bun@*)" in action
+    assert 'test "$actual_bun" = "$expected_bun"' in action
+    assert "1.4.5" not in action
 
 
-def test_container_runtimes_defer_to_the_repository_pnpm_pin():
+def test_container_runtimes_pin_the_repository_bun_toolchain():
     e2e_image = (REPOSITORY_ROOT / "e2e" / "Dockerfile").read_text(encoding="utf-8")
     runner_image = (REPOSITORY_ROOT / "infra" / "github-runners" / "Dockerfile.runner").read_text(
         encoding="utf-8"
     )
 
     assert "corepack install --global" not in e2e_image
-    assert "npm install --global --ignore-scripts corepack@0.36.0" in e2e_image
-    assert "RUN corepack pnpm install" in e2e_image
-    assert 'CMD ["corepack", "pnpm", "exec", "playwright", "test"]' in e2e_image
-    assert e2e_image.index("COPY package.json") < e2e_image.index("RUN corepack pnpm install")
+    assert "FROM oven/bun:1.4.5-slim@sha256:" in e2e_image
+    assert "RUN bun install --frozen-lockfile --ignore-scripts" in e2e_image
+    assert 'CMD ["bunx", "playwright", "test"]' in e2e_image
+    assert e2e_image.index("COPY package.json") < e2e_image.index("RUN bun install")
     assert "PNPM_VERSION" not in runner_image
     assert "corepack install --global" not in runner_image
+    assert "ARG BUN_VERSION=1.4.5" in runner_image
 
     test_compose = (REPOSITORY_ROOT / "docker-compose.test.yml").read_text(encoding="utf-8")
     e2e_service = test_compose.split("  test-e2e:", 1)[1]
-    assert e2e_service.count("corepack pnpm exec playwright test") == 2
+    assert e2e_service.count("bunx playwright test") == 2
 
 
 def test_ci_runner_persists_only_dedicated_dependency_download_caches():
@@ -1198,13 +1201,15 @@ def test_ci_runner_persists_only_dedicated_dependency_download_caches():
         encoding="utf-8"
     )
 
-    assert "ci-runner-pnpm-store:/home/runner/.local/share/pnpm" in runner_compose
+    assert "ci-runner-bun-cache:/home/runner/.bun/install/cache" in runner_compose
     assert "ci-runner-pip-cache:/home/runner/.cache/pip" in runner_compose
     assert "ci-runner-work" not in runner_compose
     assert "node_modules" not in runner_compose
-    assert "ci-runner-pnpm-store:" in runner_compose
+    assert "ci-runner-bun-cache:" in runner_compose
     assert "ci-runner-pip-cache:" in runner_compose
-    install_command = "pnpm install --frozen-lockfile --prefer-offline --store-dir /home/runner/.local/share/pnpm/store"
+    install_command = (
+        "bun install --frozen-lockfile --prefer-offline --cache-dir /home/runner/.bun/install/cache"
+    )
     assert install_command in fast_ci
     assert release_gate.count(install_command) == 2
     assert "PIP_CACHE_DIR: /home/runner/.cache/pip" in fast_ci

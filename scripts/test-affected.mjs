@@ -6,7 +6,8 @@ export const repositoryRoot = resolve(fileURLToPath(new URL("..", import.meta.ur
 
 const rootValidationFiles = new Set([
   "package.json",
-  "pnpm-lock.yaml",
+  "bun.lock",
+  "bunfig.toml",
   "tsconfig.json",
   "tsconfig.e2e.json",
   "eslint.config.mjs",
@@ -87,37 +88,37 @@ function addCheck(checks, command, reason) {
 }
 
 function addFullValidation(checks, path, reason) {
-  addCheck(checks, "pnpm run check:phase", reason);
-  addCheck(checks, "pnpm run test:ci", `${path} requires the full release test gate`);
+  addCheck(checks, "bun run check:phase", reason);
+  addCheck(checks, "bun run test:ci", `${path} requires the full release test gate`);
 }
 
 const commandOrder = [
-  "pnpm run check:docs",
-  "pnpm run check:agent",
-  "pnpm run test:backend",
-  "pnpm run lint:py",
-  "pnpm run typecheck:py",
-  "pnpm run test:integration",
-  "pnpm --filter @alphatrade/shared run typecheck",
-  "pnpm --filter @alphatrade/shared run test",
-  "pnpm --filter alpha-trade-portal run typecheck",
-  "pnpm --filter alpha-trade-portal run test",
-  "pnpm --filter alpha-trade-admin run typecheck",
-  "pnpm --filter alpha-trade-admin run test",
-  "pnpm --filter alpha-trade-super-admin run typecheck",
-  "pnpm --filter alpha-trade-super-admin run test",
-  "pnpm --filter alpha-trade-auth-service run typecheck",
-  "pnpm --filter alpha-trade-auth-service run test",
-  "pnpm run check:navigation",
-  "pnpm run test:navigation:tooling",
-  "pnpm run test:navigation:unit",
-  "pnpm run test:e2e:navigation",
-  "pnpm run build:e2e",
-  "pnpm run test:e2e:blocking",
-  "pnpm run check:compose",
-  "pnpm run build:infra",
-  "pnpm run check:phase",
-  "pnpm run test:ci",
+  "bun run check:docs",
+  "bun run check:agent",
+  "bun run test:backend",
+  "bun run lint:py",
+  "bun run typecheck:py",
+  "bun run test:integration",
+  "bun --filter @alphatrade/shared typecheck",
+  "bun --filter @alphatrade/shared test",
+  "bun --filter alpha-trade-portal typecheck",
+  "bun --filter alpha-trade-portal test",
+  "bun --filter alpha-trade-admin typecheck",
+  "bun --filter alpha-trade-admin test",
+  "bun --filter alpha-trade-super-admin typecheck",
+  "bun --filter alpha-trade-super-admin test",
+  "bun --filter alpha-trade-auth-service typecheck",
+  "bun --filter alpha-trade-auth-service test",
+  "bun run check:navigation",
+  "bun run test:navigation:tooling",
+  "bun run test:navigation:unit",
+  "bun run test:e2e:navigation",
+  "bun run build:e2e",
+  "bun run test:e2e:blocking",
+  "bun run check:compose",
+  "bun run build:infra",
+  "bun run check:phase",
+  "bun run test:ci",
 ];
 
 function sortChecks(checks) {
@@ -137,111 +138,103 @@ export function selectAffectedChecks(changedFiles) {
     const reason = `${path} changes repository-owned validation scope`;
 
     if (path.startsWith("docs/") || path === "README.md" || path === "AGENTS.md") {
-      addCheck(checks, "pnpm run check:docs", `${path} is documentation or agent guidance`);
+      addCheck(checks, "bun run check:docs", `${path} is documentation or agent guidance`);
     }
     if (path.startsWith(".github/") || path.startsWith("scripts/")) {
-      addCheck(checks, "pnpm run check:agent", `${path} changes repository automation or tooling`);
+      addCheck(checks, "bun run check:agent", `${path} changes repository automation or tooling`);
     }
     if (path.startsWith("backend/") || path.endsWith(".py")) {
-      addCheck(checks, "pnpm run test:backend", `${path} changes backend code or tests`);
-      addCheck(checks, "pnpm run lint:py", `${path} changes Python code`);
-      addCheck(checks, "pnpm run typecheck:py", `${path} changes Python code`);
+      addCheck(checks, "bun run test:backend", `${path} changes backend code or tests`);
+      addCheck(checks, "bun run lint:py", `${path} changes Python code`);
+      addCheck(checks, "bun run typecheck:py", `${path} changes Python code`);
     }
     if (path.startsWith("backend/app/migrations/") || path.includes("integration")) {
       addCheck(
         checks,
-        "pnpm run test:integration",
+        "bun run test:integration",
         `${path} changes schema or integration behavior`,
       );
     }
     if (path.startsWith("packages/shared/")) {
       addCheck(
         checks,
-        "pnpm --filter @alphatrade/shared run typecheck",
+        "bun --filter @alphatrade/shared typecheck",
         `${path} changes shared source`,
       );
       addCheck(
         checks,
-        "pnpm --filter @alphatrade/shared run test",
+        "bun --filter @alphatrade/shared test",
         `${path} changes shared source or tests`,
       );
     }
     if (path.startsWith("buyers-frontend/")) {
       addCheck(
         checks,
-        "pnpm --filter alpha-trade-portal run typecheck",
+        "bun --filter alpha-trade-portal typecheck",
         `${path} changes the Buyer portal`,
       );
-      addCheck(
-        checks,
-        "pnpm --filter alpha-trade-portal run test",
-        `${path} changes the Buyer portal`,
-      );
+      addCheck(checks, "bun --filter alpha-trade-portal test", `${path} changes the Buyer portal`);
     }
     if (path.startsWith("admin-frontend/")) {
       addCheck(
         checks,
-        "pnpm --filter alpha-trade-admin run typecheck",
+        "bun --filter alpha-trade-admin typecheck",
         `${path} changes the Admin portal`,
       );
-      addCheck(
-        checks,
-        "pnpm --filter alpha-trade-admin run test",
-        `${path} changes the Admin portal`,
-      );
+      addCheck(checks, "bun --filter alpha-trade-admin test", `${path} changes the Admin portal`);
     }
     if (path.startsWith("super-admin-frontend/")) {
       addCheck(
         checks,
-        "pnpm --filter alpha-trade-super-admin run typecheck",
+        "bun --filter alpha-trade-super-admin typecheck",
         `${path} changes the Super Admin portal`,
       );
       addCheck(
         checks,
-        "pnpm --filter alpha-trade-super-admin run test",
+        "bun --filter alpha-trade-super-admin test",
         `${path} changes the Super Admin portal`,
       );
     }
     if (path.startsWith("auth-service/")) {
       addCheck(
         checks,
-        "pnpm --filter alpha-trade-auth-service run typecheck",
+        "bun --filter alpha-trade-auth-service typecheck",
         `${path} changes auth-service`,
       );
       addCheck(
         checks,
-        "pnpm --filter alpha-trade-auth-service run test",
+        "bun --filter alpha-trade-auth-service test",
         `${path} changes auth-service`,
       );
     }
     if (path.startsWith("e2e/") || path === "playwright.config.ts") {
-      addCheck(checks, "pnpm run build:e2e", `${path} changes browser-test configuration`);
-      addCheck(checks, "pnpm run test:e2e:blocking", `${path} changes blocking browser coverage`);
+      addCheck(checks, "bun run build:e2e", `${path} changes browser-test configuration`);
+      addCheck(checks, "bun run test:e2e:blocking", `${path} changes blocking browser coverage`);
     }
     if (isNavigationSensitivePath(path)) {
-      addCheck(checks, "pnpm run check:navigation", `${path} changes navigation-sensitive source`);
+      addCheck(checks, "bun run check:navigation", `${path} changes navigation-sensitive source`);
       addCheck(
         checks,
-        "pnpm run test:navigation:unit",
+        "bun run test:navigation:unit",
         `${path} changes navigation-sensitive source`,
       );
       addCheck(
         checks,
-        "pnpm run test:e2e:navigation",
+        "bun run test:e2e:navigation",
         `${path} changes navigation-sensitive source`,
       );
     }
     if (isNavigationAutomationPath(path)) {
-      addCheck(checks, "pnpm run test:navigation:tooling", `${path} changes navigation automation`);
-      addCheck(checks, "pnpm run build:e2e", `${path} changes navigation automation`);
+      addCheck(checks, "bun run test:navigation:tooling", `${path} changes navigation automation`);
+      addCheck(checks, "bun run build:e2e", `${path} changes navigation automation`);
     }
     if (
       path.startsWith("docker-compose") ||
       path.startsWith("nginx/") ||
       path.startsWith("infra/")
     ) {
-      addCheck(checks, "pnpm run check:compose", `${path} changes runtime topology`);
-      addCheck(checks, "pnpm run build:infra", `${path} changes infrastructure automation`);
+      addCheck(checks, "bun run check:compose", `${path} changes runtime topology`);
+      addCheck(checks, "bun run build:infra", `${path} changes infrastructure automation`);
     }
 
     const requiresFullValidation =
@@ -264,12 +257,12 @@ export function selectAffectedChecks(changedFiles) {
   if (unknownFiles.length > 0) {
     addCheck(
       checks,
-      "pnpm run check:phase",
+      "bun run check:phase",
       `unknown paths require the full quality gate: ${unknownFiles.join(", ")}`,
     );
     addCheck(
       checks,
-      "pnpm run test:ci",
+      "bun run test:ci",
       `unknown paths require the full release test gate: ${unknownFiles.join(", ")}`,
     );
   }
@@ -277,7 +270,7 @@ export function selectAffectedChecks(changedFiles) {
   if (changedFiles.length === 0) {
     addCheck(
       checks,
-      "pnpm run check:agent",
+      "bun run check:agent",
       "no changed files were detected; run the deterministic preflight",
     );
   }

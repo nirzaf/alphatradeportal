@@ -7,7 +7,7 @@ const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const temporaryParent = resolve(repositoryRoot, "tmp");
 mkdirSync(temporaryParent, { recursive: true });
 const temporaryRoot = mkdtempSync(resolve(temporaryParent, "agent-tooling-"));
-const packageManager = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
+const packageManager = process.platform === "win32" ? "bun.exe" : "bun";
 
 function expectFailure(command, args, label) {
   try {

@@ -74,7 +74,7 @@ if [ -n "${TEST_DATABASE_URL:-}" ]; then
     cd "$repo_dir/backend"
     ENVIRONMENT=test DATABASE_URL="$migration_database_url" python3 -m alembic -c alembic.ini upgrade head
   )
-  pnpm --dir "$repo_dir" --filter alpha-trade-auth-service run build
+  bun run --cwd "$repo_dir/auth-service" build
   env \
     ENVIRONMENT=test \
     AUTH_DATABASE_URL="$auth_database_url" \
@@ -86,13 +86,13 @@ if [ -n "${TEST_DATABASE_URL:-}" ]; then
     AUTH_JWT_ISSUER=http://localhost:3000 \
     AUTH_JWT_AUDIENCE=alpha-trade-fastapi-test \
     AUTH_TRUSTED_ORIGINS=http://localhost:5173,http://localhost:5174,http://localhost:5175 \
-    pnpm --dir "$repo_dir" --filter alpha-trade-auth-service run auth:migrate
+    bun run --cwd "$repo_dir/auth-service" auth:migrate
   env -i PATH="$PATH" HOME="$HOME" NODE_OPTIONS="${NODE_OPTIONS:-}" \
-    pnpm_config_verify_deps_before_run=false ENVIRONMENT=test \
+    ENVIRONMENT=test \
     AUTH_OTP_TEST_DATABASE_URL="$auth_database_url" \
     AUTH_G1_TEST_DATABASE_URL="$auth_database_url" \
     SUPPORT_TEST_DATABASE_URL="$auth_database_url" \
-    pnpm --dir "$repo_dir" --filter alpha-trade-auth-service run test:coverage || coverage_result=$?
+    bun run --cwd "$repo_dir/auth-service" test:coverage || coverage_result=$?
   cp "$coverage_dir/cobertura-coverage.xml" "$run_dir/cobertura-coverage.xml"
 else
   # Ignore other workers' Compose project/port choices. This project's database
@@ -117,7 +117,7 @@ else
   # addresses, provider credentials, or OTP tracing into the coverage process.
   # shellcheck disable=SC2016 # Expanded by sh inside the disposable container.
   "${compose[@]}" run -T --no-deps --name "$coverage_container" test-auth-migrate \
-    sh -c 'rm -rf coverage; exec env -i PATH="$PATH" HOME="$HOME" NODE_OPTIONS="${NODE_OPTIONS:-}" pnpm_config_verify_deps_before_run=false ENVIRONMENT=test AUTH_OTP_TEST_DATABASE_URL="$AUTH_DATABASE_URL" AUTH_G1_TEST_DATABASE_URL="$AUTH_DATABASE_URL" SUPPORT_TEST_DATABASE_URL="$AUTH_DATABASE_URL" pnpm run test:coverage' \
+    sh -c 'rm -rf coverage; exec env -i PATH="$PATH" HOME="$HOME" NODE_OPTIONS="${NODE_OPTIONS:-}" ENVIRONMENT=test AUTH_OTP_TEST_DATABASE_URL="$AUTH_DATABASE_URL" AUTH_G1_TEST_DATABASE_URL="$AUTH_DATABASE_URL" SUPPORT_TEST_DATABASE_URL="$AUTH_DATABASE_URL" bun run test:coverage' \
     </dev/null || coverage_result=$?
   docker cp "$coverage_container:/workspace/auth-service/coverage/cobertura-coverage.xml" "$run_dir/cobertura-coverage.xml"
 fi

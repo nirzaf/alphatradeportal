@@ -27,7 +27,7 @@ services:
       DOCKER_HOST: tcp://ci-dind:2375
       COMPOSE_PROJECT_NAME: alphatrade-ci
     volumes:
-      - ci-runner-pnpm-store:/home/runner/.local/share/pnpm
+      - ci-runner-bun-cache:/home/runner/.bun/install/cache
       - ci-runner-pip-cache:/home/runner/.cache/pip
     depends_on: [ci-dind]
     networks: [ci-isolated]
@@ -57,8 +57,8 @@ services:
 volumes:
   ci-docker-data:
     name: alphatrade_ci_docker_data
-  ci-runner-pnpm-store:
-    name: alphatrade_ci_runner_pnpm_store
+  ci-runner-bun-cache:
+    name: alphatrade_ci_runner_bun_cache
   ci-runner-pip-cache:
     name: alphatrade_ci_runner_pip_cache
 

@@ -1,5 +1,5 @@
 name: Set up repository runtime
-description: Select and verify the Node.js and pnpm versions pinned by the repository
+description: Select and verify the Node.js and Bun versions pinned by the repository
 
 runs:
   using: composite
@@ -9,24 +9,40 @@ runs:
       with:
         node-version-file: .nvmrc
         package-manager-cache: false
-    - name: Install and verify repository pnpm runtime
+    - name: Install and verify repository Bun runtime
       shell: bash
       run: |
         set -euo pipefail
-        npm install --global --ignore-scripts corepack@0.36.0
-        corepack enable
-        actual_corepack="$(corepack --version)"
-        test "$actual_corepack" = "0.36.0"
         expected_node="$(tr -d '[:space:]' < .nvmrc)"
         package_manager="$(node -p 'require("./package.json").packageManager')"
         case "$package_manager" in
-          pnpm@*) ;;
-          *) echo "package.json must pin pnpm via packageManager" >&2; exit 1 ;;
+          bun@*) ;;
+          *) echo "package.json must pin bun via packageManager" >&2; exit 1 ;;
         esac
-        expected_pnpm="${package_manager#pnpm@}"
-        expected_pnpm="${expected_pnpm%%+*}"
+        expected_bun="${package_manager#bun@}"
+        expected_bun="${expected_bun%%+*}"
         actual_node="$(node --version)"
-        actual_pnpm="$(corepack pnpm --version)"
         test "${actual_node#v}" = "${expected_node#v}"
-        test "$actual_pnpm" = "$expected_pnpm"
-        printf 'node=%s\npnpm=%s\n' "$actual_node" "$actual_pnpm"
+        if ! command -v bun >/dev/null 2>&1 || [ "$(bun --version)" != "$expected_bun" ]; then
+          arch="$(uname -m)"
+          case "$arch" in
+            x86_64) bun_arch="x64" ;;
+            aarch64|arm64) bun_arch="aarch64" ;;
+            *) echo "Unsupported architecture for Bun: $arch" >&2; exit 1 ;;
+          esac
+          bun_dir="${HOME}/.bun/versions/${expected_bun}"
+          if [ ! -x "${bun_dir}/bun" ]; then
+            mkdir -p "${bun_dir}"
+            tmp_zip="$(mktemp)"
+            curl -fsSL "https://github.com/oven-sh/bun/releases/download/bun-v${expected_bun}/bun-linux-${bun_arch}.zip" -o "$tmp_zip"
+            unzip -oqj "$tmp_zip" "bun-linux-${bun_arch}/bun" -d "${bun_dir}"
+            rm -f "$tmp_zip"
+            chmod 0755 "${bun_dir}/bun"
+            ln -sf "${bun_dir}/bun" "${bun_dir}/bunx"
+          fi
+          echo "${bun_dir}" >> "$GITHUB_PATH"
+          export PATH="${bun_dir}:${PATH}"
+        fi
+        actual_bun="$(bun --version)"
+        test "$actual_bun" = "$expected_bun"
+        printf 'node=%s\nbun=%s\n' "$actual_node" "$actual_bun"

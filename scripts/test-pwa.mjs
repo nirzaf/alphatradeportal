@@ -15,7 +15,7 @@ for (let i = 0; i < 3; i++) {
 await Promise.all(reservations.map((server) => new Promise((resolve) => server.close(resolve))));
 const portals = ["buyers-frontend", "admin-frontend", "super-admin-frontend"];
 function run(args, env = {}) {
-  const result = spawnSync("pnpm", args, {
+  const result = spawnSync("bun", args, {
     stdio: "inherit",
     env: { ...process.env, ...env },
   });
@@ -26,9 +26,9 @@ try {
     for (const version of ["a", "b", "rollback", "remove"]) {
       run(
         [
-          "--dir",
+          "run",
+          "--cwd",
           portal,
-          "exec",
           "vite",
           "build",
           "--outDir",
@@ -44,7 +44,7 @@ try {
       );
     }
   }
-  const playwrightArgs = ["exec", "playwright", "test", "--config", "pwa.playwright.config.ts"];
+  const playwrightArgs = ["x", "playwright", "test", "--config", "pwa.playwright.config.ts"];
   if (process.env.PWA_TEST_GREP) playwrightArgs.push("--grep", process.env.PWA_TEST_GREP);
   run(playwrightArgs, {
     PWA_FIXTURES_DIR: fixtures,

@@ -1,5 +1,7 @@
 ARG NGINX_BASE_IMAGE=nginx:1.31.0-alpine@sha256:2f07d83bf561b506400dc183b1b2003803e39efbd22451f848adaba14d28c7c7
 
+FROM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b AS bun-runtime
+
 FROM node:26.13.0-alpine@sha256:c6ad9e9c1d80f6eb607c26b4b0a132ff7a2344fad1c78ea3baa2a7d4c8de6d94 AS apps-build
 
 ARG PWA_SELF_DESTROY=false
@@ -16,20 +18,20 @@ ENV VITE_APP_VERSION=${VITE_APP_VERSION}
 # optional better-sqlite3 package in the workspace dependency graph.  The
 # static build does not use SQLite, so skip dependency lifecycle scripts and
 # avoid an unnecessary native download/build on the production host.
+COPY --from=bun-runtime /usr/local/bin/bun /usr/local/bin/bun
 RUN apk add --no-cache libstdc++ \
-    && npm install --global --ignore-scripts corepack@0.36.0 \
-    && corepack enable
+    && ln -s /usr/local/bin/bun /usr/local/bin/bunx
 WORKDIR /build
 
 # Workspace manifests first for layer caching.
-COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
+COPY package.json bun.lock bunfig.toml ./
 COPY tsconfig.json ./tsconfig.json
 COPY buyers-frontend/package.json buyers-frontend/package.json
 COPY admin-frontend/package.json admin-frontend/package.json
 COPY super-admin-frontend/package.json super-admin-frontend/package.json
 COPY packages/shared/package.json packages/shared/package.json
 COPY auth-service/package.json auth-service/package.json
-RUN pnpm install --frozen-lockfile --ignore-scripts --filter alpha-trade-portal --filter alpha-trade-admin --filter alpha-trade-super-admin --filter @alphatrade/shared
+RUN bun install --frozen-lockfile --ignore-scripts --filter alphatradeportal --filter alpha-trade-portal --filter alpha-trade-admin --filter alpha-trade-super-admin --filter @alphatrade/shared
 
 COPY packages/shared/ packages/shared/
 COPY buyers-frontend/ buyers-frontend/
@@ -39,9 +41,9 @@ COPY super-admin-frontend/ super-admin-frontend/
 COPY e2e/helpers.ts e2e/helpers.ts
 RUN resolved_api_url="${VITE_API_URL:-/api}" \
     && case "$resolved_api_url" in /api|https://*/api|http://localhost*/api) ;; *) echo "Invalid frontend API URL: $resolved_api_url" >&2; exit 1 ;; esac \
-    && VITE_API_URL="$resolved_api_url" pnpm --filter alpha-trade-portal run build \
-    && VITE_API_URL="$resolved_api_url" pnpm --filter alpha-trade-admin run build \
-    && VITE_API_URL="$resolved_api_url" pnpm --filter alpha-trade-super-admin run build \
+    && VITE_API_URL="$resolved_api_url" bun --filter alpha-trade-portal build \
+    && VITE_API_URL="$resolved_api_url" bun --filter alpha-trade-admin build \
+    && VITE_API_URL="$resolved_api_url" bun --filter alpha-trade-super-admin build \
     && grep -RqsF "$resolved_api_url" buyers-frontend/dist/assets \
     && grep -RqsF "$resolved_api_url" admin-frontend/dist/assets \
     && grep -RqsF "$resolved_api_url" super-admin-frontend/dist/assets
