@@ -449,19 +449,19 @@ const debuggingDocument = readFileSync(resolve(repositoryRoot, "docs/DEBUGGING.m
 for (const relativePath of presentMarkdownFiles) {
   const markdown = readFileSync(resolve(repositoryRoot, relativePath), "utf8");
 
-  // The repository pins pnpm, so a bare npm command does not work here. Dated
+  // The repository pins bun, so a bare npm command does not work here. Dated
   // baselines are exempt because they quote the command form of their snapshot.
   if (!COMMAND_VOCABULARY_EXEMPTIONS.has(relativePath)) {
     for (const line of findBareNpmCommands(markdown)) {
       failures.push(
-        `${relativePath}:${line}: uses a bare npm command; this repository requires pnpm`,
+        `${relativePath}:${line}: uses a bare npm command; this repository requires bun`,
       );
     }
   }
 
   for (const finding of findUnknownScripts(markdown, scriptsByScope)) {
     failures.push(
-      `${relativePath}:${finding.line}: documents unknown script pnpm run ${finding.script} for workspace ${finding.scope}`,
+      `${relativePath}:${finding.line}: documents unknown script bun run ${finding.script} for workspace ${finding.scope}`,
     );
   }
 

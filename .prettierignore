@@ -11,7 +11,7 @@ test-results
 test-artifacts
 docs/openapi.json
 packages/shared/src/api/generated.ts
-pnpm-lock.yaml
+bun.lock
 skills-lock.json
 *.png
 *.jpg

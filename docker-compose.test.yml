@@ -130,7 +130,7 @@ services:
         condition: service_healthy
       test-migrate:
         condition: service_completed_successfully
-    command: ["pnpm", "run", "auth:migrate"]
+    command: ["bun", "run", "auth:migrate"]
     restart: "no"
 
   test-integration:
@@ -307,12 +307,12 @@ services:
       - -lc
       - |
         if [ "$${E2E_STABILITY}" != "critical" ] && { [ "$${E2E_SUITE}" = "all" ] || [ "$${E2E_SUITE}" = "blocking" ]; }; then
-          corepack pnpm run test:pwa || exit $?
+          bun run test:pwa || exit $?
         fi
         if [ "${E2E_SUITE:-all}" = "quarantine" ]; then
-          corepack pnpm exec playwright test --pass-with-no-tests
+          bunx playwright test --pass-with-no-tests
         else
-          corepack pnpm exec playwright test
+          bunx playwright test
         fi
     depends_on:
       test-app:

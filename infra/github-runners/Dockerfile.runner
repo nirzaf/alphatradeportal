@@ -2,8 +2,10 @@ FROM ubuntu:26.04@sha256:6a06111c3b0a8600feadb270aec771dc239bf407b25625f93f44ab0
 
 ARG RUNNER_VERSION
 ARG NODE_VERSION=26.13.0
+ARG BUN_VERSION=1.4.5
 ARG RUNNER_ARCH=x64
 ARG NODE_ARCH=x64
+ARG BUN_ARCH=x64
 ENV DEBIAN_FRONTEND=noninteractive
 
 RUN test -n "$RUNNER_VERSION" \
@@ -15,9 +17,14 @@ RUN test -n "$RUNNER_VERSION" \
     && curl -fsSL -o /tmp/node.tar.xz "https://nodejs.org/dist/v$NODE_VERSION/node-v$NODE_VERSION-linux-$NODE_ARCH.tar.xz" \
     && tar -xJf /tmp/node.tar.xz -C /usr/local --strip-components=1 \
     && rm /tmp/node.tar.xz \
+    && curl -fsSL -o /tmp/bun.zip "https://github.com/oven-sh/bun/releases/download/bun-v$BUN_VERSION/bun-linux-$BUN_ARCH.zip" \
+    && unzip -oqj /tmp/bun.zip "bun-linux-$BUN_ARCH/bun" -d /usr/local/bin \
+    && rm /tmp/bun.zip \
+    && chmod 0755 /usr/local/bin/bun \
+    && ln -s /usr/local/bin/bun /usr/local/bin/bunx \
     && ln -s /usr/bin/python3 /usr/local/bin/python \
-    && mkdir -p /home/runner/.local/share/pnpm /home/runner/.cache/pip \
-    && chown -R runner:runner /home/runner/.local /home/runner/.cache \
+    && mkdir -p /home/runner/.bun/install/cache /home/runner/.cache/pip \
+    && chown -R runner:runner /home/runner/.bun /home/runner/.cache \
     && curl -fsSL -o /tmp/actions-runner.tar.gz "https://github.com/actions/runner/releases/download/v$RUNNER_VERSION/actions-runner-linux-$RUNNER_ARCH-$RUNNER_VERSION.tar.gz" \
     && tar -xzf /tmp/actions-runner.tar.gz -C /opt/actions-runner \
     && rm /tmp/actions-runner.tar.gz \

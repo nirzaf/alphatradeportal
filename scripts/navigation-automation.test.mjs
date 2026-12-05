@@ -26,7 +26,7 @@ describe("navigation automation", () => {
       "check:navigation-architecture": "node scripts/check-navigation-architecture.mjs",
       "check:navigation-requirements": "node scripts/check-navigation-requirements.mjs",
       "check:navigation":
-        "pnpm run check:navigation-architecture && pnpm run check:navigation-requirements",
+        "bun run check:navigation-architecture && bun run check:navigation-requirements",
       "test:navigation:tooling":
         "node --test scripts/check-navigation-architecture.test.mjs scripts/check-navigation-requirements.test.mjs scripts/navigation-automation.test.mjs",
       "test:e2e:navigation":
@@ -38,20 +38,17 @@ describe("navigation automation", () => {
     for (const [name, value] of Object.entries(expected)) assert.equal(scripts[name], value);
     assert.match(
       scripts["test:navigation"],
-      /pnpm run check:navigation.*pnpm run test:navigation:tooling.*pnpm run test:navigation:unit.*pnpm run test:e2e:navigation/,
+      /bun run check:navigation.*bun run test:navigation:tooling.*bun run test:navigation:unit.*bun run test:e2e:navigation/,
     );
     assert.match(scripts["test:navigation:unit"], /NotificationMenu\.test\.tsx/);
     assert.match(scripts["test:navigation:unit"], /navigation-regressions\.test\.tsx/);
-    assert.equal(
-      manifest.packageManager,
-      "pnpm@12.1.0+sha512.d9b8276d97f6ec86e49815877f91ee9f63cee61f2063b304e43b6dab8fa07ce8a9afd46d2facd39f921e6a9d06b3c75a81349c7b888c2d22886bae0229901037",
-    );
+    assert.equal(manifest.packageManager, "bun@1.4.5");
     assert.equal(manifest.engines.node, ">=24.19.0 <27");
     assert.equal(read(".nvmrc").trim(), "24.19.0");
     for (const [name, value] of Object.entries(scripts)) {
       if (name.startsWith("check:navigation") || name.startsWith("test:navigation")) {
-        assert.doesNotMatch(value, /pnpm (add|remove|update|install)|npm (install|update)/);
-        assert.doesNotMatch(value, /pnpm-lock\.yaml|package\.json/);
+        assert.doesNotMatch(value, /(bun|pnpm) (add|remove|update|install)|npm (install|update)/);
+        assert.doesNotMatch(value, /bun\.lock|pnpm-lock\.yaml|package\.json/);
       }
     }
   });
@@ -66,7 +63,7 @@ describe("navigation automation", () => {
       navigationJob,
       /COMPOSE_PROJECT_NAME: alphatrade-ci-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}-\$\{\{ github\.job \}\}/,
     );
-    assert.match(navigationJob, /pnpm run test:e2e:navigation/);
+    assert.match(navigationJob, /bun run test:e2e:navigation/);
     assert.match(navigationJob, /actions\/upload-artifact@v6/);
     assert.match(navigationJob, /if: failure\(\)/);
     assert.match(navigationJob, /continue-on-error: true/);
@@ -113,7 +110,7 @@ describe("navigation automation", () => {
       navigationJob,
       /COMPOSE_PROJECT_NAME: alphatrade-ci-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}-\$\{\{ github\.job \}\}/,
     );
-    assert.match(navigationJob, /pnpm run test:e2e:navigation:cross-browser/);
+    assert.match(navigationJob, /bun run test:e2e:navigation:cross-browser/);
     assert.match(navigationJob, /actions\/upload-artifact@v6/);
     assert.match(navigationJob, /if: failure\(\)/);
     assert.match(navigationJob, /continue-on-error: true/);

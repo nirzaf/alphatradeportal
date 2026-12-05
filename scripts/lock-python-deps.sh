@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Regenerate the backend's hashed Python locks from requirements*.in.
 #
-# Usage: pnpm run lock:py [-- --upgrade | --upgrade-package NAME ...]
+# Usage: bun run lock:py [-- --upgrade | --upgrade-package NAME ...]
 #
 # The resolution is universal (every platform marker) for Python 3.12, so the
 # same lock installs in the Linux images, the CI runners, and macOS checkouts.

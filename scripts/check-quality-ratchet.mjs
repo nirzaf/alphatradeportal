@@ -160,7 +160,7 @@ export function parseQualityToolResult(tool, result) {
 function runJson(tool, args) {
   return parseQualityToolResult(
     tool,
-    spawnSync("pnpm", ["exec", ...args], {
+    spawnSync("bunx", args, {
       cwd: repositoryRoot,
       encoding: "utf8",
       maxBuffer: 20 * 1024 * 1024,

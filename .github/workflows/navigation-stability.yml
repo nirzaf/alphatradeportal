@@ -50,7 +50,7 @@ jobs:
             --label com.alphatrade.ci.lock=true \
             alpine:3.21 sh -c 'while :; do sleep 60; done'
       - name: Run cross-browser navigation stability suite
-        run: pnpm run test:e2e:navigation:cross-browser
+        run: bun run test:e2e:navigation:cross-browser
       - name: Upload navigation stability artifacts
         if: failure()
         continue-on-error: true

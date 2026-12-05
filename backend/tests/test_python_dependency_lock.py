@@ -39,7 +39,7 @@ def top_level_requirements(path: Path) -> list[Requirement]:
 def assert_lock_satisfies(source: Path, lock: dict[str, set[str]]) -> None:
     for requirement in top_level_requirements(source):
         name = canonicalize_name(requirement.name)
-        assert name in lock, f"{source.name} names {requirement.name}; run pnpm run lock:py"
+        assert name in lock, f"{source.name} names {requirement.name}; run bun run lock:py"
         stale = [
             version
             for version in lock[name]

@@ -55,7 +55,7 @@ jobs:
             --label com.alphatrade.ci.lock=true \
             alpine:3.21 sh -c 'while :; do sleep 60; done'
       - name: Run quarantine suite
-        run: pnpm run test:e2e:quarantine
+        run: bun run test:e2e:quarantine
       - name: Upload quarantine artifacts
         if: failure()
         uses: actions/upload-artifact@v6

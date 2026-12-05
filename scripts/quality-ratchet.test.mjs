@@ -97,8 +97,8 @@ describe("quality warning ratchet", () => {
     assert.equal(packageManifest.scripts["lint:ts"], "node scripts/lint-ts.mjs");
     assert.equal(/--max-warnings(?:=|\s)/.test(packageManifest.scripts["lint:ts"]), false);
     const phase = packageManifest.scripts["check:phase"].split(" && ");
-    assert.ok(phase.includes("pnpm run check:quality-ratchet"));
-    assert.ok(!phase.includes("pnpm run lint:ts"));
-    assert.ok(!phase.includes("pnpm run typecheck:py"));
+    assert.ok(phase.includes("bun run check:quality-ratchet"));
+    assert.ok(!phase.includes("bun run lint:ts"));
+    assert.ok(!phase.includes("bun run typecheck:py"));
   });
 });

@@ -27,7 +27,7 @@ one document; this file deliberately does not restate it.
 | System architecture and topology                 | [`docs/architecture/ARCHITECTURE_UNDERSTANDING.md`](docs/architecture/ARCHITECTURE_UNDERSTANDING.md) |
 | Super Admin cross-portal support access          | [`docs/PORTAL_ACCESS.md`](docs/PORTAL_ACCESS.md)                                                     |
 
-Run `pnpm run check:docs` after changing routes, behavior, migrations, commands,
+Run `bun run check:docs` after changing routes, behavior, migrations, commands,
 or documentation. Historical test counts prove only their own dated audit, never
 the current release.
 
@@ -36,8 +36,8 @@ the current release.
 ### Prerequisites
 
 - Docker and Docker Compose v2
-- Node.js 24.19.0 for local and CI workflows, and pnpm 12.1.0. Container images
-  pin their own Node.js build/runtime versions. pnpm is the repository package manager; it
+- Node.js 24.19.0 for local and CI workflows, and Bun 1.4.5. Container images
+  pin their own Node.js build/runtime versions. Bun is the repository package manager; it
   uses one shared workspace virtual store and a machine-level
   content-addressable cache while keeping workspace `node_modules` isolated
   through symlinks.
@@ -45,7 +45,7 @@ the current release.
 
 ### Auth-service migrations
 
-`pnpm --filter alpha-trade-auth-service run auth:migrate` runs a fail-closed
+`bun --filter alpha-trade-auth-service auth:migrate` runs a fail-closed
 Better Auth 1.7 credential-account identity check before and after the
 version-matched `auth` CLI schema migration. Existing tables are backfilled
 before the CLI update; a fresh schema is backfilled after the CLI creates it.
@@ -105,11 +105,11 @@ For faster iteration, run the Vite dev servers separately. These commands run
 from the repository root:
 
 ```bash
-pnpm install
+bun install
 
-pnpm run dev:buyers-frontend      # Buyer portal  → http://localhost:5173
-pnpm run dev:admin-frontend       # Admin console → http://localhost:5174
-pnpm run dev:super-admin-frontend # Super Admin   → http://localhost:5175
+bun run dev:buyers-frontend      # Buyer portal  → http://localhost:5173
+bun run dev:admin-frontend       # Admin console → http://localhost:5174
+bun run dev:super-admin-frontend # Super Admin   → http://localhost:5175
 ```
 
 Each dev server proxies `/api/auth/*` to the auth service on port 3000 and the
@@ -127,7 +127,7 @@ Grafana, Loki, and Vector give end-to-end request tracing across `backend`,
 `auth-service`, `nginx`, PostgreSQL, all three production worker containers, and
 the health monitor. Vector includes `ckc-worker-1`, `ckc-worker-media-1`,
 `ckc-worker-maintenance-1`, and `alphatrade-health-monitor`; the production
-`pnpm run start` workflow enables this profile automatically so the Super Admin
+`bun run start` workflow enables this profile automatically so the Super Admin
 live-log console stays available.
 
 ```bash
@@ -158,8 +158,8 @@ Install the versioned JavaScript and Python test dependencies from a clean
 checkout:
 
 ```bash
-pnpm install --frozen-lockfile
-pnpm exec playwright install chromium
+bun install --frozen-lockfile
+bunx playwright install chromium
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install --require-hashes -r backend/requirements-test.txt
@@ -167,24 +167,24 @@ python -m pip install --require-hashes -r backend/requirements-test.txt
 
 `backend/requirements.txt` and `backend/requirements-test.txt` are hashed locks.
 Edit the matching `requirements*.in` file, then regenerate both with
-`pnpm run lock:py`.
+`bun run lock:py`.
 
-`pnpm run test` runs the fast unit, component, typecheck, and backend suites.
-`pnpm run test:ci` is the complete local release gate: documentation, build,
+`bun run test` runs the fast unit, component, typecheck, and backend suites.
+`bun run test:ci` is the complete local release gate: documentation, build,
 coverage, PostgreSQL integration, and blocking Playwright.
 [`docs/TEST_AUTOMATION_STATUS.md`](docs/TEST_AUTOMATION_STATUS.md) records every
 blocking gate, the navigation gate family, the Playwright suites, and the
 coverage floors; [`AGENTS.md`](AGENTS.md) lists all commands verbatim.
 
-Root `pnpm run test:coverage` includes PostgreSQL integration cases in backend
+Root `bun run test:coverage` includes PostgreSQL integration cases in backend
 coverage when given an isolated `TEST_DATABASE_URL`. The Release Gate uses
 `scripts/run-backend-integration-coverage.sh` on the Compose service network and
 copies its measured report back with `docker cp`; no host database port is
 required. Backend and auth migrations run before their database-backed coverage
-suites. Auth reports are also copied and validated. Local `pnpm run test:auth`
+suites. Auth reports are also copied and validated. Local `bun run test:auth`
 retains optional-PG behavior; a no-DB pass does not prove the PostgreSQL path.
 
-Run `pnpm run test:ci` locally before pushing, and deploy only the exact commit
+Run `bun run test:ci` locally before pushing, and deploy only the exact commit
 that passed. Apply Alembic through the current head before recreating the API
 service.
 
@@ -201,7 +201,7 @@ service.
 - **OTP tracing (agent aid).** The isolated stack enables the temporary
   `OTP_TRACE_ENABLED` aid: Buyer, Admin, and Super Admin codes are emitted as
   structured `test_otp_trace` events in `test-auth` logs. Read them with
-  `pnpm run test:otp -- <recipient> [purpose]`. For automation, set
+  `bun run test:otp -- <recipient> [purpose]`. For automation, set
   `OTP_TRACE_LOG_FILE` to a mounted file, or override
   `TEST_AUTH_COMPOSE_FILE` and `TEST_AUTH_CONTAINER_NAME` when reading Compose
   logs.
@@ -217,12 +217,12 @@ service.
   there.
 
 For AI and automation runs, read OTPs from `test_otp_trace` logs instead of
-Mailpit with `E2E_AUTONOMOUS_OTP=true pnpm run test:e2e`,
-`pnpm run test:e2e:agent`, or `pnpm run test:e2e:logs-otp`. To point the suite at
+Mailpit with `E2E_AUTONOMOUS_OTP=true bun run test:e2e`,
+`bun run test:e2e:agent`, or `bun run test:e2e:logs-otp`. To point the suite at
 a staging stack, export `BUYER_URL`, `ADMIN_URL`, `SUPER_ADMIN_URL`,
 `TEST_AUTH_URL`, `TEST_APP_URL`, and `E2E_OTP_SOURCE=logs`. These paths are
 intended only for disposable test stacks and do not affect production behavior.
-`pnpm run test:e2e:native` skips Compose and drives Playwright against
+`bun run test:e2e:native` skips Compose and drives Playwright against
 already-running local services.
 
 ## Production Deployment
@@ -330,8 +330,8 @@ gate), and `auth_super_admin_challenges`. Canonical actor permissions and
 account/order/inventory/invoice side effects are documented in
 [`docs/BUSINESS_LIFECYCLES.md`](docs/BUSINESS_LIFECYCLES.md).
 
-Group 1 user management/RBAC is **Verified locally**: final `pnpm run test:ci`
-and `pnpm run check:phase` passed for application `f28870ef9388`; final source
+Group 1 user management/RBAC is **Verified locally**: final `bun run test:ci`
+and `bun run check:phase` passed for application `f28870ef9388`; final source
 `b22df2c67492` adds one independently verified rollback-guard test. The indexed
 [Access control](docs/ACCESS_CONTROL.md) register maps all 60 tasks and six
 checklist requirements to source/tests. Production cutover, live writer drain,
@@ -397,7 +397,7 @@ Use **App options** for browser installation guidance and waiting updates.
 Current catalog, authentication and all business operations require a working
 internet connection. Updates are deferred during signed-in work, changed forms
 and other open app windows. See [deployment and recovery](docs/DEPLOYMENT.md)
-for worker-aware rollback and `pnpm run test:pwa` for built-browser verification.
+for worker-aware rollback and `bun run test:pwa` for built-browser verification.
 
 Local inventory development includes signed corrections, independent reconciliation
 of physical counts, and an order-owned physical-return workflow. Returns separately

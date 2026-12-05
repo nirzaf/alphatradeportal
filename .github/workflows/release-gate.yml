@@ -46,7 +46,7 @@ jobs:
         run: |
           python --version
           node --version
-          pnpm --version
+          bun --version
       - name: Create isolated Python environment
         run: |
           python -m venv .runner-cache/release-venv
@@ -54,11 +54,11 @@ jobs:
       - name: Install test dependencies
         run: |
           python -m pip install --disable-pip-version-check --require-hashes -r backend/requirements.txt -r backend/requirements-test.txt
-          pnpm install --frozen-lockfile --prefer-offline --store-dir /home/runner/.local/share/pnpm/store
+          bun install --frozen-lockfile --prefer-offline --cache-dir /home/runner/.bun/install/cache
       - name: Run agent phase quality checks
-        run: pnpm run check:phase
+        run: bun run check:phase
       - name: Run aggregate build
-        run: pnpm run build
+        run: bun run build
 
   coverage:
     name: Coverage and changed-line gate
@@ -98,7 +98,7 @@ jobs:
         run: |
           python --version
           node --version
-          pnpm --version
+          bun --version
       - name: Create isolated Python environment
         run: |
           python -m venv .runner-cache/release-coverage-venv
@@ -106,7 +106,7 @@ jobs:
       - name: Install test dependencies
         run: |
           python -m pip install --disable-pip-version-check --require-hashes -r backend/requirements.txt -r backend/requirements-test.txt
-          pnpm install --frozen-lockfile --prefer-offline --store-dir /home/runner/.local/share/pnpm/store
+          bun install --frozen-lockfile --prefer-offline --cache-dir /home/runner/.bun/install/cache
       - name: Protect the active CI Docker workload from scheduled cleanup
         run: |
           docker run -d --pull=missing \
@@ -116,7 +116,7 @@ jobs:
       - name: Run coverage and changed-line gate
         env:
           TEST_INTEGRATION_COVERAGE: "true"
-        run: pnpm run test:coverage
+        run: bun run test:coverage
       - name: Verify exact-SHA PostgreSQL integration evidence
         run: |
           evidence_dir=test-artifacts/coverage
@@ -195,7 +195,7 @@ jobs:
             --label com.alphatrade.ci.lock=true \
             alpine:3.21 sh -c 'while :; do sleep 60; done'
       - name: Run blocking Playwright gate
-        run: pnpm run test:e2e:blocking
+        run: bun run test:e2e:blocking
       - name: Upload blocking artifacts
         if: failure()
         continue-on-error: true
