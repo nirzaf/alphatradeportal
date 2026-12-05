@@ -12,6 +12,7 @@ import {
 import {
   AsyncButton,
   Dialog,
+  RecoveryGuidance,
   useModalFocus,
   IconButton,
   isAbortError,
@@ -28,6 +29,8 @@ import type {
   PortalData,
   ProductImageAsset,
   PriceUnit,
+  RecoveryGuidanceAction,
+  RecoveryGuidanceStep,
   TranslationKey,
   User,
 } from "@alphatrade/shared";
@@ -59,6 +62,11 @@ import {
   useAdminProduct,
 } from "@/hooks/useAdminData";
 import type { ImageReviewContext } from "./ProductDetailModal";
+import {
+  sellingUnitCorrectionOutcomeMayBeUnknown,
+  sellingUnitRecoveryConditionForCode,
+} from "./catalog/sellingUnitRecovery";
+import type { SellingUnitRecoveryCondition } from "./catalog/sellingUnitRecovery";
 import type { ProductFormErrors, ProductFormField, ProductFormState } from "./ProductFormFields";
 import {
   readAdminQuery,
@@ -130,6 +138,105 @@ type BuyerStatusFeedback = { request: BuyerStatusRequest } & (
     }
   | { kind: "reviewed"; status: string | null }
 );
+
+type SellingUnitRecoveryState = {
+  productId: number;
+  condition: SellingUnitRecoveryCondition;
+  requestId: string | null;
+  source: "local" | "server" | "refresh";
+};
+
+type SellingUnitCorrectionSnapshot = {
+  productId: number;
+  updatedAt: string;
+  inventoryUnitVersion: number;
+  stock: number;
+  reservedStock: number;
+  nonSellableStock: number;
+  price: number;
+  oldPrice: number | null;
+  offerPrice: number | null;
+  offerStartsAt: string | null;
+  offerEndsAt: string | null;
+  proposedPriceUnit: PriceUnit;
+  proposedPiecesPerUnit: number;
+  proposedCustomUnitLabel: string | null;
+};
+
+function sellingUnitCorrectionSnapshot(
+  product: AdminProductDetail,
+  draft: Pick<ProductFormState, "price_unit" | "pieces_per_unit" | "custom_unit_label">,
+): SellingUnitCorrectionSnapshot {
+  return {
+    productId: product.id,
+    updatedAt: product.updatedAt ?? "",
+    inventoryUnitVersion: Number(product.inventoryUnitVersion),
+    stock: Number(product.stock),
+    reservedStock: Number(product.reservedStock ?? 0),
+    nonSellableStock: Number(product.nonSellableStock ?? 0),
+    price: Number(product.price),
+    oldPrice: product.oldPrice == null ? null : Number(product.oldPrice),
+    offerPrice: product.offerPrice == null ? null : Number(product.offerPrice),
+    offerStartsAt: product.offerStartsAt ?? null,
+    offerEndsAt: product.offerEndsAt ?? null,
+    proposedPriceUnit: draft.price_unit,
+    proposedPiecesPerUnit: Number(draft.pieces_per_unit),
+    proposedCustomUnitLabel:
+      draft.price_unit === "custom" ? draft.custom_unit_label.trim() || null : null,
+  };
+}
+
+function sellingUnitCorrectionSnapshotDifference(
+  reviewed: SellingUnitCorrectionSnapshot,
+  current: SellingUnitCorrectionSnapshot,
+): SellingUnitRecoveryCondition | null {
+  if (
+    reviewed.productId !== current.productId ||
+    reviewed.updatedAt !== current.updatedAt ||
+    reviewed.proposedPriceUnit !== current.proposedPriceUnit ||
+    reviewed.proposedPiecesPerUnit !== current.proposedPiecesPerUnit ||
+    reviewed.proposedCustomUnitLabel !== current.proposedCustomUnitLabel
+  ) {
+    return "product_review_stale";
+  }
+  if (
+    reviewed.price !== current.price ||
+    reviewed.oldPrice !== current.oldPrice ||
+    reviewed.offerPrice !== current.offerPrice ||
+    reviewed.offerStartsAt !== current.offerStartsAt ||
+    reviewed.offerEndsAt !== current.offerEndsAt
+  ) {
+    return "price_review_stale";
+  }
+  if (
+    reviewed.inventoryUnitVersion !== current.inventoryUnitVersion ||
+    reviewed.stock !== current.stock ||
+    reviewed.reservedStock !== current.reservedStock ||
+    reviewed.nonSellableStock !== current.nonSellableStock
+  ) {
+    return "inventory_review_stale";
+  }
+  return null;
+}
+
+function sellingUnitMatchesDraft(
+  product: AdminProductDetail,
+  draft: Pick<ProductFormState, "price_unit" | "pieces_per_unit" | "custom_unit_label">,
+): boolean {
+  return (
+    product.priceUnit === draft.price_unit &&
+    Number(product.piecesPerUnit) === Number(draft.pieces_per_unit) &&
+    (product.priceUnit === "custom" ? product.customUnitLabel?.trim() || null : null) ===
+      (draft.price_unit === "custom" ? draft.custom_unit_label.trim() || null : null)
+  );
+}
+
+function hasExistingInventory(product: AdminProductDetail | null | undefined): boolean {
+  if (!product) return false;
+  return [product.stock, product.onHandStock, product.reservedStock, product.nonSellableStock].some(
+    (quantity) => Number(quantity ?? 0) > 0,
+  );
+}
 const CatalogSection = lazy(loadCatalogSection);
 const CatalogImportDialog = lazy(() => import("./catalog/CatalogImportDialog"));
 const CatalogBulkEditDialog = lazy(() => import("./catalog/CatalogBulkEditDialog"));
@@ -453,8 +560,15 @@ function AdminDashboardContent({
   const [showAddProduct, setShowAddProduct] = useState(false);
   const [editingProduct, setEditingProduct] = useState<EditingProduct | null>(null);
   const [sellingUnitCorrectionOpen, setSellingUnitCorrectionOpen] = useState(false);
+  const [sellingUnitRecovery, setSellingUnitRecovery] = useState<SellingUnitRecoveryState | null>(
+    null,
+  );
+  const [sellingUnitRefreshPending, setSellingUnitRefreshPending] = useState(false);
+  const sellingUnitRefreshInFlight = useRef(false);
   const [sellingUnitCorrectionReason, setSellingUnitCorrectionReason] = useState("");
   const [sellingUnitCorrectionConfirmed, setSellingUnitCorrectionConfirmed] = useState(false);
+  const [sellingUnitCorrectionReviewSnapshot, setSellingUnitCorrectionReviewSnapshot] =
+    useState<SellingUnitCorrectionSnapshot | null>(null);
   const [sellingUnitCorrectionError, setSellingUnitCorrectionError] = useState("");
   const [sellingUnitCorrectionReasonError, setSellingUnitCorrectionReasonError] = useState("");
   const sellingUnitCorrectionReasonRef = useRef<HTMLTextAreaElement>(null);
@@ -548,6 +662,12 @@ function AdminDashboardContent({
   // so it never renders in the error alert channel.
   const [productNotice, setProductNotice] = useState("");
   const [productConflict, setProductConflict] = useState(false);
+  const [productConflictReloadConfirm, setProductConflictReloadConfirm] = useState(false);
+  const [productConflictRefreshPending, setProductConflictRefreshPending] = useState(false);
+  const [productConflictRefreshError, setProductConflictRefreshError] = useState("");
+  const [productConflictGuidanceRequestId, setProductConflictGuidanceRequestId] = useState<
+    string | null
+  >(null);
   const [categorySaving, setCategorySaving] = useState(false);
   const [categoryActionId, setCategoryActionId] = useState<number | null>(null);
   const [imageEnhancements, setImageEnhancements] = useState<ProductImageAsset[]>([]);
@@ -574,6 +694,12 @@ function AdminDashboardContent({
   const [productStatusSaving, setProductStatusSaving] = useState(false);
   const [categoryToggleRequest, setCategoryToggleRequest] = useState<ProductCategory | null>(null);
   const [categoryToggleError, setCategoryToggleError] = useState("");
+  const [categoryToggleBlocked, setCategoryToggleBlocked] = useState(false);
+  const [categoryToggleRequestId, setCategoryToggleRequestId] = useState<string | null>(null);
+  const [categoryDeleteRecovery, setCategoryDeleteRecovery] = useState<{
+    categoryId: number;
+    requestId: string | null;
+  } | null>(null);
   const [productFormDirty, setProductFormDirty] = useState(false);
   const productFormDirtyRef = useRef(false);
   const hasUnsavedProductDraft =
@@ -603,12 +729,7 @@ function AdminDashboardContent({
   }
 
   function clearSellingUnitCorrectionReadinessError() {
-    setCatalogError((current) =>
-      current === t("sellingUnitCorrectionNotInitialized") ||
-      current === t("sellingUnitCorrectionReadinessUnknown")
-        ? ""
-        : current,
-    );
+    setSellingUnitRecovery((current) => (current?.source === "local" ? null : current));
   }
 
   const buyerQuery = useAdminBuyers(
@@ -695,6 +816,106 @@ function AdminDashboardContent({
         ? editingProduct.custom_unit_label.trim() || null
         : null) !== originalSellingUnit.current.customUnitLabel),
   );
+  const localSellingUnitRecovery: SellingUnitRecoveryState | null = (() => {
+    if (
+      !editingProduct ||
+      editingProductId === null ||
+      !hasSellingUnitCorrection ||
+      !access.can("catalog.prices.write")
+    ) {
+      return null;
+    }
+    const current = editProductQuery.data;
+    if (!current || current.id !== editingProductId || editProductQuery.error) {
+      return {
+        productId: editingProductId,
+        condition: "readiness_unknown",
+        requestId:
+          editProductQuery.error instanceof RequestError ? editProductQuery.error.requestId : null,
+        source: "local",
+      };
+    }
+    if (!hasExistingInventory(current)) return null;
+    if (current.inventoryInitialized === false) {
+      return {
+        productId: editingProductId,
+        condition: "not_initialized",
+        requestId: null,
+        source: "local",
+      };
+    }
+    if (current.inventoryInitialized !== true) {
+      return {
+        productId: editingProductId,
+        condition: "readiness_unknown",
+        requestId: null,
+        source: "local",
+      };
+    }
+    return null;
+  })();
+  const activeSellingUnitRecovery =
+    sellingUnitRecovery?.productId === editingProductId
+      ? sellingUnitRecovery
+      : localSellingUnitRecovery;
+
+  useEffect(() => {
+    if (!sellingUnitCorrectionConfirmed || !sellingUnitCorrectionReviewSnapshot) return;
+    if (productDetailLoading || editProductQuery.error) {
+      const requestError =
+        editProductQuery.error instanceof RequestError ? editProductQuery.error : null;
+      setSellingUnitCorrectionConfirmed(false);
+      setSellingUnitCorrectionReviewSnapshot(null);
+      setSellingUnitCorrectionError("");
+      setSellingUnitRecovery(
+        editProductQuery.error
+          ? {
+              productId: sellingUnitCorrectionReviewSnapshot.productId,
+              condition: "readiness_unknown",
+              requestId: requestError?.requestId ?? null,
+              source: "refresh",
+            }
+          : null,
+      );
+      return;
+    }
+    const current = editProductQuery.data;
+    const draft = editingProduct;
+    if (!current || !draft || current.id !== sellingUnitCorrectionReviewSnapshot.productId) {
+      setSellingUnitCorrectionConfirmed(false);
+      setSellingUnitCorrectionReviewSnapshot(null);
+      setSellingUnitRecovery({
+        productId: sellingUnitCorrectionReviewSnapshot.productId,
+        condition: "product_review_stale",
+        requestId: null,
+        source: "refresh",
+      });
+      return;
+    }
+    const difference = sellingUnitCorrectionSnapshotDifference(
+      sellingUnitCorrectionReviewSnapshot,
+      sellingUnitCorrectionSnapshot(current, draft),
+    );
+    if (!difference) return;
+    setSellingUnitCorrectionConfirmed(false);
+    setSellingUnitCorrectionReviewSnapshot(null);
+    setSellingUnitCorrectionError("");
+    setSellingUnitRecovery({
+      productId: current.id,
+      condition: difference,
+      requestId: null,
+      source: "refresh",
+    });
+  }, [
+    editProductQuery.data,
+    editProductQuery.error,
+    editProductQuery.isFetching,
+    editProductQuery.isPending,
+    editingProduct,
+    productDetailLoading,
+    sellingUnitCorrectionConfirmed,
+    sellingUnitCorrectionReviewSnapshot,
+  ]);
 
   useEffect(() => {
     if (!enhancementQuery.data || enhancementProductId === null) return;
@@ -867,6 +1088,26 @@ function AdminDashboardContent({
     const query = updateAdminQuery(location.search, updates);
     const destination = `${location.pathname}${query ? `?${query}` : ""}`;
     navigate(destination, { replace: true });
+  }
+
+  function categoryProductsHref(
+    category: ProductCategory,
+    activity: "active" | "all",
+  ): string | null {
+    if (access.state !== "ready" || !access.can("catalog.read")) return null;
+    const query = updateAdminQuery(location.search, {
+      section: "catalog",
+      catalogView: "products",
+      catalogSearch: "",
+      catalogCategory: category.name,
+      catalogStock: false,
+      catalogActivity: activity,
+      catalogPage: 1,
+      productId: undefined,
+      reviewImageId: undefined,
+      reviewIntent: undefined,
+    });
+    return `${location.pathname}?${query}`;
   }
 
   function setSection(next: AdminSection) {
@@ -1189,7 +1430,7 @@ function AdminDashboardContent({
   ): boolean {
     if (!(error instanceof RequestError)) return false;
     const errors: ProductFormErrors = {};
-    let hasUnmappedFields = false;
+    let hasUnmappedFields = error.code === "VALIDATION_ERROR" && error.fieldErrors.length === 0;
     for (const entry of error.fieldErrors) {
       const field =
         entry.code === "SELLING_UNIT_COUNT_MISMATCH" && form?.price_unit === "each"
@@ -1481,6 +1722,9 @@ function AdminDashboardContent({
     setProductFormErrors({});
     setProductValidationAttempt(0);
     setProductConflict(false);
+    setProductConflictReloadConfirm(false);
+    setProductConflictRefreshError("");
+    setProductConflictGuidanceRequestId(null);
     updateProductFormDirty(false);
   }
 
@@ -1731,9 +1975,16 @@ function AdminDashboardContent({
     setCatalogError("");
     setProductValidationAttempt(0);
     setProductConflict(false);
+    setProductConflictReloadConfirm(false);
+    setProductConflictRefreshError("");
+    setProductConflictGuidanceRequestId(null);
     setSellingUnitCorrectionOpen(false);
+    setSellingUnitRecovery(null);
+    setSellingUnitRefreshPending(false);
+    sellingUnitRefreshInFlight.current = false;
     setSellingUnitCorrectionReason("");
     setSellingUnitCorrectionConfirmed(false);
+    setSellingUnitCorrectionReviewSnapshot(null);
     setSellingUnitCorrectionError("");
     setSellingUnitCorrectionReasonError("");
     originalSellingUnit.current = {
@@ -1771,9 +2022,555 @@ function AdminDashboardContent({
     );
   }
 
+  async function refreshProductConflict(action: "reload" | "reapply") {
+    const productId = editingProductId;
+    if (
+      productId === null ||
+      access.state !== "ready" ||
+      !access.can("catalog.read") ||
+      productConflictRefreshPending
+    ) {
+      return;
+    }
+    const generation = dialogGeneration.current;
+    setProductConflictRefreshPending(true);
+    setProductConflictRefreshError("");
+    try {
+      const result = await editProductQuery.refetch();
+      const freshProduct = result.error ? null : result.data;
+      if (generation !== dialogGeneration.current || editingProductId !== productId) {
+        return;
+      }
+      if (!freshProduct || freshProduct.id !== productId || !freshProduct.updatedAt) {
+        setProductConflictRefreshError(
+          catalogErrorMessage(
+            result.error ?? new Error(t("unableLoadProductImages")),
+            t("unableLoadProductImages"),
+          ),
+        );
+        setProductConflictGuidanceRequestId(
+          result.error instanceof RequestError ? result.error.requestId : null,
+        );
+        return;
+      }
+      setProductConflictGuidanceRequestId(null);
+      if (action === "reload") {
+        await releaseStaged();
+        openEditProduct(freshProduct);
+        return;
+      }
+      setEditingProduct((current) =>
+        current?.id === productId ? { ...current, updatedAt: freshProduct.updatedAt } : current,
+      );
+      setProductConflict(false);
+      setCatalogError(t("catalogDraftReview"));
+    } catch (error) {
+      if (generation === dialogGeneration.current) {
+        setProductConflictRefreshError(catalogErrorMessage(error, t("unableLoadProductImages")));
+        setProductConflictGuidanceRequestId(error instanceof RequestError ? error.requestId : null);
+      }
+    } finally {
+      if (generation === dialogGeneration.current) setProductConflictRefreshPending(false);
+    }
+  }
+
+  function requestProductConflictReload() {
+    if (productFormDirtyRef.current) {
+      setProductConflictReloadConfirm(true);
+      return;
+    }
+    void refreshProductConflict("reload");
+  }
+
+  function openSellingUnitCorrection(preserveReason = false) {
+    const current = editProductQuery.data;
+    if (
+      !editingProduct ||
+      !current ||
+      current.id !== editingProduct.id ||
+      current.inventoryInitialized !== true ||
+      !hasExistingInventory(current) ||
+      !access.can("catalog.prices.write") ||
+      productDetailLoading ||
+      editProductQuery.error ||
+      productSaving ||
+      imageUploading
+    ) {
+      return;
+    }
+    if (!preserveReason) setSellingUnitCorrectionReason("");
+    setSellingUnitRecovery(null);
+    setSellingUnitCorrectionConfirmed(false);
+    setSellingUnitCorrectionReviewSnapshot(null);
+    setSellingUnitCorrectionError("");
+    setSellingUnitCorrectionReasonError("");
+    setSellingUnitCorrectionOpen(true);
+  }
+
+  function keepCurrentSellingUnit() {
+    const original = originalSellingUnit.current;
+    const productId = editingProductId;
+    if (!original || productId === null || productSaving || imageUploading) return;
+    setEditingProduct((current) =>
+      current?.id === productId
+        ? {
+            ...current,
+            price_unit: original.priceUnit as PriceUnit,
+            pieces_per_unit: String(original.piecesPerUnit),
+            custom_unit_label: original.customUnitLabel ?? "",
+          }
+        : current,
+    );
+    setSellingUnitRecovery(null);
+    setSellingUnitCorrectionOpen(false);
+    setSellingUnitCorrectionConfirmed(false);
+    setSellingUnitCorrectionReviewSnapshot(null);
+    setSellingUnitCorrectionError("");
+    setSellingUnitCorrectionReasonError("");
+  }
+
+  function useCurrentSavedSellingUnit() {
+    const current = editProductQuery.data;
+    const productId = editingProductId;
+    if (
+      productId === null ||
+      !current ||
+      current.id !== productId ||
+      !current.updatedAt ||
+      editProductQuery.error ||
+      productSaving ||
+      imageUploading
+    ) {
+      return;
+    }
+    originalSellingUnit.current = {
+      priceUnit: current.priceUnit,
+      piecesPerUnit: storedPiecesPerUnit(current),
+      customUnitLabel:
+        current.priceUnit === "custom" ? current.customUnitLabel?.trim() || null : null,
+    };
+    setEditingProduct((draft) =>
+      draft?.id === productId
+        ? {
+            ...draft,
+            price_unit: current.priceUnit,
+            pieces_per_unit: String(storedPiecesPerUnit(current)),
+            custom_unit_label: current.customUnitLabel ?? "",
+          }
+        : draft,
+    );
+    setSellingUnitRecovery(null);
+    setSellingUnitCorrectionOpen(false);
+    setSellingUnitCorrectionConfirmed(false);
+    setSellingUnitCorrectionReviewSnapshot(null);
+    setSellingUnitCorrectionError("");
+    setSellingUnitCorrectionReasonError("");
+  }
+
+  async function refreshSellingUnitProduct() {
+    const productId = editingProductId;
+    if (
+      productId === null ||
+      access.state !== "ready" ||
+      !access.can("catalog.read") ||
+      sellingUnitRefreshInFlight.current
+    ) {
+      return;
+    }
+
+    const generation = dialogGeneration.current;
+    const recoveryBeforeRefresh = activeSellingUnitRecovery;
+    const draftBeforeRefresh = editingProduct;
+    sellingUnitRefreshInFlight.current = true;
+    setSellingUnitRefreshPending(true);
+    let nextCondition: SellingUnitRecoveryCondition = "readiness_unknown";
+    try {
+      const result = await editProductQuery.refetch();
+      const freshProduct = result.error ? null : result.data;
+      const failedReadRequestId =
+        result.error instanceof RequestError ? result.error.requestId : null;
+      if (
+        freshProduct &&
+        freshProduct.id === productId &&
+        freshProduct.updatedAt &&
+        recoveryBeforeRefresh?.condition === "correction_outcome_unknown" &&
+        draftBeforeRefresh &&
+        draftBeforeRefresh.id === productId &&
+        sellingUnitMatchesDraft(freshProduct, draftBeforeRefresh)
+      ) {
+        nextCondition = "already_current";
+      } else if (
+        freshProduct &&
+        freshProduct.id === productId &&
+        freshProduct.updatedAt &&
+        freshProduct.inventoryInitialized === true &&
+        hasExistingInventory(freshProduct)
+      ) {
+        nextCondition = "ready_to_review";
+      } else if (
+        freshProduct &&
+        freshProduct.id === productId &&
+        freshProduct.updatedAt &&
+        !hasExistingInventory(freshProduct)
+      ) {
+        nextCondition = "readiness_unknown";
+      } else if (
+        freshProduct &&
+        freshProduct.id === productId &&
+        freshProduct.updatedAt &&
+        freshProduct.inventoryInitialized === false
+      ) {
+        nextCondition = "not_initialized";
+      }
+
+      if (generation !== dialogGeneration.current) return;
+      if (
+        freshProduct &&
+        freshProduct.id === productId &&
+        freshProduct.updatedAt &&
+        nextCondition === "already_current"
+      ) {
+        setSellingUnitRecovery({
+          productId,
+          condition: nextCondition,
+          requestId: recoveryBeforeRefresh?.requestId ?? null,
+          source: "refresh",
+        });
+      } else if (
+        freshProduct &&
+        freshProduct.id === productId &&
+        freshProduct.updatedAt &&
+        !hasExistingInventory(freshProduct)
+      ) {
+        setSellingUnitRecovery(null);
+      } else {
+        setSellingUnitRecovery({
+          productId,
+          condition:
+            result.error && recoveryBeforeRefresh?.condition === "correction_outcome_unknown"
+              ? "correction_outcome_unknown"
+              : nextCondition,
+          requestId:
+            result.error && recoveryBeforeRefresh?.condition === "correction_outcome_unknown"
+              ? recoveryBeforeRefresh.requestId
+              : failedReadRequestId,
+          source: "refresh",
+        });
+      }
+      setSellingUnitCorrectionOpen(false);
+      setSellingUnitCorrectionConfirmed(false);
+      setSellingUnitCorrectionReviewSnapshot(null);
+    } catch (error) {
+      if (generation === dialogGeneration.current) {
+        setSellingUnitRecovery({
+          productId,
+          condition:
+            recoveryBeforeRefresh?.condition === "correction_outcome_unknown"
+              ? "correction_outcome_unknown"
+              : "readiness_unknown",
+          requestId:
+            recoveryBeforeRefresh?.condition === "correction_outcome_unknown"
+              ? recoveryBeforeRefresh.requestId
+              : error instanceof RequestError
+                ? error.requestId
+                : null,
+          source: "refresh",
+        });
+        setSellingUnitCorrectionOpen(false);
+        setSellingUnitCorrectionConfirmed(false);
+        setSellingUnitCorrectionReviewSnapshot(null);
+      }
+    } finally {
+      sellingUnitRefreshInFlight.current = false;
+      if (generation === dialogGeneration.current) setSellingUnitRefreshPending(false);
+    }
+  }
+
+  function renderSellingUnitRecovery(recovery: SellingUnitRecoveryState) {
+    const canReadProduct = access.state === "ready" && access.can("catalog.read");
+    const canReadInventory = access.state === "ready" && access.can("inventory.read");
+    const current = editProductQuery.data?.id === recovery.productId ? editProductQuery.data : null;
+    const hasStock = hasExistingInventory(current);
+    const actions: RecoveryGuidanceAction[] = [];
+    const refreshAction = {
+      type: "button" as const,
+      id: "refresh-product",
+      labelKey: "recoveryRefreshProduct" as const,
+      pendingLabelKey: "recoveryRefreshing" as const,
+      onClick: refreshSellingUnitProduct,
+      pending: sellingUnitRefreshPending || productDetailLoading,
+      disabled: productSaving || imageUploading,
+    };
+    const reviewAction = {
+      type: "button" as const,
+      id: "review-correction",
+      labelKey: "recoveryReviewCorrection" as const,
+      onClick: () => openSellingUnitCorrection(true),
+      disabled: !canReadProduct || productSaving || imageUploading,
+    };
+    const currentUnitAction = {
+      type: "button" as const,
+      id: "use-current-saved-unit",
+      labelKey: "recoveryUseCurrentSavedUnit" as const,
+      onClick: useCurrentSavedSellingUnit,
+      disabled:
+        !canReadProduct ||
+        !current ||
+        Boolean(editProductQuery.error) ||
+        productSaving ||
+        imageUploading,
+      primary: true,
+    };
+
+    if (recovery.condition === "already_current" && canReadProduct && current) {
+      actions.push(currentUnitAction);
+    } else if (recovery.condition === "ready_to_review" && canReadProduct && current && hasStock) {
+      actions.push({ ...reviewAction, primary: true });
+      actions.push(refreshAction);
+    } else if (canReadProduct) {
+      actions.push({ ...refreshAction, primary: true });
+    }
+    actions.push({
+      type: "button" as const,
+      id: "keep-current-unit",
+      labelKey: "recoveryKeepCurrentUnit" as const,
+      onClick: keepCurrentSellingUnit,
+      disabled: productSaving || imageUploading,
+      primary: actions.length === 0,
+    });
+
+    if (canReadInventory) {
+      const inventoryQuery = updateAdminQuery(location.search, {
+        section: "inventory",
+        inventoryTab: "balances",
+        inventoryProduct: String(recovery.productId),
+        inventoryPage: 1,
+        inventoryLocation: undefined,
+        inventoryDescendants: false,
+        inventoryInitialized: undefined,
+        inventoryFrom: undefined,
+        inventoryTo: undefined,
+        inventoryKind: undefined,
+        inventoryCommand: undefined,
+        inventoryAdjustment: undefined,
+        inventoryProposal: false,
+        inventoryAdjustmentStatus: undefined,
+        inventoryCount: undefined,
+        inventoryCountNew: false,
+        inventoryCountStatus: undefined,
+        locationParent: undefined,
+        locationSearch: undefined,
+        locationPage: 1,
+      });
+      actions.push({
+        type: "link" as const,
+        id: "view-inventory",
+        labelKey: "recoveryViewInventory" as const,
+        href: `${location.pathname}?${inventoryQuery}`,
+        target: "_blank" as const,
+      });
+    }
+
+    const canReviewPricingRules =
+      access.state === "ready" &&
+      !getAccessTokenClaims().support_session_id &&
+      access.canAll("pricing.rules.manage", "catalog.prices.write", "buyers.read");
+    if (recovery.condition === "active_price_rule" && canReviewPricingRules) {
+      const pricingQuery = updateAdminQuery(location.search, {
+        section: "catalog",
+        catalogView: "commercialPricing",
+        catalogSearch: "",
+        catalogCategory: "",
+        catalogStock: false,
+        catalogActivity: "active",
+        catalogPage: 1,
+        productId: undefined,
+      });
+      actions.push({
+        type: "link" as const,
+        id: "review-commercial-pricing",
+        labelKey: "sellingUnitRecoveryViewPricing" as const,
+        href: `${location.pathname}?${pricingQuery}`,
+        target: "_blank" as const,
+      });
+    }
+
+    if (access.state === "ready" && access.can("orders.read")) {
+      const ordersQuery = updateAdminQuery(location.search, {
+        section: "orders",
+        orderSearch: "",
+        orderNumber: "",
+        orderStatus: "",
+        orderPage: 1,
+      });
+      actions.push({
+        type: "link" as const,
+        id: "view-orders-list",
+        labelKey: "sellingUnitRecoveryViewOrders" as const,
+        href: `${location.pathname}?${ordersQuery}`,
+        target: "_blank" as const,
+      });
+    }
+
+    const noProductRead = access.state === "ready" && !canReadProduct;
+    const unknown = recovery.condition === "readiness_unknown";
+    const ready = recovery.condition === "ready_to_review";
+    const titleKey = noProductRead
+      ? "sellingUnitRecoveryReadAccessTitle"
+      : ready
+        ? "sellingUnitRecoveryReadyTitle"
+        : unknown
+          ? "sellingUnitRecoveryUnknownTitle"
+          : recovery.condition === "ledger_unverified"
+            ? "sellingUnitRecoveryLedgerTitle"
+            : recovery.condition === "stock_not_free"
+              ? "sellingUnitRecoveryStockTitle"
+              : recovery.condition === "in_flight"
+                ? "sellingUnitRecoveryInFlightTitle"
+                : recovery.condition === "active_price_rule"
+                  ? "sellingUnitRecoveryPriceRuleTitle"
+                  : recovery.condition === "price_review_stale"
+                    ? "sellingUnitRecoveryPriceStaleTitle"
+                    : recovery.condition === "inventory_review_stale"
+                      ? "sellingUnitRecoveryInventoryStaleTitle"
+                      : recovery.condition === "product_review_stale"
+                        ? "sellingUnitRecoveryProductStaleTitle"
+                        : recovery.condition === "correction_outcome_unknown"
+                          ? "sellingUnitRecoveryOutcomeUnknownTitle"
+                          : recovery.condition === "already_current"
+                            ? "sellingUnitRecoveryAlreadyCurrentTitle"
+                            : "sellingUnitRecoveryNotInitializedTitle";
+    const descriptionKey = noProductRead
+      ? "sellingUnitRecoveryReadAccessDescription"
+      : ready
+        ? "sellingUnitRecoveryReadyDescription"
+        : unknown
+          ? "sellingUnitRecoveryUnknownDescription"
+          : recovery.condition === "ledger_unverified"
+            ? "sellingUnitRecoveryLedgerDescription"
+            : recovery.condition === "stock_not_free"
+              ? "sellingUnitRecoveryStockDescription"
+              : recovery.condition === "in_flight"
+                ? "sellingUnitRecoveryInFlightDescription"
+                : recovery.condition === "active_price_rule"
+                  ? "sellingUnitRecoveryPriceRuleDescription"
+                  : recovery.condition === "price_review_stale"
+                    ? "sellingUnitRecoveryPriceStaleDescription"
+                    : recovery.condition === "inventory_review_stale"
+                      ? "sellingUnitRecoveryInventoryStaleDescription"
+                      : recovery.condition === "product_review_stale"
+                        ? "sellingUnitRecoveryProductStaleDescription"
+                        : recovery.condition === "correction_outcome_unknown"
+                          ? "sellingUnitRecoveryOutcomeUnknownDescription"
+                          : recovery.condition === "already_current"
+                            ? "sellingUnitRecoveryAlreadyCurrentDescription"
+                            : "sellingUnitRecoveryNotInitializedDescription";
+    const steps: RecoveryGuidanceStep[] = noProductRead
+      ? [{ key: "sellingUnitRecoveryReadAccessStep" as const }]
+      : ready
+        ? [{ key: "sellingUnitRecoveryReadyStepReview" as const }]
+        : unknown
+          ? [
+              { key: "sellingUnitRecoveryUnknownStepRetry" as const },
+              { key: "sellingUnitRecoveryUnknownStepEscalate" as const },
+            ]
+          : recovery.condition === "ledger_unverified"
+            ? [
+                { key: "sellingUnitRecoveryLedgerStepInspect" as const },
+                { key: "sellingUnitRecoveryLedgerStepEscalate" as const },
+              ]
+            : recovery.condition === "stock_not_free"
+              ? [
+                  { key: "sellingUnitRecoveryStockStepInspect" as const },
+                  { key: "sellingUnitRecoveryStockStepResolve" as const },
+                  { key: "sellingUnitRecoveryStockStepRefresh" as const },
+                ]
+              : recovery.condition === "in_flight"
+                ? [
+                    { key: "sellingUnitRecoveryInFlightStepReview" as const },
+                    { key: "sellingUnitRecoveryInFlightStepResolve" as const },
+                    { key: "sellingUnitRecoveryInFlightStepRefresh" as const },
+                  ]
+                : recovery.condition === "active_price_rule"
+                  ? [
+                      { key: "sellingUnitRecoveryPriceRuleStepReview" as const },
+                      { key: "sellingUnitRecoveryPriceRuleStepEscalate" as const },
+                    ]
+                  : recovery.condition === "price_review_stale"
+                    ? [{ key: "sellingUnitRecoveryPriceStaleStep" as const }]
+                    : recovery.condition === "inventory_review_stale"
+                      ? [{ key: "sellingUnitRecoveryInventoryStaleStep" as const }]
+                      : recovery.condition === "product_review_stale"
+                        ? [{ key: "sellingUnitRecoveryProductStaleStep" as const }]
+                        : recovery.condition === "correction_outcome_unknown"
+                          ? [
+                              { key: "sellingUnitRecoveryOutcomeUnknownStepRefresh" as const },
+                              { key: "sellingUnitRecoveryOutcomeUnknownStepEscalate" as const },
+                            ]
+                          : recovery.condition === "already_current"
+                            ? [{ key: "sellingUnitRecoveryAlreadyCurrentStep" as const }]
+                            : [
+                                { key: "sellingUnitRecoveryStepReviewSetup" as const },
+                                { key: "sellingUnitRecoveryStepControlledOpening" as const },
+                                { key: "sellingUnitRecoveryStepRefreshAfterOpening" as const },
+                              ];
+
+    return (
+      <RecoveryGuidance
+        titleKey={titleKey}
+        descriptionKey={descriptionKey}
+        severity={
+          ready || recovery.condition === "already_current"
+            ? "info"
+            : recovery.source === "server" || recovery.condition === "correction_outcome_unknown"
+              ? "error"
+              : "warning"
+        }
+        steps={steps as [RecoveryGuidanceStep, ...RecoveryGuidanceStep[]]}
+        note={
+          unknown ||
+          noProductRead ||
+          [
+            "ledger_unverified",
+            "stock_not_free",
+            "in_flight",
+            "active_price_rule",
+            "correction_outcome_unknown",
+          ].includes(recovery.condition)
+            ? undefined
+            : { key: "sellingUnitRecoverySafetyNote" }
+        }
+        requestId={recovery.requestId}
+        defaultExpanded
+        actions={actions}
+      />
+    );
+  }
+
   async function handleCorrectSellingUnit() {
     const current = editProductQuery.data;
     const draft = editingProduct;
+    if (productDetailLoading || editProductQuery.error) {
+      const productId = current?.id ?? draft?.id;
+      setSellingUnitCorrectionConfirmed(false);
+      setSellingUnitCorrectionReviewSnapshot(null);
+      if (productId !== undefined) {
+        setSellingUnitRecovery(
+          editProductQuery.error
+            ? {
+                productId,
+                condition: "readiness_unknown",
+                requestId:
+                  editProductQuery.error instanceof RequestError
+                    ? editProductQuery.error.requestId
+                    : null,
+                source: "refresh",
+              }
+            : null,
+        );
+      }
+      return;
+    }
     if (
       !current?.updatedAt ||
       current.inventoryUnitVersion == null ||
@@ -1799,6 +2596,27 @@ function AdminDashboardContent({
       setSellingUnitCorrectionError(t("sellingUnitCorrectionConfirmationRequired"));
       return;
     }
+    if (!sellingUnitCorrectionReviewSnapshot) {
+      setSellingUnitCorrectionConfirmed(false);
+      setSellingUnitCorrectionError(t("sellingUnitCorrectionReviewRequired"));
+      return;
+    }
+    const difference = sellingUnitCorrectionSnapshotDifference(
+      sellingUnitCorrectionReviewSnapshot,
+      sellingUnitCorrectionSnapshot(current, draft),
+    );
+    if (difference) {
+      setSellingUnitCorrectionConfirmed(false);
+      setSellingUnitCorrectionReviewSnapshot(null);
+      setSellingUnitCorrectionError("");
+      setSellingUnitRecovery({
+        productId: current.id,
+        condition: difference,
+        requestId: null,
+        source: "refresh",
+      });
+      return;
+    }
     sellingUnitCorrectionInFlight.current = true;
     setSellingUnitCorrectionSaving(true);
     setSellingUnitCorrectionError("");
@@ -1822,6 +2640,14 @@ function AdminDashboardContent({
         reason,
       });
       queryClient.setQueryData(queryKeys.adminProduct(current.id), response.product);
+      originalSellingUnit.current = {
+        priceUnit: response.product.priceUnit,
+        piecesPerUnit: storedPiecesPerUnit(response.product),
+        customUnitLabel:
+          response.product.priceUnit === "custom"
+            ? response.product.customUnitLabel?.trim() || null
+            : null,
+      };
       setEditingProduct((existing) =>
         existing?.id === current.id
           ? {
@@ -1836,6 +2662,7 @@ function AdminDashboardContent({
       setSellingUnitCorrectionOpen(false);
       setSellingUnitCorrectionReason("");
       setSellingUnitCorrectionConfirmed(false);
+      setSellingUnitCorrectionReviewSnapshot(null);
       setSellingUnitCorrectionReasonError("");
       setProductConflict(false);
       await Promise.allSettled([refreshCatalog(), onPortalRefresh()]);
@@ -1850,6 +2677,28 @@ function AdminDashboardContent({
       } else if (reasonFieldError?.code === "string_too_long") {
         setSellingUnitCorrectionReasonError(t("sellingUnitCorrectionReasonTooLong"));
         sellingUnitCorrectionReasonRef.current?.focus();
+      } else if (sellingUnitCorrectionOutcomeMayBeUnknown(error)) {
+        setSellingUnitRecovery({
+          productId: current.id,
+          condition: "correction_outcome_unknown",
+          requestId: error instanceof RequestError ? error.requestId : null,
+          source: "server",
+        });
+        setSellingUnitCorrectionConfirmed(false);
+        setSellingUnitCorrectionReviewSnapshot(null);
+        setSellingUnitCorrectionError("");
+      } else if (error instanceof RequestError && sellingUnitRecoveryConditionForCode(error.code)) {
+        setSellingUnitRecovery({
+          productId: current.id,
+          condition: sellingUnitRecoveryConditionForCode(
+            error.code,
+          ) as SellingUnitRecoveryCondition,
+          requestId: error.requestId,
+          source: "server",
+        });
+        setSellingUnitCorrectionConfirmed(false);
+        setSellingUnitCorrectionReviewSnapshot(null);
+        setSellingUnitCorrectionError("");
       } else {
         setSellingUnitCorrectionError(catalogErrorMessage(error, t("sellingUnitCorrectionFailed")));
       }
@@ -2211,41 +3060,45 @@ function AdminDashboardContent({
       return;
     }
     const reviewedProduct = editProductQuery.data;
-    if (hasSellingUnitCorrection && access.can("catalog.prices.write") && !reviewedProduct) {
-      setCatalogError(t("sellingUnitCorrectionReadinessUnknown"));
+    if (
+      hasSellingUnitCorrection &&
+      access.can("catalog.prices.write") &&
+      (!reviewedProduct || reviewedProduct.id !== editingProduct.id)
+    ) {
+      setCatalogError("");
+      setSellingUnitRecovery({
+        productId: editingProduct.id,
+        condition: "readiness_unknown",
+        requestId: null,
+        source: "local",
+      });
       return;
     }
-    const hasExistingInventory = reviewedProduct
-      ? [
-          reviewedProduct.stock,
-          reviewedProduct.onHandStock,
-          reviewedProduct.reservedStock,
-          reviewedProduct.nonSellableStock,
-        ].some((quantity) => Number(quantity ?? 0) > 0)
-      : false;
+    const hasInventory = hasExistingInventory(reviewedProduct);
     if (
       hasSellingUnitCorrection &&
       reviewedProduct?.inventoryInitialized === true &&
-      hasExistingInventory &&
+      hasInventory &&
       access.can("catalog.prices.write")
     ) {
       setCatalogError("");
-      setSellingUnitCorrectionError("");
-      setSellingUnitCorrectionReasonError("");
-      setSellingUnitCorrectionOpen(true);
+      openSellingUnitCorrection();
       return;
     }
     if (
       hasSellingUnitCorrection &&
-      hasExistingInventory &&
+      hasInventory &&
       access.can("catalog.prices.write") &&
       reviewedProduct?.inventoryInitialized !== true
     ) {
-      setCatalogError(
-        reviewedProduct?.inventoryInitialized === false
-          ? t("sellingUnitCorrectionNotInitialized")
-          : t("sellingUnitCorrectionReadinessUnknown"),
-      );
+      setCatalogError("");
+      setSellingUnitRecovery({
+        productId: editingProduct.id,
+        condition:
+          reviewedProduct?.inventoryInitialized === false ? "not_initialized" : "readiness_unknown",
+        requestId: null,
+        source: "local",
+      });
       return;
     }
     const errors = validateProductForm(editingProduct, true);
@@ -2322,8 +3175,13 @@ function AdminDashboardContent({
     } catch (error) {
       setProductEditorRequestId(error instanceof RequestError ? error.requestId : null);
       setProductReferenceCopied(false);
-      if (error instanceof RequestError && error.code === "PRODUCT_EDIT_CONFLICT") {
+      if (
+        error instanceof RequestError &&
+        ["PRODUCT_EDIT_CONFLICT", "EXPECTED_UPDATED_AT_REQUIRED"].includes(error.code ?? "")
+      ) {
         setProductConflict(true);
+        setProductConflictGuidanceRequestId(error.requestId);
+        setProductConflictRefreshError("");
         // Refresh the cache for reopening. Keep the draft's original version;
         // automatically rebasing its timestamp would permit stale overwrites.
         void queryClient.invalidateQueries({ queryKey: queryKeys.adminProduct(editingProduct.id) });
@@ -2440,6 +3298,8 @@ function AdminDashboardContent({
     if (!access.can("categories.write")) return;
     if (categoryActionId !== null) return;
     setCategoryToggleError("");
+    setCategoryToggleBlocked(false);
+    setCategoryToggleRequestId(null);
     setCategoryToggleRequest(category);
   }
 
@@ -2448,13 +3308,27 @@ function AdminDashboardContent({
     const category = categoryToggleRequest;
     if (!category || categoryActionId !== null) return;
     setCategoryToggleError("");
+    setCategoryToggleBlocked(false);
+    setCategoryToggleRequestId(null);
     setCategoryActionId(category.id);
     try {
       await updateCategory(category.id, { active: !category.active });
       await refreshCategories();
       setCategoryToggleRequest(null);
+      setCategoryToggleBlocked(false);
+      setCategoryToggleRequestId(null);
     } catch (error) {
-      setCategoryToggleError(catalogErrorMessage(error, t("unableSaveCategory")));
+      if (
+        category.active &&
+        error instanceof RequestError &&
+        error.code === "CATEGORY_HAS_ACTIVE_PRODUCTS"
+      ) {
+        setCategoryToggleBlocked(true);
+        setCategoryToggleError("");
+        setCategoryToggleRequestId(error.requestId);
+      } else {
+        setCategoryToggleError(catalogErrorMessage(error, t("unableSaveCategory")));
+      }
     } finally {
       setCategoryActionId(null);
     }
@@ -2465,14 +3339,27 @@ function AdminDashboardContent({
     if (categorySaving || categoryActionId !== null) return false;
     setCategoryActionId(category.id);
     setCatalogError("");
+    setCategoryDeleteRecovery(null);
     try {
       await deleteCategory(category.id);
       await refreshCategories();
       await refreshCatalog();
       await onPortalRefresh();
+      setCategoryDeleteRecovery(null);
       return true;
     } catch (error) {
-      setCatalogError(catalogErrorMessage(error, t("unableSaveCategory")));
+      if (
+        error instanceof RequestError &&
+        (error.code === "CATEGORY_HAS_PRODUCTS" || error.code === "CATEGORY_HAS_ACTIVE_PRODUCTS")
+      ) {
+        setCategoryDeleteRecovery({
+          categoryId: category.id,
+          requestId: error.requestId,
+        });
+        setCatalogError("");
+      } else {
+        setCatalogError(catalogErrorMessage(error, t("unableSaveCategory")));
+      }
       return false;
     } finally {
       setCategoryActionId(null);
@@ -2503,6 +3390,10 @@ function AdminDashboardContent({
   }
 
   const catalogCategories = categories.map((category) => category.name);
+  const visibleProductDetailError =
+    activeSellingUnitRecovery && hasSellingUnitCorrection && !sellingUnitCorrectionOpen
+      ? ""
+      : productDetailError;
 
   return (
     <div className="flex min-h-dvh bg-slate-50/50">
@@ -3346,13 +4237,13 @@ function AdminDashboardContent({
                     onClose={() => requestCloseProduct("edit")}
                   >
                     <form onSubmit={handleSaveEditProduct} className="space-y-6">
-                      {(productEditorError || productDetailError) && (
+                      {!productConflict && (productEditorError || visibleProductDetailError) && (
                         <div
                           className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700 [overflow-wrap:anywhere]"
                           role={Object.values(productFormErrors).some(Boolean) ? "region" : "alert"}
-                          aria-label={productEditorError || productDetailError}
+                          aria-label={productEditorError || visibleProductDetailError}
                         >
-                          <span>{productEditorError || productDetailError}</span>
+                          <span>{productEditorError || visibleProductDetailError}</span>
                           {productEditorRequestId && productEditorError && (
                             <div className="flex flex-wrap items-center gap-2">
                               <span>{productEditorRequestId}</span>
@@ -3384,42 +4275,59 @@ function AdminDashboardContent({
                         </div>
                       )}
                       {productConflict && (
-                        <div
-                          role="group"
-                          aria-label={t("productEditConflict")}
-                          className="flex flex-wrap gap-3"
-                        >
-                          <button
-                            type="button"
-                            disabled={productDetailLoading || productSaving}
-                            onClick={async () => {
-                              const result = await editProductQuery.refetch();
-                              if (!result.data) return;
-                              await releaseStaged();
-                              openEditProduct(result.data);
-                            }}
-                          >
-                            {t("catalogReloadLatest")}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={productDetailLoading || productSaving}
-                            onClick={async () => {
-                              const result = await editProductQuery.refetch();
-                              if (!result.data?.updatedAt) return;
-                              setEditingProduct((current) =>
-                                current?.id === result.data?.id
-                                  ? { ...current, updatedAt: result.data.updatedAt }
-                                  : current,
-                              );
-                              setProductConflict(false);
-                              setCatalogError(t("catalogDraftReview"));
-                            }}
-                          >
-                            {t("catalogReapplyDraft")}
-                          </button>
+                        <div className="space-y-2">
+                          {productConflictRefreshError && (
+                            <p
+                              role="alert"
+                              className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+                            >
+                              {productConflictRefreshError}
+                            </p>
+                          )}
+                          <RecoveryGuidance
+                            titleKey="productConflictRecoveryTitle"
+                            descriptionKey="productConflictRecoveryDescription"
+                            severity="warning"
+                            steps={
+                              access.state === "ready" && access.can("catalog.read")
+                                ? [
+                                    { key: "productConflictRecoveryStepReload" },
+                                    { key: "productConflictRecoveryStepReapply" },
+                                  ]
+                                : [{ key: "productConflictRecoveryStepAccess" }]
+                            }
+                            requestId={productConflictGuidanceRequestId ?? productEditorRequestId}
+                            defaultExpanded
+                            actions={
+                              access.state === "ready" && access.can("catalog.read")
+                                ? [
+                                    {
+                                      type: "button",
+                                      id: "reload-latest-product",
+                                      labelKey: "catalogReloadLatest",
+                                      onClick: requestProductConflictReload,
+                                      disabled: productSaving,
+                                      pending: productConflictRefreshPending,
+                                      primary: true,
+                                    },
+                                    {
+                                      type: "button",
+                                      id: "reapply-product-draft",
+                                      labelKey: "catalogReapplyDraft",
+                                      onClick: () => refreshProductConflict("reapply"),
+                                      disabled: productSaving,
+                                      pending: productConflictRefreshPending,
+                                    },
+                                  ]
+                                : []
+                            }
+                          />
                         </div>
                       )}
+                      {activeSellingUnitRecovery &&
+                        hasSellingUnitCorrection &&
+                        !sellingUnitCorrectionOpen &&
+                        renderSellingUnitRecovery(activeSellingUnitRecovery)}
                       <ProductFormFields
                         value={{
                           ...editingProduct,
@@ -3564,52 +4472,38 @@ function AdminDashboardContent({
                         >
                           {t("cancel")}
                         </button>
-                        {hasSellingUnitCorrection && access.can("catalog.prices.write") && (
-                          <button
-                            type="button"
-                            className="min-h-[40px] px-4 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold text-xs cursor-pointer transition-colors"
-                            disabled={
-                              productDetailLoading ||
-                              productSaving ||
-                              imageUploading ||
-                              editProductQuery.data?.inventoryInitialized !== true
-                            }
-                            onClick={() => {
-                              if (editProductQuery.data?.inventoryInitialized !== true) {
-                                setCatalogError(
-                                  editProductQuery.data?.inventoryInitialized === false
-                                    ? t("sellingUnitCorrectionNotInitialized")
-                                    : t("sellingUnitCorrectionReadinessUnknown"),
-                                );
-                                return;
-                              }
-                              setSellingUnitCorrectionReason("");
-                              setSellingUnitCorrectionConfirmed(false);
-                              setSellingUnitCorrectionError("");
-                              setSellingUnitCorrectionReasonError("");
-                              setSellingUnitCorrectionOpen(true);
-                            }}
-                          >
-                            <ShieldCheck size={14} aria-hidden="true" className="inline mr-1" />
-                            {t("correctSellingUnit")}
-                          </button>
-                        )}
                         {hasSellingUnitCorrection &&
                           access.can("catalog.prices.write") &&
-                          editProductQuery.data?.inventoryInitialized !== true && (
-                            <span className="text-xs text-amber-800" role="status">
-                              {editProductQuery.data?.inventoryInitialized === false
-                                ? t("sellingUnitCorrectionNotInitialized")
-                                : t("sellingUnitCorrectionReadinessUnknown")}
-                              <button
-                                type="button"
-                                className="ml-2 min-h-11 underline"
-                                disabled={productDetailLoading}
-                                onClick={() => void editProductQuery.refetch()}
-                              >
-                                {t("catalogReloadLatest")}
-                              </button>
-                            </span>
+                          hasExistingInventory(editProductQuery.data) && (
+                            <button
+                              type="button"
+                              className="min-h-[40px] px-4 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold text-xs cursor-pointer transition-colors"
+                              disabled={
+                                productDetailLoading ||
+                                Boolean(editProductQuery.error) ||
+                                productSaving ||
+                                imageUploading ||
+                                editProductQuery.data?.inventoryInitialized !== true
+                              }
+                              onClick={() => {
+                                if (editProductQuery.data?.inventoryInitialized !== true) {
+                                  setSellingUnitRecovery({
+                                    productId: editingProduct.id,
+                                    condition:
+                                      editProductQuery.data?.inventoryInitialized === false
+                                        ? "not_initialized"
+                                        : "readiness_unknown",
+                                    requestId: null,
+                                    source: "local",
+                                  });
+                                  return;
+                                }
+                                openSellingUnitCorrection();
+                              }}
+                            >
+                              <ShieldCheck size={14} aria-hidden="true" className="inline mr-1" />
+                              {t("correctSellingUnit")}
+                            </button>
                           )}
                         <AsyncButton
                           type="submit"
@@ -3723,11 +4617,13 @@ function AdminDashboardContent({
                             </dd>
                           </div>
                         </dl>
-                        {sellingUnitCorrectionError && (
+                        {activeSellingUnitRecovery?.productId === current.id ? (
+                          renderSellingUnitRecovery(activeSellingUnitRecovery)
+                        ) : sellingUnitCorrectionError ? (
                           <p role="alert" className="rounded-lg bg-red-50 p-3 text-red-700">
                             {sellingUnitCorrectionError}
                           </p>
-                        )}
+                        ) : null}
                         <label className="block space-y-1.5 font-semibold text-slate-700">
                           <span>{t("sellingUnitCorrectionReasonLabel")}</span>
                           <textarea
@@ -3766,10 +4662,31 @@ function AdminDashboardContent({
                             type="checkbox"
                             checked={sellingUnitCorrectionConfirmed}
                             onChange={(event) => {
-                              setSellingUnitCorrectionConfirmed(event.target.checked);
+                              const product = editProductQuery.data;
+                              const draft = editingProduct;
+                              if (
+                                event.target.checked &&
+                                !productDetailLoading &&
+                                !editProductQuery.error &&
+                                product &&
+                                draft &&
+                                product.id === draft.id
+                              ) {
+                                setSellingUnitCorrectionReviewSnapshot(
+                                  sellingUnitCorrectionSnapshot(product, draft),
+                                );
+                                setSellingUnitCorrectionConfirmed(true);
+                              } else {
+                                setSellingUnitCorrectionReviewSnapshot(null);
+                                setSellingUnitCorrectionConfirmed(false);
+                              }
                               setSellingUnitCorrectionError("");
                             }}
-                            disabled={sellingUnitCorrectionSaving}
+                            disabled={
+                              sellingUnitCorrectionSaving ||
+                              productDetailLoading ||
+                              Boolean(editProductQuery.error)
+                            }
                             className="mt-0.5 size-4 accent-amber-700"
                           />
                           <span>{t("sellingUnitCorrectionConfirmation")}</span>
@@ -3787,7 +4704,12 @@ function AdminDashboardContent({
                             type="button"
                             className="min-h-11 rounded-xl bg-brand px-4 font-semibold text-white disabled:opacity-50"
                             pending={sellingUnitCorrectionSaving}
-                            disabled={!current.updatedAt || !hasSellingUnitCorrection}
+                            disabled={
+                              productDetailLoading ||
+                              Boolean(editProductQuery.error) ||
+                              !current.updatedAt ||
+                              !hasSellingUnitCorrection
+                            }
                             pendingLabel={t("sellingUnitCorrectionSaving")}
                             onClick={() => void handleCorrectSellingUnit()}
                           >
@@ -3805,6 +4727,8 @@ function AdminDashboardContent({
                   error={catalogError}
                   onReset={() => setCatalogError("")}
                   saving={categorySaving}
+                  deleteRecovery={categoryDeleteRecovery}
+                  onViewProducts={categoryProductsHref}
                   actionId={categoryActionId}
                   newCategoryName={newCategoryName}
                   onNameChange={setNewCategoryName}
@@ -3905,6 +4829,8 @@ function AdminDashboardContent({
               if (categoryActionId === null) {
                 setCategoryToggleRequest(null);
                 setCategoryToggleError("");
+                setCategoryToggleBlocked(false);
+                setCategoryToggleRequestId(null);
               }
             }}
           >
@@ -3915,6 +4841,36 @@ function AdminDashboardContent({
                   {categoryToggleError}
                 </p>
               )}
+              {categoryToggleBlocked && (
+                <RecoveryGuidance
+                  titleKey="categoryActiveRecoveryTitle"
+                  descriptionKey="categoryActiveRecoveryDescription"
+                  severity="warning"
+                  steps={[
+                    { key: "categoryActiveRecoveryStepReview" },
+                    { key: "categoryActiveRecoveryStepAccess" },
+                    { key: "categoryActiveRecoveryStepResolve" },
+                    { key: "categoryActiveRecoveryStepRetry" },
+                  ]}
+                  requestId={categoryToggleRequestId}
+                  actions={(() => {
+                    const href = categoryProductsHref(categoryToggleRequest, "active");
+                    return href
+                      ? [
+                          {
+                            type: "link" as const,
+                            id: "view-active-products",
+                            labelKey: "categoryViewActiveProducts" as const,
+                            href,
+                            target: "_blank" as const,
+                            primary: true,
+                          },
+                        ]
+                      : [];
+                  })()}
+                  defaultExpanded
+                />
+              )}
               <div className="flex items-center justify-end gap-2.5">
                 <button
                   type="button"
@@ -3923,6 +4879,8 @@ function AdminDashboardContent({
                   onClick={() => {
                     setCategoryToggleRequest(null);
                     setCategoryToggleError("");
+                    setCategoryToggleBlocked(false);
+                    setCategoryToggleRequestId(null);
                   }}
                 >
                   {t("cancel")}
@@ -3969,6 +4927,52 @@ function AdminDashboardContent({
                 >
                   {t("discardChanges")}
                 </button>
+              </div>
+            </div>
+          </Dialog>
+        )}
+        {productConflictReloadConfirm && (
+          <Dialog
+            kicker={t("catalogManagement")}
+            title={t("productConflictReloadConfirmTitle")}
+            closeLabel={t("close")}
+            onClose={() => {
+              if (!productConflictRefreshPending) setProductConflictReloadConfirm(false);
+            }}
+          >
+            <div className="space-y-4">
+              <p className="text-sm leading-6">{t("productConflictReloadConfirmDescription")}</p>
+              {!(access.state === "ready" && access.can("catalog.read")) && (
+                <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+                  {t("productConflictReloadConfirmAccess")}
+                </p>
+              )}
+              <div className="flex flex-wrap justify-end gap-2">
+                <button
+                  type="button"
+                  className="min-h-11 rounded-lg border border-slate-300 px-4 font-semibold"
+                  disabled={productConflictRefreshPending}
+                  onClick={() => setProductConflictReloadConfirm(false)}
+                >
+                  {t("cancel")}
+                </button>
+                <AsyncButton
+                  type="button"
+                  className="min-h-11 rounded-lg bg-brand px-4 font-semibold text-white disabled:opacity-50"
+                  pending={productConflictRefreshPending}
+                  disabled={
+                    productConflictRefreshPending ||
+                    access.state !== "ready" ||
+                    !access.can("catalog.read")
+                  }
+                  pendingLabel={t("recoveryRefreshing")}
+                  onClick={() => {
+                    setProductConflictReloadConfirm(false);
+                    void refreshProductConflict("reload");
+                  }}
+                >
+                  {t("catalogReloadLatest")}
+                </AsyncButton>
               </div>
             </div>
           </Dialog>

@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { queryKeys } from "@alphatrade/shared";
+import { queryKeys, RecoveryGuidance } from "@alphatrade/shared";
 import type { PriceUnit, Product, User } from "@alphatrade/shared";
 import { sellingUnitLabel, resolveLocalizedProductField, useLanguage } from "@alphatrade/shared";
 import { useCart } from "@/contexts/CartContext";
@@ -53,6 +53,22 @@ function createSubmissionKey(): string {
   return `buyer-order-${randomUuid}`;
 }
 
+type StockRecoveryState = {
+  productId: number | null;
+  requestId: string | null;
+  cartFingerprint: string;
+};
+
+function validProductId(value: unknown): number | null {
+  const productId =
+    typeof value === "number"
+      ? value
+      : typeof value === "string" && /^\d+$/.test(value)
+        ? Number(value)
+        : Number.NaN;
+  return Number.isSafeInteger(productId) && productId > 0 ? productId : null;
+}
+
 export default function CartDrawer({
   products,
   user,
@@ -91,6 +107,9 @@ export default function CartDrawer({
   const submitAction = useAsyncAction();
   useUpdateBlocker(Boolean(pendingSubmission || checkoutLocked), "outcome_unknown", "checkout");
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [stockRecovery, setStockRecovery] = useState<StockRecoveryState | null>(null);
+  const [focusCartProductId, setFocusCartProductId] = useState<number | null>(null);
+  const quantityInputsRef = useRef(new Map<number, HTMLInputElement>());
   const [quotePending, setQuotePending] = useState(false);
   const [quote, setQuote] = useState<Product[] | null>(null);
   const [priceQuote, setPriceQuote] = useState<PriceQuote | null>(null);
@@ -103,6 +122,25 @@ export default function CartDrawer({
     [priceQuote],
   );
   const currentQuoteKey = quoteKey(buyerId, cart, getProduct, products);
+  const cartFingerprint = JSON.stringify(
+    Object.entries(cart)
+      .map(([id, quantity]) => [Number(id), quantity] as const)
+      .sort(([left], [right]) => left - right),
+  );
+  const currentStockRecovery =
+    stockRecovery?.cartFingerprint === cartFingerprint ? stockRecovery : null;
+  useEffect(() => {
+    if (stockRecovery && stockRecovery.cartFingerprint !== cartFingerprint) {
+      setStockRecovery(null);
+    }
+  }, [cartFingerprint, stockRecovery]);
+  useEffect(() => {
+    if (reviewOpen || focusCartProductId === null) return;
+    const input = quantityInputsRef.current.get(focusCartProductId);
+    input?.focus();
+    input?.select();
+    setFocusCartProductId(null);
+  }, [focusCartProductId, reviewOpen]);
   const currentQuoteKeyRef = useRef(currentQuoteKey);
   currentQuoteKeyRef.current = currentQuoteKey;
   const acceptedQuoteKey = useRef<string | null>(null);
@@ -346,6 +384,32 @@ export default function CartDrawer({
         setQuote(null);
         void queryClient.invalidateQueries({ queryKey: ["catalog"] });
         await refreshQuote(true, cause.requestId);
+        return;
+      }
+      if (cause instanceof RequestError && cause.code === "INSUFFICIENT_STOCK") {
+        const rejectedProductId = validProductId(cause.details?.product_id);
+        const submittedProductIds = new Set(
+          submission.payload.items.map((item) => Number(item.product_id)),
+        );
+        const identifiedProductId =
+          rejectedProductId !== null &&
+          submittedProductIds.has(rejectedProductId) &&
+          Object.hasOwn(cart, String(rejectedProductId))
+            ? rejectedProductId
+            : null;
+        setStockRecovery({
+          productId: identifiedProductId,
+          requestId: cause.requestId,
+          cartFingerprint,
+        });
+        setOrderError("");
+        setPendingSubmission(null);
+        setCheckoutLocked(false);
+        setQuote(null);
+        setPriceQuote(null);
+        setQuoteChanges([]);
+        acceptedQuoteKey.current = null;
+        void queryClient.invalidateQueries({ queryKey: ["catalog"] });
         return;
       }
       if (cause instanceof RequestError && cause.status === 422) {
@@ -705,6 +769,10 @@ export default function CartDrawer({
                         step={1}
                         inputMode="numeric"
                         aria-label={t("quantityForProduct", { name: displayName })}
+                        ref={(input) => {
+                          if (input) quantityInputsRef.current.set(p.id, input);
+                          else quantityInputsRef.current.delete(p.id);
+                        }}
                         {...serverQuantityProps}
                         aria-invalid={
                           feedback === "invalid" ||
@@ -1060,6 +1128,55 @@ export default function CartDrawer({
                 {typeof orderError === "string" ? orderError : t(orderError.key, orderError.values)}
               </p>
             )}
+            {currentStockRecovery && (
+              <RecoveryGuidance
+                titleKey="checkoutStockRecoveryTitle"
+                descriptionKey="checkoutStockRecoveryDescription"
+                severity="error"
+                defaultExpanded
+                requestId={currentStockRecovery.requestId}
+                steps={[
+                  {
+                    key: currentStockRecovery.productId
+                      ? "checkoutStockRecoveryStepIdentified"
+                      : "checkoutStockRecoveryStepReviewAll",
+                    values: currentStockRecovery.productId
+                      ? {
+                          productName: resolveLocalizedProductField(
+                            getProduct(currentStockRecovery.productId)?.localized,
+                            language,
+                            "name",
+                            getProduct(currentStockRecovery.productId)?.name ?? "",
+                          ),
+                        }
+                      : undefined,
+                  },
+                  { key: "checkoutStockRecoveryStepAdjust" },
+                  { key: "checkoutStockRecoveryStepConfirm" },
+                ]}
+                note={{ key: "checkoutStockRecoveryNote" }}
+                actions={[
+                  {
+                    id: "review-cart",
+                    type: "button",
+                    labelKey: "checkoutStockRecoveryReviewCart",
+                    primary: true,
+                    onClick: () => {
+                      setFocusCartProductId(currentStockRecovery.productId);
+                      setReviewOpen(false);
+                    },
+                  },
+                  {
+                    id: "refresh-availability",
+                    type: "button",
+                    labelKey: "checkoutStockRecoveryRefresh",
+                    pending: quotePending,
+                    disabled: quotePending,
+                    onClick: () => refreshQuote(true, currentStockRecovery.requestId),
+                  },
+                ]}
+              />
+            )}
             <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
               <button
                 type="button"
@@ -1073,14 +1190,20 @@ export default function CartDrawer({
                 type="button"
                 className="min-h-11 px-5 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors"
                 pending={submitAction.isPending || quotePending}
-                pendingLabel={t("submitting")}
+                pendingLabel={
+                  currentStockRecovery && quotePending ? t("quoteCalculating") : t("submitting")
+                }
                 onClick={() => {
                   if (pendingSubmission) void submitStoredSubmission(pendingSubmission);
                   else if (!quote) void refreshQuote();
                   else void handleSubmitOrder();
                 }}
               >
-                {pendingSubmission ? t("retryExactOrder") : t("confirmSubmitOrder")}
+                {pendingSubmission
+                  ? t("retryExactOrder")
+                  : currentStockRecovery && !quote
+                    ? t("checkoutStockRecoveryRefresh")
+                    : t("confirmSubmitOrder")}
               </AsyncButton>
             </div>
           </div>

@@ -111,7 +111,7 @@ class ImageEnhancementAttemptDiagnosticOut(BaseModel):
     ]
     error_code: str = Field(alias="errorCode", max_length=128, pattern=r"^[A-Za-z0-9._:-]+$")
     attempt_duration_ms: int = Field(alias="attemptDurationMs", ge=0, le=600_000)
-    provider: Literal["azure-mai", "google-gemini"] | None = None
+    provider: Literal["azure-mai", "google-gemini", "openai"] | None = None
     provider_http_status: int | None = Field(
         default=None,
         alias="providerHttpStatus",
@@ -124,7 +124,7 @@ class ImageEnhancementAttemptDiagnosticOut(BaseModel):
         alias="providerRequestId",
         max_length=128,
         pattern=r"^[A-Za-z0-9._:-]+$",
-        description="Allowlisted MAI request ID when supplied by the provider.",
+        description="Allowlisted provider request ID when supplied.",
     )
     provider_error_code: str | None = Field(
         default=None,

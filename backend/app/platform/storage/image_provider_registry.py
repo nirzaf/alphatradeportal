@@ -87,6 +87,16 @@ register_image_provider(
         request_interval_seconds=60,
     )
 )
+register_image_provider(
+    ImageProviderDefinition(
+        id="openai",
+        label="OpenAI",
+        models=(
+            ImageModelDefinition("gpt-image-2.6-sunburst", "GPT Image 2.6 Sunburst"),
+            ImageModelDefinition("gpt-image-2.6-flare", "GPT Image 2.6 Flare"),
+        ),
+    )
+)
 
 
 __all__ = [

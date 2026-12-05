@@ -720,6 +720,8 @@ export const en = {
   sellingUnitCorrectionReasonRequired: "Enter a reason of at least 10 characters.",
   sellingUnitCorrectionReasonTooLong: "The reason must be no more than 500 characters.",
   sellingUnitCorrectionConfirmationRequired: "Confirm that this is a metadata-only correction.",
+  sellingUnitCorrectionReviewRequired:
+    "Refresh and review the current product before confirming this correction.",
   sellingUnitCorrectionFailed:
     "The selling unit could not be corrected. Review the product and try again.",
   sellingUnitCorrectionNoChange: "Choose a different selling unit before correcting it.",
@@ -733,6 +735,138 @@ export const en = {
     "This product has legacy stock without a reviewed inventory opening. An authorized inventory operator must complete and review the controlled opening first. Refresh this product after it is verified. This correction does not convert stock quantities.",
   sellingUnitCorrectionReadinessUnknown:
     "Inventory readiness could not be verified. Refresh the product details before correcting the selling unit.",
+  recoveryWhatCanIDo: "What can I do?",
+  recoveryRefreshProduct: "Refresh product",
+  recoveryRefreshing: "Refreshing…",
+  recoveryKeepCurrentUnit: "Keep current selling unit",
+  recoveryUseCurrentSavedUnit: "Use current saved unit",
+  recoveryViewInventory: "View inventory",
+  recoveryReviewCorrection: "Review correction",
+  sellingUnitRecoveryNotInitializedTitle: "Inventory setup required",
+  sellingUnitRecoveryNotInitializedDescription:
+    "The product's existing stock has not been verified in the inventory ledger, so this selling-unit correction is blocked.",
+  sellingUnitRecoveryStepReviewSetup:
+    "Ask an authorized inventory operator to review this product's inventory setup and controlled opening.",
+  sellingUnitRecoveryStepControlledOpening:
+    "The operator must reconcile the existing stock through the controlled opening procedure. Do not use a receipt or adjustment to bypass this check.",
+  sellingUnitRecoveryStepRefreshAfterOpening:
+    "After the operator confirms completion, refresh this product and review its current details before continuing.",
+  sellingUnitRecoverySafetyNote:
+    "This metadata correction changes neither stock quantities nor prices or offers; it does not convert units.",
+  sellingUnitRecoveryUnknownTitle: "Inventory readiness could not be verified",
+  sellingUnitRecoveryUnknownDescription:
+    "The product details could not confirm whether inventory is initialized. The selling-unit correction remains blocked until a fresh product read verifies its state.",
+  sellingUnitRecoveryUnknownStepRetry:
+    "Refresh the product details and check whether the inventory status can be verified.",
+  sellingUnitRecoveryUnknownStepEscalate:
+    "If repeated reads fail, contact an authorized inventory operator. This does not confirm that an opening is missing.",
+  sellingUnitRecoveryReadyTitle: "Inventory readiness verified",
+  sellingUnitRecoveryReadyDescription:
+    "A fresh product read confirms inventory setup. Review the current product and proposed selling unit before submitting the correction.",
+  sellingUnitRecoveryReadyStepReview:
+    "Check that the displayed stock and prices or offers still represent the proposed selling unit, then review the correction explicitly.",
+  sellingUnitRecoveryReadAccessTitle: "Product read access required",
+  sellingUnitRecoveryReadAccessDescription:
+    "Your current permissions do not allow refreshing these product details. Keep the current selling unit or ask a user with catalog read access to review inventory readiness.",
+  sellingUnitRecoveryReadAccessStep:
+    "Do not try the correction until an authorized reader confirms the current inventory state.",
+  sellingUnitRecoveryViewOrders: "View orders list",
+  sellingUnitRecoveryLedgerTitle: "Inventory discrepancy requires review",
+  sellingUnitRecoveryLedgerDescription:
+    "The inventory ledger does not reconcile with the product totals, so this correction is stopped.",
+  sellingUnitRecoveryLedgerStepInspect:
+    "An authorized inventory reader can compare this product's balances and movement history.",
+  sellingUnitRecoveryLedgerStepEscalate:
+    "Ask an inventory operator to investigate through approved reconciliation controls. Do not adjust quantities to bypass this check.",
+  sellingUnitRecoveryStockTitle: "Inventory has existing obligations",
+  sellingUnitRecoveryStockDescription:
+    "Reserved or non-sellable stock prevents changing the selling unit. The correction does not release or change stock.",
+  sellingUnitRecoveryStockStepInspect:
+    "Review the product's current inventory balances and movement history if you have access.",
+  sellingUnitRecoveryStockStepResolve:
+    "Resolve reservations through their owning order workflow and non-sellable stock through the normal inspection process.",
+  sellingUnitRecoveryStockStepRefresh:
+    "Refresh this product after those obligations are legitimately resolved, then review the correction again.",
+  sellingUnitRecoveryInFlightTitle: "Another process is unfinished",
+  sellingUnitRecoveryInFlightDescription:
+    "An outstanding inventory or business process blocks this correction. The system has not identified a specific record here.",
+  sellingUnitRecoveryInFlightStepReview:
+    "Ask an authorized operator to review open orders, claims, returns, counts, adjustments, or catalog previews for this product.",
+  sellingUnitRecoveryInFlightStepResolve:
+    "Complete each process through its normal workflow where appropriate. Do not cancel valid work just to change the selling unit.",
+  sellingUnitRecoveryInFlightStepRefresh:
+    "Refresh the product and review again after the open process is resolved.",
+  sellingUnitRecoveryPriceRuleTitle: "Active price rule needs review",
+  sellingUnitRecoveryPriceRuleDescription:
+    "An active customer price rule depends on this product's selling unit, so the correction is blocked.",
+  sellingUnitRecoveryPriceRuleStepReview:
+    "Ask authorized pricing staff to review the rule and decide whether a business change is appropriate.",
+  sellingUnitRecoveryPriceRuleStepEscalate:
+    "Do not disable the rule automatically or change historical order prices. Refresh and review after an authorized pricing decision.",
+  sellingUnitRecoveryPriceStaleTitle: "Price or offer review is out of date",
+  sellingUnitRecoveryPriceStaleDescription:
+    "A price or offer changed after it was reviewed. Confirm the latest values before deciding whether to continue.",
+  sellingUnitRecoveryPriceStaleStep:
+    "Refresh the product, review current prices and offer dates, then explicitly reopen and confirm the correction.",
+  sellingUnitRecoveryInventoryStaleTitle: "Inventory review is out of date",
+  sellingUnitRecoveryInventoryStaleDescription:
+    "Inventory changed after it was reviewed. The correction remains blocked until current quantities are reviewed.",
+  sellingUnitRecoveryInventoryStaleStep:
+    "Refresh the product and compare current on-hand, reserved, and non-sellable quantities before explicitly reviewing again.",
+  sellingUnitRecoveryProductStaleTitle: "Product changed since it was reviewed",
+  sellingUnitRecoveryProductStaleDescription:
+    "The product version changed after this correction was prepared. Your draft remains open for review.",
+  sellingUnitRecoveryProductStaleStep:
+    "Refresh the product, compare the latest details with your proposed unit, and explicitly review the correction again.",
+  sellingUnitRecoveryOutcomeUnknownTitle: "Correction result not confirmed",
+  sellingUnitRecoveryOutcomeUnknownDescription:
+    "The request may already have succeeded. Check the current product before considering another correction.",
+  sellingUnitRecoveryOutcomeUnknownStepRefresh:
+    "Refresh the product to check its saved selling unit. A failed refresh does not confirm either outcome.",
+  sellingUnitRecoveryOutcomeUnknownStepEscalate:
+    "If the result remains unclear, ask an authorized catalog operator to reconcile it using the request reference. Do not resubmit blindly.",
+  sellingUnitRecoveryViewPricing: "Review commercial pricing",
+  sellingUnitRecoveryAlreadyCurrentTitle: "Selling unit already matches",
+  sellingUnitRecoveryAlreadyCurrentDescription:
+    "A fresh product read shows that the saved selling unit already matches your proposal. This does not identify which request changed it.",
+  sellingUnitRecoveryAlreadyCurrentStep:
+    "Use the current saved unit to align this draft, then review any other pending product changes before saving.",
+  categoryDeleteRecoveryTitle: "Assigned products prevent deletion",
+  categoryDeleteRecoveryDescription:
+    "Products are still assigned to this category. The category has not been deleted or changed.",
+  categoryDeleteRecoveryStepAccess:
+    "If you cannot read the catalog, ask an authorized catalog user to review and reassign these products.",
+  categoryDeleteRecoveryStepReassign:
+    "Review all product statuses in the filtered catalog list, then reassign products through the normal catalog workflow where appropriate.",
+  categoryDeleteRecoveryStepRetry:
+    "After assignments are legitimately cleared, retry deletion. The system will not move products automatically.",
+  categoryViewAssignedProducts: "View assigned products",
+  categoryActiveRecoveryTitle: "Active products prevent deactivation",
+  categoryActiveRecoveryDescription:
+    "At least one active product uses this category, so it remains active. No product was changed.",
+  categoryActiveRecoveryStepReview:
+    "Review the active products in the filtered catalog list. The error does not identify a specific product.",
+  categoryActiveRecoveryStepAccess:
+    "If you cannot read the catalog, ask an authorized catalog user to review the active assignments.",
+  categoryActiveRecoveryStepResolve:
+    "Reassign or deactivate products only when appropriate through the normal product workflow.",
+  categoryActiveRecoveryStepRetry:
+    "After active assignments are resolved, return here and explicitly retry the category change.",
+  categoryViewActiveProducts: "View active products",
+  productConflictRecoveryTitle: "Product changed while you were editing",
+  productConflictRecoveryDescription:
+    "Your draft is still here. Refresh the latest product and review it before choosing how to continue.",
+  productConflictRecoveryStepReload:
+    "Reload latest asks you to confirm before replacing your draft and staged images with the latest product.",
+  productConflictRecoveryStepReapply:
+    "Review and reapply keeps your draft, updates its version only after a successful fresh read, and still requires you to review and save it.",
+  productConflictRecoveryStepAccess:
+    "Ask a user with current catalog read access to review the latest product. Your draft has not been changed.",
+  productConflictReloadConfirmTitle: "Replace your draft with the latest product?",
+  productConflictReloadConfirmDescription:
+    "This will discard your unsaved product edits and staged image changes after a fresh product read succeeds.",
+  productConflictReloadConfirmAccess:
+    "Current catalog read access is required. Cancel to keep your draft.",
   sellingUnitCorrectionInitializedNotice:
     "Inventory is initialized; final safety checks will run when you confirm.",
   sellingUnitCorrectionStockNotFree:
@@ -1185,6 +1319,21 @@ export const en = {
   requestedDeliveryDate: "Requested delivery date",
   checkoutDateInvalid: "Enter a valid delivery date.",
   checkoutCorrectHighlighted: "Review the highlighted details before submitting again.",
+  checkoutStockRecoveryTitle: "Not enough stock for your order",
+  checkoutStockRecoveryDescription:
+    "One or more requested quantities are no longer available. Your cart and checkout details are still here.",
+  checkoutStockRecoveryStepIdentified:
+    "Review the quantity for {productName} in your cart. The stock check identified this item.",
+  checkoutStockRecoveryStepReviewAll:
+    "Review each cart quantity. The stock check did not identify a specific item.",
+  checkoutStockRecoveryStepAdjust:
+    "Reduce a quantity or remove an item only if that matches your intent. Nothing was changed automatically.",
+  checkoutStockRecoveryStepConfirm:
+    "Refresh availability, review the current quote, and submit again only when you are ready.",
+  checkoutStockRecoveryNote:
+    "These actions do not submit an order. A fresh quote and your explicit confirmation are required for another attempt.",
+  checkoutStockRecoveryReviewCart: "Review cart quantities",
+  checkoutStockRecoveryRefresh: "Refresh availability",
   checkoutQuantityRejected:
     "Close the review and enter a whole quantity from 1 to 100,000 for this item.",
   deliveryDateInPast: "Choose today or a future delivery date.",

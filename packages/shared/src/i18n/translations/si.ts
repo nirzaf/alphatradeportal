@@ -724,6 +724,8 @@ export const si = {
   sellingUnitCorrectionReasonRequired: "අවම වශයෙන් අක්ෂර 10ක හේතුවක් ඇතුළත් කරන්න.",
   sellingUnitCorrectionReasonTooLong: "හේතුව අක්ෂර 500කට වඩා දිගු නොවිය යුතුය.",
   sellingUnitCorrectionConfirmationRequired: "මෙය විස්තර පමණක් නිවැරදි කිරීමක් බව තහවුරු කරන්න.",
+  sellingUnitCorrectionReviewRequired:
+    "මෙම නිවැරදි කිරීම තහවුරු කිරීමට පෙර වත්මන් නිෂ්පාදනය නැවුම් කර සමාලෝචනය කරන්න.",
   sellingUnitCorrectionFailed:
     "විකුණුම් ඒකකය නිවැරදි කළ නොහැකි විය. නිෂ්පාදනය පරීක්ෂා කර නැවත උත්සාහ කරන්න.",
   sellingUnitCorrectionNoChange: "නිවැරදි කිරීමට පෙර වෙනස් විකුණුම් ඒකකයක් තෝරන්න.",
@@ -737,6 +739,138 @@ export const si = {
     "මෙම නිෂ්පාදනයේ සමාලෝචිත ආරම්භක තොග සටහනක් නොමැති පැරණි තොග ඇත. බලයලත් තොග ක්‍රියාකරු විසින් පාලිත ආරම්භක ක්‍රියාවලිය සම්පූර්ණ කර සමාලෝචනය කළ යුතුය. එය තහවුරු කළ පසු මෙම නිෂ්පාදනය නැවුම් කරන්න. මෙම නිවැරදි කිරීම තොග ප්‍රමාණ පරිවර්තනය නොකරයි.",
   sellingUnitCorrectionReadinessUnknown:
     "තොග සූදානම තහවුරු කළ නොහැකි විය. විකුණුම් ඒකකය නිවැරදි කිරීමට පෙර නිෂ්පාදන විස්තර නැවුම් කරන්න.",
+  recoveryWhatCanIDo: "මට කළ හැක්කේ කුමක්ද?",
+  recoveryRefreshProduct: "නිෂ්පාදනය යාවත්කාලීන කරන්න",
+  recoveryRefreshing: "යාවත්කාලීන වෙමින්…",
+  recoveryKeepCurrentUnit: "දැනට ඇති විකිණුම් ඒකකය තබාගන්න",
+  recoveryUseCurrentSavedUnit: "දැනට සුරැකි ඒකකය භාවිත කරන්න",
+  recoveryViewInventory: "තොගය බලන්න",
+  recoveryReviewCorrection: "නිවැරදි කිරීම සමාලෝචනය කරන්න",
+  sellingUnitRecoveryNotInitializedTitle: "තොග සැකසුම අවශ්‍යයි",
+  sellingUnitRecoveryNotInitializedDescription:
+    "නිෂ්පාදනයේ පවතින තොගය තොග ලේඛනයේ සත්‍යාපනය කර නැති බැවින් මෙම විකිණුම් ඒකක නිවැරදි කිරීම අවහිර කර ඇත.",
+  sellingUnitRecoveryStepReviewSetup:
+    "මෙම නිෂ්පාදනයේ තොග සැකසුම සහ පාලිත ආරම්භක ශේෂය සමාලෝචනය කරන ලෙස බලයලත් තොග මෙහෙයුම්කරුවෙකුගෙන් ඉල්ලන්න.",
+  sellingUnitRecoveryStepControlledOpening:
+    "මෙහෙයුම්කරු පාලිත ආරම්භක ක්‍රියාවලියෙන් පවතින තොගය ගලපා තහවුරු කළ යුතුය. මෙම පරීක්ෂාව මඟහැරීමට ලැබීම් හෝ ගැලපීම් භාවිත නොකරන්න.",
+  sellingUnitRecoveryStepRefreshAfterOpening:
+    "මෙහෙයුම්කරු ක්‍රියාවලිය අවසන් බව තහවුරු කළ පසු, මෙම නිෂ්පාදනය යාවත්කාලීන කර එහි වත්මන් විස්තර සමාලෝචනය කරන්න.",
+  sellingUnitRecoverySafetyNote:
+    "මෙම දත්ත නිවැරදි කිරීම තොග ප්‍රමාණ, මිල හෝ දීමනා වෙනස් නොකරයි; ඒකක පරිවර්තනයක්ද සිදු නොකරයි.",
+  sellingUnitRecoveryUnknownTitle: "තොග සූදානම තහවුරු කළ නොහැකි විය",
+  sellingUnitRecoveryUnknownDescription:
+    "තොගය ආරම්භ කර ඇත්දැයි නිෂ්පාදන විස්තරයෙන් තහවුරු කළ නොහැකි විය. නව නිෂ්පාදන කියවීමකින් තත්ත්වය තහවුරු වන තුරු විකිණුම් ඒකක නිවැරදි කිරීම අවහිර වේ.",
+  sellingUnitRecoveryUnknownStepRetry:
+    "තොග තත්ත්වය තහවුරු කළ හැකිදැයි බැලීමට නිෂ්පාදන විස්තර නැවත යාවත්කාලීන කරන්න.",
+  sellingUnitRecoveryUnknownStepEscalate:
+    "නැවත කියවීම් අසාර්ථක වුවහොත් බලයලත් තොග මෙහෙයුම්කරුවෙකු අමතන්න. මෙයින් ආරම්භක ශේෂයක් නොමැති බව තහවුරු නොවේ.",
+  sellingUnitRecoveryReadyTitle: "තොග සූදානම තහවුරු කර ඇත",
+  sellingUnitRecoveryReadyDescription:
+    "නව නිෂ්පාදන කියවීමකින් තොග සැකසුම තහවුරු වේ. නිවැරදි කිරීම යැවීමට පෙර වත්මන් නිෂ්පාදනය සහ යෝජිත විකිණුම් ඒකකය සමාලෝචනය කරන්න.",
+  sellingUnitRecoveryReadyStepReview:
+    "පෙන්වා ඇති තොග ප්‍රමාණ සහ මිල හෝ දීමනා යෝජිත විකිණුම් ඒකකයට ගැළපේදැයි පරීක්ෂා කර, නිවැරදි කිරීම පැහැදිලිව සමාලෝචනය කරන්න.",
+  sellingUnitRecoveryReadAccessTitle: "නිෂ්පාදන කියවීමේ අවසරය අවශ්‍යයි",
+  sellingUnitRecoveryReadAccessDescription:
+    "ඔබගේ වත්මන් අවසරවලින් මෙම නිෂ්පාදන විස්තර යාවත්කාලීන කළ නොහැක. දැනට ඇති විකිණුම් ඒකකය තබාගන්න, නැතහොත් තොග සූදානම සමාලෝචනය කරන ලෙස නාමාවලි කියවීමේ අවසර ඇති අයෙකුගෙන් ඉල්ලන්න.",
+  sellingUnitRecoveryReadAccessStep:
+    "බලයලත් කියවන්නෙකු වත්මන් තොග තත්ත්වය තහවුරු කරන තුරු නිවැරදි කිරීම උත්සාහ නොකරන්න.",
+  sellingUnitRecoveryViewOrders: "ඇණවුම් ලැයිස්තුව බලන්න",
+  sellingUnitRecoveryLedgerTitle: "තොගයේ නොගැළපීමක් සමාලෝචනය කළ යුතුය",
+  sellingUnitRecoveryLedgerDescription:
+    "තොග ලෙජරය නිෂ්පාදන එකතුව සමඟ නොගැළපෙන බැවින් මෙම නිවැරදි කිරීම නවතා ඇත.",
+  sellingUnitRecoveryLedgerStepInspect:
+    "බලයලත් තොග කියවන්නෙකුට මෙම නිෂ්පාදනයේ ශේෂ සහ චලන ඉතිහාසය සසඳා බැලිය හැක.",
+  sellingUnitRecoveryLedgerStepEscalate:
+    "අනුමත ගැළපීම් පාලන ක්‍රම භාවිතයෙන් විමර්ශනය කරන ලෙස තොග ක්‍රියාකරුවෙකුගෙන් ඉල්ලන්න. මෙම පරීක්ෂාව මඟහැරීමට ප්‍රමාණ වෙනස් නොකරන්න.",
+  sellingUnitRecoveryStockTitle: "තොගයට අදාළ ක්‍රියාවලි තවමත් ඇත",
+  sellingUnitRecoveryStockDescription:
+    "වෙන් කළ හෝ විකිණිය නොහැකි තොගය විකිණුම් ඒකකය වෙනස් කිරීමට බාධා කරයි. මෙම නිවැරදි කිරීම තොග නිදහස් කිරීමක් හෝ වෙනසක් සිදු නොකරයි.",
+  sellingUnitRecoveryStockStepInspect:
+    "ඔබට අවසර තිබේ නම් නිෂ්පාදනයේ වත්මන් තොග ශේෂ සහ චලන ඉතිහාසය සමාලෝචනය කරන්න.",
+  sellingUnitRecoveryStockStepResolve:
+    "වෙන් කිරීම් ඒවායේ ඇණවුම් ක්‍රියාවලියෙන්ද විකිණිය නොහැකි තොගය සාමාන්‍ය පරීක්ෂණ ක්‍රියාවලියෙන්ද විසඳන්න.",
+  sellingUnitRecoveryStockStepRefresh:
+    "මෙම ක්‍රියාවලි නිසි ලෙස විසඳූ පසු නිෂ්පාදනය නැවුම් කර නිවැරදි කිරීම නැවත සමාලෝචනය කරන්න.",
+  sellingUnitRecoveryInFlightTitle: "තවත් ක්‍රියාවලියක් අවසන් වී නැත",
+  sellingUnitRecoveryInFlightDescription:
+    "තවමත් පවතින තොග හෝ ව්‍යාපාර ක්‍රියාවලියක් මෙම නිවැරදි කිරීම අවහිර කරයි. මෙහි නිශ්චිත වාර්තාව හඳුනාගෙන නැත.",
+  sellingUnitRecoveryInFlightStepReview:
+    "මෙම නිෂ්පාදනයට අදාළ විවෘත ඇණවුම්, හිමිකම්, ආපසු භාරදීම්, ගණන්, ගැළපීම් හෝ නාමාවලි පෙරදසුන් බලයලත් ක්‍රියාකරුවෙකු ලවා පරීක්ෂා කරන්න.",
+  sellingUnitRecoveryInFlightStepResolve:
+    "සුදුසු නම් එක් එක් ක්‍රියාවලිය එහි සාමාන්‍ය ක්‍රමයෙන් අවසන් කරන්න. ඒකකය වෙනස් කිරීමට වලංගු කාර්යයක් අවලංගු නොකරන්න.",
+  sellingUnitRecoveryInFlightStepRefresh:
+    "විවෘත ක්‍රියාවලිය විසඳූ පසු නිෂ්පාදනය නැවුම් කර නැවත සමාලෝචනය කරන්න.",
+  sellingUnitRecoveryPriceRuleTitle: "සක්‍රීය මිල නීතියක් සමාලෝචනය කළ යුතුය",
+  sellingUnitRecoveryPriceRuleDescription:
+    "සක්‍රීය පාරිභෝගික මිල නීතියක් මෙම නිෂ්පාදනයේ විකිණුම් ඒකකය මත රඳා පවතින බැවින් නිවැරදි කිරීම අවහිර කර ඇත.",
+  sellingUnitRecoveryPriceRuleStepReview:
+    "ව්‍යාපාරික වෙනසක් සුදුසුදැයි තීරණය කිරීමට බලයලත් මිල නියම කිරීමේ කාර්ය මණ්ඩලයෙන් එම නීතිය සමාලෝචනය කරන ලෙස ඉල්ලන්න.",
+  sellingUnitRecoveryPriceRuleStepEscalate:
+    "නීතිය ස්වයංක්‍රීයව අක්‍රිය නොකරන්න හෝ පැරණි ඇණවුම් මිල වෙනස් නොකරන්න. බලයලත් තීරණයෙන් පසු නැවුම් කර සමාලෝචනය කරන්න.",
+  sellingUnitRecoveryPriceStaleTitle: "මිල හෝ දීමනා සමාලෝචනය යාවත්කාලීන නැත",
+  sellingUnitRecoveryPriceStaleDescription:
+    "සමාලෝචනයෙන් පසු මිලක් හෝ දීමනාවක් වෙනස් වී ඇත. ඉදිරියට යාමට තීරණය කිරීමට පෙර නවතම අගයන් තහවුරු කරන්න.",
+  sellingUnitRecoveryPriceStaleStep:
+    "නිෂ්පාදනය නැවුම් කර වත්මන් මිල සහ දීමනා දිනයන් සමාලෝචනය කර, නිවැරදි කිරීම නැවත විවෘත කර පැහැදිලිව තහවුරු කරන්න.",
+  sellingUnitRecoveryInventoryStaleTitle: "තොග සමාලෝචනය යාවත්කාලීන නැත",
+  sellingUnitRecoveryInventoryStaleDescription:
+    "සමාලෝචනයෙන් පසු තොගය වෙනස් වී ඇත. වත්මන් ප්‍රමාණ සමාලෝචනය කරන තුරු නිවැරදි කිරීම අවහිර වේ.",
+  sellingUnitRecoveryInventoryStaleStep:
+    "නිෂ්පාදනය නැවුම් කර නැවත සමාලෝචනය කිරීමට පෙර අතැති, වෙන් කළ සහ විකිණිය නොහැකි ප්‍රමාණ සසඳන්න.",
+  sellingUnitRecoveryProductStaleTitle: "සමාලෝචනයෙන් පසු නිෂ්පාදනය වෙනස් වී ඇත",
+  sellingUnitRecoveryProductStaleDescription:
+    "මෙම නිවැරදි කිරීම සකස් කළ පසු නිෂ්පාදන අනුවාදය වෙනස් වී ඇත. ඔබේ කෙටුම්පත විවෘතව පවතී.",
+  sellingUnitRecoveryProductStaleStep:
+    "නිෂ්පාදනය නැවුම් කර නවතම විස්තර යෝජිත ඒකකය සමඟ සසඳා, නිවැරදි කිරීම නැවත පැහැදිලිව සමාලෝචනය කරන්න.",
+  sellingUnitRecoveryOutcomeUnknownTitle: "නිවැරදි කිරීමේ ප්‍රතිඵලය තහවුරු වී නැත",
+  sellingUnitRecoveryOutcomeUnknownDescription:
+    "ඉල්ලීම සාර්ථක වී තිබිය හැක. වෙනත් නිවැරදි කිරීමක් සලකා බැලීමට පෙර වත්මන් නිෂ්පාදනය පරීක්ෂා කරන්න.",
+  sellingUnitRecoveryOutcomeUnknownStepRefresh:
+    "සුරැකි විකිණුම් ඒකකය පරීක්ෂා කිරීමට නිෂ්පාදනය නැවුම් කරන්න. නැවුම් කිරීම අසාර්ථක වීමෙන් ප්‍රතිඵලය තහවුරු නොවේ.",
+  sellingUnitRecoveryOutcomeUnknownStepEscalate:
+    "ප්‍රතිඵලය තවමත් පැහැදිලි නැත්නම් ඉල්ලීම් යොමුව භාවිතයෙන් එය ගැළපීමට බලයලත් නාමාවලි ක්‍රියාකරුවෙකුගෙන් ඉල්ලන්න. අන්ධ ලෙස නැවත යවන්න එපා.",
+  sellingUnitRecoveryViewPricing: "වාණිජ මිල ගණන් සමාලෝචනය කරන්න",
+  sellingUnitRecoveryAlreadyCurrentTitle: "විකිණුම් ඒකකය දැනටමත් ගැළපේ",
+  sellingUnitRecoveryAlreadyCurrentDescription:
+    "නව නිෂ්පාදන කියවීමකින් සුරැකි විකිණුම් ඒකකය ඔබේ යෝජනාවට දැනටමත් ගැළපෙන බව පෙන්වයි. එය වෙනස් කළ ඉල්ලීම කුමක්දැයි මෙයින් හඳුනා නොගනී.",
+  sellingUnitRecoveryAlreadyCurrentStep:
+    "කෙටුම්පත වත්මන් සුරැකි ඒකකයට ගළපා, සුරැකීමට පෙර අනෙකුත් බලාපොරොත්තු වන නිෂ්පාදන වෙනස්කම් සමාලෝචනය කරන්න.",
+  categoryDeleteRecoveryTitle: "පවරා ඇති නිෂ්පාදන මකාදැමීම අවහිර කරයි",
+  categoryDeleteRecoveryDescription:
+    "නිෂ්පාදන තවමත් මෙම ප්‍රවර්ගයට පවරා ඇත. ප්‍රවර්ගය මකා හෝ වෙනස් කර නැත.",
+  categoryDeleteRecoveryStepAccess:
+    "ඔබට නාමාවලිය කියවිය නොහැකි නම් මෙම නිෂ්පාදන සමාලෝචනය කර නැවත පැවරීමට බලයලත් නාමාවලි පරිශීලකයෙකුගෙන් ඉල්ලන්න.",
+  categoryDeleteRecoveryStepReassign:
+    "පෙරහන් කළ නාමාවලි ලැයිස්තුවේ සියලුම තත්ත්වයන්හි නිෂ්පාදන සමාලෝචනය කර, සුදුසු විට සාමාන්‍ය නාමාවලි ක්‍රියාවලියෙන් නැවත පවරන්න.",
+  categoryDeleteRecoveryStepRetry:
+    "පැවරුම් නිසි ලෙස ඉවත් කළ පසු මකාදැමීම නැවත උත්සාහ කරන්න. පද්ධතිය නිෂ්පාදන ස්වයංක්‍රීයව මාරු නොකරයි.",
+  categoryViewAssignedProducts: "පවරා ඇති නිෂ්පාදන බලන්න",
+  categoryActiveRecoveryTitle: "සක්‍රීය නිෂ්පාදන අක්‍රිය කිරීම අවහිර කරයි",
+  categoryActiveRecoveryDescription:
+    "අවම වශයෙන් එක් සක්‍රීය නිෂ්පාදනයක් මෙම ප්‍රවර්ගය භාවිත කරන බැවින් එය සක්‍රීයව පවතී. කිසිදු නිෂ්පාදනයක් වෙනස් කර නැත.",
+  categoryActiveRecoveryStepReview:
+    "පෙරහන් කළ නාමාවලි ලැයිස්තුවේ සක්‍රීය නිෂ්පාදන සමාලෝචනය කරන්න. නිශ්චිත නිෂ්පාදනයක් මෙම දෝෂයෙන් හඳුනා නොගනී.",
+  categoryActiveRecoveryStepAccess:
+    "ඔබට නාමාවලිය කියවිය නොහැකි නම් සක්‍රීය පැවරුම් සමාලෝචනය කිරීමට බලයලත් නාමාවලි පරිශීලකයෙකුගෙන් ඉල්ලන්න.",
+  categoryActiveRecoveryStepResolve:
+    "සාමාන්‍ය නිෂ්පාදන ක්‍රියාවලියෙන් සුදුසු විට පමණක් නිෂ්පාදන නැවත පවරන්න හෝ අක්‍රිය කරන්න.",
+  categoryActiveRecoveryStepRetry:
+    "සක්‍රීය පැවරුම් විසඳූ පසු මෙහි පැමිණ ප්‍රවර්ග වෙනස නැවත පැහැදිලිව උත්සාහ කරන්න.",
+  categoryViewActiveProducts: "සක්‍රීය නිෂ්පාදන බලන්න",
+  productConflictRecoveryTitle: "ඔබ සංස්කරණය කරන අතර නිෂ්පාදනය වෙනස් විය",
+  productConflictRecoveryDescription:
+    "ඔබේ කෙටුම්පත මෙහි ඇත. ඉදිරියට යාමට පෙර නවතම නිෂ්පාදනය නැවුම් කර සමාලෝචනය කරන්න.",
+  productConflictRecoveryStepReload:
+    "නවතම දේ නැවත පූරණය කිරීමෙන් ඔබ තහවුරු කළ පසු ඔබේ කෙටුම්පත සහ සකස් කළ රූප වෙනුවට නවතම නිෂ්පාදනය යෙදේ.",
+  productConflictRecoveryStepReapply:
+    "කෙටුම්පත නැවත යෙදීමෙන් එය රඳවාගෙන, සාර්ථක නව කියවීමකින් පසුව පමණක් අනුවාදය යාවත්කාලීන කරයි. ඔබ තවමත් එය සමාලෝචනය කර සුරැකිය යුතුය.",
+  productConflictRecoveryStepAccess:
+    "නවතම නිෂ්පාදනය සමාලෝචනය කිරීමට වත්මන් නාමාවලි කියවීමේ අවසර ඇති අයෙකුගෙන් ඉල්ලන්න. ඔබේ කෙටුම්පත වෙනස් කර නැත.",
+  productConflictReloadConfirmTitle: "ඔබේ කෙටුම්පත වෙනුවට නවතම නිෂ්පාදනය යොදන්නද?",
+  productConflictReloadConfirmDescription:
+    "නව නිෂ්පාදන කියවීම සාර්ථක වූ පසු මෙය සුරැකී නැති නිෂ්පාදන වෙනස්කම් සහ සකස් කළ රූප වෙනස්කම් ඉවත් කරයි.",
+  productConflictReloadConfirmAccess:
+    "වත්මන් නාමාවලි කියවීමේ අවසර අවශ්‍යයි. ඔබේ කෙටුම්පත තබා ගැනීමට අවලංගු කරන්න.",
   sellingUnitCorrectionInitializedNotice:
     "තොගය ආරම්භ කර ඇත; තහවුරු කරන විට අවසන් ආරක්ෂක පරීක්ෂා සිදු කෙරේ.",
   sellingUnitCorrectionStockNotFree:
@@ -1189,6 +1323,21 @@ export const si = {
   requestedDeliveryDate: "ඉල්ලූ බෙදාහැරීමේ දිනය",
   checkoutDateInvalid: "වලංගු බෙදාහැරීමේ දිනයක් ඇතුළත් කරන්න.",
   checkoutCorrectHighlighted: "නැවත ඉදිරිපත් කිරීමට පෙර උද්දීපනය කළ විස්තර පරීක්ෂා කරන්න.",
+  checkoutStockRecoveryTitle: "ඔබගේ ඇණවුමට ප්‍රමාණවත් තොගයක් නැත",
+  checkoutStockRecoveryDescription:
+    "ඉල්ලා ඇති ප්‍රමාණවලින් එකක් හෝ කිහිපයක් දැන් ලබා ගත නොහැක. ඔබගේ කූඩය සහ ඇණවුම් විස්තර මෙහිම සුරැකී ඇත.",
+  checkoutStockRecoveryStepIdentified:
+    "ඔබගේ කූඩයේ {productName} ප්‍රමාණය පරීක්ෂා කරන්න. තොග පරීක්ෂාව මෙම භාණ්ඩය හඳුනාගෙන ඇත.",
+  checkoutStockRecoveryStepReviewAll:
+    "කූඩයේ ඇති සියලුම ප්‍රමාණ පරීක්ෂා කරන්න. තොග පරීක්ෂාව නිශ්චිත භාණ්ඩයක් හඳුනාගෙන නැත.",
+  checkoutStockRecoveryStepAdjust:
+    "ඔබගේ අදහසට ගැළපේ නම් පමණක් ප්‍රමාණය අඩු කරන්න හෝ භාණ්ඩය ඉවත් කරන්න. කිසිවක් ස්වයංක්‍රීයව වෙනස් කර නැත.",
+  checkoutStockRecoveryStepConfirm:
+    "තොග තත්ත්වය යාවත්කාලීන කර, වත්මන් මිල ගණන පරීක්ෂා කර, සූදානම් වූ විට පමණක් නැවත ඉදිරිපත් කරන්න.",
+  checkoutStockRecoveryNote:
+    "මෙම ක්‍රියා ඇණවුමක් ඉදිරිපත් නොකරයි. නැවත උත්සාහ කිරීමට නව මිල ගණනක් සහ ඔබගේ පැහැදිලි තහවුරු කිරීම අවශ්‍යය.",
+  checkoutStockRecoveryReviewCart: "කූඩයේ ප්‍රමාණ පරීක්ෂා කරන්න",
+  checkoutStockRecoveryRefresh: "තොග තත්ත්වය යාවත්කාලීන කරන්න",
   checkoutQuantityRejected:
     "සමාලෝචනය වසා මෙම අයිතමයට 1 සිට 100,000 දක්වා පූර්ණ සංඛ්‍යාවක් ඇතුළත් කරන්න.",
   deliveryDateInPast: "අද හෝ අනාගත බෙදාහැරීමේ දිනයක් තෝරන්න.",

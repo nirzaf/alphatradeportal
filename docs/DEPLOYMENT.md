@@ -44,25 +44,82 @@ and [`validate_prod_env.py`](../scripts/validate_prod_env.py).
   lifecycle. Application and worker startup wait for this one-shot initializer
   to complete successfully. Artifacts are retrieved only through authenticated
   Super Admin endpoints.
-- Facebook Page OAuth/publishing code and migration 075 are deployed. Meta's
-  production callback (`https://api.alphatradecentre.com/api/v1/admin/facebook/callback`)
-  and privacy, terms, and data-deletion URLs are configured. The app remains in
-  development mode, where only app-role users can exercise permissions. This
-  release exposes Admin Page connection controls independently of promotion
-  selection; actual publishing still requires an approved revision and explicit
-  confirmation. Meta's App Review dashboard currently says Not submitted,
-  `pages_manage_posts` is absent from its new-request list, business
-  verification is incomplete, and the contact email is unverified. A first-party
-  development test remains unverified until production credentials and Page
-  authorization are checked. Meta describes Tech Provider as the path for apps serving
-  clients or other business portfolios; the dashboard warns that this choice is
-  irreversible. Do not select it for the current own-business scope. Before an
-  owned-Page pilot, verify `FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET`,
-  `FACEBOOK_OAUTH_REDIRECT_URI` (the exact callback above), and a stable
-  `RUNTIME_SETTINGS_ENCRYPTION_KEY` in the protected production secret store.
-  Do not expose secret values in logs. Broader access to non-owned Page data or
-  non-role users requires the applicable Meta App Review/access level and
-  business verification. See [Meta App Modes](https://developers.facebook.com/documentation/development/build-and-test/app-modes)
+- Facebook Page OAuth/publishing code and migration 075 are deployed. A public
+  readiness probe on 2026-11-19 reported database and auth-service health as
+  `ok` on release `6f75f2ca68a5b27836a7e820d524d05f64189715`; the Admin portal
+  and configured policy URLs returned `200`. A callback request without OAuth
+  state returned the expected `303 invalid_state` redirect. These probes verify
+  reachability, not a completed Facebook authorization or publication.
+
+  Meta's current App Domains are `alphatradecentre.com` and
+  `api.alphatradecentre.com`; its only registered OAuth redirect is
+  `https://api.alphatradecentre.com/api/v1/admin/facebook/callback`. Do not add
+  `facebook.com` to App Domains. The app remains in development mode and its
+  contact email is unverified. The app status API says App Review is
+  `UNSUBMITTED`, but also returns a submission ID and `is_approved=true`; the
+  history API returns no submissions, while the requirements API blocks a new
+  submission because prior information is under review. Treat review state as
+  unresolved. The requirements API reports business verification passing, but
+  the App Dashboard previously showed it incomplete; reconcile these states in
+  Meta before relying on verification.
+
+  `pages_manage_posts` has no Standard or Advanced access, is not in the current
+  review request, and requires Standard setup in the App Dashboard. The Ads
+  permission reads report Standard access but no Advanced access; the privilege
+  summary marks current requests rejected, so advanced eligibility remains
+  unresolved. Instagram publishing permissions have no access. The `ADS_AGENTIC`
+  use case is configured, but the Meta Ads MCP is not connected. The installed
+  ChatGPT Ads Manager product is for OpenAI advertising, not Meta; its account
+  lookup returned no accessible OpenAI ad accounts and says nothing about the
+  user's Meta account. No ad-account data or campaign changes were made.
+
+  The Codex Meta Ads MCP entry uses `https://mcp.facebook.com/ads`, reads a
+  bearer token from `META_ADS_MCP_TOKEN`, and requires approval prompts. No token
+  was present in the checked command environment and no Meta ad account has
+  been verified. An earlier OAuth attempt used a temporary loopback callback;
+  the Meta app currently registers only the production HTTPS Page callback
+  above. Keep Meta Ads MCP authorization separate from the AlphaTrade
+  Page-publishing OAuth flow. Meta documents Employee-role system-user tokens
+  as a supported Ads MCP method, with `ads_mcp_management` plus `ads_read` or
+  `ads_management`; the assigned system user must have access to the ad account.
+  See Meta's [Ads MCP setup](https://developers.facebook.com/documentation/ads-commerce/ads-ai-connectors/ads-mcp-server/ads-mcp-server-get-started).
+  Do not add `facebook.com` to App Domains or weaken HTTPS as a workaround.
+
+  **Current Meta review snapshot (2026-11-20):** the app remains `dev_mode`,
+  `is_live=false`, and its contact email is unverified. App Review reports
+  `UNSUBMITTED` with an ID and `is_approved=true`, but no history; requirements
+  still refuse submission because prior information is under review. For
+  `pages_manage_posts`, Standard and Advanced access are both false, it is not
+  in the current request, and Meta reports `standard_setup_required`. For
+  `ADS_AGENTIC`, the use case exists; an earlier requirements read listed the
+  use case, screencast, API precheck, and data-use checkup as incomplete. Production
+  readiness and the three portal roots remain healthy on release
+  `6f75f2ca68a5b27836a7e820d524d05f64189715`; this does not verify Meta OAuth.
+  A fresh compliance status read reports `compliant` with no open violations,
+  required actions, or recommendations. That does not resolve the conflicting
+  App Review state or grant `pages_manage_posts` access.
+
+  A first-party development test remains unverified until production
+  credentials and Page authorization are checked. Direct SSH verification of
+  the protected production environment was not performed because this machine
+  has no trusted host key for the VPS; never bypass strict host-key checking.
+  A newly authenticated Hostinger MCP read confirms VPS `1873734` is running
+  KVM 4 on Ubuntu 24.04. Its Docker Manager API refuses project enumeration
+  because that operating system is unsupported, so Compose services and
+  production secret presence remain unverified through Hostinger. The provider
+  lists backup points dated 6 and 13 November 2026; this confirms availability
+  only, not backup integrity or restore readiness. No VPS settings, SSH keys,
+  projects, or backups were changed.
+  Meta describes Tech Provider
+  as the path for apps serving clients or other business portfolios; the
+  dashboard warns that this choice is irreversible. Do not select it for the
+  current own-business scope. Before an owned-Page pilot, verify
+  `FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET`, `FACEBOOK_OAUTH_REDIRECT_URI` (the
+  exact callback above), and a stable `RUNTIME_SETTINGS_ENCRYPTION_KEY` in the
+  protected production secret store. Do not expose secret values in logs.
+  Broader access to non-owned Page data or non-role users requires the
+  applicable Meta App Review/access level and business verification. See
+  [Meta App Modes](https://developers.facebook.com/documentation/development/build-and-test/app-modes)
   and [Meta Marketing API use cases](https://developers.facebook.com/documentation/development/create-an-app/marketing-api-use-cases).
 
 ## Group 1 authorization cutover gate
@@ -619,9 +676,11 @@ provide a supported managed-identity or service-principal credential chain.
 The allowlist must include the exact deployment name. MAI 2.5 Flash jobs use
 `/mai/v1/images/edits`; they do not enter the Gemini Batch API lifecycle.
 The Super Admin `image_enhancement_api_key` runtime secret is an encrypted
-active-provider override and is resolved before the provider-specific
-environment key. Entra ID remains preferred whenever
-`AZURE_MAI_USE_ENTRA_ID=true`; no credential is exposed to the browser or logs.
+legacy override for Gemini and Microsoft MAI. It is not provider-tagged, so it
+must never be sent to OpenAI. OpenAI editing uses only `OPENAI_API_KEY`; the
+configured status ignores this legacy database override when an OpenAI model is
+selected. Entra ID remains preferred whenever `AZURE_MAI_USE_ENTRA_ID=true`; no
+credential is exposed to the browser or logs.
 
 Migration 033 is a data migration: it replaces legacy categories and assigns
 products without an approved mapping to `GENERAL HOUSEHOLDS`. Its downgrade is

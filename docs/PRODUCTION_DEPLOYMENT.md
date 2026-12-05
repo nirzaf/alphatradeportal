@@ -176,6 +176,9 @@ provider webhook.
   `FEEDBACK_NOTIFICATION_EMAIL` remains an internal server-side setting.
 - `GEMINI_API_KEY` remains server-side and may be absent when enhancement is
   disabled.
+- `OPENAI_API_KEY` is an optional server-side secret for the OpenAI GPT Image
+  enhancement models; it is not returned by runtime settings or sent to a
+  browser.
 - RustFS `1.0.0-beta.12` is pinned to
   `rustfs/rustfs@sha256:41fe89380f4120a337790c02af192c3fe7bb55c3edc2e6e9357b487b47c6ab21`,
   the healthy production identity observed on 2026-08-31. Base, merged

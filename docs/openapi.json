@@ -23198,7 +23198,8 @@
                 "type": "string",
                 "enum": [
                   "azure-mai",
-                  "google-gemini"
+                  "google-gemini",
+                  "openai"
                 ]
               },
               {
@@ -23233,7 +23234,7 @@
               }
             ],
             "title": "Providerrequestid",
-            "description": "Allowlisted MAI request ID when supplied by the provider."
+            "description": "Allowlisted provider request ID when supplied."
           },
           "providerErrorCode": {
             "anyOf": [
