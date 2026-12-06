@@ -133,6 +133,24 @@ def assert_pinned_rustfs_image(*configs: tuple[dict, str]) -> str:
     return image
 
 
+def assert_production_nginx_default_matches_dockerfile() -> None:
+    """Keep Compose's production override aligned with the Dockerfile default."""
+    dockerfile = (ROOT / "nginx/Dockerfile").read_text(encoding="utf-8")
+    compose = (ROOT / "docker-compose.prod.yml").read_text(encoding="utf-8")
+    dockerfile_match = re.search(
+        r"^ARG NGINX_BASE_IMAGE=(\S+)$", dockerfile, re.MULTILINE
+    )
+    compose_match = re.search(
+        r"NGINX_BASE_IMAGE:\s*\$\{NGINX_BASE_IMAGE:-([^}]+)\}", compose
+    )
+    if dockerfile_match is None or compose_match is None:
+        raise AssertionError("production Nginx base image defaults must be explicit")
+    if dockerfile_match.group(1) != compose_match.group(1):
+        raise AssertionError(
+            "production Compose NGINX_BASE_IMAGE default must match nginx/Dockerfile"
+        )
+
+
 def image_references() -> list[tuple[str, str]]:
     """Return every pulled image named by a Compose file or tracked Dockerfile.
 
@@ -216,6 +234,7 @@ def normalized_ports(ports: list[object]) -> set[str]:
 
 def main() -> int:
     pinned_image_count = assert_images_pinned()
+    assert_production_nginx_default_matches_dockerfile()
     production = compose_config("docker-compose.yml", "docker-compose.prod.yml")
     local = compose_config("docker-compose.yml")
     test = compose_config("docker-compose.test.yml")

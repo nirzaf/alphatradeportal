@@ -30,6 +30,7 @@ const authProxyTarget = process.env.TEST_AUTH_URL ?? "http://127.0.0.1:3000";
 const viteServerEnvironment = {
   API_PROXY_TARGET: apiProxyTarget,
   AUTH_PROXY_TARGET: authProxyTarget,
+  VITE_BASE_DOMAIN: process.env.VITE_BASE_DOMAIN || "localhost",
 };
 
 function viteWebServer(directory: string, port: number) {

@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Plugin } from "vite";
-import { createBuildId, PWA_PROTOCOL_VERSION, type PortalName } from "./release-identity";
+import { createBuildId, PWA_PROTOCOL_VERSION, type PortalName } from "./release-identity.ts";
 
 export function portalReleaseConfig(portal: PortalName) {
   const releaseSha = process.env.VITE_RELEASE_SHA || "local";

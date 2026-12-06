@@ -172,6 +172,15 @@ export function CatalogSidebar({
       : [];
     const hasChildren = childCategories.length > 0;
     const count = categoryCounts[category];
+    const categoryAccessibilityLabel = [
+      categoryLabel,
+      searchResult && node
+        ? categoryPathLabel(category, language, categoryHierarchy, node.localized)
+        : undefined,
+      categoryCountsVisible ? formatNumber(count ?? 0) : undefined,
+    ]
+      .filter((value): value is string => Boolean(value))
+      .join(" ");
 
     return (
       <li key={node?.id ?? category} className="min-w-0">
@@ -203,6 +212,7 @@ export function CatalogSidebar({
             ref={isSelected ? selectedCategoryRef : undefined}
             type="button"
             aria-pressed={isSelected}
+            aria-label={categoryAccessibilityLabel}
             onClick={() => selectCategory(category, isMobile, searchResult)}
             className={cn(
               "group flex min-h-11 min-w-0 flex-1 items-start justify-between gap-2 rounded-xl border-l-3 px-3 py-2 text-left font-sans text-xs font-semibold transition-[background-color,color,border-color] cursor-pointer",
@@ -232,7 +242,7 @@ export function CatalogSidebar({
                     {categoryPathLabel(category, language, categoryHierarchy, node.localized)}
                   </span>
                 )}
-              </span>
+              </span>{" "}
             </span>
             <span
               className={cn(

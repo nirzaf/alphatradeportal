@@ -205,9 +205,7 @@ describe("translation contract", () => {
     expect(translate("ta", "checkEmailVerifyNotice")).toBe(
       "கணக்கை உறுதிப்படுத்த மின்னஞ்சலில் உள்ள இணைப்பைத் திறந்து, பின்னர் இங்கு வந்து உள்நுழையவும்.",
     );
-    expect(translate("ta", "loadMore", { count: 2 })).toBe(
-      "மேலும் தயாரிப்புகளைக் காட்டு (2 மீதம்)",
-    );
+    expect(translate("ta", "loadMore", { count: 2 })).toBe("மேலும் தயாரிப்புகளைக் காட்டு (2 மீதம்)");
     expect(translate("ta", "liveOrder")).toBe("தற்போதைய ஆர்டர்");
     expect(translate("ta", "freeDelivery")).toBe("நாடளாவிய இலவச விநியோகம்");
     expect(translate("ta", "deliveryPolicy")).toBe("விநியோகக் கொள்கை");
@@ -262,13 +260,9 @@ describe("translation contract", () => {
     expect(translate("ta", "feedbackStacksAbsent")).toBe("விரிவான பிழை விவரங்கள் இல்லை");
     expect(translate("si", "feedbackStacksPresent")).toBe("විස්තරාත්මක දෝෂ තොරතුරු ඇති සිදුවීම්");
     expect(translate("si", "feedbackStacksAbsent")).toBe("විස්තරාත්මක දෝෂ තොරතුරු නොමැත");
-    expect(translate("ta", "feedbackDiagnosticEvents")).toBe(
-      "தொழில்நுட்ப நிகழ்வுகள் பதிவாகியுள்ளன",
-    );
+    expect(translate("ta", "feedbackDiagnosticEvents")).toBe("தொழில்நுட்ப நிகழ்வுகள் பதிவாகியுள்ளன");
     expect(translate("si", "feedbackDiagnosticEvents")).toBe("තාක්ෂණික සිදුවීම් වාර්තා වී ඇත");
-    expect(translate("ta", "feedbackDownloadDiagnostics")).toBe(
-      "தொழில்நுட்ப அறிக்கையைப் பதிவிறக்கவும்",
-    );
+    expect(translate("ta", "feedbackDownloadDiagnostics")).toBe("தொழில்நுட்ப அறிக்கையைப் பதிவிறக்கவும்");
     expect(translate("si", "feedbackDownloadDiagnostics")).toBe("තාක්ෂණික වාර්තාව බාගන්න");
   });
 
@@ -290,9 +284,7 @@ describe("translation contract", () => {
     expect(translate("ta", "announcementMessage", { amount: "ரூ. 75,000" })).toContain(
       "ரூ. 75,000",
     );
-    expect(translate("si", "announcementMessage", { amount: "රු. 75,000" })).toContain(
-      "රු. 75,000",
-    );
+    expect(translate("si", "announcementMessage", { amount: "රු. 75,000" })).toContain("රු. 75,000");
   });
 
   it("does not silently leak English when a localized key is missing", () => {

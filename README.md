@@ -36,7 +36,7 @@ the current release.
 ### Prerequisites
 
 - Docker and Docker Compose v2
-- Node.js 24.19.0 for local and CI workflows, and Bun 1.4.5. Container images
+- Node.js 26.13.0 for local and CI workflows, and Bun 1.4.5. Container images
   pin their own Node.js build/runtime versions. Bun is the repository package manager; it
   uses one shared workspace virtual store and a machine-level
   content-addressable cache while keeping workspace `node_modules` isolated
@@ -259,12 +259,12 @@ the backend internal structure and per-feature file map live in
 keeps only the shape an newcomer needs.
 
 - **Three SPAs plus one shared package:** Buyer Portal, Admin Console, and Super
-  Admin portal, all React 19 + Vite 6, sharing `@alphatrade/shared` for auth,
+  Admin portal, all React 19 + TypeScript 6 + Vite 8, sharing `@alphatrade/shared` for auth,
   API, i18n, types, and common UI.
 - **Two API origins behind Nginx:** Better Auth handles `/api/auth/*`; FastAPI
   handles everything else under the canonical `/api/v1` boundary. Nginx must
   match `/api/auth/*` before the general `/api/*` location.
-- **One PostgreSQL 18.4 database** shared by all services, with Alembic owning
+- **One PostgreSQL 18.7 database** shared by all services, with Alembic owning
   the portal schema and Better Auth owning its own tables.
 - **One async Python worker** split into three production services by
   `WORKER_GROUP`, with the loop inventory owned by
@@ -278,7 +278,7 @@ keeps only the shape an newcomer needs.
   pooling, Alembic migrations, Pydantic v2 plus `pydantic-settings`, PyJWT with
   cryptographic verification of Better Auth EdDSA tokens, `email-validator`, and
   `boto3` for RustFS/S3 uploads.
-- **Frontends (Buyer, Admin, Super Admin):** React 19 with TypeScript, Vite 6,
+- **Frontends (Buyer, Admin, Super Admin):** React 19 with TypeScript 6, Vite 8,
   `lucide-react` icons, Tailwind CSS 4 via `@tailwindcss/vite` plus CSS-variable
   modules in `packages/shared/src/styles/`.
 - **Infrastructure:** Docker Compose for local and production, separate Nginx

@@ -46,7 +46,7 @@ required before pushing a release.
 
 ## Architecture Notes
 
-Multi-service monorepo sharing one PostgreSQL 18.4 database (`db` service in `docker-compose.yml`):
+Multi-service monorepo sharing one PostgreSQL 18.7 database (`db` service in `docker-compose.yml`):
 
 | Service                | Language                          | Entrypoint                                 | Role                                                                                                                                   |
 | ---------------------- | --------------------------------- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |

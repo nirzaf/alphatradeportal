@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Regenerate the backend's hashed Python locks from requirements*.in.
 #
-# Usage: bun run lock:py [-- --upgrade | --upgrade-package NAME ...]
+# Usage: bun run lock:py -- --upgrade | --upgrade-package NAME ...
 #
 # The resolution is universal (every platform marker) for Python 3.12, so the
 # same lock installs in the Linux images, the CI runners, and macOS checkouts.
@@ -9,7 +9,7 @@
 # not depend on whatever resolver the maintainer has installed.
 set -euo pipefail
 
-uv_version=0.12.13
+uv_version=0.13.13
 repo_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 tool_dir="$(mktemp -d)"
 trap 'rm -rf "$tool_dir"' EXIT

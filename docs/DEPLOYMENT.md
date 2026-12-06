@@ -293,8 +293,8 @@ bun run test:operational
 
 ## Container dependency-install invariant
 
-Local and CI workflows pin Node.js `24.19.0` in `.nvmrc`; the root manifest
-pins Bun `1.4.5`. Package engine ranges support Node.js `24.19` through `26.x`.
+Local and CI workflows pin Node.js `26.13.0` in `.nvmrc`; the root manifest
+pins Bun `1.4.5`. Package engine ranges support Node.js `26.13.0` through `26.x`.
 Container build/runtime images independently pin Node.js `26.13.0` by digest.
 An upgrade is not by itself evidence of a package-manager failure. When a
 release is slow or a container build fails, inspect the failing command and

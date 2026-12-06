@@ -86,6 +86,25 @@ by [Reporting & Sales Targets](./REPORTING_SALES_TARGETS.md), and current produc
 behavior by [Project features](./PROJECT_FEATURES.md) §22.4. Those documents link
 to the gate results recorded here instead of restating them.
 
+## PostgreSQL version qualification
+
+The normal disposable test stack uses the same PostgreSQL 18 patch image as the
+application Compose stack. To qualify PostgreSQL 19 without touching production
+or an externally configured test database, use a unique Compose project and
+unset externally supplied database URLs:
+
+```bash
+env -u TEST_DATABASE_URL -u DATABASE_URL \
+  TEST_POSTGRES_MAJOR=19 \
+  COMPOSE_PROJECT_NAME="alphatrade-pg19-$(date +%s)" \
+  TEST_DB_PORT=55439 \
+  bun run test:integration
+```
+
+The integration runner adds `docker-compose.test-pg19.yml` only for this opt-in
+run. Its PostgreSQL 19 image is digest-pinned; Compose teardown is scoped to the
+unique project created for the run. The default remains PostgreSQL 18.7.
+
 ## Group 2 current local verification
 
 Pre-recovery-patch `pnpm run check:phase` and full `pnpm run test:ci` v2 passed

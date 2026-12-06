@@ -360,8 +360,9 @@ describe("buyer catalog and cart", () => {
       }),
       expect.any(AbortSignal),
     );
+    await screen.findByText("Ceylon Tea");
     fireEvent.change(screen.getByLabelText("Sort by"), { target: { value: "Price: high to low" } });
-    fireEvent.click((await screen.findAllByRole("button", { name: /Beverages [0-9]+/ }))[0]);
+    fireEvent.click((await screen.findAllByRole("button", { name: /Beverages 1/ }))[0]);
     fireEvent.click(screen.getByRole("button", { name: "Supplier assurance" }));
     fireEvent.click(screen.getByRole("button", { name: /View delivery policy/i }));
     expect(screen.getAllByRole("button", { name: /Beverages/ }).length).toBeGreaterThan(0);

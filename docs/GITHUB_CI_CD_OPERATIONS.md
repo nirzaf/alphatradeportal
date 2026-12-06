@@ -88,7 +88,7 @@ The `pip` ecosystem at `/backend` maintains the Python locks:
 digest-pinned base and service images, each grouped into one pull request.
 `bun run check:compose` fails if a pulled image loses its `@sha256` digest or
 one tag is pinned to two digests, for example when only one ecosystem's pull
-request has moved `nginx:1.27.4-alpine`.
+request has moved `nginx:1.31.10-alpine`.
 
 ### Application workflows
 

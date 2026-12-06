@@ -123,6 +123,8 @@ jobs:
           bun --filter alpha-trade-auth-service typecheck
           bun --filter alpha-trade-auth-service test
       - name: Build all artifacts
+        env:
+          VITE_BASE_DOMAIN: localhost
         run: |
           bun run check:docs
           bun run check:i18n

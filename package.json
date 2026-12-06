@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "engines": {
-    "node": ">=24.19.0 <27"
+    "node": ">=26.13.0 <27"
   },
   "packageManager": "bun@1.4.5",
   "workspaces": [
@@ -22,21 +22,21 @@
   "overrides": {
     "js-yaml": "4.3.2",
     "source-map-js": "1.2.2",
-    "vitest": "4.1.12",
+    "vitest": "5.1.2",
     "zod@^4.0.0": "4.6.7"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "@playwright/test": "1.64.1",
-    "@types/node": "^24.13.3",
-    "eslint": "10.13.0",
+    "@playwright/test": "1.65.2",
+    "@types/node": "^26.6.11",
+    "eslint": "10.16.0",
     "eslint-plugin-react-hooks": "7.1.1",
-    "globals": "17.14.0",
+    "globals": "17.15.0",
     "openapi-typescript": "7.13.0",
-    "prettier": "3.9.6",
-    "pyright": "1.1.413",
-    "typescript": "^5.9.3",
-    "typescript-eslint": "8.68.0"
+    "prettier": "3.10.2",
+    "pyright": "1.1.414",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "8.74.0"
   },
   "scripts": {
     "dev": "bun run dev:buyers-frontend",
@@ -44,7 +44,7 @@
     "dev:admin-frontend": "bun --filter alpha-trade-admin dev",
     "dev:super-admin-frontend": "bun --filter alpha-trade-super-admin dev",
     "build": "bun run build:buyers-frontend && bun run build:admin-frontend && bun run build:super-admin-frontend && bun run check:bundle-size && bun run build:backend && bun run build:auth && bun run build:e2e && bun run build:infra",
-    "build:buyers-frontend": "bun --filter alpha-trade-portal build",
+    "build:buyers-frontend": "VITE_BASE_DOMAIN=${VITE_BASE_DOMAIN:-localhost} bun --filter alpha-trade-portal build",
     "build:admin-frontend": "bun --filter alpha-trade-admin build",
     "build:super-admin-frontend": "bun --filter alpha-trade-super-admin build",
     "build:backend": "python3 -m compileall -q backend/app scripts/seed-db.py && PYTHONPATH=backend python3 -m app.runtime_smoke",

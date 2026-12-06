@@ -7,6 +7,21 @@ source "$repo_dir/scripts/test-environment.sh"
 compose_file="$repo_dir/docker-compose.test.yml"
 project_name="${COMPOSE_PROJECT_NAME:-alphatrade-test}"
 compose=(docker compose -p "$project_name" -f "$compose_file")
+test_postgres_major="${TEST_POSTGRES_MAJOR:-18}"
+case "$test_postgres_major" in
+  18) ;;
+  19)
+    if [ -n "${TEST_DATABASE_URL:-}" ]; then
+      echo "TEST_POSTGRES_MAJOR=19 requires the disposable Compose database, not TEST_DATABASE_URL" >&2
+      exit 1
+    fi
+    compose+=(-f "$repo_dir/docker-compose.test-pg19.yml")
+    ;;
+  *)
+    echo "TEST_POSTGRES_MAJOR must be 18 or 19" >&2
+    exit 1
+    ;;
+esac
 artifact_dir="$repo_dir/test-artifacts/integration"
 
 compose_build() {

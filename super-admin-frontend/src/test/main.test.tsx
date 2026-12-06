@@ -4,8 +4,10 @@ import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
-const render = vi.fn();
-const createRoot = vi.fn(() => ({ render }));
+const { createRoot, render } = vi.hoisted(() => {
+  const render = vi.fn();
+  return { render, createRoot: vi.fn(() => ({ render })) };
+});
 
 vi.mock("react-dom/client", () => ({ createRoot }));
 vi.mock("@alphatrade/shared/auth", () => ({
@@ -36,11 +38,13 @@ vi.mock("@alphatrade/shared", () => ({
 vi.mock("../App", () => ({ default: () => <main>Super Admin portal</main> }));
 
 document.body.innerHTML = '<div id="root"></div>';
-await import("../main");
 
 describe("super admin portal bootstrap", () => {
-  it("mounts the English app inside language, error, and auth boundaries", () => {
-    expect(createRoot).toHaveBeenCalledWith(document.getElementById("root"));
+  it("mounts the English app inside language, error, and auth boundaries", async () => {
+    await import("../main");
+    await vi.waitFor(() => {
+      expect(createRoot).toHaveBeenCalledWith(document.getElementById("root"));
+    });
     const markup = renderToStaticMarkup(render.mock.calls[0][0]);
     expect(markup).toContain(
       '<div data-language="en" data-provider="language"><div data-provider="query"><div data-provider="error"><div data-provider="auth"><main>Super Admin portal</main>',

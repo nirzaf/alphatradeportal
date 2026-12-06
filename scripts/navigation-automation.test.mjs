@@ -44,8 +44,8 @@ describe("navigation automation", () => {
     assert.match(scripts["test:navigation:unit"], /NotificationMenu\.test\.tsx/);
     assert.match(scripts["test:navigation:unit"], /navigation-regressions\.test\.tsx/);
     assert.equal(manifest.packageManager, "bun@1.4.5");
-    assert.equal(manifest.engines.node, ">=24.19.0 <27");
-    assert.equal(read(".nvmrc").trim(), "24.19.0");
+    assert.equal(manifest.engines.node, ">=26.13.0 <27");
+    assert.equal(read(".nvmrc").trim(), "26.13.0");
     for (const [name, value] of Object.entries(scripts)) {
       if (name.startsWith("check:navigation") || name.startsWith("test:navigation")) {
         assert.doesNotMatch(value, /(bun|pnpm) (add|remove|update|install)|npm (install|update)/);

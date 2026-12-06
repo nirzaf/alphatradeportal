@@ -1,12 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { resolve as resolvePath } from "node:path";
-import {
-  createPrivateKey,
-  generateKeyPairSync,
-  randomUUID,
-  sign,
-  type JsonWebKey,
-} from "node:crypto";
+import { createPrivateKey, generateKeyPairSync, randomUUID, sign } from "node:crypto";
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
 
 export const E2E_PASSWORD = "TestingPassword12!";

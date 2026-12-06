@@ -108,6 +108,7 @@ export default function CockpitOperationsPanel({ summary, onNavigate }: Props) {
               id={`cockpit-queue-${key}`}
               destination={cockpitDestination.queue(key)}
               onNavigate={onNavigate}
+              ariaLabel={`${queueLabels[key]} ${statusLabel(item.status)} ${queueSignal(item)}`}
               className="grid min-h-[60px] w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-2 text-left no-underline transition-colors hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand sm:grid-cols-[minmax(0,1fr)_auto_auto]"
             >
               <span className="min-w-0 text-sm font-bold text-ink">{queueLabels[key]}</span>

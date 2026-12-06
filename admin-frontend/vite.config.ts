@@ -3,7 +3,10 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import path from "path";
 import { VitePWA } from "vite-plugin-pwa";
-import { portalReleaseConfig, portalReleasePlugin } from "../packages/shared/src/pwa/vite-release";
+import {
+  portalReleaseConfig,
+  portalReleasePlugin,
+} from "../packages/shared/src/pwa/vite-release.ts";
 
 const portalRelease = portalReleaseConfig("admin");
 
@@ -65,35 +68,46 @@ export default defineConfig({
   ],
   resolve: {
     alias: {
-      "@": path.resolve(__dirname, "./src"),
+      "@": path.resolve(import.meta.dirname, "./src"),
     },
   },
   build: {
-    rollupOptions: {
+    rolldownOptions: {
       output: {
-        manualChunks(id) {
-          if (
-            id.includes("packages/shared/src/pwa/") ||
-            id.includes("packages/shared/src/i18n.tsx") ||
-            id.includes("packages/shared/src/i18n/notification-translations.ts")
-          )
-            return "shared-runtime";
-          if (id.includes("packages/shared/src/i18n/translations/en.ts")) return "i18n-en";
-          if (id.includes("packages/shared/src/i18n/translations/ta.ts")) return "i18n-ta";
-          if (id.includes("packages/shared/src/i18n/translations/si.ts")) return "i18n-si";
-          if (id.includes("packages/shared/src/i18n")) return "i18n";
-          if (id.includes("packages/shared/src/diagnostics")) return "feedback-tools";
-          if (id.includes("lucide-react")) return "icons";
-          if (id.includes("better-auth")) return "auth-vendor";
-          if (
-            id.includes("react-dom") ||
-            id.includes("react-router") ||
-            id.includes("/react/") ||
-            id.includes("scheduler")
-          )
-            return "react-vendor";
-          if (id.includes("node_modules")) return "vendor";
+        codeSplitting: {
+          includeDependenciesRecursively: false,
+          groups: [
+            {
+              debugName: "portal dependency chunks",
+              test: (id) => id.includes("packages/shared/src/") || id.includes("node_modules"),
+              name: (id) => {
+                if (
+                  id.includes("packages/shared/src/pwa/") ||
+                  id.includes("packages/shared/src/i18n.tsx") ||
+                  id.includes("packages/shared/src/i18n/notification-translations.ts")
+                )
+                  return "shared-runtime";
+                if (id.includes("packages/shared/src/i18n/translations/en")) return "i18n-en";
+                if (id.includes("packages/shared/src/i18n/translations/ta")) return "i18n-ta";
+                if (id.includes("packages/shared/src/i18n/translations/si")) return "i18n-si";
+                if (id.includes("packages/shared/src/i18n")) return "i18n";
+                if (id.includes("packages/shared/src/diagnostics")) return "feedback-tools";
+                if (id.includes("lucide-react")) return "icons";
+                if (id.includes("better-auth")) return "auth-vendor";
+                if (
+                  id.includes("react-dom") ||
+                  id.includes("react-router") ||
+                  id.includes("/react/") ||
+                  id.includes("scheduler")
+                )
+                  return "react-vendor";
+                if (id.includes("node_modules")) return "vendor";
+                return null;
+              },
+            },
+          ],
         },
+        strictExecutionOrder: true,
       },
     },
   },
@@ -115,8 +129,8 @@ export default defineConfig({
       allowExternal: true,
       include: [
         "src/**/*.{ts,tsx}",
-        path.resolve(__dirname, "../packages/shared/src/api/client.ts"),
-        path.resolve(__dirname, "../packages/shared/src/i18n.tsx"),
+        path.resolve(import.meta.dirname, "../packages/shared/src/api/client.ts"),
+        path.resolve(import.meta.dirname, "../packages/shared/src/i18n.tsx"),
         "src/hooks/useAdminData.ts",
       ],
     },

@@ -417,7 +417,7 @@ services:
       context: .
       dockerfile: nginx/Dockerfile
       args:
-        NGINX_BASE_IMAGE: ${NGINX_BASE_IMAGE:-nginx:1.27.4-alpine@sha256:4ff102c5d78d254a6f0da062b3cf39eaf07f01eec0927fd21e219d0af8bc0591}
+        NGINX_BASE_IMAGE: ${NGINX_BASE_IMAGE:-nginx:1.31.10-alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae}
         # Keep browser auth and API requests same-origin through the existing
         # Nginx /api proxy. An absolute API URL remains an explicit override.
         VITE_API_URL: ${VITE_API_URL:-/api}

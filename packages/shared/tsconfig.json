@@ -1,11 +1,12 @@
 {
   "extends": "../../tsconfig.json",
   "compilerOptions": {
-    "baseUrl": "../..",
     "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "types": ["node"],
     "paths": {
-      "@alphatrade/shared": ["packages/shared/src/index.ts"],
-      "@alphatrade/shared/*": ["packages/shared/src/*"]
+      "@alphatrade/shared": ["./src/index.ts"],
+      "@alphatrade/shared/*": ["./src/*"]
     }
   },
   "include": ["src"]
