@@ -374,9 +374,14 @@ def test_baseline_requires_root_and_0600(config, monkeypatch):
     with pytest.raises(mirror.MirrorError, match="^unsafe_schema_baseline_file$"):
         mirror.load_schema_baseline(config)
     config.schema_baseline_file.chmod(0o600)
-    monkeypatch.setattr(mirror.os, "fstat", lambda _: SimpleNamespace(st_mode=0o100600, st_uid=1))
-    with pytest.raises(mirror.MirrorError, match="^unsafe_schema_baseline_file$"):
-        mirror.load_schema_baseline(config)
+    with monkeypatch.context() as scoped_patch:
+        scoped_patch.setattr(
+            mirror.os,
+            "fstat",
+            lambda _: SimpleNamespace(st_mode=0o100600, st_uid=1),
+        )
+        with pytest.raises(mirror.MirrorError, match="^unsafe_schema_baseline_file$"):
+            mirror.load_schema_baseline(config)
 
 
 @pytest.mark.parametrize("side", ["source", "target", "both"])

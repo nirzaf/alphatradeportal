@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 
 backup_dir="${1:?backup directory is required}"
-retain_count="${2:-5}"
+retain_count="${2:-1}"
 
 if [[ ! "$retain_count" =~ ^[0-9]+$ ]] || (( retain_count < 1 || retain_count > 50 )); then
   echo '{"status":"error","reason":"invalid retention count"}' >&2
@@ -16,7 +16,7 @@ fi
 
 backup_dir="$(cd "$backup_dir" && pwd -P)"
 case "$backup_dir" in
-  /opt/ckc/deploy-backups|/tmp/alphatrade-deploy-backups-test-*) ;;
+  /opt/ckc/deploy-backups|/tmp/alphatrade-deploy-backups-test-*|/private/tmp/alphatrade-deploy-backups-test-*) ;;
   *)
     echo '{"status":"error","reason":"backup directory is not allowlisted"}' >&2
     exit 2

@@ -2,6 +2,7 @@ import ast
 import os
 import re
 import subprocess
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
@@ -1070,6 +1071,7 @@ def test_release_runs_scoped_storage_cleanup_only_after_health_gates():
     assert "the healthy release remains active" in deployment
     assert 'app_dir" != "/opt/ckc"' in cleanup
     assert 'compose_project" != "ckc"' in cleanup
+    assert "DEPLOY_BACKUP_RETAIN_COUNT=1 CI_STORAGE_PRUNE_ALL=false" in cleanup
     assert "migrate|auth-migrate|rustfs-init|seed|seed-auth|loki-init" in cleanup
     assert "label=com.docker.compose.project=$compose_project" in cleanup
     assert "docker system prune" not in cleanup
@@ -1079,6 +1081,9 @@ def test_release_runs_scoped_storage_cleanup_only_after_health_gates():
 def test_ci_cleanup_preserves_reusable_cache_and_scopes_maintenance():
     per_job = (REPOSITORY_ROOT / "scripts" / "cleanup-ci-run.sh").read_text(encoding="utf-8")
     scheduled = (REPOSITORY_ROOT / "scripts" / "cleanup-ci-storage.sh").read_text(encoding="utf-8")
+    backup_pruner = (REPOSITORY_ROOT / "scripts" / "prune-deploy-backups.sh").read_text(
+        encoding="utf-8"
+    )
 
     assert 'elif [[ -n "$active_ids" ]]' in per_job
     assert 'skip_reason="active CI workload; scheduled cleanup deferred"' in per_job
@@ -1086,9 +1091,39 @@ def test_ci_cleanup_preserves_reusable_cache_and_scopes_maintenance():
     assert "docker image prune" not in per_job
     assert "docker builder prune" not in per_job
     assert "CI_STORAGE_PRUNE_ALL" in scheduled
+    assert 'retain_count="${DEPLOY_BACKUP_RETAIN_COUNT:-1}"' in scheduled
+    assert 'retain_count="${2:-1}"' in backup_pruner
     assert 'if [[ "$non_lock" == true || "$fresh_lock" == true ]]' in scheduled
     assert "docker system prune" not in per_job
     assert "docker system prune" not in scheduled
+
+
+def test_deploy_backup_pruner_defaults_to_one_source_rollback_snapshot():
+    script = REPOSITORY_ROOT / "scripts" / "prune-deploy-backups.sh"
+    with tempfile.TemporaryDirectory(
+        dir="/tmp", prefix="alphatrade-deploy-backups-test-"
+    ) as backup_dir:
+        older = Path(backup_dir) / f"pre-{'a' * 40}.tar.gz"
+        newest = Path(backup_dir) / f"pre-{'b' * 40}.tar.gz"
+        unrelated = Path(backup_dir) / "operator-note.txt"
+        older.write_bytes(b"older source snapshot")
+        newest.write_bytes(b"newest source snapshot")
+        unrelated.write_text("keep", encoding="utf-8")
+        os.utime(older, (1_700_000_000, 1_700_000_000))
+        os.utime(newest, (1_700_000_100, 1_700_000_100))
+
+        result = subprocess.run(
+            ["bash", str(script), backup_dir],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+
+        assert result.stdout.strip() == '{"status":"success","preserved":1,"removed":1}'
+        assert newest.exists()
+        assert not older.exists()
+        assert unrelated.read_text(encoding="utf-8") == "keep"
 
 
 def test_release_workflows_keep_all_blocking_gates_and_quarantine_separate():

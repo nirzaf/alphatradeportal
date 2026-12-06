@@ -340,8 +340,8 @@ hours, prunes unused dedicated-daemon resources older than 24 hours, and keeps
 
 After a production deployment passes all release and public health gates,
 `scripts/cleanup-post-deploy-storage.sh` runs as best-effort maintenance. It
-requests idle-only bounded cleanup of the VPS's dedicated CI daemon, applies
-five-release source-backup retention, removes only exited `ckc` one-shot helper
+requests idle-only bounded cleanup of the VPS's dedicated CI daemon, retains
+one source rollback snapshot, removes only exited `ckc` one-shot helper
 containers, and removes only unreferenced dangling images labeled for the
 `ckc` Compose project. It does not globally prune the shared production Docker
 daemon and cannot roll back an already healthy release if cleanup fails.

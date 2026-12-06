@@ -4,7 +4,7 @@ set -Eeuo pipefail
 lock_file="${CI_STORAGE_LOCK_FILE:-/run/alphatrade-ci-storage-cleanup.lock}"
 dind_container="${CI_DIND_CONTAINER:-alphatrade-runners-ci-dind-1}"
 backup_dir="${DEPLOY_BACKUP_DIR:-/opt/ckc/deploy-backups}"
-retain_count="${DEPLOY_BACKUP_RETAIN_COUNT:-5}"
+retain_count="${DEPLOY_BACKUP_RETAIN_COUNT:-1}"
 max_lock_age="${CI_LOCK_MAX_AGE_SECONDS:-10800}"
 prune_all="${CI_STORAGE_PRUNE_ALL:-false}"
 

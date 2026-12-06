@@ -36,11 +36,17 @@ test("@regression buyer submits a claim, Admin reviews it, and Buyer sees the up
       response.request().method() === "POST" &&
       response.url().includes("/api/v1/orders/E2E-RESTORE-001/claims"),
   );
+  const attachmentResponse = page.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" &&
+      /^\/api\/v1\/claims\/\d+\/attachments$/.test(new URL(response.url()).pathname),
+  );
   await page.getByRole("button", { name: "Submit claim", exact: true }).last().click();
 
   const response = await claimResponse;
   expect(response.status()).toBe(201);
   const submitted = await response.json();
+  expect((await attachmentResponse).status()).toBe(201);
   await expect(
     page.getByText("Your claim was accepted for review.", { exact: true }),
   ).toBeVisible();
