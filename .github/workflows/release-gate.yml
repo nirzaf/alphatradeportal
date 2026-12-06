@@ -182,4 +182,11 @@ jobs:
             scripts/cleanup-ci-run.sh "$COMPOSE_PROJECT_NAME"
           fi
           rm -f .env .env.ci .env.test || true
-          if [ -d .git ]; then git clean -ffdx; fi
+          if [ -d .git ]; then
+            for generated_path in .test-artifacts test-artifacts; do
+              if [ -e "$generated_path" ]; then
+                sudo chown -R "$(id -u):$(id -g)" "$generated_path"
+              fi
+            done
+            git clean -ffdx
+          fi
