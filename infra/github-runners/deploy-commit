@@ -8,10 +8,12 @@ deploy_known_hosts_path="${DEPLOY_KNOWN_HOSTS_PATH:-/run/secrets/known_hosts}"
 test -f "$deploy_key_path"
 test -f "$deploy_known_hosts_path"
 : "${DEPLOY_BASE_DOMAIN:?DEPLOY_BASE_DOMAIN is required}"
+: "${DEPLOY_HOST:?DEPLOY_HOST is required}"
 : "${DEPLOYMENT_GENERATION:?DEPLOYMENT_GENERATION is required}"
 [[ "$DEPLOYMENT_GENERATION" =~ ^[A-Za-z0-9._-]{1,96}$ ]]
+[[ "$DEPLOY_HOST" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]]
 
-remote_host="${DEPLOY_HOST:-host.docker.internal}"
+remote_host="$DEPLOY_HOST"
 remote_user="${DEPLOY_USER:-root}"
 archive="/tmp/alphatrade-release-$release_sha.tar.gz"
 remote_archive="/tmp/alphatrade-release-$release_sha.tar.gz"

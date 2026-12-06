@@ -7,28 +7,32 @@ and gate ownership are owned by
 by [Deployment](./DEPLOYMENT.md).
 
 > **Status:** Current runner trust and release reference
-> **Last code audit:** 2026-12-05
+> **Last code audit:** 2026-12-06
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Release procedure:** [Production deployment runbook](./DEPLOYMENT.md)
 
-GitHub Actions uses GitHub-hosted runners for pull-request CI and self-hosted
-runners for trusted release and production operations. This guide is authoritative
-for the source-controlled runner topology in
+GitHub Actions uses GitHub-hosted runners for pull-request CI, Release Gate,
+and Production CD. Self-hosted runners remain for scheduled reliability checks
+and the separately authorized incident-evidence collector. This guide is
+authoritative for that remaining runner topology in
 [`infra/github-runners`](../infra/github-runners/).
 Registration state, runner version, online status, and host credentials must be
 verified in GitHub and on the runner host.
 
 ## Runner separation
 
-| Runner     | Exact labels                        | Purpose                                                                                                   | Production capability                                                   |
-| ---------- | ----------------------------------- | --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Fast CI    | `ubuntu-latest`                     | Pull-request and manual checks; source staging is read-only and test jobs have no token permissions       | None                                                                    |
-| CI         | `self-hosted,linux,alphatrade-ci`   | Release Gate and trusted scheduled/main-branch manual checks                                              | Release-gate execution only                                             |
-| Production | `self-hosted,linux,alphatrade-prod` | Deployment of one successful Release Gate push SHA and separately authorized incident evidence collection | Root SSH deployment through read-only-mounted key and known-hosts files |
+| Runner          | Exact labels                        | Purpose                                                                            | Production capability                               |
+| --------------- | ----------------------------------- | ---------------------------------------------------------------------------------- | --------------------------------------------------- |
+| Fast CI         | `ubuntu-latest`                     | Public pull-request checks and source staging; test jobs have no token permissions | None                                                |
+| Release / CD    | `ubuntu-24.04`                      | Exact-SHA Release Gate and Production CD                                           | CD receives environment-scoped SSH credentials only |
+| CI              | `self-hosted,linux,alphatrade-ci`   | Scheduled Quarantine E2E and cross-browser Navigation Stability checks             | None                                                |
+| Incident worker | `self-hosted,linux,alphatrade-prod` | Separately authorized production incident-evidence collection                      | Existing incident-evidence access boundary          |
 
-The production key file is mounted read-only inside the runner container. The
-credential itself is not read-only: it authorizes root-level deployment on the
-VPS. Treat compromise of the production runner as production compromise.
+The legacy incident worker's key file is mounted read-only inside its runner
+container; it remains separate from the cloud Production CD key stored in GitHub
+environment secrets. Any key that authorizes root-level VPS access is a
+production credential. Treat compromise of a runner that can use such a key as
+production compromise.
 
 ## Runner architecture
 
@@ -57,7 +61,7 @@ The source-controlled runner Compose file requires:
 - matching runner and Node architecture build arguments (`x64` by default;
   use `RUNNER_ARCH=arm64 NODE_ARCH=arm64` on ARM64 runner hosts);
 - short-lived CI and production registration tokens;
-- an absolute deploy-key path on the runner host;
+- an absolute key path for the incident worker on the runner host;
 - an absolute reviewed `known_hosts` path; and
 - restrictive host permissions on both production credential files.
 
@@ -194,9 +198,9 @@ The source-controlled `Release Gate` workflow runs on pushes to `main` and
 manual dispatch. Its quality/build, coverage, and blocking Playwright E2E jobs
 are required. Coverage executes the backend and auth PostgreSQL cohorts once
 and validates the same-run exact-SHA JUnit and Cobertura evidence before
-archiving the reports. Docker-backed jobs use
-isolated Compose project names, and every blocking check must succeed.
-Production CD still waits for the successful push-triggered workflow. Browser
+archiving the reports. Docker-backed jobs use isolated Compose project names
+on separate ephemeral GitHub-hosted runners, and every blocking check must
+succeed. Production CD still waits for the successful push-triggered workflow. Browser
 E2E is also the documented local pre-release check; the local command is
 `bun run test:e2e:blocking`.
 
@@ -238,13 +242,15 @@ for dispatch and recovery commands.
 [`cd.yml`](../.github/workflows/cd.yml) uses `workflow_run` with upstream
 workflow `Release Gate`, type `completed`, branch `main`, required conclusion
 `success`, required upstream event `push`, and required upstream head branch
-`main`. The job runs on `[self-hosted, linux, alphatrade-prod]` in the GitHub
-`production` environment, fetches and verifies
-`github.event.workflow_run.head_sha`, then calls
+`main`. The job runs on `ubuntu-24.04` in the GitHub `Production` environment,
+checks out and verifies `github.event.workflow_run.head_sha`, validates the
+environment's SSH key and pinned `known_hosts` entry, then calls
 `bash infra/github-runners/deploy-commit "$RELEASE_SHA"`.
 
-These conditions are the only way the production runner can be reached
-automatically. The workflow's release role is owned by
+These conditions gate the cloud deployment job. Its `DEPLOY_HOST` and
+`BASE_DOMAIN` variables and `DEPLOY_SSH_PRIVATE_KEY` and
+`DEPLOY_SSH_KNOWN_HOSTS` secrets are owned by the GitHub `Production`
+environment. The workflow's release role is owned by
 [GITHUB_CI_CD_OPERATIONS.md](./GITHUB_CI_CD_OPERATIONS.md), and its context,
 SSH-key boundary, and exact-SHA hand-off by
 [DEPLOYMENT.md](./DEPLOYMENT.md). Re-running the gate or deployment must
@@ -306,8 +312,10 @@ automate this evidence.
   self-hosted runner. Keep CI source staging separate from code execution, and
   run PR code only on ephemeral GitHub-hosted runners without token permissions
   or repository secrets.
-- Keep production key and `known_hosts` mounts read-only and host files
-  permission-restricted.
+- Keep the incident worker's mounted production key and `known_hosts`
+  read-only and host files permission-restricted. Cloud CD credentials belong
+  only in the protected GitHub `Production` environment; never expose them to
+  PR CI or Release Gate jobs.
 - Review the SSH server-side authorization separately; a read-only mount does
   not constrain what the key can do remotely.
 - Rotate runner registration and deploy credentials after suspected exposure.
@@ -315,10 +323,11 @@ automate this evidence.
 - Never mount the VPS Docker socket or `/opt/ckc/.env` into either runner.
 - Do not use global Docker cleanup on the shared production VPS.
 
-Each Docker-backed job on the dedicated `ci-dind` daemon sets a unique
+Each scheduled Docker-backed job on the dedicated `ci-dind` daemon sets a unique
 `alphatrade-ci-<run>-<job>` Compose project and keeps a labeled workload
-sentinel running while Docker-backed work is active. Ephemeral hosted CI jobs
-use isolated runner Docker engines outside that daemon's scheduled cleanup. The
+sentinel running while Docker-backed work is active. Ephemeral hosted CI jobs,
+including Release Gate, use isolated runner Docker engines outside that
+daemon's scheduled cleanup. The
 always-run teardown calls `scripts/cleanup-ci-run.sh`, which
 removes only that job's test stack, volumes, sentinel, and Compose-labeled
 images. It never prunes the shared daemon cache; this prevents one concurrent
@@ -344,9 +353,8 @@ commit and fully pinned inputs: every Dockerfile `FROM` and pulled Compose image
 names an `@sha256` digest, and the backend installs only the hashed
 `backend/requirements.txt` lock with `--require-hashes`. Building on a separate
 host and deploying by digest remains a separate release architecture change.
-The dedicated `ci-dind` daemon serves trusted Release Gate and scheduled/main-
-branch manual jobs; public pull-request Docker checks run on GitHub-hosted
-runners.
+The dedicated `ci-dind` daemon serves scheduled reliability jobs; public
+pull-request checks, Release Gate, and Production CD use GitHub-hosted runners.
 
 RustFS is
 pinned by repository digest to the healthy `1.0.0-beta.12` production identity
@@ -357,10 +365,10 @@ use one matching immutable digest.
 
 ## Verification checklist
 
-- GitHub-hosted CI executes pull-request and all manual fast-CI jobs; self-hosted
-  CI and production runners execute only trusted release/operational paths.
-- GitHub Release Gate and Production CD use the `alphatrade-ci` and
-  `alphatrade-prod` runners.
+- GitHub-hosted CI executes pull-request checks, Release Gate, and Production
+  CD; self-hosted runners handle scheduled reliability and separately
+  authorized evidence collection.
+- Production CD uses `ubuntu-24.04` and GitHub `Production` environment secrets.
 - A pull request runs on GitHub-hosted runners and cannot start production CD.
 - A failed `main` Release Gate cannot start deployment.
 - A successful `main` push deploys the verified `GITHUB_SHA` exactly.

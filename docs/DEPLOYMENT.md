@@ -212,26 +212,27 @@ exclusion.
 
 The production path is automatic and exact-commit based:
 
-1. GitHub Release Gate checks out the exact `GITHUB_SHA` on the
-   `alphatrade-ci` self-hosted runner.
+1. GitHub Release Gate checks out the exact `GITHUB_SHA` on a fresh
+   GitHub-hosted `ubuntu-24.04` runner for each blocking job.
 2. Before pushing or merging the deployment-triggering change, the developer
-   or operator runs `pnpm run test:e2e:blocking` locally and confirms it passes.
-3. The GitHub Release Gate runs documentation/localization, API contract, and
-   build checks alongside independent blocking coverage, PostgreSQL integration,
-   and Playwright jobs. Every blocking job must succeed.
+   or operator runs `bun run test:e2e:blocking` locally and confirms it passes.
+3. The GitHub Release Gate runs documentation/localization, API contract, build,
+   coverage, PostgreSQL integration evidence, and blocking Playwright checks.
+   Every blocking job must succeed.
 4. Production CD runs automatically after the successful push-triggered Release
    Gate on `main`. If GitHub does not materialize a push workflow run, the
    operator may use the guarded manual CD dispatch only after a successful
    manual Release Gate exists for the exact SHA.
-5. GitHub CD passes that exact 40-character SHA to
-   `infra/github-runners/deploy-commit` using a restricted production context.
+5. GitHub Production CD checks out that exact 40-character SHA on
+   `ubuntu-24.04` and passes it to `infra/github-runners/deploy-commit` using
+   credentials scoped to the GitHub `Production` environment.
 6. The VPS wrapper performs the same staged build, activation, rollback, and
    health checks documented below.
 
-The GitHub self-hosted workflows are the active release path. Pull requests
-never deploy. Manual Production CD is an outage-recovery path: it requires a
-40-character SHA and the workflow itself verifies a successful manual Release
-Gate for that same SHA before the production runner is allowed to proceed.
+The GitHub-hosted workflows are the active release path. Pull requests never
+deploy. Manual Production CD is an outage-recovery path: it requires a
+40-character SHA and the workflow verifies a successful Release Gate for that
+same SHA before deployment can proceed.
 
 This runbook owns release, verification, preservation and rollback. Production
 variables, providers and the service/health matrix are owned by
@@ -243,15 +244,15 @@ for the procedure instead of copying it.
 
 ## CI, local, and CD scope
 
-| Gate                                 | Current scope                                                                                                                                                                      |
-| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GitHub self-hosted CI (PR)           | `Repository checks`: documentation/localization, API contract, builds, Compose validation, and unit/typecheck suites. `Navigation regression gate`: `pnpm run test:e2e:navigation` |
-| GitHub self-hosted Release Gate + CD | Coverage, PostgreSQL integration, blocking Playwright E2E, and exact-SHA `main` deployment                                                                                         |
-| Local pre-release check              | `pnpm run test:e2e:blocking`; blocking Playwright E2E is run locally before a deployment-triggering change is pushed or merged                                                     |
-| Agent phase quality                  | `pnpm run check:phase`; deterministic formatting, lint, gradual type, workspace, documentation, API, and localization checks before release qualification                          |
-| Release gate                         | GitHub `Release Gate` / local `pnpm run test:ci`: documentation, API contract, build, coverage, PostgreSQL integration, and blocking Playwright E2E                                |
-| Operational restore drill            | `pnpm run test:operational`; isolated test data only and separate from `test:ci`                                                                                                   |
-| Production CD                        | Exact-SHA archive, production environment validation, staged Compose validation/build, protected source activation, Compose migration/startup, and bounded health gates            |
+| Gate                            | Current scope                                                                                                                                                           |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GitHub-hosted CI (PR)           | `Repository checks`: docs/localization, API contract, builds, Compose validation, unit/typecheck suites. `Navigation regression gate`: `bun run test:e2e:navigation`    |
+| GitHub-hosted Release Gate + CD | Coverage, PostgreSQL integration, blocking Playwright E2E, and exact-SHA `main` deployment                                                                              |
+| Local pre-release check         | `bun run test:e2e:blocking`; blocking Playwright E2E is run locally before a deployment-triggering change is pushed or merged                                           |
+| Agent phase quality             | `bun run check:phase`; deterministic formatting, lint, gradual type, workspace, documentation, API, and localization checks before release qualification                |
+| Release gate                    | GitHub `Release Gate` / local `bun run test:ci`: documentation, API contract, build, coverage, PostgreSQL integration, and blocking Playwright E2E                      |
+| Operational restore drill       | `bun run test:operational`; isolated test data only and separate from `test:ci`                                                                                         |
+| Production CD                   | Exact-SHA archive, production environment validation, staged Compose validation/build, protected source activation, Compose migration/startup, and bounded health gates |
 
 Production starts separate `worker` (`WORKER_GROUP=notification`),
 `worker-media` (`WORKER_GROUP=media`), and `worker-maintenance`
@@ -261,24 +262,23 @@ auth-service is capped at 10. Release acceptance includes all three worker
 containers because provider delivery, media/PDF work, and cleanup isolation are
 part of the reliability contract.
 
-The GitHub self-hosted Release Gate exposes documentation/localization, API
-contract, build, Docker-backed coverage, PostgreSQL integration, and blocking
-Playwright E2E as separate visible blocking jobs before Production CD. The
+The GitHub-hosted Release Gate exposes documentation/localization, API
+contract, build, Docker-backed coverage, PostgreSQL integration evidence, and
+blocking Playwright E2E as visible blocking jobs before Production CD. The
 coverage job runs backend PostgreSQL integration tests under coverage using its
 own disposable Compose service network and retrieves the measured coverage
-report from the test container; the separate integration job reruns those tests
-as an independent release gate. Quarantine E2E is scheduled/manual warn-only in
+report from the test container. Quarantine E2E is scheduled/manual warn-only in
 a separate workflow and does not delay CD. Run the
 local gate before pushing a release candidate:
 
 ```bash
-pnpm run check:phase
-pnpm run check:docs
-pnpm run check:api-contract
-pnpm run test:ci
+bun run check:phase
+bun run check:docs
+bun run check:api-contract
+bun run test:ci
 ```
 
-`check:phase` is also executed by pull-request CI and the self-hosted Release
+`check:phase` is also executed by pull-request CI and the GitHub-hosted Release
 Gate quality job. It owns the repository's ESLint/Prettier/Ruff/Pyright
 versions and must pass on the same source SHA that is later released. A
 successful local check is evidence for the checkout only; the GitHub exact-SHA
@@ -288,25 +288,24 @@ Run the isolated restore drill when changing migrations, database startup,
 backup logic, or restore logic:
 
 ```bash
-pnpm run test:operational
+bun run test:operational
 ```
 
 ## Container dependency-install invariant
 
 Local and CI workflows pin Node.js `24.19.0` in `.nvmrc`; the root manifest
-pins pnpm `12.1.0`. Package engine ranges support Node.js `24.19` through `26.x`.
+pins Bun `1.4.5`. Package engine ranges support Node.js `24.19` through `26.x`.
 Container build/runtime images independently pin Node.js `26.13.0` by digest.
-A package-manager upgrade is not by itself evidence of a package-manager failure.
-When a release is slow or a container build fails, inspect the failing command
-and dependency lifecycle output before changing versions.
+An upgrade is not by itself evidence of a package-manager failure. When a
+release is slow or a container build fails, inspect the failing command and
+dependency lifecycle output before changing versions.
 
-The release-blocking rules are: locked image installs for the auth service and
-the static Nginx image use `pnpm install --frozen-lockfile --ignore-scripts`;
-those stages set `pnpm_config_verify_deps_before_run=false` so the explicit
-frozen install is the only dependency mutation; the E2E image already contains
-its test dependencies and its runtime Compose command must only run the test
-runner — it must never run `npm install`, `pnpm install`, or install pnpm again;
-and `pnpm run check:compose` enforces that E2E startup invariant. The full
+The release-blocking rules are: locked image installs for the auth service,
+static Nginx image, and E2E image use `bun install --frozen-lockfile`, with
+lifecycle scripts disabled where required; the E2E image already contains its
+test dependencies and its runtime Compose command must only run the test
+runner — it must never run `bun install` after the image starts. `bun run
+check:compose` enforces that E2E startup invariant. The full
 rationale, including the Alpine `better-sqlite3` lifecycle failure and the
 policy for a future service that genuinely needs a lifecycle script, is owned by
 [GITHUB_CI_CD_OPERATIONS.md](./GITHUB_CI_CD_OPERATIONS.md) §Dependency
@@ -318,7 +317,7 @@ or CI dependency installation:
 ```bash
 docker compose -f docker-compose.test.yml config --quiet
 docker compose -f docker-compose.yml -f docker-compose.prod.yml config --quiet
-pnpm run check:compose
+bun run check:compose
 docker build --target runtime -f auth-service/Dockerfile .
 docker build --target apps-build -f nginx/Dockerfile .
 docker build -f e2e/Dockerfile .
@@ -328,7 +327,8 @@ The characteristic failure signature is `better-sqlite3` followed by
 `prebuild-install` timeout, `node-gyp`, missing Python/compiler, or a failed
 Node-header download. Treat that as an image dependency/lifecycle problem,
 not as an application or MAI-provider failure. Fix the image install path,
-then run the full release gate; do not downgrade pnpm as the first response.
+then run the full release gate; do not change the Bun version as the first
+response.
 
 ## Pre-release checks
 
@@ -338,15 +338,15 @@ Before pushing to `main`:
 - Confirm repository-owned agent gates and warning debt are green:
 
 ```bash
-pnpm run check:agent
-pnpm run check:phase
-pnpm run check:docs
-pnpm run check:api-contract
+bun run check:agent
+bun run check:phase
+bun run check:docs
+bun run check:api-contract
 ```
 
-- Use `pnpm run test:affected -- --base origin/main --dry-run` only to shorten
+- Use `bun run test:affected -- --base origin/main --dry-run` only to shorten
   local feedback. Its output explains the selected checks, but it never
-  replaces `pnpm run test:ci`, Release Gate, or the blocking E2E suite.
+  replaces `bun run test:ci`, Release Gate, or the blocking E2E suite.
 - For changes to authentication, shared API/query state, migrations,
   workflows, Compose, infrastructure, or root manifests, the affected-test
   selector deliberately chooses the complete phase and release gates.
@@ -354,7 +354,7 @@ pnpm run check:api-contract
   command is the required focused evidence for critical journey changes:
 
 ```bash
-pnpm run test:e2e:critical:stability
+bun run test:e2e:critical:stability
 ```
 
 - Ordinary Release Gate and quarantine diagnostic artifacts are failure-only
@@ -364,10 +364,10 @@ pnpm run test:e2e:critical:stability
 
 ```bash
 PYTHONPATH=backend python3 scripts/migration_head.py
-pnpm run check:migrations
+bun run check:migrations
 ```
 
-The head must be `060_sales_reporting_targets`, and the migration-safety command
+The head must be `076_coordinated_pwa_updates`, and the migration-safety command
 must return a JSON result with `"status": "passed"`. Revisions 001–045 are
 frozen by `backend/app/migrations/safety-baseline.json`; every later revision
 must carry the literal safety declaration described below.
@@ -943,7 +943,7 @@ curl --fail --silent --show-error http://127.0.0.1:3001/api/health
 Run the isolated upgrade/rollback rehearsal after changing this procedure:
 
 ```bash
-pnpm run test:grafana-volume-recovery
+bun run test:grafana-volume-recovery
 ```
 
 Before build, the wrapper also requires the staged release to contain the live
@@ -957,7 +957,7 @@ refused before activation.
 importing or executing migration modules. It parses their literal Alembic graph
 and `migration_safety` declarations, recognizes obvious destructive Alembic and
 raw-SQL operations, requires a reversible downgrade for automatic-safe changes,
-and emits bounded JSON evidence. `pnpm run check:phase` runs the tree check.
+and emits bounded JSON evidence. `bun run check:phase` runs the tree check.
 
 New migrations must declare all fields explicitly, for example:
 
@@ -1268,7 +1268,7 @@ otherwise reappear. This policy authorizes no restore now.
 After the recovery gates pass, re-run migration, readiness, authentication,
 order, invoice, worker, and provider smoke checks before reopening the incident.
 
-`pnpm run test:operational` is an isolated test-data restore drill. It validates
+`bun run test:operational` is an isolated test-data restore drill. It validates
 the PostgreSQL records and, when the test RustFS service is available, the
 original/optimized media objects and their database references. It does not
 validate a production dump, the Neon target, or SharePoint credentials.
@@ -1486,7 +1486,7 @@ the manifest; missing worker/manifest variants return 404. The worker uses
 `no-store` because CDN Browser Cache TTL settings can override a zero max-age.
 Verify its public response after deployment, as well as the origin response. API locations retain
 precedence. Workbox is inlined into the worker, with no runtime API/media caches.
-The bundle gate validates emitted precaches and icons. Run `pnpm run test:pwa`
+The bundle gate validates emitted precaches and icons. Run `bun run test:pwa`
 for isolated two-version production builds, offline/upgrade/rollback and worker
 removal checks. The disposable all/blocking E2E container runs this suite before
 its ordinary journeys; navigation and quarantine suites remain focused.

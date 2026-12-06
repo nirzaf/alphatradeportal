@@ -6,7 +6,7 @@ are owned by [Self-hosted runners](./CI_CD_SELF_HOSTED_RUNNERS.md), and the
 release, verification, and rollback procedure by [Deployment](./DEPLOYMENT.md).
 
 > **Status:** Current GitHub release-operations guide
-> **Last code audit:** 2026-12-05
+> **Last code audit:** 2026-12-06
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Canonical release procedure:** [Production deployment runbook](./DEPLOYMENT.md)
 
@@ -16,17 +16,19 @@ runbook's staging, health, rollback, backup, or recovery commands.
 
 ## Provider ownership
 
-GitHub-hosted runners execute pull-request and manual CI. A read-only
-`prepare-source` job stages the exact commit and pinned Git fixture without
-executing repository code. Test jobs run that archive with
-`permissions: {}`. Persistent self-hosted runners execute trusted Release Gate,
-scheduled/main-branch test, production deployment, and separately authorized
-incident-evidence jobs. CD deploys only an exact successful `main` push SHA.
+GitHub-hosted runners execute public pull-request CI, the exact-SHA Release
+Gate, and Production CD. A read-only `prepare-source` job stages the exact PR
+commit and pinned Git fixture without executing repository code. Public test
+jobs run that archive with `permissions: {}`. Release Gate jobs use fresh
+`ubuntu-24.04` runners without production secrets. Production CD runs only
+after a successful `main` Release Gate or a guarded manual dispatch, and reads
+its deployment key and reviewed host-key pin from the `Production` environment.
+Self-hosted runners remain for scheduled reliability and separately authorized
+incident-evidence jobs.
 
 ## Public repository readiness
 
-This source change prepares the runner boundary; it does not change repository
-visibility or remote GitHub settings. Before making the repository public:
+The repository is public. These controls remain current:
 
 - Keep public pull-request CI on `ubuntu-latest`. Only the source-staging job
   has `contents: read`; it checks out the advertised PR ref without persisting
@@ -34,9 +36,9 @@ visibility or remote GitHub settings. Before making the repository public:
   exact SHA, and archives the source. It executes no repository code. Both test
   jobs use that archive with `permissions: {}` and no repository secrets. Never
   run public PR code on persistent runners or while a token is available.
-- Keep self-hosted manual jobs restricted to `main`; the fast CI workflow uses
-  GitHub-hosted runners for PRs and manual dispatches. Production CD rejects
-  manual dispatches from non-main refs before scheduling its production runner.
+- Keep Release Gate and Production CD manual dispatches restricted to `main`.
+  Public PR code runs only in the tokenless GitHub-hosted CI jobs and never
+  receives Production environment secrets.
 - In GitHub Actions policy, explicitly allow `pull_request_target` for the
   public repository after reviewing the base-branch workflow. GitHub's default
   policy blocks this event for public repositories unless an applicable policy
@@ -49,10 +51,12 @@ visibility or remote GitHub settings. Before making the repository public:
 - Run current-working-tree and full-history secret scans. Review every finding;
   rotate and remove any real credential before publication. Review tracked
   audit archives and spreadsheets for private operational or customer data.
-- Review infrastructure identifiers in tracked workflow files. The CD workflow
-  currently embeds the production deployment host; decide whether that network
-  detail is acceptable to publish or should move to protected GitHub environment
-  configuration. A source edit would not remove older copies from Git history.
+- Keep the deployment hostname in the non-secret `DEPLOY_HOST` variable on the
+  `Production` environment. Store `DEPLOY_SSH_PRIVATE_KEY` and
+  `DEPLOY_SSH_KNOWN_HOSTS` as environment secrets. The workflow validates the
+  key and a matching known-hosts entry, uses strict host-key checking, and
+  removes temporary credential files after the job. Never generate trusted
+  host keys from an unauthenticated `ssh-keyscan` result.
 - The incident-evidence workflow deliberately requires a private repository.
   Making this repository public disables its issue-triggered production
   collector. Move incident intake to a private approved channel before changing
@@ -89,14 +93,15 @@ request has moved `nginx:1.27.4-alpine`.
 ### Application workflows
 
 All seven workflows live in [`.github/workflows/`](../.github/workflows). Public
-pull-request checks use GitHub-hosted runners. Release Gate and production
-operations use self-hosted runners only for trusted events and approved refs.
+pull-request checks, Release Gate, and Production CD use GitHub-hosted runners.
+Self-hosted runners remain only for scheduled reliability checks and the
+separately authorized production incident-evidence collector.
 
 | Workflow file                                                               | `name:`                        | Trigger                                                                            | Runner                                                          | Release role                                                                  |
 | --------------------------------------------------------------------------- | ------------------------------ | ---------------------------------------------------------------------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------- |
 | [`ci.yml`](../.github/workflows/ci.yml)                                     | `CI`                           | `pull_request_target` → `main`; `workflow_dispatch`                                | `ubuntu-latest` (read-only source staging; tokenless test jobs) | Fast PR gate: `Repository checks` then `Navigation regression gate`           |
-| [`release-gate.yml`](../.github/workflows/release-gate.yml)                 | `Release Gate`                 | `push` → `main`; `workflow_dispatch` on `main` only                                | `alphatrade-ci`                                                 | Blocking quality, coverage, integration-evidence, and blocking-e2e jobs       |
-| [`cd.yml`](../.github/workflows/cd.yml)                                     | `Production CD`                | `workflow_run` on `Release Gate`; `workflow_dispatch` with `release_sha` on `main` | `alphatrade-prod`                                               | Exact-SHA staged production deployment                                        |
+| [`release-gate.yml`](../.github/workflows/release-gate.yml)                 | `Release Gate`                 | `push` → `main`; `workflow_dispatch` on `main` only                                | Three isolated `ubuntu-24.04` runners                           | Blocking quality, coverage, integration-evidence, and blocking-e2e jobs       |
+| [`cd.yml`](../.github/workflows/cd.yml)                                     | `Production CD`                | `workflow_run` on `Release Gate`; `workflow_dispatch` with `release_sha` on `main` | `ubuntu-24.04` in `Production`                                  | Exact-SHA staged production deployment                                        |
 | [`quarantine.yml`](../.github/workflows/quarantine.yml)                     | `Quarantine E2E`               | `schedule` 02:17 UTC; `workflow_dispatch` on `main` only                           | `alphatrade-ci`                                                 | Warn-only quarantined Playwright; cannot authorize deployment                 |
 | [`navigation-stability.yml`](../.github/workflows/navigation-stability.yml) | `Navigation Stability`         | `schedule` 02:17 UTC; `workflow_dispatch` on `main` only                           | `alphatrade-ci`                                                 | Cross-browser navigation stability signal; cannot authorize deployment        |
 | [`incident-remediation.yml`](../.github/workflows/incident-remediation.yml) | `Production Incident Evidence` | `issues` opened/reopened by the monitoring bot                                     | `ubuntu-latest` (authorize), `alphatrade-prod` (collect)        | Sanitized incident evidence bridge; see [AWS monitoring](./AWS_MONITORING.md) |
@@ -109,9 +114,9 @@ a branch tip selected later and does not promote prebuilt CI images.
 
 ```text
 push to main
-  -> all required Release Gate checks pass on alphatrade-ci
+  -> all required Release Gate checks pass on isolated GitHub-hosted runners
   -> completed Release Gate workflow_run
-  -> Production CD on alphatrade-prod
+  -> Production CD in the GitHub Production environment
   -> fetch and verify workflow_run.head_sha
   -> deploy-commit exact-SHA staged release
 ```
@@ -214,11 +219,11 @@ invoked by the standalone job. A later release replaced the duplicate execution
 with a separate evidence verifier. The coverage job now verifies the same
 checksum-bound reports directly in its workspace, before archiving them.
 
-Every Docker-backed job uses a unique Compose project name and a workload
-sentinel. Teardown removes only that project's resources and deliberately
-leaves reusable images and BuildKit layers for the dedicated daemon's bounded
-daily maintenance. A failed job still fails the Release Gate. Coverage tests,
-integration-evidence validation, and Playwright tests remain strict.
+Every Docker-backed job uses a unique Compose project name on its own ephemeral
+GitHub-hosted VM and Docker daemon. Teardown removes only that project's
+resources; the VM is discarded after the job. A failed job still fails the
+Release Gate. Coverage tests, integration-evidence validation, and Playwright
+tests remain strict.
 Failure diagnostics and copies of already verified integration reports upload
 on a best-effort basis. Incident evidence uploads retain their strict contract
 as part of the incident workflow's privacy and recovery handoff.
@@ -229,12 +234,10 @@ changed-line check.
 Backend and auth PostgreSQL coverage continue to run in separate disposable
 projects, in sequence.
 
-The parallel jobs are safe only while each executor has isolated workspace and
-Docker ownership. The current runner Compose topology provides one CI runner
-and one dedicated Docker-in-Docker daemon. Do not scale it with Compose
-replicas or shared workspaces. Any additional executor needs a separate
-workspace, registration lifecycle, and isolated Docker daemon (or proven
-equivalent namespacing), plus CPU, memory, disk, and cleanup-capacity checks.
+The parallel jobs are safe because each runs on a separate ephemeral hosted
+VM with isolated workspace and Docker ownership. The Compose-based self-hosted
+runner topology remains for scheduled reliability and incident evidence; it is
+not on the Release Gate or Production CD path.
 
 ### Measured Release Gate baseline — 2026-11-12
 
@@ -387,13 +390,24 @@ on `main` for the exact commit selected by that dispatch. The job validates the
 40-character SHA and checks GitHub for a successful Release Gate for that SHA
 on `main`, accepting either a push-triggered or manually dispatched run.
 
-The deployment job runs on `[self-hosted, linux, alphatrade-prod]` in the
-GitHub `production` environment. It fetches the selected exact SHA, verifies
-the detached checkout equals that SHA, and invokes:
+The deployment job runs on `ubuntu-24.04` in the GitHub `Production`
+environment. It checks out the selected exact SHA, verifies the checkout, and
+invokes:
 
 ```bash
 bash infra/github-runners/deploy-commit "$RELEASE_SHA"
 ```
+
+The `Production` environment must provide the non-secret `DEPLOY_HOST` and
+`BASE_DOMAIN` variables, plus `DEPLOY_SSH_PRIVATE_KEY` and
+`DEPLOY_SSH_KNOWN_HOSTS` secrets. The job validates the key and a matching
+host-key entry, writes both to runner-temporary files with restrictive
+permissions, and removes those files after the deployment job. The noninteractive
+SSH key is unencrypted and grants root access required by the existing VPS
+wrapper; protect it as a production credential inside the `Production`
+environment. Populate the host-key secret from a trusted existing host-key
+record or another independently verified source, not an unverified
+`ssh-keyscan` result.
 
 The exact staged sequence, four automated health gates, source-only rollback
 boundary, and post-release evidence are maintained only in

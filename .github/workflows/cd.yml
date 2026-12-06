@@ -31,13 +31,14 @@ jobs:
         (github.event_name == 'workflow_dispatch' &&
           github.ref == 'refs/heads/main')
       }}
-    runs-on: [self-hosted, linux, alphatrade-prod]
+    runs-on: ubuntu-24.04
     environment:
-      name: production
+      name: Production
     timeout-minutes: 360
     env:
       RELEASE_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.release_sha }}
       DEPLOYMENT_GENERATION: ${{ github.run_id }}-${{ github.run_attempt }}
+      DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
     steps:
       - name: Verify Release Gate qualification for manual deployment
         if: ${{ github.event_name == 'workflow_dispatch' }}
@@ -78,33 +79,43 @@ jobs:
           else:
               raise SystemExit("No successful Release Gate found for the dispatched main commit")
           ' "$RELEASE_SHA"
-      - name: Clean workspace
-        run: |
-          if [ -d .git ]; then
-            git reset --hard HEAD
-            git clean -ffdx
-          fi
-      - name: Fetch exact release commit
-        run: |
-          if [ ! -d .git ]; then
-            git init
-            git remote add origin "https://github.com/${{ github.repository }}.git"
-          else
-            git remote set-url origin "https://github.com/${{ github.repository }}.git"
-          fi
-          git fetch --no-tags --depth=1 "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "${RELEASE_SHA}"
-          git checkout --detach FETCH_HEAD
+      - name: Checkout exact release commit
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.release_sha }}
+          fetch-depth: 1
+          persist-credentials: false
       - name: Verify trusted release identity
         run: |
           test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
           if [ "$GITHUB_EVENT_NAME" = workflow_run ]; then
             test "${{ github.event.workflow_run.head_branch }}" = main
           fi
+      - name: Prepare strict SSH deployment credentials
+        env:
+          DEPLOY_SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
+          DEPLOY_SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          : "${DEPLOY_HOST:?Production variable DEPLOY_HOST is required}"
+          : "${DEPLOY_SSH_PRIVATE_KEY:?Production secret DEPLOY_SSH_PRIVATE_KEY is required}"
+          : "${DEPLOY_SSH_KNOWN_HOSTS:?Production secret DEPLOY_SSH_KNOWN_HOSTS is required}"
+          [[ "$DEPLOY_HOST" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]]
+          deploy_key_path="$RUNNER_TEMP/alphatrade-deploy-key"
+          deploy_known_hosts_path="$RUNNER_TEMP/alphatrade-known-hosts"
+          (umask 077; printf '%s\n' "$DEPLOY_SSH_PRIVATE_KEY" > "$deploy_key_path")
+          (umask 077; printf '%s\n' "$DEPLOY_SSH_KNOWN_HOSTS" > "$deploy_known_hosts_path")
+          ssh-keygen -y -f "$deploy_key_path" >/dev/null
+          ssh-keygen -F "$DEPLOY_HOST" -f "$deploy_known_hosts_path" >/dev/null
+          printf 'DEPLOY_KEY_PATH=%s\n' "$deploy_key_path" >> "$GITHUB_ENV"
+          printf 'DEPLOY_KNOWN_HOSTS_PATH=%s\n' "$deploy_known_hosts_path" >> "$GITHUB_ENV"
       - name: Deploy through host maintenance wrapper
         env:
           DEPLOY_BASE_DOMAIN: ${{ vars.BASE_DOMAIN }}
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
         run: bash infra/github-runners/deploy-commit "$RELEASE_SHA"
+      - name: Remove temporary SSH credentials
+        if: always()
+        run: rm -f "$RUNNER_TEMP/alphatrade-deploy-key" "$RUNNER_TEMP/alphatrade-known-hosts"
       - name: Remove workspace state
         if: always()
         run: if [ -d .git ]; then git clean -ffdx; fi

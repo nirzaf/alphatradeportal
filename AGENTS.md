@@ -14,7 +14,7 @@
   distinct from verified database/media Recovery Point evidence required for schema or data
   changes.
 
-> **Last code audit:** 2026-12-05. Start at [docs/README.md](docs/README.md) for
+> **Last code audit:** 2026-12-06. Start at [docs/README.md](docs/README.md) for
 > document ownership, authority, historical-snapshot rules, and the required
 > documentation gate.
 
@@ -24,14 +24,18 @@ See @README.md for project overview and @package.json for the root package scrip
 scripts delegate frontend work to the Bun workspace; use `bun run ...` for the
 documented aggregate workflows.
 
-Pushing to `main` deploys the exact Release-Gate-passed commit to production automatically:
-`.github/workflows/release-gate.yml` runs on the self-hosted `alphatrade-ci` runner;
-`.github/workflows/cd.yml` runs on the self-hosted `alphatrade-prod` runner and calls
-`infra/github-runners/deploy-commit` against the live VPS. Fast CI
-(`.github/workflows/ci.yml`) stages source on GitHub-hosted infrastructure and
-runs both test jobs on separate GitHub-hosted runners with no token permissions
-or repository secrets. Release Gate and trusted operational tests use
-self-hosted runners, with non-main manual dispatches kept off those runners.
+Pushing to `main` starts the exact-SHA Release Gate and deploys that commit to
+production only after all blocking jobs pass. `.github/workflows/release-gate.yml`
+runs its quality, coverage, and blocking E2E jobs on separate GitHub-hosted
+`ubuntu-24.04` runners. `.github/workflows/cd.yml` runs on a GitHub-hosted
+`ubuntu-24.04` runner inside the `Production` environment and calls
+`infra/github-runners/deploy-commit` against the VPS using environment-scoped
+SSH key and reviewed `known_hosts` secrets. The fast CI workflow
+(`.github/workflows/ci.yml`) stages public PR source on GitHub-hosted
+infrastructure and runs both test jobs on separate hosted runners with no
+repository secrets. Self-hosted runners remain for scheduled reliability
+checks and the separately authorized incident-evidence collector. Manual
+Release Gate and Production CD dispatches are restricted to `main`.
 The fast CI jobs are `Repository checks` (documentation/API contract checks,
 unit/typecheck suites, builds, and Compose validation) and `Navigation
 regression gate` (`bun run test:e2e:navigation`). Release Gate runs

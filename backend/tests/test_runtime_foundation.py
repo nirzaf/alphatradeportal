@@ -1120,7 +1120,8 @@ def test_release_workflows_keep_all_blocking_gates_and_quarantine_separate():
         assert "continue-on-error" not in step_block
     assert release_gate.count("COMPOSE_PROJECT_NAME: alphatrade-ci-") == 2
     assert 'TEST_INTEGRATION_COVERAGE: "true"' in release_gate
-    assert "--label com.alphatrade.ci.lock=true" in release_gate
+    assert release_gate.count("    runs-on: ubuntu-24.04") == 3
+    assert "--label com.alphatrade.ci.lock=true" not in release_gate
     assert 'scripts/cleanup-ci-run.sh "$COMPOSE_PROJECT_NAME"' in release_gate
     assert "Remove coverage database" in release_gate
     coverage_runner = (
