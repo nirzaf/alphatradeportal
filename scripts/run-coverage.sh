@@ -9,7 +9,7 @@ source "$repo_dir/scripts/test-environment.sh"
 integration_database_url="${TEST_DATABASE_URL:-}"
 unset TEST_DATABASE_URL
 artifact_dir="$repo_dir/test-artifacts/coverage"
-integration_report=""
+integration_reports=()
 mkdir -p "$artifact_dir"
 python3 -m pytest -m "not integration" \
   --cov=backend/app \
@@ -27,8 +27,16 @@ if [ -n "$integration_database_url" ]; then
     --cov-report= \
     backend/tests/integration
 elif [ "${TEST_INTEGRATION_COVERAGE:-}" = true ]; then
+  shard_count="${INTEGRATION_COVERAGE_SHARDS:-1}"
   integration_report="$artifact_dir/backend-integration.xml"
   bash "$repo_dir/scripts/run-backend-integration-coverage.sh" "$integration_report"
+  if [ "$shard_count" = 1 ]; then
+    integration_reports+=("$integration_report")
+  else
+    for shard in $(seq 1 "$shard_count"); do
+      integration_reports+=("$artifact_dir/backend-integration-$shard.xml")
+    done
+  fi
 fi
 python3 -m coverage report --show-missing --fail-under=55
 python3 -m coverage xml -o backend/coverage.xml
@@ -49,8 +57,8 @@ if git rev-parse --verify origin/main >/dev/null 2>&1; then
     packages/shared/coverage/cobertura-coverage.xml
     auth-service/coverage/cobertura-coverage.xml
   )
-  if [ -n "$integration_report" ]; then
-    coverage_reports+=("$integration_report")
+  if [ "${#integration_reports[@]}" -gt 0 ]; then
+    coverage_reports+=("${integration_reports[@]}")
   fi
   python3 scripts/verify-coverage-sources.py "${coverage_reports[@]}"
   python3 -m diff_cover.diff_cover_tool \

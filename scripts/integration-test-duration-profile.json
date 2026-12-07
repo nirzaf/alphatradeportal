@@ -1,0 +1,248 @@
+{
+  "source_sha": "1a7bcb72d3df625d40fafd505b59b021e7fe7274",
+  "workflow_run_id": 47840722202,
+  "recorded_at": "2026-12-07",
+  "shard_count": 4,
+  "files": {
+    "backend/tests/integration/test_access_control.py": {
+      "seconds": 3.022,
+      "test_cases": 13
+    },
+    "backend/tests/integration/test_admin_overview_reporting.py": {
+      "seconds": 0.732,
+      "test_cases": 4
+    },
+    "backend/tests/integration/test_buyer_feature_hardening.py": {
+      "seconds": 2.724,
+      "test_cases": 12
+    },
+    "backend/tests/integration/test_buyer_order_reporting.py": {
+      "seconds": 2.522,
+      "test_cases": 14
+    },
+    "backend/tests/integration/test_campaign_fanout.py": {
+      "seconds": 0.245,
+      "test_cases": 1
+    },
+    "backend/tests/integration/test_catalog_analytics.py": {
+      "seconds": 0.375,
+      "test_cases": 2
+    },
+    "backend/tests/integration/test_catalog_export.py": {
+      "seconds": 0.567,
+      "test_cases": 3
+    },
+    "backend/tests/integration/test_catalog_robustness.py": {
+      "seconds": 100.419,
+      "test_cases": 35
+    },
+    "backend/tests/integration/test_category_hierarchy.py": {
+      "seconds": 5.521,
+      "test_cases": 7
+    },
+    "backend/tests/integration/test_explicit_fulfillment_migration.py": {
+      "seconds": 0.179,
+      "test_cases": 1
+    },
+    "backend/tests/integration/test_facebook_publishing.py": {
+      "seconds": 0.547,
+      "test_cases": 2
+    },
+    "backend/tests/integration/test_group1_security_review.py": {
+      "seconds": 41.941,
+      "test_cases": 79
+    },
+    "backend/tests/integration/test_image_queue_concurrency.py": {
+      "seconds": 1.138,
+      "test_cases": 5
+    },
+    "backend/tests/integration/test_index_hygiene_migration.py": {
+      "seconds": 0.21,
+      "test_cases": 1
+    },
+    "backend/tests/integration/test_internal_bulk_inventory_boundary.py": {
+      "seconds": 3.636,
+      "test_cases": 14
+    },
+    "backend/tests/integration/test_internal_capabilities.py": {
+      "seconds": 12.836,
+      "test_cases": 72
+    },
+    "backend/tests/integration/test_internal_catalog_bulk_edit.py": {
+      "seconds": 3.882,
+      "test_cases": 19
+    },
+    "backend/tests/integration/test_internal_catalog_change_plans.py": {
+      "seconds": 1.926,
+      "test_cases": 10
+    },
+    "backend/tests/integration/test_internal_catalog_import_commit.py": {
+      "seconds": 5.429,
+      "test_cases": 23
+    },
+    "backend/tests/integration/test_internal_catalog_import_preview.py": {
+      "seconds": 5.345,
+      "test_cases": 18
+    },
+    "backend/tests/integration/test_internal_catalog_inventory_boundary.py": {
+      "seconds": 17.976,
+      "test_cases": 72
+    },
+    "backend/tests/integration/test_internal_context_catalog.py": {
+      "seconds": 9.918,
+      "test_cases": 36
+    },
+    "backend/tests/integration/test_internal_context_checkout.py": {
+      "seconds": 14.579,
+      "test_cases": 48
+    },
+    "backend/tests/integration/test_internal_context_pricing.py": {
+      "seconds": 32.613,
+      "test_cases": 164
+    },
+    "backend/tests/integration/test_internal_customer_categories.py": {
+      "seconds": 17.673,
+      "test_cases": 88
+    },
+    "backend/tests/integration/test_internal_features_workflows.py": {
+      "seconds": 5.597,
+      "test_cases": 9
+    },
+    "backend/tests/integration/test_internal_inventory_adjustments.py": {
+      "seconds": 27.846,
+      "test_cases": 76
+    },
+    "backend/tests/integration/test_internal_inventory_bootstrap.py": {
+      "seconds": 7.289,
+      "test_cases": 22
+    },
+    "backend/tests/integration/test_internal_inventory_counts.py": {
+      "seconds": 24.243,
+      "test_cases": 61
+    },
+    "backend/tests/integration/test_internal_inventory_ledger.py": {
+      "seconds": 12.814,
+      "test_cases": 56
+    },
+    "backend/tests/integration/test_internal_inventory_movements.py": {
+      "seconds": 12.509,
+      "test_cases": 44
+    },
+    "backend/tests/integration/test_internal_inventory_order_races.py": {
+      "seconds": 11.109,
+      "test_cases": 32
+    },
+    "backend/tests/integration/test_internal_inventory_reads.py": {
+      "seconds": 6.785,
+      "test_cases": 10
+    },
+    "backend/tests/integration/test_internal_locations.py": {
+      "seconds": 9.011,
+      "test_cases": 44
+    },
+    "backend/tests/integration/test_internal_order_activity.py": {
+      "seconds": 6.204,
+      "test_cases": 31
+    },
+    "backend/tests/integration/test_internal_physical_returns.py": {
+      "seconds": 41.098,
+      "test_cases": 146
+    },
+    "backend/tests/integration/test_internal_stock_projection.py": {
+      "seconds": 3.116,
+      "test_cases": 7
+    },
+    "backend/tests/integration/test_internal_task_authorization.py": {
+      "seconds": 3.535,
+      "test_cases": 14
+    },
+    "backend/tests/integration/test_internal_task_context_schema.py": {
+      "seconds": 0.773,
+      "test_cases": 4
+    },
+    "backend/tests/integration/test_internal_task_context_security.py": {
+      "seconds": 2.011,
+      "test_cases": 8
+    },
+    "backend/tests/integration/test_internal_task_schema.py": {
+      "seconds": 0.727,
+      "test_cases": 4
+    },
+    "backend/tests/integration/test_internal_task_states.py": {
+      "seconds": 2.281,
+      "test_cases": 9
+    },
+    "backend/tests/integration/test_inventory_operator_enable.py": {
+      "seconds": 0.437,
+      "test_cases": 2
+    },
+    "backend/tests/integration/test_notification_realtime.py": {
+      "seconds": 0.241,
+      "test_cases": 1
+    },
+    "backend/tests/integration/test_notification_recipient_ownership.py": {
+      "seconds": 2.527,
+      "test_cases": 12
+    },
+    "backend/tests/integration/test_order_webhook.py": {
+      "seconds": 3.232,
+      "test_cases": 15
+    },
+    "backend/tests/integration/test_postgres_flows.py": {
+      "seconds": 8.15,
+      "test_cases": 27
+    },
+    "backend/tests/integration/test_product_price_unit_migration.py": {
+      "seconds": 0.724,
+      "test_cases": 3
+    },
+    "backend/tests/integration/test_promotion_attribution.py": {
+      "seconds": 48.551,
+      "test_cases": 56
+    },
+    "backend/tests/integration/test_promotion_migration.py": {
+      "seconds": 0.225,
+      "test_cases": 1
+    },
+    "backend/tests/integration/test_promotions.py": {
+      "seconds": 2.606,
+      "test_cases": 2
+    },
+    "backend/tests/integration/test_sales_adjustments.py": {
+      "seconds": 1.313,
+      "test_cases": 6
+    },
+    "backend/tests/integration/test_sales_attribution.py": {
+      "seconds": 1.574,
+      "test_cases": 6
+    },
+    "backend/tests/integration/test_sales_reporting.py": {
+      "seconds": 0.819,
+      "test_cases": 4
+    },
+    "backend/tests/integration/test_sales_security_review.py": {
+      "seconds": 39.949,
+      "test_cases": 118
+    },
+    "backend/tests/integration/test_sales_targets.py": {
+      "seconds": 1.314,
+      "test_cases": 6
+    },
+    "backend/tests/integration/test_scheduled_offer_checkout.py": {
+      "seconds": 2.076,
+      "test_cases": 5
+    },
+    "backend/tests/integration/test_search_wildcards.py": {
+      "seconds": 0.893,
+      "test_cases": 2
+    },
+    "backend/tests/integration/test_super_admin_postgres.py": {
+      "seconds": 5.85,
+      "test_cases": 26
+    },
+    "backend/tests/integration/test_system_logs.py": {
+      "seconds": 0.819,
+      "test_cases": 4
+    }
+  }
+}

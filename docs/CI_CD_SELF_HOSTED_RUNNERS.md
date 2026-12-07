@@ -106,19 +106,28 @@ workflows pass the mounted Bun cache explicitly as
 `/home/runner/.bun/install/cache`, so the cache cannot be bypassed by a
 runner-image default-path change.
 
-Playwright keeps every stateful desktop project at one worker. When a single
-browser engine is selected with the mobile viewport matrix included — and the
-suite is not `navigation` — each device project depends on its desktop project,
-then runs the viewport-only journeys with `fullyParallel` and two workers, and the
-global worker limit rises to two. Selecting multiple engines, or running the
-navigation suite, keeps the global limit at one so the stateful suites continue to
-share the test database serially.
+Playwright keeps every stateful desktop project at one worker. In the Release
+Gate, the desktop/PWA job selects only the desktop project; a separate
+responsive-only job selects the existing read-only viewport matrix and runs it
+with two workers without a desktop-project dependency. The normal all-project
+suite still runs each device project after desktop when one engine is selected
+and the suite is not `navigation`. Selecting multiple engines, or running the
+navigation suite, keeps the global worker limit at one so stateful journeys that
+share the test database remain serial.
 
 Developer workspaces use the root `bun.lock` and Bun's workspace install
 behavior. No job shares mutable `node_modules` directories across checkouts.
 The package-download volumes may be removed deliberately during runner
 maintenance when the host needs storage reclamation; they are disposable
 acceleration only and are not a source of build correctness.
+
+GitHub-hosted Release Gate jobs also cache only the pip download directory and
+Bun package download cache. Keys include the operating system, Python version,
+and dependency lock inputs; installs still use the repository's hash-checked
+Python locks and frozen Bun lockfile. These caches run only on trusted `main`
+Release Gate jobs; public PR jobs neither read nor write them. No source tree,
+virtual environment, `node_modules`, build output, secret, or test evidence is
+cached.
 
 ## CI workflow
 
@@ -195,10 +204,11 @@ bun run test:operational
 ```
 
 The source-controlled `Release Gate` workflow runs on pushes to `main` and
-manual dispatch. Its quality/build, coverage, and blocking Playwright E2E jobs
-are required. Coverage executes the backend and auth PostgreSQL cohorts once
-and validates the same-run exact-SHA JUnit and Cobertura evidence before
-archiving the reports. Docker-backed jobs use isolated Compose project names
+manual dispatch. Its quality/build, coverage, desktop/PWA E2E, and responsive
+E2E jobs are required. Coverage executes the backend PostgreSQL cohort once
+across four duration-weighted, isolated database shards and executes the auth
+PostgreSQL cohort once. It validates the same-run exact-SHA JUnit and Cobertura
+evidence before archiving the reports. Docker-backed jobs use isolated Compose project names
 on separate ephemeral GitHub-hosted runners, and every blocking check must
 succeed. Production CD still waits for the successful push-triggered workflow. Browser
 E2E is also the documented local pre-release check; the local command is
@@ -208,6 +218,9 @@ The coverage job runs backend integration coverage on its Compose service
 network and copies the measured coverage and JUnit reports back with `docker cp`;
 it does not depend on a host-published database port. The coverage job validates
 source SHA, checksums, passing tests, and measured coverage in the same workspace.
+The shard planner collects the current Pytest inventory, uses the pinned
+historical per-module duration profile, and compares every shard's passing JUnit
+case count to its same-run plan before evidence is accepted.
 Auth coverage uses
 `scripts/run-auth-coverage.sh` with its own disposable project and DB/migration
 services, and retrieves reports the same way. Report roots are validated and

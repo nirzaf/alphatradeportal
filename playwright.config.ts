@@ -8,12 +8,16 @@ const requestedBrowsers = (process.env.E2E_BROWSERS ?? "chromium")
 const forceViteDeps =
   process.env.E2E_FORCE_VITE_DEPS?.trim().toLowerCase() === "true" ? "--force" : "";
 const includeMobile = process.env.E2E_MOBILE?.trim().toLowerCase() !== "false";
+const responsiveOnly = process.env.E2E_RESPONSIVE_ONLY?.trim().toLowerCase() === "true";
 const suite = process.env.E2E_SUITE?.trim().toLowerCase() ?? "all";
 const parallelizeResponsiveProjects =
   suite !== "navigation" && includeMobile && requestedBrowsers.length === 1;
 const supportedSuites = new Set(["all", "blocking", "quarantine", "navigation"]);
 if (suite && !supportedSuites.has(suite)) {
   throw new Error(`Unsupported E2E_SUITE: ${suite}`);
+}
+if (responsiveOnly && !includeMobile) {
+  throw new Error("E2E_RESPONSIVE_ONLY requires E2E_MOBILE=true");
 }
 const stabilityMode = process.env.E2E_STABILITY?.trim().toLowerCase() ?? "";
 if (stabilityMode && stabilityMode !== "critical") {
@@ -110,15 +114,21 @@ const projects = requestedBrowsers.flatMap((name, browserIndex) => {
         name: `${name}-${profile.name}`,
         testMatch: projectTestMatch,
         ...(parallelizeResponsiveProjects
-          ? { dependencies: [name], fullyParallel: true, workers: 2 }
-          : {}),
+          ? {
+              ...(responsiveOnly ? {} : { dependencies: [name] }),
+              fullyParallel: true,
+              workers: 2,
+            }
+          : responsiveOnly
+            ? { fullyParallel: true, workers: 2 }
+            : {}),
         use: {
           ...browserUse,
           ...device,
         },
       };
     });
-  return [desktop, ...mobile];
+  return responsiveOnly ? mobile : [desktop, ...mobile];
 });
 
 export default defineConfig({

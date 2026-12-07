@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 import re
@@ -17,9 +18,13 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 import boto3
+from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
+
+MAX_HEAD_WORKERS = 8
 
 
 def key_from_url(value: str, bucket: str, public_url: str | None = None) -> str | None:
@@ -79,6 +84,58 @@ async def collect_references(session: AsyncSession) -> list[dict[str, str]]:
     return references
 
 
+def verify_object_references(
+    client,
+    references: list[dict[str, str]],
+    bucket: str,
+    public_url: str | None,
+    max_workers: int = MAX_HEAD_WORKERS,
+) -> tuple[int, list[dict[str, str]], list[dict[str, str]]]:
+    if not 1 <= max_workers <= MAX_HEAD_WORKERS:
+        raise ValueError(f"max_workers must be between 1 and {MAX_HEAD_WORKERS}")
+
+    seen: set[tuple[str, str]] = set()
+    objects: list[tuple[str, str, dict[str, str]]] = []
+    unresolved: list[dict[str, str]] = []
+    for reference in references:
+        reference_bucket = reference.get("bucket", bucket)
+        value = reference["value"]
+        key = (
+            value
+            if "://" not in value
+            else key_from_url(value, reference_bucket, public_url)
+        )
+        if not key:
+            unresolved.append(reference)
+            continue
+        identity = (reference_bucket, key)
+        if identity not in seen:
+            seen.add(identity)
+            objects.append((reference_bucket, key, reference))
+
+    def head_object(item: tuple[str, str, dict[str, str]]) -> dict[str, str] | None:
+        reference_bucket, key, reference = item
+        try:
+            client.head_object(Bucket=reference_bucket, Key=key)
+        except (BotoCoreError, ClientError) as exc:
+            code = getattr(exc, "response", {}).get("Error", {}).get("Code", "unknown")
+            return {**reference, "key": key, "error": str(code)}
+        return None
+
+    if len(objects) < 2 or max_workers == 1:
+        missing = [
+            result for item in objects if (result := head_object(item)) is not None
+        ]
+    else:
+        with ThreadPoolExecutor(max_workers=min(max_workers, len(objects))) as executor:
+            missing = [
+                result
+                for result in executor.map(head_object, objects)
+                if result is not None
+            ]
+    return len(seen), missing, unresolved
+
+
 async def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument(
@@ -94,6 +151,7 @@ async def main() -> int:
         endpoint_url=os.getenv("RUSTFS_ENDPOINT", "http://rustfs:9000"),
         aws_access_key_id=os.environ["RUSTFS_ACCESS_KEY"],
         aws_secret_access_key=os.environ["RUSTFS_SECRET_KEY"],
+        config=Config(max_pool_connections=MAX_HEAD_WORKERS),
     )
     engine = create_async_engine(database_url)
     try:
@@ -104,29 +162,12 @@ async def main() -> int:
     finally:
         await engine.dispose()
 
-    seen: set[str] = set()
-    missing: list[dict[str, str]] = []
-    unresolved: list[dict[str, str]] = []
-    for reference in references:
-        value = reference["value"]
-        reference_bucket = reference.get("bucket", bucket)
-        key = (
-            value
-            if "://" not in value
-            else key_from_url(value, reference_bucket, os.getenv("RUSTFS_PUBLIC_URL"))
-        )
-        if not key:
-            unresolved.append(reference)
-            continue
-        identity = f"{reference_bucket}/{key}"
-        if identity in seen:
-            continue
-        seen.add(identity)
-        try:
-            client.head_object(Bucket=reference_bucket, Key=key)
-        except (BotoCoreError, ClientError) as exc:
-            code = getattr(exc, "response", {}).get("Error", {}).get("Code", "unknown")
-            missing.append({**reference, "key": key, "error": str(code)})
+    object_count, missing, unresolved = verify_object_references(
+        client,
+        references,
+        bucket,
+        os.getenv("RUSTFS_PUBLIC_URL"),
+    )
 
     manifest_sha256 = os.getenv("MEDIA_MANIFEST_SHA256")
     if manifest_sha256 and not re.fullmatch(r"[0-9a-f]{64}", manifest_sha256):
@@ -135,7 +176,7 @@ async def main() -> int:
         "status": "success" if not missing and not unresolved else "failed",
         "completedAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         "databaseReferences": len(references),
-        "rustfsReferencedObjects": len(seen),
+        "rustfsReferencedObjects": object_count,
         "missing": missing,
         "unresolved": unresolved,
     }

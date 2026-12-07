@@ -1139,10 +1139,10 @@ def test_release_workflows_keep_all_blocking_gates_and_quarantine_separate():
     assert "pull_request:" not in fast_ci
     assert "  push:" not in fast_ci.split("jobs:", 1)[0]
     assert "pull_request:" not in release_gate
-    for job in ("quality:", "coverage:", "blocking-e2e:"):
+    for job in ("quality:", "coverage:", "blocking-e2e:", "blocking-e2e-responsive:"):
         assert job in release_gate
     assert "\n  integration:\n" not in release_gate
-    assert release_gate.count("continue-on-error: true") == 3
+    assert release_gate.count("continue-on-error: true") == 4
     for test_command in (
         "bun run test:coverage",
         "bun run test:e2e:blocking",
@@ -1153,9 +1153,14 @@ def test_release_workflows_keep_all_blocking_gates_and_quarantine_separate():
         if next_step >= 0:
             step_block = release_gate[command_start:next_step]
         assert "continue-on-error" not in step_block
-    assert release_gate.count("COMPOSE_PROJECT_NAME: alphatrade-ci-") == 2
+    assert release_gate.count("COMPOSE_PROJECT_NAME: alphatrade-ci-") == 3
     assert 'TEST_INTEGRATION_COVERAGE: "true"' in release_gate
-    assert release_gate.count("    runs-on: ubuntu-24.04") == 3
+    assert release_gate.count("    runs-on: ubuntu-24.04") == 4
+    responsive_job = release_gate.split("  blocking-e2e-responsive:\n", 1)[1]
+    assert 'E2E_RESPONSIVE_ONLY: "true"' in responsive_job
+    assert 'E2E_MOBILE: "true"' in responsive_job
+    assert 'E2E_RUN_PWA: "false"' in responsive_job
+    assert "Run blocking responsive browser gate" in responsive_job
     assert "--label com.alphatrade.ci.lock=true" not in release_gate
     assert 'scripts/cleanup-ci-run.sh "$COMPOSE_PROJECT_NAME"' in release_gate
     assert "Remove coverage database" in release_gate

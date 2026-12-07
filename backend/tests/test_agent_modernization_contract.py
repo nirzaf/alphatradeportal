@@ -52,7 +52,11 @@ def test_ci_diagnostic_artifacts_are_failure_only_and_integration_proof_is_requi
         assert "retention-days: 3" in workflow
 
     release_gate = read(".github/workflows/release-gate.yml")
-    for marker in ("Upload coverage artifacts", "Upload blocking artifacts"):
+    for marker in (
+        "Upload coverage artifacts",
+        "Upload blocking artifacts",
+        "Upload responsive browser artifacts",
+    ):
         section_start = release_gate.index(marker)
         next_step = release_gate.find("\n      - name:", section_start)
         section = release_gate[section_start : next_step if next_step >= 0 else None]
@@ -64,9 +68,14 @@ def test_ci_diagnostic_artifacts_are_failure_only_and_integration_proof_is_requi
     verification_start = release_gate.index("Verify exact-SHA PostgreSQL integration evidence")
     evidence_start = release_gate.index("Archive verified PostgreSQL integration evidence")
     verification_step = release_gate[verification_start:evidence_start]
-    assert "sha256sum backend-integration.xml backend-integration-junit.xml" in verification_step
+    assert "files=(backend-integration-shards.json)" in verification_step
     assert (
-        'scripts/verify-integration-evidence.py --directory "$evidence_dir" --expected-sha "$GITHUB_SHA"'
+        'files+=("backend-integration-${shard}.xml" "backend-integration-${shard}-junit.xml")'
+        in verification_step
+    )
+    assert 'sha256sum "${files[@]}" > SHA256SUMS' in verification_step
+    assert (
+        'scripts/verify-integration-evidence.py --directory "$evidence_dir" --expected-sha "$GITHUB_SHA" --expected-shards 4'
         in verification_step
     )
     assert "continue-on-error" not in verification_step

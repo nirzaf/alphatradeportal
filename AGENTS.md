@@ -26,8 +26,14 @@ documented aggregate workflows.
 
 Pushing to `main` starts the exact-SHA Release Gate and deploys that commit to
 production only after all blocking jobs pass. `.github/workflows/release-gate.yml`
-runs its quality, coverage, and blocking E2E jobs on separate GitHub-hosted
-`ubuntu-24.04` runners. `.github/workflows/cd.yml` runs on a GitHub-hosted
+runs quality/build, coverage, desktop/PWA browser, and responsive browser jobs
+on separate GitHub-hosted `ubuntu-24.04` runners. Backend PostgreSQL coverage
+uses four duration-weighted whole-module shards on isolated databases cloned
+from one migrated test database; every shard contributes to the same source and
+changed-line coverage checks. The responsive-only job exercises the existing
+read-only viewport matrix; stateful desktop journeys remain serial. Release
+Gate pip/Bun download caches are lock- and runner-keyed and limited to trusted
+`main` runs. `.github/workflows/cd.yml` runs on a GitHub-hosted
 `ubuntu-24.04` runner inside the `Production` environment and calls
 `infra/github-runners/deploy-commit` against the VPS using environment-scoped
 SSH key and reviewed `known_hosts` secrets. The fast CI workflow
@@ -39,7 +45,7 @@ Release Gate and Production CD dispatches are restricted to `main`.
 The fast CI jobs are `Repository checks` (documentation/API contract checks,
 unit/typecheck suites, builds, and Compose validation) and `Navigation
 regression gate` (`bun run test:e2e:navigation`). Release Gate runs
-coverage, PostgreSQL integration, and blocking Playwright E2E; operational
+coverage, PostgreSQL integration, and both blocking Playwright jobs; operational
 restore remains manual and warn-only. `navigation-stability.yml` and
 `quarantine.yml` are scheduled, non-blocking signals. `bun run test:ci` remains
 required before pushing a release.

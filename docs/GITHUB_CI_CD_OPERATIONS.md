@@ -100,7 +100,7 @@ separately authorized production incident-evidence collector.
 | Workflow file                                                               | `name:`                        | Trigger                                                                            | Runner                                                          | Release role                                                                  |
 | --------------------------------------------------------------------------- | ------------------------------ | ---------------------------------------------------------------------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------- |
 | [`ci.yml`](../.github/workflows/ci.yml)                                     | `CI`                           | `pull_request_target` → `main`; `workflow_dispatch`                                | `ubuntu-latest` (read-only source staging; tokenless test jobs) | Fast PR gate: `Repository checks` then `Navigation regression gate`           |
-| [`release-gate.yml`](../.github/workflows/release-gate.yml)                 | `Release Gate`                 | `push` → `main`; `workflow_dispatch` on `main` only                                | Three isolated `ubuntu-24.04` runners                           | Blocking quality, coverage, integration-evidence, and blocking-e2e jobs       |
+| [`release-gate.yml`](../.github/workflows/release-gate.yml)                 | `Release Gate`                 | `push` → `main`; `workflow_dispatch` on `main` only                                | Four isolated `ubuntu-24.04` runners                            | Blocking quality, coverage, desktop/PWA E2E, and responsive E2E jobs          |
 | [`cd.yml`](../.github/workflows/cd.yml)                                     | `Production CD`                | `workflow_run` on `Release Gate`; `workflow_dispatch` with `release_sha` on `main` | `ubuntu-24.04` in `Production`                                  | Exact-SHA staged production deployment                                        |
 | [`quarantine.yml`](../.github/workflows/quarantine.yml)                     | `Quarantine E2E`               | `schedule` 02:17 UTC; `workflow_dispatch` on `main` only                           | `alphatrade-ci`                                                 | Warn-only quarantined Playwright; cannot authorize deployment                 |
 | [`navigation-stability.yml`](../.github/workflows/navigation-stability.yml) | `Navigation Stability`         | `schedule` 02:17 UTC; `workflow_dispatch` on `main` only                           | `alphatrade-ci`                                                 | Cross-browser navigation stability signal; cannot authorize deployment        |
@@ -136,15 +136,31 @@ Pull-request CI never deploys. The runner trust boundary is documented separatel
 The coverage job runs the complete backend and auth PostgreSQL integration
 cohorts while collecting coverage. Backend tests run on the Compose service
 network and retrieve measured coverage and JUnit reports with `docker cp`,
-avoiding dependence on host-published database ports. The coverage job validates
-the same-run source SHA, checksums, passing test report, and measured coverage
-before the Release Gate can succeed. Auth coverage uses
+avoiding dependence on host-published database ports. The integration launcher
+migrates one disposable database, collects the exact current test inventory,
+and assigns whole test modules to four duration-weighted shards. Each shard
+uses an isolated database cloned from that migrated template; all measured
+coverage reports contribute to source verification and the unchanged 80%
+changed-line gate. A same-run plan and checksums bind every passing JUnit and
+Cobertura report to the candidate SHA and verify that all collected cases ran.
+Auth coverage remains a separate, complete PostgreSQL cohort. Auth coverage uses
 `scripts/run-auth-coverage.sh` with its own disposable project and existing
 DB/migration services, then validates reports for host source/diff checks. The
 80% changed-line policy and package floors remain unchanged; local `test:auth`
-still has optional-PG behavior. Production topology is unchanged. See
+still has optional-PG behavior. Production topology is unchanged. The Release
+Gate's pip and Bun caches retain downloaded packages only; their keys include
+the operating system, runtime, and dependency lock inputs, and they are used
+only by trusted `main` Release Gate runs. Public PR jobs do not read or write
+these caches. See
 [Test automation](./TEST_AUTOMATION_STATUS.md#coverage-policy) for the execution
 and evidence boundary.
+
+Blocking Playwright is split across two isolated runners. The desktop job retains
+all stateful journeys at one worker and runs the PWA suite. The responsive job
+contains only the existing read-only `mobile-responsive.spec.ts` projects and
+runs those viewport checks in parallel. The baseline project/test inventory
+must equal the union of both job inventories; do not shard stateful desktop
+journeys without proving their data isolation and idempotency.
 
 The release gate is mandatory before pushing a production candidate:
 
@@ -185,9 +201,10 @@ The fast workflow runs both jobs on GitHub-hosted runners:
   on Chromium with `failOnFlakyTests`, so a pass on retry still fails.
 
 Coverage, PostgreSQL integration, and blocking E2E run in the separate Release
-Gate workflow on pushes to `main`. The backend and auth PostgreSQL tests execute
-once inside coverage, which also verifies the same-run, exact-SHA evidence.
-Quality/build, coverage with integration evidence, and E2E must all succeed
+Gate workflow on pushes to `main`. The backend integration cohort is collected
+once and run across four isolated database shards inside coverage; the auth
+PostgreSQL tests execute once. Coverage also verifies all same-run, exact-SHA
+evidence. Quality/build, coverage with integration evidence, and both E2E jobs must all succeed
 before the workflow can trigger CD. Quarantine E2E runs
 from `quarantine.yml` on a schedule or manual dispatch
 and is warn-only. Cross-browser navigation stability runs from
@@ -203,13 +220,15 @@ formatter installation.
 
 ## Release Gate parallelism
 
-The blocking Release Gate contains three mandatory jobs.
+The blocking Release Gate contains four mandatory jobs.
 
 - `quality` runs `bun run check:phase` and `bun run build`. The quality ratchet
   runs ESLint and Pyright once, checks their exits, and enforces warning ceilings.
-- `coverage` enforces package and changed-line coverage floors, runs the backend
-  and auth PostgreSQL cohorts, and validates the same-run, exact-SHA reports.
-- `blocking-e2e` runs the non-quarantined Playwright suite.
+- `coverage` enforces package and changed-line coverage floors, runs four
+  duration-weighted backend PostgreSQL shards and the auth PostgreSQL cohort,
+  and validates the same-run, exact-SHA reports.
+- `blocking-e2e` runs the desktop/stateful Playwright project and PWA suite.
+- `blocking-e2e-responsive` runs the read-only mobile viewport project matrix.
 
 The integration tests used to run twice: once with coverage and again in the
 standalone integration job. In [run 42509931596](https://github.com/nirzaf/alphatradeportal/actions/runs/42509931596),

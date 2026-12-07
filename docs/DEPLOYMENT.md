@@ -559,6 +559,13 @@ remain available but are explicitly tagged `routine_backup`; they cannot be
 used where a release-bound point is required. Timers that were active are
 restored on every exit path.
 
+The database media-reference verifier deduplicates bucket/key pairs and issues
+up to eight concurrent read-only object `HEAD` checks through one Boto3 client.
+It retains original reference ordering in its missing-object report and keeps
+the existing unresolved/missing-object failure gate; it does not download or
+modify media. This only shortens reference verification and does not alter
+Recovery Point ordering or acceptance.
+
 A release-bound point is accepted only when it is schema version 2, reports
 `evidenceScope: release_checkpoint`, has `status: verified`, its
 `recoveryPointId` matches `RP-YYYYMMDD-HHMMSS`, its

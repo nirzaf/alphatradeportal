@@ -52,7 +52,7 @@ assert.doesNotMatch(ciWorkflow, /runs-on: \[self-hosted/);
 const mainDispatchGuard =
   "if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'";
 for (const [workflowName, jobs] of [
-  ["release-gate.yml", 3],
+  ["release-gate.yml", 4],
   ["quarantine.yml", 1],
   ["navigation-stability.yml", 1],
 ]) {
@@ -65,7 +65,7 @@ for (const [workflowName, jobs] of [
 }
 
 const releaseGate = readWorkflow("release-gate.yml");
-for (const jobName of ["quality", "coverage", "blocking-e2e"]) {
+for (const jobName of ["quality", "coverage", "blocking-e2e", "blocking-e2e-responsive"]) {
   const job = jobBlock(releaseGate, jobName);
   assert.match(job, /runs-on: ubuntu-24\.04/);
   assert.match(job, /uses: actions\/checkout@[0-9a-f]{40}/);
@@ -73,7 +73,7 @@ for (const jobName of ["quality", "coverage", "blocking-e2e"]) {
   assert.match(job, /test "\$\(git rev-parse HEAD\)" = "\$\{GITHUB_SHA\}"/);
   assert.doesNotMatch(job, /self-hosted|x-access-token:.*github\.token|secrets\./);
 }
-assert.equal(count(releaseGate, "runs-on: ubuntu-24.04"), 3);
+assert.equal(count(releaseGate, "runs-on: ubuntu-24.04"), 4);
 
 const cdWorkflow = readWorkflow("cd.yml");
 assert.match(

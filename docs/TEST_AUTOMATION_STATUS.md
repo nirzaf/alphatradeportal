@@ -5,6 +5,46 @@ record is the [October 2026 verification log](./testing/VERIFICATION_LOG_2026-10
 where checkpoints are repeated here, their scope and dates remain unchanged. They
 do not establish the status of the current candidate or production release.
 
+## CI performance candidate local measurements — 2026-12-07
+
+These are pre-push local measurements based on `main` at
+`1a7bcb72d3df625d40fafd505b59b021e7fe7274`. This section records local
+qualification only; hosted exact-SHA Release Gate and Production CD results are
+recorded in GitHub Actions for the released commit. The previous hosted Release Gate `47840722202` took
+about 14m35s overall: coverage about 14m33s, blocking E2E about 10m08s, and
+quality/build about 3m25s. Its integration report contained 1,616 cases with
+592.70s cumulative case duration. Queue delay was negligible. Production CD run
+`47843660901` took about 11m12s. These runs are the historical baseline, not
+verification of this worktree.
+
+On the same OrbStack host and local checkout, the full 1,616-case PostgreSQL
+integration coverage runner took 330.18s with one shard and 143.70s with four
+shards, including runner setup. Both runs passed all 1,616 cases. This is a
+56.5% reduction for the local integration stage; it does not establish the same
+wall-time improvement on GitHub-hosted runners or on the whole release path.
+The host's Docker image cache was available, so a cold-cache comparison was not
+measured.
+
+The responsive browser slice now has its own mandatory workflow job. Playwright
+selection was checked as an exact partition: 120 desktop/stateful plus 108
+responsive test-project entries equals the prior 228 entries, with no missing,
+duplicate or unexpected cases. The isolated responsive run passed 108/108 in
+1m12s. The complete local `bun run test:ci` passed with EXIT 0 in 790.55s using
+the repository hash-locked Python requirements. Its backend unit cohort passed
+2,951 cases, all four PostgreSQL shards passed (132/377/544/563 cases), all 18
+PWA scenarios passed, and Playwright passed 227 cases with one existing skip
+and zero retries. The final `bun run check:phase` also passed after the workflow
+contract updates. These local results do not replace hosted Release Gate or CD
+qualification.
+
+Release Gate dependency caches contain only package downloads and remain scoped
+to trusted `main` runs; cache hits, cold/warm hosted timings and billing impact
+are unmeasured until an authorized hosted candidate run. The bounded media
+reference HEAD checks have focused concurrency tests, but no production-sized
+object-store latency benchmark. The >50% target is demonstrated only for the
+local integration stage, not for total commit-to-production duration. No push,
+deployment or production mutation occurred.
+
 Local catalog/inventory checkpoint (2026-10-30, T015): 351 selected migrated
 PostgreSQL cases and all 1,840 backend non-integration tests passed. The cohort
 includes 57 catalog-boundary cases for canonical/compatibility stock fencing,

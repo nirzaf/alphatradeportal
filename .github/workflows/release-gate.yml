@@ -36,10 +36,22 @@ jobs:
       - name: Set up repository runtime
         uses: ./.github/actions/setup-repository-runtime
       - name: Verify runner toolchains
+        id: runner_versions
         run: |
           python --version
           node --version
           bun --version
+          printf 'python_version=%s\n' "$(python -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')" >> "$GITHUB_OUTPUT"
+      - name: Restore Python dependency cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /home/runner/.cache/pip
+          key: alphatrade-release-pip-${{ runner.os }}-${{ steps.runner_versions.outputs.python_version }}-${{ hashFiles('backend/requirements.txt', 'backend/requirements-test.txt') }}
+      - name: Restore Bun package cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /home/runner/.bun/install/cache
+          key: alphatrade-release-bun-${{ runner.os }}-${{ hashFiles('.nvmrc', 'package.json', 'bun.lock') }}
       - name: Create isolated Python environment
         run: |
           python -m venv .runner-cache/release-venv
@@ -81,10 +93,22 @@ jobs:
       - name: Set up repository runtime
         uses: ./.github/actions/setup-repository-runtime
       - name: Verify runner toolchains
+        id: runner_versions
         run: |
           python --version
           node --version
           bun --version
+          printf 'python_version=%s\n' "$(python -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')" >> "$GITHUB_OUTPUT"
+      - name: Restore Python dependency cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /home/runner/.cache/pip
+          key: alphatrade-release-pip-${{ runner.os }}-${{ steps.runner_versions.outputs.python_version }}-${{ hashFiles('backend/requirements.txt', 'backend/requirements-test.txt') }}
+      - name: Restore Bun package cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /home/runner/.bun/install/cache
+          key: alphatrade-release-bun-${{ runner.os }}-${{ hashFiles('.nvmrc', 'package.json', 'bun.lock') }}
       - name: Create isolated Python environment
         run: |
           python -m venv .runner-cache/release-coverage-venv
@@ -96,15 +120,21 @@ jobs:
       - name: Run coverage and changed-line gate
         env:
           TEST_INTEGRATION_COVERAGE: "true"
+          INTEGRATION_COVERAGE_SHARDS: "4"
         run: bun run test:coverage
       - name: Verify exact-SHA PostgreSQL integration evidence
         run: |
           evidence_dir=test-artifacts/coverage
-          test -s "$evidence_dir/backend-integration.xml"
-          test -s "$evidence_dir/backend-integration-junit.xml"
+          files=(backend-integration-shards.json)
+          for shard in 1 2 3 4; do
+            files+=("backend-integration-${shard}.xml" "backend-integration-${shard}-junit.xml")
+            test -s "$evidence_dir/backend-integration-${shard}.xml"
+            test -s "$evidence_dir/backend-integration-${shard}-junit.xml"
+          done
+          test -s "$evidence_dir/backend-integration-shards.json"
           printf '%s\n' "$GITHUB_SHA" > "$evidence_dir/source-sha.txt"
-          (cd "$evidence_dir" && sha256sum backend-integration.xml backend-integration-junit.xml > SHA256SUMS)
-          python3 scripts/verify-integration-evidence.py --directory "$evidence_dir" --expected-sha "$GITHUB_SHA"
+          (cd "$evidence_dir" && sha256sum "${files[@]}" > SHA256SUMS)
+          python3 scripts/verify-integration-evidence.py --directory "$evidence_dir" --expected-sha "$GITHUB_SHA" --expected-shards 4
       - name: Archive verified PostgreSQL integration evidence
         if: success()
         continue-on-error: true
@@ -112,8 +142,8 @@ jobs:
         with:
           name: release-integration-evidence-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
           path: |
-            test-artifacts/coverage/backend-integration.xml
-            test-artifacts/coverage/backend-integration-junit.xml
+            test-artifacts/coverage/backend-integration-*.xml
+            test-artifacts/coverage/backend-integration-shards.json
             test-artifacts/coverage/source-sha.txt
             test-artifacts/coverage/SHA256SUMS
           if-no-files-found: error
@@ -145,6 +175,9 @@ jobs:
     timeout-minutes: 60
     env:
       COMPOSE_PROJECT_NAME: alphatrade-ci-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
+      E2E_MOBILE: "false"
+      E2E_RESPONSIVE_ONLY: "false"
+      E2E_RUN_PWA: "true"
     steps:
       - name: Checkout exact source commit
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -169,6 +202,64 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: release-e2e-${{ github.sha }}
+          if-no-files-found: ignore
+          retention-days: 3
+          path: |
+            playwright-report/
+            test-results/
+            test-artifacts/
+      - name: Remove workspace state
+        if: always()
+        run: |
+          if [ -x scripts/cleanup-ci-run.sh ]; then
+            scripts/cleanup-ci-run.sh "$COMPOSE_PROJECT_NAME"
+          fi
+          rm -f .env .env.ci .env.test || true
+          if [ -d .git ]; then
+            for generated_path in .test-artifacts test-artifacts; do
+              if [ -e "$generated_path" ]; then
+                sudo chown -R "$(id -u):$(id -g)" "$generated_path"
+              fi
+            done
+            git clean -ffdx
+          fi
+
+  blocking-e2e-responsive:
+    name: Blocking responsive browser gate
+    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      COMPOSE_PROJECT_NAME: alphatrade-ci-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
+      E2E_MOBILE: "true"
+      E2E_RESPONSIVE_ONLY: "true"
+      E2E_RUN_PWA: "false"
+    steps:
+      - name: Checkout exact source commit
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Verify exact source commit
+        run: |
+          test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
+      - name: Set up repository runtime
+        uses: ./.github/actions/setup-repository-runtime
+      - name: Verify runner Docker toolchain
+        run: |
+          node --version
+          docker compose version
+      - name: Run blocking responsive browser gate
+        env:
+          E2E_SUITE: blocking
+        run: bun run test:e2e:blocking
+      - name: Upload responsive browser artifacts
+        if: failure()
+        continue-on-error: true
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: release-e2e-responsive-${{ github.sha }}
           if-no-files-found: ignore
           retention-days: 3
           path: |
