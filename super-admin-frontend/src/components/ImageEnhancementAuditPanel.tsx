@@ -403,7 +403,10 @@ export default function ImageEnhancementAuditPanel() {
                   </p>
                 )}
                 {item.attemptDiagnostics.length > 0 && (
-                  <details className="mt-3 rounded-lg border border-border bg-surface-subtle px-3 py-2">
+                  <details
+                    open={Boolean(item.lastError && item.attemptDiagnostics.length > 0)}
+                    className="mt-3 rounded-lg border border-border bg-surface-subtle px-3 py-2"
+                  >
                     <summary className="cursor-pointer py-1 text-xs font-bold text-ink">
                       Recent attempt diagnostics ({item.attemptDiagnostics.length})
                     </summary>

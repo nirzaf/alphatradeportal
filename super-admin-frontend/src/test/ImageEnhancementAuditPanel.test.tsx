@@ -123,6 +123,24 @@ describe("ImageEnhancementAuditPanel", () => {
     ).toBeTruthy();
   });
 
+  it("opens retained provider diagnostics by default for a failed image", async () => {
+    imageEnhancementAudit.mockResolvedValueOnce(
+      auditPage([{ ...auditItem, status: "failed", lastError: "MAI_REQUEST_REJECTED" }]),
+    );
+    render(
+      <BrowserRouter>
+        <QueryProvider>
+          <ImageEnhancementAuditPanel />
+        </QueryProvider>
+      </BrowserRouter>,
+    );
+
+    const summary = await screen.findByText("Recent attempt diagnostics (1)");
+    expect(summary.closest("details")).toHaveProperty("open", true);
+    expect(screen.getByText("400", { exact: true })).toBeTruthy();
+    expect(screen.getByText("InvalidImage", { exact: true })).toBeTruthy();
+  });
+
   it("shows an authorized empty result only after a successful read", async () => {
     imageEnhancementAudit.mockResolvedValueOnce(auditPage([]));
     render(
