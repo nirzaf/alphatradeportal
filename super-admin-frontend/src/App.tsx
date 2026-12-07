@@ -621,7 +621,11 @@ function EmailOtpGate({ onVerified }: { onVerified: () => void }) {
     } catch (cause) {
       const feedback = otpFeedback(cause, "send", true);
       setCooldown(feedback.retryAfterSeconds ?? 0);
-      setError(t(feedback.key));
+      const feedbackKey =
+        feedback.key === "otpDeliveryUnavailable"
+          ? "superAdminOtpDeliveryUnavailable"
+          : feedback.key;
+      setError(t(feedbackKey));
       if (feedback.key === "authOtpSessionExpired") void logout();
     } finally {
       setWorking(false);

@@ -1865,6 +1865,8 @@ export const si = {
   openSuperAdminPortal: "Super Admin පෝර්ටලය විවෘත කරන්න",
   superAdminVerification: "Super Admin සත්‍යාපනය",
   superAdminVerificationDesc: "ආරක්ෂක කේතය ස්වයංක්‍රීයව යවනු ලැබේ.",
+  superAdminOtpDeliveryUnavailable:
+    "Super Admin පිවිසුම් කේතය යැවීමට නොහැකි විය. මෙම උත්සාහය සඳහා සක්‍රිය කේතයක් නැත. විද්‍යුත් තැපැල් යැවීම පරීක්ෂා කිරීමට ඔබගේ පද්ධති පරිපාලක අමතන්න.",
   sendVerificationCode: "සත්‍යාපන කේතය යවන්න",
   verifyAndContinue: "සත්‍යාපනය කර ඉදිරියට යන්න",
   secureVerification: "ආරක්ෂිත සත්‍යාපනය",

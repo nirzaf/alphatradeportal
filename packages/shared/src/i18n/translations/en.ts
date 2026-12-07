@@ -1963,6 +1963,8 @@ export const en = {
   openSuperAdminPortal: "Open Super Admin Portal",
   superAdminVerification: "Super Admin verification",
   superAdminVerificationDesc: "A security code will be sent automatically.",
+  superAdminOtpDeliveryUnavailable:
+    "We couldn't send the Super Admin sign-in code. No code is active for this attempt. Contact your system administrator to check email delivery.",
   sendVerificationCode: "Send verification code",
   verifyAndContinue: "Verify and continue",
   secureVerification: "SECURE VERIFICATION",

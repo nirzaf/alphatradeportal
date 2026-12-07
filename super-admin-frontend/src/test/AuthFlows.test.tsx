@@ -21,13 +21,15 @@ const mocks = vi.hoisted(() => ({
           ? "authOtpSessionExpired"
           : error.status === 429
             ? "otpRateLimited"
-            : operation === "verify" &&
-                ([403, 422].includes(error.status ?? 0) ||
-                  ["OTP_INVALID", "INVALID_OTP", "OTP_EXPIRED"].includes(error.code ?? ""))
-              ? "otpInvalid"
-              : operation === "send"
-                ? "otpSendFailed"
-                : "otpVerifyFailed",
+            : operation === "send" && error.code === "OTP_DELIVERY_UNAVAILABLE"
+              ? "otpDeliveryUnavailable"
+              : operation === "verify" &&
+                  ([403, 422].includes(error.status ?? 0) ||
+                    ["OTP_INVALID", "INVALID_OTP", "OTP_EXPIRED"].includes(error.code ?? ""))
+                ? "otpInvalid"
+                : operation === "send"
+                  ? "otpSendFailed"
+                  : "otpVerifyFailed",
       retryAfterSeconds: error.retryAfterSeconds ?? null,
     };
   },
@@ -97,7 +99,7 @@ describe("Super Admin authentication flows", () => {
     mocks.user = { email: "super@example.test", role: "super_admin" };
     mocks.elevated = false;
     mocks.requestOtp
-      .mockRejectedValueOnce(new Error("Mail unavailable"))
+      .mockRejectedValueOnce(new RequestError("Mail unavailable", 503, "OTP_DELIVERY_UNAVAILABLE"))
       .mockResolvedValueOnce({ expiresIn: 300, resendAfterSeconds: 60 });
     mocks.verifyOtp.mockRejectedValueOnce(new RequestError("Invalid code", 403));
     render(
@@ -109,7 +111,10 @@ describe("Super Admin authentication flows", () => {
     expect(screen.queryByText("su••••@example.test")).toBeNull();
     expect(screen.queryByText("super@example.test")).toBeNull();
     expect(screen.getByText("Encrypted, session-bound verification")).toBeTruthy();
-    expect((await screen.findByRole("alert")).textContent).toContain("couldn't send the code");
+    const deliveryError = await screen.findByRole("alert");
+    expect(deliveryError.textContent).toContain("Super Admin sign-in code");
+    expect(deliveryError.textContent).toContain("No code is active for this attempt");
+    expect(deliveryError.textContent).not.toContain("No new account was kept");
     const retry = screen.getByRole("button", { name: "Try again" });
     expect((retry as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(retry);

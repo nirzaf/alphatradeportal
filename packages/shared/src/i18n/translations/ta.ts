@@ -1977,6 +1977,8 @@ export const ta = {
   openSuperAdminPortal: "Super Admin Portal-ஐத் திறக்கவும்",
   superAdminVerification: "Super Admin சரிபார்ப்பு",
   superAdminVerificationDesc: "பாதுகாப்புக் குறியீடு தானாக அனுப்பப்படும்.",
+  superAdminOtpDeliveryUnavailable:
+    "Super Admin உள்நுழைவுக் குறியீட்டை அனுப்ப முடியவில்லை. இந்த முயற்சிக்கான செயலில் உள்ள குறியீடு இல்லை. மின்னஞ்சல் விநியோகத்தைச் சரிபார்க்க உங்கள் கணினி நிர்வாகியைத் தொடர்புகொள்ளவும்.",
   sendVerificationCode: "சரிபார்ப்புக் குறியீட்டை அனுப்பு",
   verifyAndContinue: "சரிபார்த்துத் தொடரவும்",
   secureVerification: "பாதுகாப்பான சரிபார்ப்பு",
