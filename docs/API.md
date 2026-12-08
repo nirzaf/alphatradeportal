@@ -183,6 +183,15 @@ session verification plus success audit atomically. Verification also checks
 the current active portal role and session. Wrong-code attempts are counted on
 the purpose-matched challenge, and a consumed challenge cannot be reused.
 
+The Super Admin MCP server is exposed by auth-service at `/api/auth/mcp`. A
+Super Admin manages personal, session-bound MCP credentials at
+`/api/auth/mcp-access`; creation and revocation require fresh email step-up and
+typed confirmation. These Hono routes are not part of FastAPI OpenAPI. They do
+not create a new authorization path: each MCP tool calls a fixed existing
+`/api/v1` operation using the issuing Super Admin's short-lived session token.
+See [Super Admin MCP](./SUPER_ADMIN_MCP.md) for credential setup, tool coverage,
+transport configuration, and security behavior.
+
 `POST /api/v1/onboarding/profile` may attach an existing legacy Buyer profile
 only when the auth identity has a verified real email matching an unlinked
 Buyer profile. Unverified email, another role, or an already-linked profile

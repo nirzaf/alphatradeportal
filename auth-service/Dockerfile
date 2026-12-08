@@ -6,6 +6,7 @@ COPY --from=bun-runtime /usr/local/bin/bun /usr/local/bin/bun
 RUN apk add --no-cache libstdc++ \
     && ln -s /usr/local/bin/bun /usr/local/bin/bunx
 COPY package.json bun.lock bunfig.toml ./
+COPY docs/openapi.json docs/openapi.json
 COPY auth-service/package.json auth-service/package.json
 COPY buyers-frontend/package.json buyers-frontend/package.json
 COPY admin-frontend/package.json admin-frontend/package.json
@@ -33,6 +34,7 @@ COPY --from=bun-runtime /usr/local/bin/bun /usr/local/bin/bun
 RUN apk add --no-cache libstdc++ \
     && ln -s /usr/local/bin/bun /usr/local/bin/bunx
 COPY package.json bun.lock bunfig.toml ./
+COPY docs/openapi.json docs/openapi.json
 COPY auth-service/package.json auth-service/package.json
 COPY buyers-frontend/package.json buyers-frontend/package.json
 COPY admin-frontend/package.json admin-frontend/package.json

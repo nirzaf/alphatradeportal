@@ -41,6 +41,8 @@ import {
   type AuthDatabase as SessionDatabase,
 } from "./session-management.js";
 import { createSupportSessionRoutes } from "./support-sessions.js";
+import { createMcpAccessRoutes } from "./mcp/access-routes.js";
+import { createMcpRoute } from "./mcp/route.js";
 
 type CorrelationContext = {
   requestId: string;
@@ -684,7 +686,7 @@ export function createAuthApp({
 
   app.use("/api/auth/*", async (c, next) => {
     const bearer = c.req.header("authorization");
-    if (bearer && c.req.path !== "/api/auth/support/end") {
+    if (bearer && c.req.path !== "/api/auth/support/end" && c.req.path !== "/api/auth/mcp") {
       const verified = await auth.api
         .verifyJWT({
           body: { token: bearer.replace(/^Bearer /i, "") },
@@ -803,6 +805,25 @@ export function createAuthApp({
     }
   });
   app.route("/api/auth/support", createSupportSessionRoutes({ auth, database, ...config }));
+  app.route(
+    "/api/auth/mcp-access",
+    createMcpAccessRoutes({
+      auth,
+      database,
+      superAdminBaseUrl: config.superAdminBaseUrl,
+      mcpEndpointUrl: new URL("/api/auth/mcp", config.baseUrl).toString(),
+    }),
+  );
+  app.all(
+    "/api/auth/mcp",
+    createMcpRoute({
+      auth,
+      database,
+      baseUrl: config.baseUrl,
+      trustedOrigins: config.trustedOrigins,
+      backendBaseUrl: process.env.MCP_BACKEND_URL?.trim() || config.baseUrl,
+    }),
+  );
 
   app.post("/api/auth/buyer/register", async (c) => {
     const body = (await c.req.json().catch(() => null)) as {

@@ -106,6 +106,7 @@ const loadCommunicationUsagePanel = () => import("@/components/CommunicationUsag
 const loadMailTransactionsPanel = () => import("@/components/MailTransactionsPanel");
 const loadRecoveryPanel = () => import("@/components/RecoveryPanel");
 const loadFeedbackPanel = () => import("@/components/FeedbackPanel");
+const loadMcpAccessPanel = () => import("@/components/McpAccessPanel");
 const loadCockpitOverview = () => import("@/components/cockpit/CockpitOverview");
 const DatabasePanel = lazy(loadDatabasePanel);
 const LogsPanel = lazy(loadLogsPanel);
@@ -115,6 +116,7 @@ const CommunicationUsagePanel = lazy(loadCommunicationUsagePanel);
 const MailTransactionsPanel = lazy(loadMailTransactionsPanel);
 const RecoveryPanel = lazy(loadRecoveryPanel);
 const FeedbackPanel = lazy(loadFeedbackPanel);
+const McpAccessPanel = lazy(loadMcpAccessPanel);
 const CockpitOverview = lazy(loadCockpitOverview);
 
 const loadAccessRolesSection = () => import("@/components/access/AccessRolesSection");
@@ -134,7 +136,8 @@ type Section =
   | "enhancement"
   | "communications"
   | "recovery"
-  | "feedback";
+  | "feedback"
+  | "mcp-access";
 type SuperAdminQueryUpdate = string | number | undefined;
 const sectionPreload: Partial<Record<Section, () => Promise<unknown>>> = {
   "access-roles": loadAccessRolesSection,
@@ -149,6 +152,7 @@ const sectionPreload: Partial<Record<Section, () => Promise<unknown>>> = {
   },
   recovery: loadRecoveryPanel,
   feedback: loadFeedbackPanel,
+  "mcp-access": loadMcpAccessPanel,
 };
 const sections: Section[] = [
   "overview",
@@ -165,6 +169,7 @@ const sections: Section[] = [
   "communications",
   "recovery",
   "feedback",
+  "mcp-access",
 ];
 const isSection = (value: string | null): value is Section => sections.includes(value as Section);
 const editableSettingKeys = new Set([
@@ -1348,6 +1353,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
     ["users", Users, t("allUsers")],
     ["access-roles", ShieldCheck, "Access roles"],
     ["account-security", LockKeyhole, "My account security"],
+    ["mcp-access", KeyRound, "MCP access"],
     ["orders", ShoppingCart, t("orders")],
     ["database", Database, t("databaseOperations")],
     ["logs", ScrollText, t("liveLogs")],
@@ -1550,6 +1556,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
               <AccessRolesSection onDirtyChange={updateSecurityDirty} />
             )}
             {section === "account-security" && <AccountSecurityPanel />}
+            {section === "mcp-access" && <McpAccessPanel onStepUpRequired={onStepUpRequired} />}
             {section === "users" && (
               <>
                 <section className="overflow-hidden rounded-xl border border-border bg-white shadow-sm">

@@ -44,6 +44,7 @@ services:
       AUTH_DATABASE_QUERY_TIMEOUT_MS: ${AUTH_DATABASE_QUERY_TIMEOUT_MS:-30000}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-local-only-change-me}
       AUTH_BASE_URL: ${AUTH_BASE_URL:-http://localhost:8080}
+      MCP_BACKEND_URL: ${MCP_BACKEND_URL:-http://app:8000}
       BUYER_BASE_URL: ${BUYER_BASE_URL:-http://localhost:5173}
       ADMIN_BASE_URL: ${ADMIN_BASE_URL:-http://localhost:5174}
       SUPER_ADMIN_BASE_URL: ${SUPER_ADMIN_BASE_URL:-http://localhost:5175}
