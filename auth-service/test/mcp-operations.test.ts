@@ -430,7 +430,7 @@ test("MCP write confirmation is enforced before upstream dispatch and a 408 rema
   assert.equal(dispatches, 0);
   const uncertain = (await handler({
     confirm_action: "CONFIRM alphatrade_start_backup_operation",
-    idempotency_key: "6a46698c-6c50-4d6d-a0cc-e5ee2dc64b61",
+    idempotency_key: "12345678-1234-4234-8234-123456789001",
     path: { operation: "verify_backups" },
     body: { reason: "Verify the current backup set", confirmation: "RUN VERIFY BACKUPS" },
   })) as { structuredContent: Record<string, unknown> };
@@ -460,7 +460,7 @@ test("MCP write validation before dispatch is rejected, while API validation err
   assert.ok(handler);
   const invalidPath = (await handler({
     confirm_action: "CONFIRM alphatrade_start_backup_operation",
-    idempotency_key: "949d8658-881b-42ee-b31c-0eb46473b2ee",
+    idempotency_key: "12345678-1234-4234-8234-123456789002",
     path: { operation: "../other-resource" },
     body: { reason: "Verify the current backup set", confirmation: "RUN VERIFY BACKUPS" },
   })) as { structuredContent: Record<string, unknown> };
@@ -469,7 +469,7 @@ test("MCP write validation before dispatch is rejected, while API validation err
 
   const apiRejection = (await handler({
     confirm_action: "CONFIRM alphatrade_start_backup_operation",
-    idempotency_key: "8fd662f4-9d0e-4e3e-ae63-5c3b255b9c0c",
+    idempotency_key: "12345678-1234-4234-8234-123456789003",
     path: { operation: "verify_backups" },
     body: { reason: "Verify the current backup set", confirmation: "RUN VERIFY BACKUPS" },
   })) as { structuredContent: Record<string, unknown> };
@@ -497,7 +497,7 @@ test("MCP write idempotency suppresses duplicate dispatch and rejects key reuse 
   assert.ok(handler);
   const command = {
     confirm_action: "CONFIRM alphatrade_start_backup_operation",
-    idempotency_key: "c5c07dd3-9e04-4801-8f2c-a7622c3ef9a6",
+    idempotency_key: "12345678-1234-4234-8234-123456789004",
     path: { operation: "verify_backups" },
     body: { reason: "Verify current backup state", confirmation: "RUN VERIFY BACKUPS" },
   };
@@ -540,7 +540,7 @@ test("MCP timeout covers a stalled response body and the same uncertain write is
   assert.ok(handler);
   const command = {
     confirm_action: "CONFIRM alphatrade_start_backup_operation",
-    idempotency_key: "9c147faf-5c0a-4865-8f61-8073dd269ade",
+    idempotency_key: "12345678-1234-4234-8234-123456789005",
     path: { operation: "verify_backups" },
     body: { reason: "Verify current backup state", confirmation: "RUN VERIFY BACKUPS" },
   };
