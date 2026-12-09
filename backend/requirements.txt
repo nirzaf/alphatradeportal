@@ -712,9 +712,9 @@ google-auth==2.63.3 \
     --hash=sha256:20de3285321a509e1497a5bc7e75f35f0bce0fe47f751345b1d2a929d79ea6f0 \
     --hash=sha256:88963208be0f9c55f54dd7901cbad9c99665be28ef8876a943a8fbaa4e540a4c
     # via google-genai
-google-genai==2.34.0 \
-    --hash=sha256:8e182cf3f73384167b96861cf0aef5102b5070f2db1ea11002879e913806ef37 \
-    --hash=sha256:a4cb02aebc4c357f863d2938132f0e3f7967fc5e00b8a4078673f68aad340665
+google-genai==3.8.0 \
+    --hash=sha256:4dcf2b04489dd6ca44f5fad56adc0596400e64dfe9ee3350cb659573ec1e1e90 \
+    --hash=sha256:64ec53a556dfb0640c426385a69dfbe9d4b2a23910e1e93a4c98eac57959de46
     # via -r requirements.in
 googleapis-common-protos==1.76.0 \
     --hash=sha256:59e13344a9f3651aa201a03e2bee815a3bf43a4baf1f9ff8a9b62a840ce25fac \
@@ -943,11 +943,12 @@ httpx==0.29.0 \
     #   -r requirements.in
     #   fastapi
     #   fastapi-cloud-cli
-    #   google-genai
 httpx2==2.18.0 \
     --hash=sha256:38208e71fc37da11d103abdcfa47811d3c18eb0f4d1bcab87c7734fc8857e9bf \
     --hash=sha256:a979cb9e0b67d5de238b5abb039f5342c2501fd2d09772843947ebe7bc699601
-    # via fastapi
+    # via
+    #   fastapi
+    #   google-genai
 httpx2-jsfetch==1.0 ; sys_platform == 'emscripten' \
     --hash=sha256:70a0e3eabfef7cce5ad9c629f7d01ca05e418f586646f4ddf14782e4c1454c60 \
     --hash=sha256:cb916b707601e69a07721aabc8f3f6659be3a6893bc1ff5c6f9e02241df2da32
@@ -1843,9 +1844,9 @@ s3transfer==0.19.3 \
     --hash=sha256:24eb7535804306355e31c952a90022bf5b2f9d760f9a11062c7493a217c08553 \
     --hash=sha256:8326acc3d056d7f7b8a37110c7d2aea41f67e83f6ae79cd3b5fbcca34c726406
     # via boto3
-sentry-sdk==2.77.0 \
-    --hash=sha256:23ae3aa73b440ad45f335a7e10218df73dce1a951d6e2743da7a03ad1f173870 \
-    --hash=sha256:994e09dc433129323511c424c31f6f1a3c7ae2950c7b224d3cdea85d7b20d11e
+sentry-sdk==3.0.2 \
+    --hash=sha256:28d9a54cfd3a278618ebb883c1eb93957505f0688d4c15c8ffc9c56ec3bc7c19 \
+    --hash=sha256:373f0a15aec8faccfac73bc5e2936224b3ed0802d4316065d418ff3898b9a2da
     # via
     #   -r requirements.in
     #   fastapi-cloud-cli

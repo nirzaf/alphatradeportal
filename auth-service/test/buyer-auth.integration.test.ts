@@ -16,6 +16,8 @@ type SmsDelivery = { phoneNumber: string; code: string; purpose: SmsPurpose };
 type EmailOtpDelivery = { email: string; code: string };
 type JsonObject = Record<string, unknown>;
 
+let nextHarnessIp = 1;
+
 function asJsonObject(value: unknown): JsonObject | null {
   return typeof value === "object" && value !== null && !Array.isArray(value)
     ? (value as JsonObject)
@@ -49,6 +51,8 @@ type HarnessOptions = {
 };
 
 async function createHarness(options: HarnessOptions = {}) {
+  const harnessIpIndex = nextHarnessIp++;
+  const harnessIp = `10.${(harnessIpIndex >>> 16) & 255}.${(harnessIpIndex >>> 8) & 255}.${harnessIpIndex & 255}`;
   const database = new DatabaseSync(":memory:");
   const smsDeliveries: SmsDelivery[] = [];
   const emailOtpDeliveries: EmailOtpDelivery[] = [];
@@ -368,7 +372,7 @@ async function createHarness(options: HarnessOptions = {}) {
     path: string,
     body: Record<string, unknown>,
     cookie?: string,
-    ip = "127.0.0.1",
+    ip = harnessIp,
   ) {
     const headers = new Headers({
       "content-type": "application/json",
@@ -561,13 +565,25 @@ test("SMS-only registration verifies the phone and permits mobile sign-in", asyn
   assert.equal(harness.smsDeliveries.length, 1);
   assert.equal(harness.smsDeliveries[0].purpose, "phone-verification");
   assert.equal(harness.emailOtpDeliveries.length, 0);
+  assert.equal(
+    (
+      harness.database.prepare("SELECT count(*) AS count FROM auth_users").get() as {
+        count: number;
+      }
+    ).count,
+    0,
+    "the phone identity and credential stay uncreated until OTP verification",
+  );
 
   const unverifiedSignIn = await harness.post("/api/auth/sign-in/phone-number", {
     phoneNumber: "+94771234567",
     password: "StrongPassword12!",
   });
   assert.equal(unverifiedSignIn.response.status, 401);
-  assert.equal(requireJsonObject(unverifiedSignIn.payload).code, "PHONE_NUMBER_NOT_VERIFIED");
+  assert.equal(
+    requireJsonObject(unverifiedSignIn.payload).code,
+    "INVALID_PHONE_NUMBER_OR_PASSWORD",
+  );
 
   const currentOtp = harness.smsDeliveries.at(-1)?.code;
   assert.ok(currentOtp);
@@ -580,6 +596,14 @@ test("SMS-only registration verifies the phone and permits mobile sign-in", asyn
     requireJsonObject(requireJsonObject(verification.payload).user).phoneNumberVerified,
     true,
   );
+  assert.equal(
+    (
+      harness.database
+        .prepare("SELECT count(*) AS count FROM auth_accounts WHERE provider_id = 'credential'")
+        .get() as { count: number }
+    ).count,
+    1,
+  );
 
   const verifiedSignIn = await harness.post("/api/auth/sign-in/phone-number", {
     phoneNumber: "+94771234567",
@@ -589,6 +613,30 @@ test("SMS-only registration verifies the phone and permits mobile sign-in", asyn
   assert.equal(
     requireJsonObject(requireJsonObject(verifiedSignIn.payload).user).phoneNumberVerified,
     true,
+  );
+});
+
+test("a phone OTP without a staged registration cannot create an identity", async (t) => {
+  const harness = await createHarness();
+  t.after(() => harness.database.close());
+
+  const sent = await harness.post("/api/auth/phone-number/send-otp", {
+    phoneNumber: "+94771234566",
+  });
+  assert.equal(sent.response.status, 200);
+  const verification = await harness.post("/api/auth/phone-number/verify", {
+    phoneNumber: "+94771234566",
+    code: harness.smsDeliveries[0]?.code,
+  });
+  assert.equal(verification.response.status, 400);
+  assert.equal(requireJsonObject(verification.payload).code, "OTP_NOT_FOUND");
+  assert.equal(
+    (
+      harness.database.prepare("SELECT count(*) AS count FROM auth_users").get() as {
+        count: number;
+      }
+    ).count,
+    0,
   );
 });
 
@@ -841,6 +889,19 @@ test("registration and OTP logs and audit payloads never contain credentials", a
     password,
   });
   assert.equal(registration.response.status, 201);
+  assert.equal(
+    (
+      harness.database.prepare("SELECT count(*) AS count FROM auth_users").get() as {
+        count: number;
+      }
+    ).count,
+    0,
+  );
+  const pendingValue = harness.database
+    .prepare("SELECT value FROM auth_verifications WHERE identifier = ?")
+    .get("buyer-registration:+94771234998") as { value: string };
+  assert.ok(pendingValue.value);
+  assert.equal(pendingValue.value.includes(password), false);
   const otp = harness.smsDeliveries.at(-1)?.code;
   assert.ok(otp);
   await harness.post("/api/auth/phone-number/verify", {
@@ -1035,13 +1096,14 @@ test("registration delivers one identical OTP to SMS and email without verifying
   assert.equal(harness.smsDeliveries.length, 1);
   assert.equal(harness.emailOtpDeliveries.length, 1);
   assert.equal(harness.emailOtpDeliveries[0].code, harness.smsDeliveries[0].code);
-  assert.equal(harness.verificationLinks.length, 1);
+  assert.equal(harness.verificationLinks.length, 0);
 
   const verification = await harness.post("/api/auth/phone-number/verify", {
     phoneNumber: "+94771234568",
     code: harness.emailOtpDeliveries[0].code,
   });
   assert.equal(verification.response.status, 200);
+  assert.equal(harness.verificationLinks.length, 1);
   const user = harness.database
     .prepare("SELECT email_verified, phone_number_verified FROM auth_users WHERE phone_number = ?")
     .get("+94771234568") as { email_verified: number; phone_number_verified: number };
@@ -1055,6 +1117,11 @@ test("explicit internal verify-email action marks the linked email verified", as
 
   const registration = await harness.register("+94771234570", "approved-buyer@example.com");
   assert.equal(registration.response.status, 201);
+  const phoneVerification = await harness.post("/api/auth/phone-number/verify", {
+    phoneNumber: "+94771234570",
+    code: harness.smsDeliveries[0].code,
+  });
+  assert.equal(phoneVerification.response.status, 200);
   const authUser = harness.database
     .prepare("SELECT id, email_verified FROM auth_users WHERE email = ?")
     .get("approved-buyer@example.com") as { id: string; email_verified: number };
@@ -1125,6 +1192,11 @@ test("registration and resend require SMS while optional email remains supplemen
     201,
   );
   assert.equal(linkFailure.emailOtpDeliveries.length, 1);
+  const linkFailureVerification = await linkFailure.post("/api/auth/phone-number/verify", {
+    phoneNumber: "+94771234578",
+    code: linkFailure.smsDeliveries[0].code,
+  });
+  assert.equal(linkFailureVerification.response.status, 200);
 });
 
 test("total delivery failure rolls back only the new identity and permits retry", async (t) => {
@@ -1145,6 +1217,11 @@ test("total delivery failure rolls back only the new identity and permits retry"
   harness.setFailSms(false);
   const retried = await harness.register("+94771234571", "retry@example.com");
   assert.equal(retried.response.status, 201);
+  const verification = await harness.post("/api/auth/phone-number/verify", {
+    phoneNumber: "+94771234571",
+    code: harness.smsDeliveries.at(-1)!.code,
+  });
+  assert.equal(verification.response.status, 200);
   assert.equal(
     (
       harness.database.prepare("SELECT count(*) AS count FROM auth_users").get() as {
@@ -1182,7 +1259,7 @@ test("OTP expiry and attempt limits are enforced by the real phone plugin", asyn
   const expiredCode = expiredHarness.smsDeliveries[0].code;
   expiredHarness.database
     .prepare("UPDATE auth_verifications SET expires_at = 0 WHERE identifier = ?")
-    .run("+94771234572");
+    .run("phone-number-otp-+94771234572");
   const expired = await expiredHarness.post("/api/auth/phone-number/verify", {
     phoneNumber: "+94771234572",
     code: expiredCode,
@@ -1420,6 +1497,53 @@ test("OTP for a later phone change is not copied to the registered email", async
   assert.equal(sendChangeOtp.response.status, 200);
   assert.equal(harness.emailOtpDeliveries.length, emailCountBeforeChange);
   assert.equal(harness.smsDeliveries.at(-1)?.phoneNumber, "+94771234577");
+});
+
+test("a pending registration cannot change an authenticated buyer's phone-update identity", async (t) => {
+  const harness = await createHarness({ portalRole: "buyer" });
+  t.after(() => harness.database.close());
+
+  await harness.register("+94771234578", "original@example.com");
+  const existingVerification = await harness.post("/api/auth/phone-number/verify", {
+    phoneNumber: "+94771234578",
+    code: harness.smsDeliveries[0].code,
+  });
+  const existingUser = harness.database
+    .prepare("SELECT id,name,email FROM auth_users WHERE phone_number = ?")
+    .get("+94771234578") as { id: string; name: string; email: string };
+
+  await harness.register("+94771234579", "unverified@example.com");
+  const emailCountBeforeChange = harness.emailOtpDeliveries.length;
+  const changeOtp = await harness.postWithHeaders(
+    "/api/auth/phone-number/send-otp",
+    { phoneNumber: "+94771234579" },
+    existingVerification.cookie,
+    new Headers({
+      "content-type": "application/json",
+      origin: "http://localhost:5173",
+      "x-forwarded-for": "192.0.2.78",
+    }),
+  );
+  assert.equal(changeOtp.response.status, 200);
+  assert.equal(harness.emailOtpDeliveries.length, emailCountBeforeChange);
+
+  const phoneChange = await harness.post(
+    "/api/auth/phone-number/verify",
+    {
+      phoneNumber: "+94771234579",
+      code: harness.smsDeliveries.at(-1)?.code,
+      updatePhoneNumber: true,
+    },
+    existingVerification.cookie,
+  );
+  assert.equal(phoneChange.response.status, 200);
+  const updatedUser = harness.database
+    .prepare("SELECT id,name,email,phone_number FROM auth_users WHERE id = ?")
+    .get(existingUser.id) as { id: string; name: string; email: string; phone_number: string };
+  assert.equal(updatedUser.id, existingUser.id);
+  assert.equal(updatedUser.name, existingUser.name);
+  assert.equal(updatedUser.email, existingUser.email);
+  assert.equal(updatedUser.phone_number, "+94771234579");
 });
 
 test("Super Admin OTP uses the server security mailbox instead of the signed-in email", async (t) => {

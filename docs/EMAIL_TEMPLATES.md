@@ -118,7 +118,7 @@ link. Missing codes show localized recovery guidance instead of a code or expiry
 
 #### 1. `verify-email`
 
-**Purpose** Sent when a buyer registers with an email address or requests email confirmation.
+**Purpose** Sent after a buyer's phone is verified during registration, or when a verified buyer requests email confirmation.
 **Subject** `Verify your ALPHA TRADE CENTRE email` · **Preheader** `Confirm your email address to secure your Alpha Trade Centre account.` · **Title** `Verify your email address`
 **Message** `Please confirm that this email address belongs to you before signing in.`
 **Action Button** `Verify email address` (links to verification URL supplied in `data.url`)

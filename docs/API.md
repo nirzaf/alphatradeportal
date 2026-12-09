@@ -933,29 +933,33 @@ always describes the whole current-user inbox.
 
 ### Auth — Buyer mobile (auth-service)
 
-| Method   | Path                                            | Purpose                                                                                          |
-| -------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| POST     | `/api/auth/buyer/register`                      | Create a buyer credential account and send one verification OTP by SMS and, when supplied, email |
-| POST     | `/api/auth/phone-number/send-otp`               | Send or resend the mobile verification code by SMS and the registered real email when available  |
-| POST     | `/api/auth/phone-number/verify`                 | Verify ownership; optionally update an authenticated buyer's number                              |
-| POST     | `/api/auth/sign-in/phone-number`                | Sign in with verified mobile number and password                                                 |
-| POST     | `/api/auth/phone-number/request-password-reset` | Send a password-recovery SMS OTP without account enumeration                                     |
-| POST     | `/api/auth/phone-number/reset-password`         | Consume the SMS OTP and set a new password                                                       |
-| POST     | `/api/auth/request-password-reset`              | Send an email recovery link only when the real contact email is verified                         |
-| POST     | `/api/auth/buyer/add-email`                     | Send a verification link for an active phone-verified buyer to add a real email                  |
-| POST/GET | `/api/auth/verify-email`                        | Confirm an add-email verification token; GET redirects to the buyer portal                       |
+| Method   | Path                                            | Purpose                                                                                              |
+| -------- | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| POST     | `/api/auth/buyer/register`                      | Stage an encrypted buyer registration and send one verification OTP by SMS and, when supplied, email |
+| POST     | `/api/auth/phone-number/send-otp`               | Send or resend the mobile verification code by SMS and the registered real email when available      |
+| POST     | `/api/auth/phone-number/verify`                 | Verify ownership; optionally update an authenticated buyer's number                                  |
+| POST     | `/api/auth/sign-in/phone-number`                | Sign in with verified mobile number and password                                                     |
+| POST     | `/api/auth/phone-number/request-password-reset` | Send a password-recovery SMS OTP without account enumeration                                         |
+| POST     | `/api/auth/phone-number/reset-password`         | Consume the SMS OTP and set a new password                                                           |
+| POST     | `/api/auth/request-password-reset`              | Send an email recovery link only when the real contact email is verified                             |
+| POST     | `/api/auth/buyer/add-email`                     | Send a verification link for an active phone-verified buyer to add a real email                      |
+| POST/GET | `/api/auth/verify-email`                        | Confirm an add-email verification token; GET redirects to the buyer portal                           |
 
 `POST /api/auth/buyer/register` keeps its success response as
-`{ otpRequired: true, maskedPhoneNumber, expiresIn }`. SMS and optional email
-delivery run concurrently, but Text.lk SMS acceptance is mandatory; email is a
-supplemental copy and cannot satisfy delivery by itself. The shared
-OTP verifies only the phone number; email sign-in remains unavailable until the
-separate Better Auth email-verification link is used. If SMS delivery fails,
-the newly created identity, credential records, and OTP
-row are rolled back and the route returns `503` with
-`{ "error": "OTP_DELIVERY_UNAVAILABLE" }`. Existing identities are never
-removed by this cleanup and continue to return `409 ACCOUNT_ALREADY_EXISTS`.
-Password-recovery and later phone-change OTPs remain SMS-only.
+`{ otpRequired: true, maskedPhoneNumber, expiresIn }`. It stores only a
+short-lived encrypted pending record and a password hash; it does not create or
+bind a user or credential before the phone OTP is verified. SMS and optional
+email delivery run concurrently, but Text.lk SMS acceptance is mandatory; email
+is a supplemental copy and cannot satisfy delivery by itself. After successful
+phone verification, the auth service creates the credential identity and
+requests a separate Better Auth email-verification link for a supplied real
+email. Email sign-in remains unavailable until that link is used. If SMS
+delivery fails, the pending registration and OTP row are removed and the route
+returns `503` with `{ "error": "OTP_DELIVERY_UNAVAILABLE" }`. Existing
+identities are never removed by this cleanup and continue to return `409
+ACCOUNT_ALREADY_EXISTS`. A phone verification without a staged registration
+cannot create a user. Password-recovery and later phone-change OTPs remain
+SMS-only.
 
 ### Super Admin (backend)
 

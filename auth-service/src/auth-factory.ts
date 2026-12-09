@@ -3,7 +3,19 @@ import { APIError, createAuthMiddleware, isAPIError } from "better-auth/api";
 import { recordRecoveryDelivery } from "./recovery-delivery.js";
 import { normalSessionState, portalAccessValid } from "./normal-session.js";
 import { jwt, phoneNumber, twoFactor } from "better-auth/plugins";
-import { isSyntheticPhoneEmail, normalizeSriLankanMobile } from "./phone.js";
+import {
+  isSyntheticPhoneEmail,
+  normalizeSriLankanMobile,
+  syntheticEmailForPhone,
+} from "./phone.js";
+import {
+  BUYER_REGISTRATION_OTP_PROOF_HEADER,
+  isBuyerRegistrationOtpFlow,
+  isPendingBuyerRegistrationActive,
+  openPendingBuyerRegistration,
+  pendingBuyerRegistrationIdentifier,
+  sealPendingBuyerRegistration,
+} from "./pending-buyer-registration.js";
 import type { SmsGateway } from "./sms.js";
 import { deliverBuyerVerificationOtp, type BuyerOtpMailSender } from "./otp-delivery.js";
 import type { OtpTraceEvent } from "./otp-trace.js";
@@ -16,6 +28,12 @@ type PortalDatabase = {
 };
 
 type VerificationMailSender = (email: string, data: { name: string; url: string }) => Promise<void>;
+type PendingVerificationRecord = {
+  id: string;
+  value: string;
+  createdAt: Date;
+  expiresAt: Date;
+};
 type PasswordResetMailSender = (
   email: string,
   data: { name: string; url: string },
@@ -124,6 +142,39 @@ export function createAuthService(options: AuthFactoryOptions) {
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === "/phone-number/verify") {
+          const body = asRecord(ctx.body);
+          const phoneNumber =
+            typeof body?.phoneNumber === "string"
+              ? normalizeSriLankanMobile(body.phoneNumber)
+              : null;
+          if (phoneNumber && body?.updatePhoneNumber !== true) {
+            const user = await ctx.context.adapter.findOne<{ id: string }>({
+              model: "user",
+              where: [{ field: "phoneNumber", value: phoneNumber }],
+            });
+            const [verification] = await ctx.context.adapter.findMany<PendingVerificationRecord>({
+              model: "verification",
+              where: [
+                {
+                  field: "identifier",
+                  value: pendingBuyerRegistrationIdentifier(phoneNumber),
+                },
+              ],
+              sortBy: { field: "createdAt", direction: "desc" },
+              limit: 1,
+            });
+            const pending = verification
+              ? openPendingBuyerRegistration(verification.value, options.secret)
+              : null;
+            Object.assign(ctx.context, { buyerRegistrationExistingUserId: user?.id ?? null });
+            if (!user && !pending)
+              throw new APIError("BAD_REQUEST", {
+                code: "OTP_NOT_FOUND",
+                message: "OTP not found",
+              });
+          }
+        }
         if (ctx.path !== "/sign-in/email" && ctx.path !== "/sign-in/phone-number") return;
         const body = asRecord(ctx.body);
         const user =
@@ -325,6 +376,38 @@ export function createAuthService(options: AuthFactoryOptions) {
             model: "user",
             where: [{ field: "phoneNumber", value: destination }],
           })) as { email?: string; phoneNumberVerified?: boolean } | null;
+          const isRegistrationOtp =
+            ctx?.path === "/phone-number/send-otp" &&
+            isBuyerRegistrationOtpFlow(
+              destination,
+              ctx?.headers?.get(BUYER_REGISTRATION_OTP_PROOF_HEADER),
+              options.secret,
+            );
+          const pendingVerification =
+            isRegistrationOtp && ctx?.context
+              ? (
+                  await ctx.context.adapter.findMany<PendingVerificationRecord>({
+                    model: "verification",
+                    where: [
+                      {
+                        field: "identifier",
+                        value: pendingBuyerRegistrationIdentifier(destination),
+                      },
+                    ],
+                    sortBy: { field: "createdAt", direction: "desc" },
+                    limit: 1,
+                  })
+                )[0]
+              : null;
+          const activePendingVerification =
+            pendingVerification && isPendingBuyerRegistrationActive(pendingVerification)
+              ? pendingVerification
+              : null;
+          const pendingRegistration = activePendingVerification
+            ? openPendingBuyerRegistration(activePendingVerification.value, options.secret)
+            : null;
+          if (activePendingVerification && !pendingRegistration)
+            throw new Error("PENDING_REGISTRATION_UNAVAILABLE");
           options.traceOtp?.({
             purpose: "buyer-phone-verification",
             recipient: destination,
@@ -332,6 +415,9 @@ export function createAuthService(options: AuthFactoryOptions) {
               ...new Set(
                 [
                   destination,
+                  pendingRegistration?.email && !isSyntheticPhoneEmail(pendingRegistration.email)
+                    ? pendingRegistration.email
+                    : undefined,
                   user?.email && !isSyntheticPhoneEmail(user.email) ? user.email : undefined,
                 ].filter(
                   (value): value is string => typeof value === "string" && Boolean(value.trim()),
@@ -341,9 +427,11 @@ export function createAuthService(options: AuthFactoryOptions) {
             code,
           });
           const email =
-            user?.email && !user.phoneNumberVerified && !isSyntheticPhoneEmail(user.email)
-              ? user.email
-              : null;
+            pendingRegistration && !isSyntheticPhoneEmail(pendingRegistration.email)
+              ? pendingRegistration.email
+              : user?.email && !user.phoneNumberVerified && !isSyntheticPhoneEmail(user.email)
+                ? user.email
+                : null;
           await deliverBuyerVerificationOtp({
             phoneNumber: destination,
             code,
@@ -358,7 +446,113 @@ export function createAuthService(options: AuthFactoryOptions) {
             options.smsGateway.sendOtp(destination, code, "password-reset"),
           );
         },
-        callbackOnVerification: async ({ phoneNumber: verifiedPhone, user }) => {
+        signUpOnVerification: {
+          getTempEmail: (phoneNumber) => syntheticEmailForPhone(phoneNumber, options.secret),
+          getTempName: () => "Buyer",
+        },
+        callbackOnVerification: async ({ phoneNumber: verifiedPhone, user }, ctx) => {
+          const registrationIdentifier = pendingBuyerRegistrationIdentifier(verifiedPhone);
+          const requestContext = asRecord(ctx?.context);
+          const isRegistrationVerification =
+            requestContext !== null &&
+            Object.prototype.hasOwnProperty.call(requestContext, "buyerRegistrationExistingUserId");
+          const pendingVerification =
+            isRegistrationVerification && ctx?.context
+              ? (
+                  await ctx.context.adapter.findMany<PendingVerificationRecord>({
+                    model: "verification",
+                    where: [{ field: "identifier", value: registrationIdentifier }],
+                    sortBy: { field: "createdAt", direction: "desc" },
+                    limit: 1,
+                  })
+                )[0]
+              : null;
+          const activePendingVerification =
+            pendingVerification && isPendingBuyerRegistrationActive(pendingVerification)
+              ? pendingVerification
+              : null;
+          const pendingRegistration = activePendingVerification
+            ? openPendingBuyerRegistration(activePendingVerification.value, options.secret)
+            : null;
+          if (activePendingVerification && !pendingRegistration)
+            throw new Error("PENDING_REGISTRATION_UNAVAILABLE");
+
+          if (pendingRegistration && activePendingVerification) {
+            const originalUserId = requestContext?.buyerRegistrationExistingUserId;
+            const existingUserIsNewPendingIdentity =
+              user.email === syntheticEmailForPhone(verifiedPhone, options.secret) &&
+              user.phoneNumberVerified === true &&
+              user.createdAt instanceof Date &&
+              activePendingVerification.createdAt instanceof Date &&
+              user.createdAt.getTime() >= activePendingVerification.createdAt.getTime();
+            if (
+              (typeof originalUserId === "string" && pendingRegistration.authUserId !== user.id) ||
+              (pendingRegistration.authUserId !== undefined &&
+                pendingRegistration.authUserId !== user.id) ||
+              (originalUserId === null &&
+                pendingRegistration.authUserId === undefined &&
+                !existingUserIsNewPendingIdentity)
+            )
+              throw new APIError("CONFLICT", {
+                code: "PHONE_NUMBER_EXIST",
+                message: "Phone number already exists",
+              });
+
+            if (!pendingRegistration.authUserId) {
+              const boundValue = sealPendingBuyerRegistration(
+                { ...pendingRegistration, authUserId: user.id },
+                options.secret,
+              );
+              const updated = await ctx!.context.adapter.update({
+                model: "verification",
+                where: [{ field: "id", value: activePendingVerification.id }],
+                update: { value: boundValue, updatedAt: new Date() },
+              });
+              if (!updated) throw new Error("PENDING_REGISTRATION_BIND_FAILED");
+            }
+
+            if (!isSyntheticPhoneEmail(pendingRegistration.email)) {
+              const emailOwner = await ctx!.context.adapter.findOne<{ id: string }>({
+                model: "user",
+                where: [{ field: "email", value: pendingRegistration.email.toLowerCase() }],
+              });
+              if (emailOwner && emailOwner.id !== user.id)
+                throw new APIError("CONFLICT", {
+                  code: "EMAIL_ALREADY_IN_USE",
+                  message: "Email is already in use",
+                });
+            }
+
+            const account = await ctx!.context.internalAdapter.findCredentialAccount(user.id);
+            if (account)
+              await ctx!.context.internalAdapter.updatePassword(
+                user.id,
+                pendingRegistration.passwordHash,
+              );
+            else
+              await ctx!.context.internalAdapter.createAccount({
+                userId: user.id,
+                providerId: "credential",
+                accountId: user.id,
+                password: pendingRegistration.passwordHash,
+              });
+            const updatedUser = await ctx!.context.internalAdapter.updateUser(user.id, {
+              name: pendingRegistration.name,
+              email: pendingRegistration.email,
+              emailVerified: false,
+            });
+            if (!updatedUser) throw new Error("PENDING_REGISTRATION_UPDATE_FAILED");
+            await ctx!.context.internalAdapter.deleteVerificationByIdentifier(
+              registrationIdentifier,
+            );
+            await syncPortalIdentity(options.portalDatabase, {
+              id: user.id,
+              email: pendingRegistration.email,
+              phoneNumber: verifiedPhone,
+            });
+            return;
+          }
+
           await syncPortalIdentity(options.portalDatabase, {
             id: user.id,
             email: user.email,

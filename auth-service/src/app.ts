@@ -28,6 +28,14 @@ import { communicationAlreadyAccepted } from "./delivery-ledger.js";
 import { SUPER_ADMIN_ELEVATION_TTL_SECONDS } from "./auth-policy.js";
 import { assertAuthJwtCapability, type AuthService } from "./auth-factory.js";
 import {
+  BUYER_REGISTRATION_OTP_PROOF_HEADER,
+  createBuyerRegistrationOtpProof,
+  isPendingBuyerRegistrationActive,
+  openPendingBuyerRegistration,
+  pendingBuyerRegistrationIdentifier,
+  sealPendingBuyerRegistration,
+} from "./pending-buyer-registration.js";
+import {
   createSessionManagementRoutes,
   cleanupSessionSnapshot,
   authorizeStaffSponsor,
@@ -620,14 +628,14 @@ export function createAuthApp({
     return false;
   }
 
-  async function rollbackNewBuyerRegistration(
-    authUserId: string,
-    phoneNumber: string,
-  ): Promise<void> {
+  async function rollbackPendingBuyerRegistration(phoneNumber: string): Promise<void> {
     const context = await auth.$context;
     const cleanupResults = await Promise.allSettled([
       context.internalAdapter.deleteVerificationByIdentifier(phoneNumber),
-      context.internalAdapter.deleteUser(authUserId),
+      context.internalAdapter.deleteVerificationByIdentifier(`phone-number-otp-${phoneNumber}`),
+      context.internalAdapter.deleteVerificationByIdentifier(
+        pendingBuyerRegistrationIdentifier(phoneNumber),
+      ),
     ]);
     if (cleanupResults.some((result) => result.status === "rejected")) {
       throw new Error("REGISTRATION_ROLLBACK_FAILED");
@@ -858,69 +866,32 @@ export function createAuthApp({
     if (existing.rowCount) return c.json({ error: "ACCOUNT_ALREADY_EXISTS" }, 409);
 
     const email = suppliedEmail || syntheticEmailForPhone(phone, config.secret);
-    let authUserId: string;
+    const registrationIdentifier = pendingBuyerRegistrationIdentifier(phone);
     try {
-      const registration = await auth.api.signUpEmail({
-        body: { name, email, password, phoneNumber: phone, callbackURL: config.buyerBaseUrl },
-        headers: c.req.raw.headers,
+      const context = await auth.$context;
+      const passwordHash = await hashPassword(password);
+      await context.internalAdapter.deleteVerificationByIdentifier(phone);
+      await context.internalAdapter.deleteVerificationByIdentifier(`phone-number-otp-${phone}`);
+      await context.internalAdapter.deleteVerificationByIdentifier(registrationIdentifier);
+      await context.internalAdapter.createVerificationValue({
+        identifier: registrationIdentifier,
+        value: sealPendingBuyerRegistration({ name, email, passwordHash }, config.secret),
+        expiresAt: new Date(Date.now() + 10 * 60 * 1000),
       });
-      const registrationUser = asRecord(asRecord(registration)?.user);
-      authUserId = asString(registrationUser?.id);
-    } catch (error) {
-      const concurrentUser = await database
-        .query("SELECT 1 FROM auth_users WHERE phone_number=$1 OR lower(email)=lower($2) LIMIT 1", [
-          phone,
-          suppliedEmail || syntheticEmailForPhone(phone, config.secret),
-        ])
-        .catch(() => ({ rowCount: 0 }));
-
-      if (concurrentUser.rowCount) {
-        return c.json({ error: "ACCOUNT_ALREADY_EXISTS" }, 409);
-      }
-
-      safeLog(
-        "error",
-        c,
-        resolveRequestContext(c),
-        config.environment,
-        "failure",
-        "auth.buyer.register",
-        400,
-        "Buyer identity creation failed",
-        {
-          error_type: error instanceof Error ? error.name : "UnknownError",
-          reason: "identity_creation_failed",
-        },
-        configuredSecrets,
+      const otpRequestHeaders = new Headers(c.req.raw.headers);
+      otpRequestHeaders.delete(BUYER_REGISTRATION_OTP_PROOF_HEADER);
+      otpRequestHeaders.set(
+        BUYER_REGISTRATION_OTP_PROOF_HEADER,
+        createBuyerRegistrationOtpProof(phone, config.secret),
       );
-      return c.json({ error: "REGISTRATION_FAILED" }, 400);
-    }
-
-    if (!authUserId) {
-      safeLog(
-        "error",
-        c,
-        resolveRequestContext(c),
-        config.environment,
-        "failure",
-        "auth.buyer.register",
-        400,
-        "Buyer identity creation did not return a user id",
-        { reason: "missing_auth_user_id" },
-        configuredSecrets,
-      );
-      return c.json({ error: "REGISTRATION_FAILED" }, 400);
-    }
-
-    try {
       await auth.api.sendPhoneNumberOTP({
         body: { phoneNumber: phone },
-        headers: c.req.raw.headers,
+        headers: otpRequestHeaders,
       });
     } catch (error) {
       try {
-        await rollbackNewBuyerRegistration(authUserId, phone);
-        await auditAuthEvent(authUserId, "buyer_phone_registration_rolled_back", "failure", {
+        await rollbackPendingBuyerRegistration(phone);
+        await auditAuthEvent(null, "buyer_phone_registration_rolled_back", "failure", {
           phone: maskPhoneNumber(phone),
           reason:
             error instanceof OtpDeliveryUnavailableError
@@ -944,40 +915,13 @@ export function createAuthApp({
           },
           configuredSecrets,
         );
-        await auditAuthEvent(authUserId, "buyer_phone_registration_rollback_failed", "failure", {
+        await auditAuthEvent(null, "buyer_phone_registration_rollback_failed", "failure", {
           phone: maskPhoneNumber(phone),
         });
       }
       return c.json({ error: "OTP_DELIVERY_UNAVAILABLE" }, 503);
     }
-
-    if (suppliedEmail) {
-      await auth.api
-        .sendVerificationEmail({
-          body: { email: suppliedEmail, callbackURL: config.buyerBaseUrl },
-          headers: c.req.raw.headers,
-        })
-        .catch((error: unknown) => {
-          safeLog(
-            "warn",
-            c,
-            resolveRequestContext(c),
-            config.environment,
-            "failure",
-            "auth.buyer.register",
-            200,
-            "Buyer email verification link delivery failed",
-            {
-              reason: "email_delivery_failed",
-              phone: maskPhoneNumber(phone),
-              email: suppliedEmail,
-              error_type: error instanceof Error ? error.name : "UnknownError",
-            },
-            configuredSecrets,
-          );
-        });
-    }
-    await auditAuthEvent(authUserId, "buyer_phone_registration_started", "success", {
+    await auditAuthEvent(null, "buyer_phone_registration_started", "success", {
       phone: maskPhoneNumber(phone),
     });
     return c.json(
@@ -1691,6 +1635,40 @@ export function createAuthApp({
   // OPTIONS included so non-preflight requests still reach Better Auth.
   app.on(["GET", "POST", "OPTIONS"], "/api/auth/*", async (c) => {
     const path = new URL(c.req.url).pathname;
+    const verificationBody =
+      path === "/api/auth/phone-number/verify" && c.req.method === "POST"
+        ? asRecord(
+            await c.req.raw
+              .clone()
+              .json()
+              .catch(() => null),
+          )
+        : null;
+    const verificationPhone =
+      verificationBody?.updatePhoneNumber !== true &&
+      typeof verificationBody?.phoneNumber === "string"
+        ? normalizeSriLankanMobile(verificationBody.phoneNumber)
+        : null;
+    const pendingVerification = verificationPhone
+      ? await (
+          await auth.$context
+        ).adapter.findOne<{
+          value: string;
+          expiresAt: Date | string | number;
+        }>({
+          model: "verification",
+          where: [
+            {
+              field: "identifier",
+              value: pendingBuyerRegistrationIdentifier(verificationPhone),
+            },
+          ],
+        })
+      : null;
+    const pendingBuyerRegistration =
+      pendingVerification && isPendingBuyerRegistrationActive(pendingVerification)
+        ? pendingVerification
+        : null;
     const isMfaVerification =
       path.endsWith("/two-factor/verify-totp") || path.endsWith("/two-factor/verify-backup-code");
     // Enrollment verification uses the already-authenticated request session,
@@ -1698,7 +1676,88 @@ export function createAuthApp({
     const requestSession = isMfaVerification
       ? await currentSession(c, database).catch(() => null)
       : null;
-    const response = await auth.handler(c.req.raw);
+    let authRequest = c.req.raw;
+    if (path === "/api/auth/phone-number/send-otp" && c.req.method === "POST") {
+      const requestHeaders = new Headers(c.req.raw.headers);
+      requestHeaders.delete(BUYER_REGISTRATION_OTP_PROOF_HEADER);
+      const body = asRecord(
+        await c.req.raw
+          .clone()
+          .json()
+          .catch(() => null),
+      );
+      const phoneNumber =
+        typeof body?.phoneNumber === "string" ? normalizeSriLankanMobile(body.phoneNumber) : null;
+      if (phoneNumber) {
+        const session = await auth.api.getSession({ headers: requestHeaders });
+        if (!session) {
+          const context = await auth.$context;
+          const pending = await context.adapter.findOne<{
+            value: string;
+            expiresAt: Date | string | number;
+          }>({
+            model: "verification",
+            where: [
+              { field: "identifier", value: pendingBuyerRegistrationIdentifier(phoneNumber) },
+            ],
+          });
+          if (
+            pending &&
+            isPendingBuyerRegistrationActive(pending) &&
+            openPendingBuyerRegistration(pending.value, config.secret)
+          ) {
+            requestHeaders.set(
+              BUYER_REGISTRATION_OTP_PROOF_HEADER,
+              createBuyerRegistrationOtpProof(phoneNumber, config.secret),
+            );
+          }
+        }
+      }
+      authRequest = new Request(c.req.raw.clone(), { headers: requestHeaders });
+    }
+    const response = await auth.handler(authRequest);
+    if (response.ok && verificationPhone && pendingBuyerRegistration) {
+      const buyer = await (
+        await auth.$context
+      ).adapter.findOne<{ id: string; email: string }>({
+        model: "user",
+        where: [
+          { field: "phoneNumber", value: verificationPhone },
+          { field: "phoneNumberVerified", value: true },
+        ],
+      });
+      if (buyer) {
+        await auditAuthEvent(buyer.id, "buyer_phone_registration_verified", "success", {
+          phone: maskPhoneNumber(verificationPhone),
+        });
+        if (!isSyntheticPhoneEmail(buyer.email)) {
+          try {
+            await auth.api.sendVerificationEmail({
+              body: { email: buyer.email, callbackURL: config.buyerBaseUrl },
+              headers: c.req.raw.headers,
+            });
+          } catch (error) {
+            safeLog(
+              "warn",
+              c,
+              resolveRequestContext(c),
+              config.environment,
+              "failure",
+              "auth.buyer.register",
+              200,
+              "Buyer email verification link delivery failed",
+              {
+                reason: "email_delivery_failed",
+                phone: maskPhoneNumber(verificationPhone),
+                email: buyer.email,
+                error_type: error instanceof Error ? error.name : "UnknownError",
+              },
+              configuredSecrets,
+            );
+          }
+        }
+      }
+    }
     if (response.ok && isMfaVerification) {
       const body = asRecord(
         await response

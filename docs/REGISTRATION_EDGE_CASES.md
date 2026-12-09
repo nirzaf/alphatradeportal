@@ -11,7 +11,7 @@ or auth HTTP contracts ([API guide](./API.md)).
 
 This is the canonical focused reference for buyer registration, phone
 verification, duplicate identities, and onboarding. It was reconciled with the
-current source on 2026-08-21. The auth-service and FastAPI route implementations
+current source on 2026-12-09. The auth-service and FastAPI route implementations
 remain authoritative if this document drifts.
 
 Buyer registration is an auth-service flow under `/api/auth`; buyer onboarding
@@ -34,11 +34,15 @@ synthetic email solely to satisfy the auth identity schema. That value is not a
 buyer contact address and is excluded from buyer email workflows.
 
 The phone number is the primary buyer authentication identity. Registration
-creates a six-digit phone OTP with a five-minute expiry and three allowed
-verification attempts. SMS delivery is mandatory. If the buyer supplied a real
-email, the same OTP may also be sent there as a supplemental copy, and a
-separate email-verification link is requested. Neither email delivery path can
-turn a failed SMS delivery into a successful registration.
+stores a ten-minute, AES-GCM-encrypted pending record in the auth verification
+store; the password is hashed before it is staged. No user, credential account,
+or phone identity is created or attached before phone verification. Better Auth
+creates the user only after a valid six-digit phone OTP (five-minute expiry,
+three allowed attempts), then the auth service attaches the staged name, email,
+and password hash. SMS delivery is mandatory. If the buyer supplied a real
+email, the same OTP may also be sent there as a supplemental copy; a separate
+email-verification link is requested after the phone is verified. Neither email
+delivery path can turn a failed SMS delivery into a successful registration.
 
 Authoritative sources:
 [`auth-service/src/app.ts`](../auth-service/src/app.ts),
@@ -66,16 +70,19 @@ atomic-provisioning, invitation failure and onboarding regression acceptance.
 
 ### 2.1 Existing identity
 
-Before creating an auth identity, the registration route checks for the
-normalized phone or case-insensitive email. A match returns
-`409 ACCOUNT_ALREADY_EXISTS`. The Buyer UI then presents the normal sign-in and
-recovery path; it does not submit the registration credentials as an automatic
-login attempt and does not overwrite the existing account.
+Before staging a registration, the route checks for the normalized phone or
+case-insensitive email. A match returns `409 ACCOUNT_ALREADY_EXISTS`. The Buyer
+UI then presents the normal sign-in and recovery path; it does not submit the
+registration credentials as an automatic login attempt and does not overwrite
+the existing account. The email is checked again when the verified phone is
+attached, so a conflict that appears while the OTP is pending fails closed.
 
 The pre-check is not an atomic uniqueness guarantee. Concurrent requests can
-both pass it. Database/plugin uniqueness remains the final authority; after an
-identity-creation exception, the route rechecks the phone/email and maps a
-confirmed race to the same `409 ACCOUNT_ALREADY_EXISTS` response.
+both pass it. Database/plugin uniqueness remains the final authority. Better
+Auth's verification-code consume fence allows only one successful consumer;
+the verified callback checks the destination identity before attaching the
+staged credentials. A conflict remains a rejection and never overwrites an
+existing credential.
 
 ### 2.2 Portal profile identity
 
@@ -97,15 +104,15 @@ Authoritative sources:
 ## 3. Delivery failure and recovery
 
 If SMS cannot be accepted during registration, the route returns
-`503 OTP_DELIVERY_UNAVAILABLE` and attempts to remove the newly created auth
-identity and verification records. Email success does not override the SMS
-failure.
+`503 OTP_DELIVERY_UNAVAILABLE` and attempts to remove the encrypted pending
+record and OTP verification record. No user or credential has been created at
+that point. Email success does not override the SMS failure.
 
-If cleanup itself fails, an unverified identity can remain. A later registration
-attempt may therefore return `ACCOUNT_ALREADY_EXISTS`; the user must use the
-explicit sign-in/recovery flow to request a new phone OTP. Server logs and audit
-events retain the failure classification without exposing the OTP or full
-recipient data.
+If cleanup itself fails, the staged record is encrypted and expires after ten
+minutes; a later registration attempt replaces it. Server logs and audit events
+retain the failure classification without exposing the password, OTP, or full
+recipient data. A phone OTP without a matching staged registration cannot
+create a user.
 
 The resend UI has a countdown, and auth-service rate limiting is enabled. These
 controls reduce repeated-delivery abuse but do not replace provider-side limits
@@ -151,25 +158,25 @@ Authoritative sources:
 
 ## 5. Edge-case matrix
 
-| ID  | Scenario                                                              | Current behavior                                                                                                      | Classification              |
-| --- | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | --------------------------- |
-| R1  | National, `+94`, `94`, or `0094` mobile input with common separators  | Shared normalization produces canonical `+94…` when the number and operator prefix are valid                          | Handled                     |
-| R2  | Malformed, unsupported, landline, short, or foreign number            | Registration returns `422 INVALID_REGISTRATION`                                                                       | Handled                     |
-| R3  | Existing phone with different registration details                    | Returns `409 ACCOUNT_ALREADY_EXISTS`; no overwrite or silent login                                                    | Handled                     |
-| R4  | Existing email with different case                                    | Email is lowercased and compared case-insensitively; returns the same conflict                                        | Handled                     |
-| R5  | Two concurrent registrations for the same identity                    | Database uniqueness rejects the losing insert; confirmed collision maps to the same conflict                          | Handled                     |
-| R6  | Optional email omitted                                                | Synthetic internal email is used; SMS verification still proceeds                                                     | Handled                     |
-| R7  | SMS fails but optional email succeeds                                 | Registration fails and cleanup is attempted because SMS is mandatory                                                  | Handled                     |
-| R8  | Email OTP copy or verification-link delivery fails after SMS succeeds | Registration remains in the phone-verification flow; the email channel is supplemental                                | Handled with channel caveat |
-| R9  | Wrong OTP repeatedly submitted                                        | Three-attempt phone OTP limit and five-minute expiry apply                                                            | Handled                     |
-| R10 | Verified phone but onboarding abandoned                               | Status returns `profile_required` on the next authenticated visit                                                     | Handled                     |
-| R11 | Client forges phone/email in profile data                             | Profile identity is derived from JWT claims, not those client fields                                                  | Handled                     |
-| R12 | Two onboarding submissions race                                       | Unique collision is rolled back and the same identity's existing profile is returned                                  | Handled                     |
-| R13 | Province conflicts with district                                      | Profile request returns `422`                                                                                         | Handled                     |
-| R14 | City does not belong to district                                      | Profile request returns `422`                                                                                         | Handled                     |
-| R15 | Phone number is later recycled by the telecom provider                | OTP-to-SIM treats the current SIM holder as the phone owner; stronger identity proof requires an external eKYC policy | Accepted domain limitation  |
-| R16 | Admin approves a phone-verified Buyer whose real email is unverified  | Business status becomes `active`; email remains unverified until the explicit email-verification flow succeeds        | Handled                     |
-| R17 | Restrictive Buyer transition while auth service is unavailable        | Portal status commits and blocks APIs; session-revocation failure is logged for defense-in-depth follow-up            | Handled                     |
+| ID  | Scenario                                                              | Current behavior                                                                                                                        | Classification              |
+| --- | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| R1  | National, `+94`, `94`, or `0094` mobile input with common separators  | Shared normalization produces canonical `+94…` when the number and operator prefix are valid                                            | Handled                     |
+| R2  | Malformed, unsupported, landline, short, or foreign number            | Registration returns `422 INVALID_REGISTRATION`                                                                                         | Handled                     |
+| R3  | Existing phone with different registration details                    | Returns `409 ACCOUNT_ALREADY_EXISTS`; no overwrite or silent login                                                                      | Handled                     |
+| R4  | Existing email with different case                                    | Email is lowercased and compared case-insensitively; returns the same conflict                                                          | Handled                     |
+| R5  | Two concurrent registrations for the same identity                    | One current phone challenge can be consumed; final phone/email uniqueness checks reject conflicts without changing existing credentials | Handled                     |
+| R6  | Optional email omitted                                                | Synthetic internal email is used; SMS verification still proceeds                                                                       | Handled                     |
+| R7  | SMS fails but optional email succeeds                                 | Registration fails and cleanup removes pending stage/challenge because SMS is mandatory                                                 | Handled                     |
+| R8  | Email OTP copy or verification-link delivery fails after SMS succeeds | Phone registration continues; optional OTP email is supplemental and the verification link is requested after phone proof               | Handled with channel caveat |
+| R9  | Wrong OTP repeatedly submitted                                        | Three-attempt phone OTP limit and five-minute expiry apply                                                                              | Handled                     |
+| R10 | Verified phone but onboarding abandoned                               | Status returns `profile_required` on the next authenticated visit                                                                       | Handled                     |
+| R11 | Client forges phone/email in profile data                             | Profile identity is derived from JWT claims, not those client fields                                                                    | Handled                     |
+| R12 | Two onboarding submissions race                                       | Unique collision is rolled back and the same identity's existing profile is returned                                                    | Handled                     |
+| R13 | Province conflicts with district                                      | Profile request returns `422`                                                                                                           | Handled                     |
+| R14 | City does not belong to district                                      | Profile request returns `422`                                                                                                           | Handled                     |
+| R15 | Phone number is later recycled by the telecom provider                | OTP-to-SIM treats the current SIM holder as the phone owner; stronger identity proof requires an external eKYC policy                   | Accepted domain limitation  |
+| R16 | Admin approves a phone-verified Buyer whose real email is unverified  | Business status becomes `active`; email remains unverified until the explicit email-verification flow succeeds                          | Handled                     |
+| R17 | Restrictive Buyer transition while auth service is unavailable        | Portal status commits and blocks APIs; session-revocation failure is logged for defense-in-depth follow-up                              | Handled                     |
 
 ## 6. Related authentication policies
 
