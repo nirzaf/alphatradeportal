@@ -367,7 +367,7 @@ services:
 
   rustfs:
     # RustFS 1.0.0-beta.12; matches the healthy production image observed 2026-08-31.
-    image: rustfs/rustfs@sha256:ed9210d6411d77ffceb70d94b964a3cb7d225983368bc25bebe01e995293dcc2
+    image: rustfs/rustfs@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
     container_name: alphatrade-rustfs
     restart: unless-stopped
     environment:
@@ -421,7 +421,7 @@ services:
         condition: service_healthy
 
   loki-init:
-    image: alpine:3.24@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
+    image: alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
     container_name: alphatrade-loki-init
     profiles: ["observability"]
     user: "0:0"
@@ -431,7 +431,7 @@ services:
     restart: "no"
 
   loki:
-    image: grafana/loki:3.7.9@sha256:0db216b630ae1f348a1584c67f3cead8b4c1fc839169a39501db664744158e28
+    image: grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
     container_name: alphatrade-loki
     profiles: ["observability"]
     restart: unless-stopped
@@ -454,7 +454,7 @@ services:
       retries: 10
 
   vector:
-    image: timberio/vector:0.60.0-alpine@sha256:1c6a6c4c5c9de08df357fa8adbe72e5a7abcea458b0bd82de0b14ac9b79d5b31
+    image: timberio/vector:0.63.0-alpine@sha256:de96ff111a4a060b655d75d0d2a3ced2e6d8c83399803b726e4800fc2a1dd343
     container_name: alphatrade-vector
     profiles: ["observability"]
     restart: unless-stopped
@@ -497,7 +497,7 @@ services:
       start_period: 10s
 
   health-monitor:
-    image: python:3.15.2-alpine@sha256:20a82dbc2783112ddb91d1534603f802d222a3e63e593cd002eb2ac534e70211
+    image: python:3.16.0a1-alpine@sha256:57d59f9badcd47eabb3ed920d3bd5ae02f44664fc224ae57f1687980227741d2
     container_name: alphatrade-health-monitor
     profiles: ["observability"]
     restart: unless-stopped
@@ -522,7 +522,7 @@ services:
           memory: 128M
 
   grafana:
-    image: grafana/grafana:13.2.5@sha256:9f7aa1e1e3246aade5792d35a738049f7f32f89cd51d1956cf426a4e86268a84
+    image: grafana/grafana:13.3.2@sha256:81556409ba48b2b922e0adb69a2511337d8ba7578f11962eefa6149a2d815101
     container_name: alphatrade-grafana
     profiles: ["observability"]
     restart: unless-stopped

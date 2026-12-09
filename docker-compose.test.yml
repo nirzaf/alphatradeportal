@@ -18,7 +18,7 @@ services:
       retries: 30
 
   test-mailpit:
-    image: axllent/mailpit:v1.32@sha256:0790692be935ea4420d085694f7985b1f692ca6a8771ab0e0bd8ba75ac180498
+    image: axllent/mailpit:v1.34@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
     environment:
       MP_DATABASE: /tmp/mailpit.db
       MP_SMTP_AUTH_ACCEPT_ANY: "1"
@@ -30,7 +30,7 @@ services:
 
   test-rustfs:
     # RustFS 1.0.0-beta.12; keep disposable tests on the production image identity.
-    image: rustfs/rustfs@sha256:ed9210d6411d77ffceb70d94b964a3cb7d225983368bc25bebe01e995293dcc2
+    image: rustfs/rustfs@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
     environment:
       RUSTFS_ACCESS_KEY: local-test-rustfs
       RUSTFS_SECRET_KEY: local-test-rustfs-secret
@@ -209,7 +209,7 @@ services:
       retries: 30
 
   test-resend-failure:
-    image: python:3.15.2-alpine@sha256:20a82dbc2783112ddb91d1534603f802d222a3e63e593cd002eb2ac534e70211
+    image: python:3.16.0a1-alpine@sha256:57d59f9badcd47eabb3ed920d3bd5ae02f44664fc224ae57f1687980227741d2
     command: ["python", "-m", "http.server", "8080"]
     read_only: true
     tmpfs:
