@@ -687,7 +687,7 @@ def _caption(revision: PromotionRevision, language: str) -> str:
 
 
 def _require_direct_admin(actor: AuthenticatedUser) -> None:
-    if actor.role != "admin":
+    if actor.role not in {"admin", "super_admin"}:
         raise HTTPException(status_code=403, detail="INSUFFICIENT_PERMISSION")
 
 

@@ -282,9 +282,10 @@ describe("promotion workflow", () => {
     ["admin", "1", true],
     ["admin", "2", false],
     ["catalog_staff", "1", false],
-    ["super_admin", "1", false],
+    ["super_admin", "1", true],
+    ["super_admin", "2", false],
   ])(
-    "only offers direct publishing to the regular Admin author (%s, %s)",
+    "only offers direct publishing to an Admin or Super Admin author (%s, %s)",
     async (role, author, allowed) => {
       mocks.role = role;
       mocks.promotions.mockResolvedValue({

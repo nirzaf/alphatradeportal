@@ -466,9 +466,7 @@ async def test_admin_draft_preview_binds_confirmed_payload_without_approving(
 
 
 @pytest.mark.asyncio
-async def test_elevated_super_admin_can_open_marketing_hub_and_connect_page(
-    api_client, monkeypatch
-):
+async def test_elevated_super_admin_can_connect_page_and_publish_own_draft(api_client, monkeypatch):
     from app.platform.auth import jwt_verifier
 
     monkeypatch.setattr(settings, "facebook_app_id", "test-app-id")
@@ -548,3 +546,47 @@ async def test_elevated_super_admin_can_open_marketing_hub_and_connect_page(
     )
     assert connected.status_code == 200, connected.text
     assert connected.json()["pageId"] == "123456789"
+
+    created = await api_client.post(
+        "/api/v1/admin/promotions",
+        headers=super_headers,
+        json={
+            "operationId": str(uuid4()),
+            "productId": products.json()[0]["id"],
+            "captionEn": "Fresh tea",
+            "captionTa": "புதிய தேநீர்",
+            "captionSi": "නැවුම් තේ",
+            "campaignType": "promotional_offers",
+            "audience": {},
+            "reason": "Prepare a Super Admin Facebook test draft",
+        },
+    )
+    assert created.status_code == 200, created.text
+    publish = "/api/v1/admin/facebook/publish"
+    target = {
+        "operationId": str(uuid4()),
+        "pageId": "123456789",
+        "revisionId": created.json()["revisionId"],
+        "language": "en",
+    }
+    graph.calls.clear()
+
+    preview = await api_client.post(f"{publish}/preview", headers=super_headers, json=target)
+    assert preview.status_code == 200, preview.text
+    assert preview.headers["cache-control"] == "no-store"
+    assert not graph.calls
+
+    confirmation = target | {"previewToken": preview.json()["previewToken"]}
+    expired = {"Authorization": "Bearer expired-super-token"}
+    for path, body in ((f"{publish}/preview", target), (publish, confirmation)):
+        blocked = await api_client.post(path, headers=expired, json=body)
+        assert blocked.status_code == 403
+        assert blocked.json()["detail"] == "SUPER_ADMIN_ELEVATION_EXPIRED"
+    assert not graph.calls
+
+    published = await api_client.post(publish, headers=super_headers, json=confirmation)
+    assert published.status_code == 200, published.text
+    assert published.json()["postUrl"] == "https://www.facebook.com/123456789_987654321"
+    assert len(graph.calls) == 1
+    async with engine.begin() as db:
+        assert await db.scalar(text("SELECT count(*) FROM promotion_decisions")) == 0

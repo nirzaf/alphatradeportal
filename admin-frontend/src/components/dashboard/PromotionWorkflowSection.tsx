@@ -196,7 +196,8 @@ function promotionErrorKey(cause: unknown, fallback: TranslationKey): Translatio
 export default function PromotionWorkflowSection() {
   const { user } = useAuth();
   const actorId = user?.id ?? 0;
-  return <PromotionWorkflow key={actorId} actorId={actorId} isAdmin={user?.role === "admin"} />;
+  const isAdmin = user?.role === "admin" || user?.role === "super_admin";
+  return <PromotionWorkflow key={actorId} actorId={actorId} isAdmin={isAdmin} />;
 }
 
 function PromotionWorkflow({ actorId, isAdmin }: { actorId: number; isAdmin: boolean }) {
