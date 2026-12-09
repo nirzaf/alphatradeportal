@@ -7,6 +7,7 @@ import type { PromotionRevision } from "@/api/promotions";
 
 const mocks = vi.hoisted(() => ({
   actorId: 1,
+  role: "admin",
   products: vi.fn(),
   promotions: vi.fn(),
   create: vi.fn(),
@@ -21,7 +22,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@alphatrade/shared/auth", () => ({
-  useAuth: () => ({ user: { id: mocks.actorId }, loading: false }),
+  useAuth: () => ({ user: { id: mocks.actorId, role: mocks.role }, loading: false }),
 }));
 
 vi.mock("@/components/dashboard/PromotionOutcomesPanel", () => ({
@@ -29,7 +30,9 @@ vi.mock("@/components/dashboard/PromotionOutcomesPanel", () => ({
 }));
 
 vi.mock("@/components/dashboard/FacebookPagePublishing", () => ({
-  default: () => <div data-testid="facebook-page-publishing" />,
+  default: ({ revision }: { revision?: PromotionRevision }) => (
+    <div data-testid="facebook-page-publishing">{revision?.revisionId}</div>
+  ),
 }));
 
 vi.mock("@/api/promotions", () => ({
@@ -77,6 +80,7 @@ function renderWorkflow() {
 
 beforeEach(() => {
   mocks.actorId = 1;
+  mocks.role = "admin";
   mocks.products.mockResolvedValue([product]);
   mocks.promotions.mockResolvedValue({
     revisions: [approvedRevision],
@@ -273,6 +277,39 @@ describe("promotion workflow", () => {
     );
     expect(mocks.review).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ["admin", "1", true],
+    ["admin", "2", false],
+    ["catalog_staff", "1", false],
+    ["super_admin", "1", false],
+  ])(
+    "only offers direct publishing to the regular Admin author (%s, %s)",
+    async (role, author, allowed) => {
+      mocks.role = role;
+      mocks.promotions.mockResolvedValue({
+        revisions: [{ ...approvedRevision, status: "draft", createdBy: author }],
+        schedules: [],
+        scheduleVersion: 0,
+      });
+      renderWorkflow();
+      fireEvent.click(await screen.findByRole("button", { name: /Integration tea · v1/ }));
+      const publishing = await screen.findByTestId("facebook-page-publishing");
+      expect(publishing.textContent).toBe(allowed ? approvedRevision.revisionId : "");
+      expect(
+        (screen.getByRole("button", { name: "Schedule approved revision" }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(true);
+      expect(screen.queryByRole("button", { name: "Preview audience" })).toBeNull();
+      expect(screen.queryByRole("link", { name: "Share with WhatsApp" })).toBeNull();
+      if (allowed) {
+        fireEvent.change(screen.getByLabelText("English caption"), {
+          target: { value: "Unsaved caption" },
+        });
+        expect(publishing.textContent).toBe("");
+      }
+    },
+  );
 
   it("saves the audience criteria as part of a new immutable revision", async () => {
     mocks.promotions.mockResolvedValue({ revisions: [], schedules: [], scheduleVersion: 0 });

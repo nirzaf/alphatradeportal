@@ -2421,7 +2421,7 @@ export const si = {
     "පහත පාලක අනුමත ද්‍රව්‍ය අතින් පිටපත් කිරීමට හෝ බෙදා ගැනීමට භාවිතා කරයි. සෘජුව පළ කිරීමට Facebook පිටු පළ කිරීම භාවිතා කරන්න.",
   facebookPublishingTitle: "Facebook පිටුවට පළ කිරීම",
   facebookPublishingDescription:
-    "වෙනම අනුමත කළ ප්‍රවර්ධන සංශෝධන පමණක් පළ කළ හැක. තහවුරු කිරීමට පෙර තෝරාගත් පිටුව, භාෂාව, රූපය සහ සබැඳිය පරීක්ෂා කරන්න.",
+    "තහවුරු කිරීමට පෙර තෝරාගත් පිටුව, භාෂාව, රූපය, සිරස්තලය සහ සබැඳිය පරීක්ෂා කරන්න.",
   facebookPageLabel: "සම්බන්ධ කළ Facebook පිටුව",
   facebookChoosePage: "Facebook පිටුවක් තෝරන්න",
   facebookConnectPage: "Facebook පිටුව සම්බන්ධ කරන්න",
@@ -2431,10 +2431,14 @@ export const si = {
   facebookConfirmDisconnectTitle: "මෙම Facebook පිටුව විසන්ධි කරන්නද?",
   facebookConfirmPublishTitle: "මෙම අනුමත සටහන පළ කරන්නද?",
   facebookPublishPage: "අනුමත සටහන පළ කරන්න",
+  facebookPreviewPublish: "පෙරදසුන බලා Facebook හි පළ කරන්න",
+  facebookConfirmDirectTitle: "මෙම සටහන Facebook හි පළ කරන්නද?",
+  facebookPublishDirect: "Facebook හි පළ කරන්න",
+  facebookPreviewStale: "මෙම පෙරදසුන තවදුරටත් වලංගු නොවේ. දැනට සුරැකි අනුවාදය තෝරා නැවත පෙරදසුන බලන්න.",
   facebookOpenPublishedPost: "පළ කළ සටහන විවෘත කරන්න",
   facebookPublicationPending: "Facebook මෙම පළ කිරීම සකසයි. නැවත යවන්න එපා.",
   facebookPublicationFailed:
-    "Facebook මෙම සටහන ප්‍රතික්ෂේප කළේය. මෙම අනුමත සංශෝධනය නැවත උත්සාහ කළ නොහැක; නව සංශෝධනයක් සාදා අනුමත කරන්න.",
+    "Facebook මෙම සටහන ප්‍රතික්ෂේප කළේය. මෙම අනුවාදය නැවත යැවිය නොහැක; නව අනුවාදයක් සැකසීමට පෙර පිටු සම්බන්ධතාව පරීක්ෂා කරන්න.",
   facebookPublicationUncertain: "පළ කිරීමේ ප්‍රතිඵලය පැහැදිලි නැත. ඉදිරි පියවරකට පෙර පිටුව පරීක්ෂා කරන්න.",
   facebookPublishUncertain:
     "ප්‍රතිඵලය පැහැදිලි නැත. ඉදිරි පියවරකට පෙර පිටුව පරීක්ෂා කරන්න; මෙම සංශෝධනය AlphaTrade වෙතින් නැවත යැවිය නොහැක.",

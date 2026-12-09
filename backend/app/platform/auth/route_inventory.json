@@ -92,6 +92,12 @@
     "support_forbidden": true,
     "endpoint": "app.modules.administration.facebook_publishing_router.get_facebook_publication"
   },
+  "POST /api/v1/admin/facebook/publish/preview": {
+    "kind": "business_content",
+    "permissions": ["business.settings.manage"],
+    "support_forbidden": true,
+    "endpoint": "app.modules.administration.facebook_publishing_router.preview_facebook_draft"
+  },
   "POST /api/v1/admin/facebook/publish": {
     "kind": "business_content",
     "permissions": ["business.settings.manage"],

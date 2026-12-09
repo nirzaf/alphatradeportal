@@ -1,26 +1,30 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Dialog, useLanguage } from "@alphatrade/shared";
+import { RequestError } from "@alphatrade/shared/api";
 import {
   completeFacebookOAuth,
   disconnectFacebookPage,
   getFacebookPublication,
   listFacebookOAuthCandidates,
   listFacebookPages,
+  previewFacebookDraft,
   publishFacebookPage,
   startFacebookOAuth,
   type FacebookPage,
   type FacebookPageChoice,
   type FacebookPublication,
+  type FacebookPublishPreview,
 } from "@/api/facebookPublishing";
 import type { PromotionRevision } from "@/api/promotions";
 
 type Props = {
   revision?: PromotionRevision;
   language: "en" | "ta" | "si";
+  onLanguageChange?: (language: "en" | "ta" | "si") => void;
 };
 
-export default function FacebookPagePublishing({ revision, language }: Props) {
+export default function FacebookPagePublishing({ revision, language, onLanguageChange }: Props) {
   const { t } = useLanguage();
   const location = useLocation();
   const navigate = useNavigate();
@@ -28,6 +32,7 @@ export default function FacebookPagePublishing({ revision, language }: Props) {
     ? { en: revision.captionEn, ta: revision.captionTa, si: revision.captionSi }[language]
     : "";
   const revisionId = revision?.revisionId;
+  const direct = revision?.status === "draft";
   const [pages, setPages] = useState<FacebookPage[]>([]);
   const [canConnect, setCanConnect] = useState(false);
   const [pageId, setPageId] = useState("");
@@ -39,6 +44,17 @@ export default function FacebookPagePublishing({ revision, language }: Props) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [showPublishConfirm, setShowPublishConfirm] = useState(false);
+  const [draftPreview, setDraftPreview] = useState<{
+    input: Parameters<typeof previewFacebookDraft>[0];
+    details: FacebookPublishPreview;
+  } | null>(null);
+  const confirmedDraft =
+    direct &&
+    draftPreview?.input.revisionId === revisionId &&
+    draftPreview?.input.pageId === pageId &&
+    draftPreview?.input.language === language
+      ? draftPreview
+      : null;
   const [showDisconnectConfirm, setShowDisconnectConfirm] = useState(false);
   const handledOAuthCallback = useRef(false);
 
@@ -105,7 +121,8 @@ export default function FacebookPagePublishing({ revision, language }: Props) {
 
   useEffect(() => {
     setShowPublishConfirm(false);
-  }, [revisionId]);
+    setDraftPreview(null);
+  }, [revisionId, pageId, language, direct]);
 
   async function connect() {
     setError("");
@@ -151,30 +168,71 @@ export default function FacebookPagePublishing({ revision, language }: Props) {
     }
   }
 
+  function closePublishPreview() {
+    setShowPublishConfirm(false);
+    setDraftPreview(null);
+  }
+
+  async function openPublishPreview() {
+    if (!direct) {
+      setShowPublishConfirm(true);
+      return;
+    }
+    if (!pageId || !revisionId || saving) return;
+    setSaving(true);
+    setError("");
+    try {
+      const input = { operationId: crypto.randomUUID(), pageId, revisionId, language };
+      setDraftPreview({ input, details: await previewFacebookDraft(input) });
+    } catch (cause) {
+      setError(
+        t(
+          cause instanceof RequestError && cause.code === "FACEBOOK_PREVIEW_STALE"
+            ? "facebookPreviewStale"
+            : "facebookActionFailed",
+        ),
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function publish() {
-    if (!pageId || !revisionId) return;
+    if (!pageId || !revisionId || saving || (direct && !confirmedDraft)) return;
     setError("");
     setSaving(true);
     try {
-      const result = await publishFacebookPage({
-        operationId: crypto.randomUUID(),
-        pageId,
-        revisionId,
-        language,
-      });
+      const result = await publishFacebookPage(
+        confirmedDraft
+          ? {
+              ...confirmedDraft.input,
+              previewToken: confirmedDraft.details.previewToken,
+            }
+          : {
+              operationId: crypto.randomUUID(),
+              pageId,
+              revisionId,
+              language,
+            },
+      );
       setPublication(result);
-      setShowPublishConfirm(false);
       if (result.status !== "published") setError(t("facebookPublishUncertain"));
-    } catch {
-      try {
-        const result = await getFacebookPublication(pageId, revisionId);
-        setPublication(result.publication);
-        setError(result.publication ? "" : t("facebookPublishUncertain"));
-      } catch {
-        setError(t("facebookPublishUncertain"));
+    } catch (cause) {
+      if (cause instanceof RequestError && cause.code === "FACEBOOK_PREVIEW_STALE") {
+        setError(t("facebookPreviewStale"));
+      } else if (cause instanceof RequestError && [401, 403, 404].includes(cause.status)) {
+        setError(t("facebookActionFailed"));
+      } else {
+        try {
+          const result = await getFacebookPublication(pageId, revisionId);
+          setPublication(result.publication);
+          setError(result.publication ? "" : t("facebookPublishUncertain"));
+        } catch {
+          setError(t("facebookPublishUncertain"));
+        }
       }
-      setShowPublishConfirm(false);
     } finally {
+      closePublishPreview();
       setSaving(false);
     }
   }
@@ -204,6 +262,7 @@ export default function FacebookPagePublishing({ revision, language }: Props) {
               {t("facebookPageLabel")}
               <select
                 value={pageId}
+                disabled={saving}
                 onChange={(event) => setPageId(event.target.value)}
                 className="mt-1 min-h-11 w-full rounded-lg border border-slate-200 bg-white px-3"
               >
@@ -212,6 +271,21 @@ export default function FacebookPagePublishing({ revision, language }: Props) {
                     {page.pageName}
                   </option>
                 ))}
+              </select>
+            </label>
+          )}
+          {direct && pages.length > 0 && onLanguageChange && (
+            <label className="block text-sm font-semibold text-ink">
+              {t("promotionHandoffLanguage")}
+              <select
+                value={language}
+                disabled={saving}
+                onChange={(event) => onLanguageChange(event.target.value as Props["language"])}
+                className="mt-1 min-h-11 w-full rounded-lg border border-slate-200 bg-white px-3"
+              >
+                <option value="en">{t("english")}</option>
+                <option value="ta">{t("tamil")}</option>
+                <option value="si">{t("sinhala")}</option>
               </select>
             </label>
           )}
@@ -286,29 +360,31 @@ export default function FacebookPagePublishing({ revision, language }: Props) {
                 <button
                   type="button"
                   disabled={saving}
-                  onClick={() => setShowPublishConfirm(true)}
+                  onClick={() => void openPublishPreview()}
                   className="min-h-11 rounded-lg bg-brand-btn px-4 text-sm font-bold text-white disabled:opacity-50"
                 >
-                  {t("facebookPublishPage")}
+                  {t(direct ? "facebookPreviewPublish" : "facebookPublishPage")}
                 </button>
               ) : null}
             </div>
           )}
         </>
       )}
-      {showPublishConfirm && pageId && revision && (
+      {(confirmedDraft || (!direct && showPublishConfirm)) && pageId && revision && (
         <Dialog
           kicker={t("facebookPublishingTitle")}
-          title={t("facebookConfirmPublishTitle")}
+          title={t(direct ? "facebookConfirmDirectTitle" : "facebookConfirmPublishTitle")}
           closeLabel={t("close")}
-          onClose={() => !saving && setShowPublishConfirm(false)}
+          onClose={() => !saving && closePublishPreview()}
         >
           <div className="space-y-4">
             <p className="font-semibold text-ink">
-              {pages.find((page) => page.pageId === pageId)?.pageName}
+              {confirmedDraft
+                ? `${confirmedDraft.details.pageName} (${confirmedDraft.details.pageId})`
+                : pages.find((page) => page.pageId === pageId)?.pageName}
             </p>
             <img
-              src={revision.assetUrl}
+              src={confirmedDraft?.details.imageUrl ?? revision.assetUrl}
               alt={revision.productName}
               className="max-h-48 rounded-lg object-contain"
             />
@@ -316,13 +392,17 @@ export default function FacebookPagePublishing({ revision, language }: Props) {
               {t("promotionHandoffLanguage")}:{" "}
               {t(language === "en" ? "english" : language === "ta" ? "tamil" : "sinhala")}
             </p>
-            <p className="text-sm text-slate-700">{caption}</p>
-            <p className="break-all text-sm text-slate-600">{revision.destinationUrl}</p>
+            <p className="whitespace-pre-wrap break-words text-sm text-slate-700">
+              {confirmedDraft?.details.caption ?? caption}
+            </p>
+            <p className="break-all text-sm text-slate-600">
+              {confirmedDraft?.details.link ?? revision.destinationUrl}
+            </p>
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 disabled={saving}
-                onClick={() => setShowPublishConfirm(false)}
+                onClick={closePublishPreview}
                 className="min-h-11 rounded-lg border border-slate-300 bg-white px-4 text-sm font-bold text-slate-700"
               >
                 {t("cancel")}
@@ -333,7 +413,9 @@ export default function FacebookPagePublishing({ revision, language }: Props) {
                 onClick={() => void publish()}
                 className="min-h-11 rounded-lg bg-brand-btn px-4 text-sm font-bold text-white disabled:opacity-50"
               >
-                {saving ? t("submitting") : t("facebookPublishPage")}
+                {saving
+                  ? t("submitting")
+                  : t(direct ? "facebookPublishDirect" : "facebookPublishPage")}
               </button>
             </div>
           </div>

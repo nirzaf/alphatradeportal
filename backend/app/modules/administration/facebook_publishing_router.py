@@ -1,8 +1,9 @@
-"""OAuth and explicit, reviewed Facebook Page publishing."""
+"""OAuth and explicitly confirmed Facebook Page publishing."""
 
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import re
 import secrets
@@ -13,7 +14,7 @@ from urllib.parse import quote, urlencode
 from uuid import UUID
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response, status
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictStr, field_validator
 from sqlalchemy import delete, func, select
@@ -25,7 +26,11 @@ from app.modules.administration.facebook_publishing_models import (
     FacebookPageConnection,
     FacebookPublication,
 )
-from app.modules.administration.promotion_service import approved_promotion_revision
+from app.modules.administration.promotion_models import PromotionRevision
+from app.modules.administration.promotion_service import (
+    approved_promotion_revision,
+    facebook_draft_revision,
+)
 from app.modules.buyers.public import User
 from app.platform.auth.access import (
     AUTH_SESSIONS,
@@ -35,7 +40,7 @@ from app.platform.auth.access import (
 )
 from app.platform.auth.identity import AuthenticatedUser
 from app.platform.auth.jwt_verifier import CurrentIdentity
-from app.platform.auth.normal_session import recheck_normal_session
+from app.platform.auth.normal_session import lock_normal_session, recheck_normal_session
 from app.platform.auth.policy import current_policy, policy_lock, require_permissions
 from app.platform.database.database import get_commit_before_response_db, get_db
 from app.platform.http.client import get_http_client
@@ -48,6 +53,7 @@ _PAGE_ID = re.compile(r"^[0-9]{1,64}$")
 _OAUTH_TTL = timedelta(minutes=10)
 _CANDIDATE_TTL = timedelta(minutes=5)
 _PUBLISH_PERMISSION = "business.settings.manage"
+_PREVIEW_TTL_SECONDS = 300
 
 
 class OAuthStartOut(BaseModel):
@@ -91,7 +97,7 @@ class PagesOut(BaseModel):
     pages: list[FacebookPageOut]
 
 
-class PublishIn(BaseModel):
+class PublishPreviewIn(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     operation_id: UUID = Field(alias="operationId")
@@ -119,6 +125,20 @@ class PublishIn(BaseModel):
         if value != str(UUID(value)):
             raise ValueError("INPUT_INVALID")
         return value
+
+
+class PublishIn(PublishPreviewIn):
+    preview_token: StrictStr | None = Field(
+        default=None, alias="previewToken", pattern=r"^[0-9]{1,12}\.[0-9a-f]{64}$"
+    )
+
+
+class PublishPreviewOut(PageChoice):
+    image_url: str = Field(serialization_alias="imageUrl")
+    caption: str
+    link: str
+    language: Literal["en", "ta", "si"]
+    preview_token: str = Field(serialization_alias="previewToken")
 
 
 class PublicationOut(BaseModel):
@@ -615,9 +635,121 @@ async def get_facebook_publication(
     return PublicationStatusOut(publication=_publication_out(row))
 
 
+def _publication_hash(body: PublishPreviewIn, revision: PromotionRevision) -> str:
+    # Keep the stored hash compatible with receipts from the reviewed path.
+    return _hash(
+        json.dumps(
+            [body.page_id, body.revision_id, revision.content_hash, body.language],
+            separators=(",", ":"),
+        )
+    )
+
+
+def _preview_signature(
+    body: PublishPreviewIn,
+    actor: AuthenticatedUser,
+    identity: CurrentIdentity,
+    connection: FacebookPageConnection,
+    request_hash: str,
+    expires: str,
+) -> str:
+    key = settings.runtime_settings_encryption_key
+    if not key:
+        raise HTTPException(status_code=503, detail="FACEBOOK_NOT_CONFIGURED")
+    claims = [
+        "facebook-draft-preview:v1",
+        settings.admin_portal_url,
+        actor.id,
+        identity["sub"],
+        identity["session_id"],
+        str(body.operation_id),
+        connection.page_name,
+        connection.updated_at.isoformat(),
+        _hash(connection.access_token_ciphertext or ""),
+        request_hash,
+        expires,
+    ]
+    return hmac.new(key.encode(), json.dumps(claims).encode(), hashlib.sha256).hexdigest()
+
+
+async def _connected_page(db: AsyncSession, page_id: str, *, lock: bool) -> FacebookPageConnection:
+    connection = await db.get(FacebookPageConnection, page_id, with_for_update=lock)
+    if connection is None or not connection.connected:
+        raise HTTPException(status_code=404, detail="FACEBOOK_PAGE_NOT_CONNECTED")
+    return connection
+
+
+def _caption(revision: PromotionRevision, language: str) -> str:
+    caption = revision.captions_json.get(language)
+    if not isinstance(caption, str) or not caption.strip():
+        raise HTTPException(status_code=409, detail="FACEBOOK_CAPTION_UNAVAILABLE")
+    return caption.strip()
+
+
+def _require_direct_admin(actor: AuthenticatedUser) -> None:
+    if actor.role != "admin":
+        raise HTTPException(status_code=403, detail="INSUFFICIENT_PERMISSION")
+
+
+@router.post("/publish/preview", response_model=PublishPreviewOut)
+async def preview_facebook_draft(
+    body: PublishPreviewIn,
+    response: Response,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    actor: Admin,
+    identity: CurrentIdentity,
+) -> PublishPreviewOut:
+    if identity.get("support_session_id"):
+        raise HTTPException(status_code=403, detail="SUPPORT_SESSION_NOT_ALLOWED")
+    _require_direct_admin(actor)
+    await _require_marketing_permission(actor, identity, db)
+    await recheck_normal_session(identity, db)
+    revision = await facebook_draft_revision(db, body.revision_id, actor.id, lock=False)
+    connection = await _connected_page(db, body.page_id, lock=False)
+    if not connection.access_token_ciphertext:
+        raise HTTPException(status_code=503, detail="FACEBOOK_PAGE_TOKEN_UNAVAILABLE")
+    expires = str(int(time.time()) + _PREVIEW_TTL_SECONDS)
+    signature = _preview_signature(
+        body, actor, identity, connection, _publication_hash(body, revision), expires
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return PublishPreviewOut(
+        page_id=connection.page_id,
+        page_name=connection.page_name,
+        image_url=revision.asset_url_snapshot,
+        caption=_caption(revision, body.language),
+        link=revision.destination_url,
+        language=body.language,
+        preview_token=f"{expires}.{signature}",
+    )
+
+
+async def _audit_publication(
+    db: AsyncSession, publication: FacebookPublication, request: Request, *, direct: bool
+) -> None:
+    await record_event(
+        db,
+        event_type="meta_facebook_publication",
+        actor_id=publication.actor_id,
+        target_type="meta_facebook_publication",
+        target_id=str(publication.operation_id),
+        new={
+            "page_id": publication.page_id,
+            "revision_id": publication.revision_id,
+            "language": publication.language,
+            "mode": "direct" if direct else "reviewed",
+            "outcome": publication.status,
+            "meta_post_id": publication.provider_post_id,
+            "error_code": publication.error_code,
+        },
+        request_id=request.headers.get("x-request-id"),
+    )
+
+
 @router.post("/publish", response_model=PublicationOut, status_code=status.HTTP_200_OK)
 async def publish_facebook_page(
     body: PublishIn,
+    request: Request,
     db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     actor: Admin,
     identity: CurrentIdentity,
@@ -626,20 +758,26 @@ async def publish_facebook_page(
         raise HTTPException(status_code=403, detail="SUPPORT_SESSION_NOT_ALLOWED")
     await recheck_normal_session(identity, db)
     await _require_marketing_permission(actor, identity, db)
-    revision = await approved_promotion_revision(db, body.revision_id, lock=True)
-    connection = await db.get(FacebookPageConnection, body.page_id, with_for_update=True)
-    if connection is None or not connection.connected:
-        raise HTTPException(status_code=404, detail="FACEBOOK_PAGE_NOT_CONNECTED")
+    if body.preview_token is not None:
+        _require_direct_admin(actor)
+        await lock_normal_session(identity, db)
+        revision = await facebook_draft_revision(db, body.revision_id, actor.id, lock=True)
+    else:
+        revision = await approved_promotion_revision(db, body.revision_id, lock=True)
+
+    connection = await _connected_page(db, body.page_id, lock=True)
+    request_hash = _publication_hash(body, revision)
+    if body.preview_token is not None:
+        await recheck_normal_session(identity, db)
+        await require_role("admin")(actor, identity, db)
+        expires, signature = body.preview_token.split(".")
+        expected = _preview_signature(body, actor, identity, connection, request_hash, expires)
+        if int(expires) <= time.time() or not hmac.compare_digest(signature, expected):
+            raise HTTPException(status_code=409, detail="FACEBOOK_PREVIEW_STALE")
+
     page_token = decrypt_secret(connection.access_token_ciphertext)
     if not page_token:
         raise HTTPException(status_code=503, detail="FACEBOOK_PAGE_TOKEN_UNAVAILABLE")
-
-    request_hash = _hash(
-        json.dumps(
-            [body.page_id, body.revision_id, revision.content_hash, body.language],
-            separators=(",", ":"),
-        )
-    )
     existing = await db.scalar(
         select(FacebookPublication).where(
             FacebookPublication.page_id == body.page_id,
@@ -653,6 +791,7 @@ async def publish_facebook_page(
             return _publication_out(existing)  # type: ignore[return-value]
         raise HTTPException(status_code=409, detail="FACEBOOK_PUBLICATION_ALREADY_ATTEMPTED")
 
+    message = f"{_caption(revision, body.language)}\n\n{revision.destination_url}"
     publication = FacebookPublication(
         operation_id=body.operation_id,
         page_id=body.page_id,
@@ -663,6 +802,7 @@ async def publish_facebook_page(
         status="publishing",
     )
     db.add(publication)
+    await _audit_publication(db, publication, request, direct=body.preview_token is not None)
     try:
         await db.commit()
     except IntegrityError as exc:
@@ -679,13 +819,6 @@ async def publish_facebook_page(
             status_code=409, detail="FACEBOOK_PUBLICATION_ALREADY_ATTEMPTED"
         ) from exc
 
-    caption = revision.captions_json.get(body.language)
-    if not isinstance(caption, str) or not caption.strip():
-        publication.status = "failed"
-        publication.error_code = "caption_unavailable"
-        await db.commit()
-        raise HTTPException(status_code=409, detail="FACEBOOK_CAPTION_UNAVAILABLE")
-    message = f"{caption.strip()}\n\n{revision.destination_url}"
     try:
         result = await _graph_json(
             "POST",
@@ -707,9 +840,8 @@ async def publish_facebook_page(
             "FACEBOOK_PROVIDER_REJECTED": "provider_rejected",
             "FACEBOOK_PROVIDER_UNAVAILABLE": "provider_unavailable",
         }.get(reason, "provider_response_invalid")
+    await _audit_publication(db, publication, request, direct=body.preview_token is not None)
     await db.commit()
-    if publication.status == "published":
-        return _publication_out(publication)  # type: ignore[return-value]
     return _publication_out(publication)  # type: ignore[return-value]
 
 

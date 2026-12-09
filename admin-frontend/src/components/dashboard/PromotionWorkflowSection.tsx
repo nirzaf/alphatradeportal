@@ -196,10 +196,10 @@ function promotionErrorKey(cause: unknown, fallback: TranslationKey): Translatio
 export default function PromotionWorkflowSection() {
   const { user } = useAuth();
   const actorId = user?.id ?? 0;
-  return <PromotionWorkflow key={actorId} actorId={actorId} />;
+  return <PromotionWorkflow key={actorId} actorId={actorId} isAdmin={user?.role === "admin"} />;
 }
 
-function PromotionWorkflow({ actorId }: { actorId: number }) {
+function PromotionWorkflow({ actorId, isAdmin }: { actorId: number; isAdmin: boolean }) {
   const { t } = useLanguage();
   const [products, setProducts] = useState<PromotionProductOption[]>([]);
   const [data, setData] = useState<PromotionList | null>(null);
@@ -267,6 +267,12 @@ function PromotionWorkflow({ actorId }: { actorId: number }) {
     preview.contentHash === selected.contentHash &&
     !revisionHasUnsavedChanges,
   );
+  const canPublishFacebookDraft =
+    isAdmin &&
+    selected?.status === "draft" &&
+    selected.createdBy === String(actorId) &&
+    !revisionHasUnsavedChanges &&
+    !revisions.some((row) => row.draftId === selected.draftId && row.version > selected.version);
   const jobId = broadcastJob?.job_id;
   const jobStatus = broadcastJob?.status;
   useEffect(() => {
@@ -991,8 +997,9 @@ function PromotionWorkflow({ actorId }: { actorId: number }) {
             </div>
 
             <FacebookPagePublishing
-              revision={selected && canPublish ? selected : undefined}
+              revision={selected && (canPublish || canPublishFacebookDraft) ? selected : undefined}
               language={handoffLanguage}
+              onLanguageChange={setHandoffLanguage}
             />
 
             {selected && <PromotionOutcomesPanel revisionId={selected.revisionId} />}

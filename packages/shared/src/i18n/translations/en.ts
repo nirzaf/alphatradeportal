@@ -2534,7 +2534,7 @@ export const en = {
     "The controls below copy or share the approved material manually. Use Facebook Page publishing to publish directly.",
   facebookPublishingTitle: "Facebook Page publishing",
   facebookPublishingDescription:
-    "Only independently approved promotion revisions can be posted. Review the selected Page, language, image and link before confirming.",
+    "Review the selected Page, language, image, caption and link before confirming.",
   facebookPageLabel: "Connected Facebook Page",
   facebookChoosePage: "Choose a Facebook Page",
   facebookConnectPage: "Connect Facebook Page",
@@ -2544,10 +2544,15 @@ export const en = {
   facebookConfirmDisconnectTitle: "Disconnect this Facebook Page?",
   facebookConfirmPublishTitle: "Publish this approved post?",
   facebookPublishPage: "Publish approved post",
+  facebookPreviewPublish: "Preview & publish to Facebook",
+  facebookConfirmDirectTitle: "Publish this post to Facebook?",
+  facebookPublishDirect: "Publish to Facebook",
+  facebookPreviewStale:
+    "This preview is no longer valid. Select the current saved revision and preview it again.",
   facebookOpenPublishedPost: "Open published post",
   facebookPublicationPending: "Facebook is processing this publication. Do not submit again.",
   facebookPublicationFailed:
-    "Facebook rejected this post. This approved revision cannot be retried; create and approve a new revision.",
+    "Facebook rejected this post. This revision cannot be retried; check the Page connection before preparing a new revision.",
   facebookPublicationUncertain:
     "The publication outcome is uncertain. Check the Page before taking further action.",
   facebookPublishUncertain:

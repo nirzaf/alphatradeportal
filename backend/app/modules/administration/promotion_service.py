@@ -817,12 +817,32 @@ async def approved_promotion_revision(
         raise HTTPException(status_code=404, detail="PROMOTION_REVISION_NOT_FOUND")
     if decision is None or decision.action != "approved":
         raise HTTPException(status_code=409, detail="PROMOTION_APPROVAL_REQUIRED")
+    await _require_active_promotion_product(db, revision)
+    return revision
+
+
+async def facebook_draft_revision(
+    db: AsyncSession, revision_id: str, actor_id: int, *, lock: bool
+) -> PromotionRevision:
+    """Resolve an author's current, unsubmitted revision for Facebook only."""
+    revision = await db.get(PromotionRevision, revision_id, with_for_update=lock)
+    if revision is None or revision.created_by != actor_id:
+        raise HTTPException(status_code=404, detail="PROMOTION_REVISION_NOT_FOUND")
+    draft = await db.get(PromotionDraft, revision.draft_id, with_for_update=lock)
+    if draft is None or draft.created_by != actor_id:
+        raise HTTPException(status_code=404, detail="PROMOTION_REVISION_NOT_FOUND")
+    if draft.current_version != revision.version or await _last_decision(db, revision_id):
+        raise HTTPException(status_code=409, detail="FACEBOOK_PREVIEW_STALE")
+    await _require_active_promotion_product(db, revision)
+    return revision
+
+
+async def _require_active_promotion_product(db: AsyncSession, revision: PromotionRevision) -> None:
     active = await db.scalar(
         select(Product.id).where(Product.id == revision.product_id, Product.active.is_(True))
     )
     if active is None:
         raise HTTPException(status_code=409, detail="PROMOTION_PRODUCT_NOT_ACTIVE")
-    return revision
 
 
 async def promotion_revision_is_approved(db: AsyncSession, revision_id: str) -> bool:

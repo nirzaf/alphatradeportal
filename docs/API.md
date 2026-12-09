@@ -1002,8 +1002,9 @@ approval are separate outstanding work.
 | POST     | `/api/v1/admin/facebook/oauth/complete`                                  | Store the chosen Page token encrypted at rest and consume the handoff code                                                                                                                                                                   |
 | GET      | `/api/v1/admin/facebook/pages`                                           | List connected Pages without credentials and report whether OAuth can be started                                                                                                                                                             |
 | DELETE   | `/api/v1/admin/facebook/pages/{page_id}`                                 | Disconnect a Page and clear its stored token; does not revoke Meta-side app permissions                                                                                                                                                      |
-| GET      | `/api/v1/admin/facebook/publications/{revision_id}?pageId={page_id}`     | Read publication status for one approved revision and connected Page                                                                                                                                                                         |
-| POST     | `/api/v1/admin/facebook/publish`                                         | Explicitly publish one approved revision; only one attempt per Page/revision, with no automatic retry after uncertain provider outcomes                                                                                                      |
+| GET      | `/api/v1/admin/facebook/publications/{revision_id}?pageId={page_id}`     | Read publication status for one revision and Page                                                                                                                                                                                            |
+| POST     | `/api/v1/admin/facebook/publish/preview`                                 | Preview a single Page post from the Admin author's current saved draft; returns a five-minute confirmation token without contacting Meta or writing an approval                                                                              |
+| POST     | `/api/v1/admin/facebook/publish`                                         | Publish one approved revision, or confirm an Admin's own draft using the same operation ID, Page, revision and language plus its preview token. Only one provider attempt per Page/revision                                                  |
 | GET      | `/api/v1/admin/claims`                                                   | List buyer replacement/damaged-item claims for Admin review                                                                                                                                                                                  |
 | PATCH    | `/api/v1/admin/claims/{claim_id}`                                        | Move a claim through `under_review`, `approved`, `rejected`, or `cancelled`, with audit, notification, and email outbox effects                                                                                                              |
 | GET      | `/api/v1/admin/claims/{claim_id}/attachments/{attachment_id}`            | Download a private claim attachment after Admin authorization                                                                                                                                                                                |
@@ -1036,6 +1037,16 @@ approval are separate outstanding work.
 | POST     | `/api/v1/super-admin/backups/operations/{operation}`                     | Start one fixed safe host operation with audited reason and typed confirmation                                                                                                                                                               |
 | POST     | `/api/v1/super-admin/restores/{recovery_point_id}/stage`                 | Stage a verified recovery point without modifying production                                                                                                                                                                                 |
 | POST     | `/api/v1/super-admin/restores/{job_id}/validate`                         | Validate a staged recovery job without production cutover                                                                                                                                                                                    |
+
+**Direct Facebook confirmation:** The preview returns the Page name and ID, saved
+image URL, caption, link and language. Send its `previewToken` in the existing
+publish body after explicit confirmation. The API rechecks the email-OTP session,
+live `business.settings.manage` grant, draft ownership, current revision and
+Page connection. Changing the Page, language, revision, session or connection
+invalidates the preview. Without the token, independent approval is still required.
+A draft publication does not write a promotion decision. The durable publication
+receipt prevents retries after ambiguous outcomes; audit events record the actor,
+Page, revision, timestamps, outcome and Meta post ID without credentials.
 
 Recovery-point responses include optional `evidenceScope`: `routine_backup` or
 `release_checkpoint`. Older records may omit it. `verified` reports successful

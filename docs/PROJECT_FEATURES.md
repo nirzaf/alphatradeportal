@@ -1659,12 +1659,14 @@ The Admin `business-content` section is presented as the localized Marketing Hub
 It brings product promotion authoring/review, website banner scheduling, approved
 manual social sharing, audience-confirmed campaigns, and aggregate first-party
 outcomes into one permissioned workspace. The existing URL key and banner-only
-Catalog Staff view are preserved. Facebook Page OAuth/publishing is implemented
-and deployed for independently approved revisions, with encrypted Page
-credentials and explicit confirmation. Authorized Admins and Super Admins with a valid elevated session can use the
-Marketing Hub; Page connection controls remain independent of promotion
-selection, while publishing still requires an approved revision and explicit
-confirmation. The Meta app has its
+Catalog Staff view are preserved. Page connection is independent of promotion
+selection. Admins with the live Marketing Hub grant can use **Preview & publish
+to Facebook** for their own current saved, unsubmitted revision. They confirm
+one Page, image, caption language and link. This does not approve the revision
+or unlock scheduling, manual sharing or campaigns. Independently approved
+Facebook posts remain available to authorized Admins and elevated Super Admins.
+Page credentials are encrypted; each Page/revision allows only one provider
+attempt and publication outcomes are audited. The Meta app has its
 production OAuth callback and privacy, terms, and data-deletion URLs configured,
 but remains unpublished in development mode. A read-only Meta snapshot on
 2026-11-19 returned `UNSUBMITTED`, but also included a submission ID and an
@@ -2309,7 +2311,8 @@ content, audience previews, and campaign handoff are in
 revision outcomes are in `PromotionWorkflowSection.tsx`,
 `FacebookPagePublishing.tsx`, and `PromotionOutcomesPanel.tsx`. The Page
 connection controls are independent of the selected promotion, while publish
-controls require an approved revision. Facebook OAuth and publication are owned by
+controls support an approved revision or the Admin author's current saved
+draft with server-bound preview and confirmation. Facebook OAuth and publication are owned by
 `backend/app/modules/administration/facebook_publishing_router.py`, with the
 credential/receipt models in `facebook_publishing_models.py` and schema in
 migration 075. The URL key is retained for existing links.

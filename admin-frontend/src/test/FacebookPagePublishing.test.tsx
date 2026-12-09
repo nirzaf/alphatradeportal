@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { LanguageProvider } from "@alphatrade/shared";
+import { RequestError } from "@alphatrade/shared/api";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PromotionRevision } from "@/api/promotions";
@@ -12,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   completeOAuth: vi.fn(),
   disconnect: vi.fn(),
   getPublication: vi.fn(),
+  preview: vi.fn(),
   publish: vi.fn(),
 }));
 
@@ -22,6 +24,7 @@ vi.mock("@/api/facebookPublishing", () => ({
   completeFacebookOAuth: mocks.completeOAuth,
   disconnectFacebookPage: mocks.disconnect,
   getFacebookPublication: mocks.getPublication,
+  previewFacebookDraft: mocks.preview,
   publishFacebookPage: mocks.publish,
 }));
 
@@ -54,12 +57,12 @@ function RouterLocation() {
   );
 }
 
-function renderPublishing(initialEntry = "/") {
+function renderPublishing(initialEntry = "/", selected = revision) {
   return render(
     <MemoryRouter initialEntries={[initialEntry]}>
       <LanguageProvider fixedLanguage="en">
         <RouterLocation />
-        <FacebookPagePublishing revision={revision} language="en" />
+        <FacebookPagePublishing revision={selected} language="en" />
       </LanguageProvider>
     </MemoryRouter>,
   );
@@ -107,6 +110,63 @@ afterEach(() => {
 });
 
 describe("Facebook Page publishing", () => {
+  it("renders the server preview for a saved draft and sends only its confirmed intent", async () => {
+    const draft = { ...revision, status: "draft" as const };
+    mocks.preview.mockResolvedValue({
+      pageId: "123",
+      pageName: "Confirmed Page",
+      imageUrl: "https://cdn.example.test/snapshot.webp",
+      caption: "Caption from the saved snapshot",
+      link: "https://alphatradecentre.com/?product=8",
+      language: "en",
+      previewToken: "confirmation-token",
+    });
+    renderPublishing("/", draft);
+    fireEvent.click(await screen.findByRole("button", { name: "Preview & publish to Facebook" }));
+    const dialog = await screen.findByRole("dialog", { name: "Publish this post to Facebook?" });
+    const preview = within(dialog);
+    expect(preview.getByText("Confirmed Page (123)")).toBeTruthy();
+    expect(preview.getByText("Caption from the saved snapshot")).toBeTruthy();
+    expect(preview.getByText("https://alphatradecentre.com/?product=8")).toBeTruthy();
+    expect(preview.getByText(/English/)).toBeTruthy();
+    expect(preview.getByRole("img").getAttribute("src")).toBe(
+      "https://cdn.example.test/snapshot.webp",
+    );
+    expect(mocks.publish).not.toHaveBeenCalled();
+    fireEvent.click(preview.getByRole("button", { name: "Publish to Facebook" }));
+    expect(mocks.publish).toHaveBeenCalledWith({
+      operationId: "operation-1",
+      pageId: "123",
+      revisionId: revision.revisionId,
+      language: "en",
+      previewToken: "confirmation-token",
+    });
+    expect(await screen.findByRole("link", { name: "Open published post" })).toBeTruthy();
+  });
+
+  it("requires a new preview after a stale confirmation instead of retrying the post", async () => {
+    mocks.preview.mockResolvedValue({
+      pageId: "123",
+      pageName: "AlphaTrade Page",
+      imageUrl: revision.assetUrl,
+      caption: revision.captionEn,
+      link: revision.destinationUrl,
+      language: "en",
+      previewToken: "stale-token",
+    });
+    mocks.publish.mockRejectedValueOnce(
+      new RequestError("Stale preview", 409, "FACEBOOK_PREVIEW_STALE"),
+    );
+    renderPublishing("/", { ...revision, status: "draft" });
+    fireEvent.click(await screen.findByRole("button", { name: "Preview & publish to Facebook" }));
+    const dialog = await screen.findByRole("dialog", { name: "Publish this post to Facebook?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Publish to Facebook" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("preview is no longer valid");
+    expect(mocks.publish).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("button", { name: "Preview & publish to Facebook" })).toBeTruthy();
+  });
+
   it("allows Page connection setup without a promotion revision", async () => {
     mocks.listPages.mockResolvedValueOnce({ canConnect: true, pages: [] });
     renderConnectionOnly();

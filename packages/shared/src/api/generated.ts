@@ -628,6 +628,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/facebook/publish/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Facebook Draft
+         * @description **Requires admin role and MFA.**
+         */
+        post: operations["preview_facebook_draft_api_v1_admin_facebook_publish_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/feedback": {
         parameters: {
             query?: never;
@@ -9203,6 +9223,45 @@ export interface components {
              * @enum {string}
              */
             language: "en" | "ta" | "si";
+            /** Previewtoken */
+            previewToken?: string | null;
+        };
+        /** PublishPreviewIn */
+        PublishPreviewIn: {
+            /**
+             * Operationid
+             * Format: uuid
+             */
+            operationId: string;
+            /** Pageid */
+            pageId: string;
+            /** Revisionid */
+            revisionId: string;
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "en" | "ta" | "si";
+        };
+        /** PublishPreviewOut */
+        PublishPreviewOut: {
+            /** Pageid */
+            pageId: string;
+            /** Pagename */
+            pageName: string;
+            /** Imageurl */
+            imageUrl: string;
+            /** Caption */
+            caption: string;
+            /** Link */
+            link: string;
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "en" | "ta" | "si";
+            /** Previewtoken */
+            previewToken: string;
         };
         /** QueueHealthDetail */
         QueueHealthDetail: {
@@ -12902,6 +12961,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicationOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_facebook_draft_api_v1_admin_facebook_publish_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishPreviewIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishPreviewOut"];
                 };
             };
             /** @description Validation Error */

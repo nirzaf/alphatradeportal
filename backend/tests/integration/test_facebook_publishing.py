@@ -1,6 +1,8 @@
 """End-to-end proof for session-bound Facebook OAuth and approved publishing."""
 
+import asyncio
 import time
+from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
@@ -242,6 +244,225 @@ async def test_oauth_connects_encrypted_page_and_publishes_only_approved_revisio
             )
             is None
         )
+
+
+@pytest.mark.asyncio
+async def test_admin_draft_preview_binds_confirmed_payload_without_approving(
+    api_client, monkeypatch
+):
+    from app.platform.auth import jwt_verifier
+    from app.platform.settings.secrets import encrypt_secret
+
+    original_verifier = jwt_verifier.verify_access_token
+
+    async def verify_access_token(token):
+        if token in {"other-admin", "catalog-staff"}:
+            return {
+                "sub": token,
+                "mfa": True,
+                "session_id": f"{token}-session",
+                "exp": int(time.time()) + 3600,
+            }
+        return (await original_verifier(token)) | {"exp": int(time.time()) + 3600}
+
+    monkeypatch.setattr(jwt_verifier, "verify_access_token", verify_access_token)
+    monkeypatch.setattr(settings, "runtime_settings_encryption_key", "test-encryption-key")
+    graph = FakeGraphClient()
+
+    async def get_graph_client(*args, **kwargs):
+        return graph
+
+    monkeypatch.setattr(
+        "app.modules.administration.facebook_publishing_router.get_http_client", get_graph_client
+    )
+    async with engine.begin() as db:
+        admin_id = await db.scalar(
+            text("SELECT id FROM portal_users WHERE auth_user_id='integration-admin'")
+        )
+        for subject, role in (("other-admin", "admin"), ("catalog-staff", "catalog_staff")):
+            account = {"sub": subject, "email": f"{subject}@example.test", "role": role}
+            await db.execute(
+                text(
+                    "INSERT INTO auth_users(id,name,email,email_verified) VALUES (:sub,:sub,:email,true)"
+                ),
+                account,
+            )
+            await db.execute(
+                text("""
+                    INSERT INTO portal_users(business_name,contact_name,email,auth_user_id,role,status)
+                    VALUES (:sub,:sub,:email,:sub,:role,'active')
+                    """),
+                account,
+            )
+            await db.execute(
+                text("""
+                    INSERT INTO auth_sessions(id,user_id,token,expires_at,updated_at,"mfaVerifiedAt")
+                    VALUES (:sub || '-session',:sub,:sub,NOW()+INTERVAL '1 day',NOW(),NOW())
+                    """),
+                account,
+            )
+        await db.execute(
+            text("""
+                INSERT INTO meta_facebook_page_connections(page_id,page_name,access_token_ciphertext,connected_by)
+                VALUES ('123456789','AlphaTrade Page',:cipher,:admin),
+                       ('123456780','Another Page',:cipher,:admin)
+                """),
+            {"cipher": encrypt_secret("page-token-secret"), "admin": admin_id},
+        )
+
+    promotions = "/api/v1/admin/promotions"
+    publish = "/api/v1/admin/facebook/publish"
+    admin = {"Authorization": "Bearer admin-token"}
+    staff = {"Authorization": "Bearer catalog-staff"}
+    other_admin = {"Authorization": "Bearer other-admin"}
+    products = await api_client.get(f"{promotions}/products", headers=admin)
+    revision_body = {
+        "operationId": str(uuid4()),
+        "productId": products.json()[0]["id"],
+        "captionEn": "Fresh tea",
+        "captionTa": "புதிய தேநீர்",
+        "captionSi": "නැවුම් තේ",
+        "campaignType": "promotional_offers",
+        "audience": {},
+        "reason": "Prepare a Facebook Page post",
+    }
+    created = await api_client.post(promotions, headers=admin, json=revision_body)
+    assert created.status_code == 200, created.text
+    revision = created.json()
+    target = {
+        "operationId": str(uuid4()),
+        "pageId": "123456789",
+        "revisionId": revision["revisionId"],
+        "language": "ta",
+    }
+
+    async def preview(target):
+        response = await api_client.post(f"{publish}/preview", headers=admin, json=target)
+        assert response.status_code == 200, response.text
+        assert response.headers["cache-control"] == "no-store"
+        return response.json()
+
+    old_preview = await preview(target)
+    edited = await api_client.put(
+        f"{promotions}/{revision['draftId']}",
+        headers=admin,
+        json=revision_body | {"operationId": str(uuid4()), "expectedVersion": 1},
+    )
+    assert edited.status_code == 200, edited.text
+    stale = await api_client.post(
+        publish, headers=admin, json=target | {"previewToken": old_preview["previewToken"]}
+    )
+    assert stale.status_code == 409 and stale.json()["detail"] == "FACEBOOK_PREVIEW_STALE"
+
+    revision = edited.json()
+    target |= {"operationId": str(uuid4()), "revisionId": revision["revisionId"]}
+    details = await preview(target)
+    confirmation = target | {"previewToken": details["previewToken"]}
+    assert details == {
+        "pageId": target["pageId"],
+        "pageName": "AlphaTrade Page",
+        "imageUrl": revision["assetUrl"],
+        "caption": revision["captionTa"],
+        "link": revision["destinationUrl"],
+        "language": "ta",
+        "previewToken": details["previewToken"],
+    }
+    for headers, expected in ((staff, 403), (other_admin, 404)):
+        assert (
+            await api_client.post(f"{publish}/preview", headers=headers, json=target)
+        ).status_code == expected
+        assert (
+            await api_client.post(publish, headers=headers, json=confirmation)
+        ).status_code == expected
+
+    wrong_page = await api_client.post(
+        publish, headers=admin, json=confirmation | {"pageId": "123456780"}
+    )
+    assert wrong_page.status_code == 409 and wrong_page.json()["detail"] == "FACEBOOK_PREVIEW_STALE"
+    with monkeypatch.context() as other_installation:
+        other_installation.setattr(settings, "admin_base_url", "https://other-admin.example.test")
+        wrong_installation = await api_client.post(publish, headers=admin, json=confirmation)
+        assert wrong_installation.status_code == 409
+        assert wrong_installation.json()["detail"] == "FACEBOOK_PREVIEW_STALE"
+
+    async with engine.begin() as db:
+        await db.execute(
+            text("""
+                INSERT INTO user_permission_overrides(user_id,permission_code,effect,reason,changed_by)
+                VALUES (:id,'business.settings.manage','deny','Revoked test grant',:id)
+                """),
+            {"id": admin_id},
+        )
+    revoked = await api_client.post(publish, headers=admin, json=confirmation)
+    assert revoked.status_code == 403, revoked.text
+    assert graph.calls == []
+    async with engine.begin() as db:
+        await db.execute(
+            text("DELETE FROM user_permission_overrides WHERE user_id=:id"), {"id": admin_id}
+        )
+
+    receipts = await asyncio.gather(
+        api_client.post(publish, headers=admin, json=confirmation),
+        api_client.post(publish, headers=admin, json=confirmation),
+    )
+    assert all(receipt.status_code in {200, 409} for receipt in receipts)
+    published = next(receipt for receipt in receipts if receipt.status_code == 200)
+    assert published.json()["postUrl"] == "https://www.facebook.com/123456789_987654321"
+    replay = await api_client.post(publish, headers=admin, json=confirmation)
+    assert replay.json() == published.json()
+    assert len(graph.calls) == 1
+    assert graph.calls[0][2]["data"] == {
+        "url": details["imageUrl"],
+        "caption": f"{details['caption']}\n\n{details['link']}",
+        "published": "true",
+    }
+
+    async with engine.begin() as db:
+        assert await db.scalar(text("SELECT count(*) FROM promotion_decisions")) == 0
+        audit = (
+            await db.execute(
+                text("""
+                    SELECT actor_id, created_at, new_values FROM audit_events
+                    WHERE event_type='meta_facebook_publication' ORDER BY id
+                    """)
+            )
+        ).all()
+    assert [row.new_values["outcome"] for row in audit] == ["publishing", "published"]
+    assert audit[-1].actor_id == admin_id and audit[-1].created_at is not None
+    assert audit[-1].new_values == {
+        "page_id": target["pageId"],
+        "revision_id": target["revisionId"],
+        "language": "ta",
+        "mode": "direct",
+        "outcome": "published",
+        "meta_post_id": "123456789_987654321",
+        "error_code": None,
+    }
+
+    start = datetime.now(timezone.utc) + timedelta(minutes=10)
+    schedule = await api_client.post(
+        f"{promotions}/schedules",
+        headers=admin,
+        json={
+            "operationId": str(uuid4()),
+            "revisionId": target["revisionId"],
+            "expectedVersion": 0,
+            "startsAt": start.isoformat(),
+            "endsAt": (start + timedelta(hours=1)).isoformat(),
+            "reason": "Banner still needs independent approval",
+        },
+    )
+    assert (
+        schedule.status_code == 409 and schedule.json()["detail"] == "PROMOTION_APPROVAL_REQUIRED"
+    )
+    for suffix in ("/preview", ""):
+        broadcast = await api_client.post(
+            f"/api/v1/admin/business-content/broadcast{suffix}",
+            headers=admin,
+            json={"promotionRevisionId": target["revisionId"], "expectedAudienceCount": 1},
+        )
+        assert broadcast.status_code == 409
+        assert broadcast.json()["detail"] == "PROMOTION_APPROVAL_REQUIRED"
 
 
 @pytest.mark.asyncio

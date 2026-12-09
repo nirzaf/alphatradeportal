@@ -2078,6 +2078,53 @@
         "description": "**Requires admin role and MFA.**"
       }
     },
+    "/api/v1/admin/facebook/publish/preview": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Preview Facebook Draft",
+        "operationId": "preview_facebook_draft_api_v1_admin_facebook_publish_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishPreviewIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishPreviewOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
     "/api/v1/admin/feedback": {
       "post": {
         "tags": [
@@ -31006,6 +31053,18 @@
               "si"
             ],
             "title": "Language"
+          },
+          "previewToken": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,12}\\.[0-9a-f]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previewtoken"
           }
         },
         "additionalProperties": false,
@@ -31017,6 +31076,93 @@
           "language"
         ],
         "title": "PublishIn"
+      },
+      "PublishPreviewIn": {
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Operationid"
+          },
+          "pageId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Pageid"
+          },
+          "revisionId": {
+            "type": "string",
+            "maxLength": 36,
+            "minLength": 36,
+            "title": "Revisionid"
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "en",
+              "ta",
+              "si"
+            ],
+            "title": "Language"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "operationId",
+          "pageId",
+          "revisionId",
+          "language"
+        ],
+        "title": "PublishPreviewIn"
+      },
+      "PublishPreviewOut": {
+        "properties": {
+          "pageId": {
+            "type": "string",
+            "title": "Pageid"
+          },
+          "pageName": {
+            "type": "string",
+            "title": "Pagename"
+          },
+          "imageUrl": {
+            "type": "string",
+            "title": "Imageurl"
+          },
+          "caption": {
+            "type": "string",
+            "title": "Caption"
+          },
+          "link": {
+            "type": "string",
+            "title": "Link"
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "en",
+              "ta",
+              "si"
+            ],
+            "title": "Language"
+          },
+          "previewToken": {
+            "type": "string",
+            "title": "Previewtoken"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pageId",
+          "pageName",
+          "imageUrl",
+          "caption",
+          "link",
+          "language",
+          "previewToken"
+        ],
+        "title": "PublishPreviewOut"
       },
       "QueueHealthDetail": {
         "properties": {
