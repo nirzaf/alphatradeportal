@@ -6,7 +6,7 @@ import {
   sealPendingBuyerRegistration,
 } from "../src/pending-buyer-registration.js";
 
-const secret = "integration-test-secret-with-at-least-32-characters";
+const secret = "test-one";
 const registration = {
   name: "Pending Buyer",
   email: "buyer@example.test",
@@ -22,7 +22,7 @@ test("pending buyer details are encrypted and recoverable only with the service 
   assert.equal(sealed.includes(registration.passwordHash), false);
   assert.deepEqual(openPendingBuyerRegistration(sealed, secret), registration);
   assert.equal(
-    openPendingBuyerRegistration(sealed, "different-test-secret-with-at-least-32-characters"),
+    openPendingBuyerRegistration(sealed, "test-two"),
     null,
   );
 });
