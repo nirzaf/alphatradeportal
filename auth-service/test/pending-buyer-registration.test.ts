@@ -21,10 +21,7 @@ test("pending buyer details are encrypted and recoverable only with the service 
   assert.equal(sealed.includes(registration.email), false);
   assert.equal(sealed.includes(registration.passwordHash), false);
   assert.deepEqual(openPendingBuyerRegistration(sealed, secret), registration);
-  assert.equal(
-    openPendingBuyerRegistration(sealed, "test-two"),
-    null,
-  );
+  assert.equal(openPendingBuyerRegistration(sealed, "test-two"), null);
 });
 
 test("pending buyer records reject tampering and malformed payloads", () => {
