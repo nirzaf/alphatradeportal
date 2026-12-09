@@ -6,5 +6,5 @@ diff-cover>=10.6,<11
 pytest>=8.0
 pytest-asyncio>=0.24
 pytest-cov>=6.0
-pypdf>=6.21,<7
+pypdf>=7.3.0,<8
 ruff==0.17.6
