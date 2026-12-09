@@ -26,7 +26,7 @@
     "./pwa": "./src/pwa/index.ts"
   },
   "dependencies": {
-    "@tanstack/react-query": "5.108.5",
+    "@tanstack/react-query": "5.108.6",
     "better-auth": "1.7.15",
     "clsx": "^2.1.1",
     "html2canvas-pro": "^2.4.0",
