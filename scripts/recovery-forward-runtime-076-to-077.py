@@ -8,6 +8,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import secrets
 import subprocess
 import sys
@@ -26,6 +27,46 @@ FENCE_PATH = HERE / "recovery_writer_fence.py"
 POSTGRES_IMAGE = "postgres:18.7-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71"
 
 
+def _command_description(args: tuple[str, ...]) -> str:
+    """Describe the bounded rehearsal operation without echoing arguments/secrets."""
+    if len(args) >= 2 and args[:2] == ("docker", "run"):
+        image = next((value for value in args if value.startswith("sha256:")), "image")
+        if "alembic" in args:
+            index = args.index("alembic")
+            action = " ".join(args[index + 3 : index + 5])
+            return f"docker run {image[:19]} alembic {action}".strip()
+        if "python" in args:
+            return f"docker run {image[:19]} python rehearsal probe"
+        return f"docker run {image[:19]} isolated container"
+    if args[:3] == ("docker", "image", "inspect"):
+        return "docker image inspect immutable image"
+    if len(args) >= 3 and args[:2] == ("docker", "network"):
+        return f"docker network {args[2]} isolated rehearsal network"
+    if args[:2] == ("docker", "ps"):
+        return "docker ps isolated rehearsal labels"
+    if args[:2] == ("docker", "stop"):
+        return "docker stop isolated rehearsal database"
+    if args[:2] == ("docker", "rm"):
+        return "docker rm isolated rehearsal containers"
+    return "isolated rehearsal operation"
+
+
+def _sanitize_diagnostic(value: str) -> str:
+    value = re.sub(
+        r"(?i)(postgres(?:ql)?(?:\+\w+)?://[^:/\s]+:)[^@/\s]+(@)",
+        r"\1[REDACTED]\2",
+        value,
+    )
+    value = re.sub(
+        r"(?i)(password|token|secret|api[_-]?key)(\s*[=:]\s*)\S+",
+        r"\1\2[REDACTED]",
+        value,
+    )
+    value = re.sub(r"(?i)(authorization\s*:\s*bearer\s+)\S+", r"\1[REDACTED]", value)
+    value = " ".join(value.split())
+    return value[-800:] or "no diagnostic output"
+
+
 def command(*args: str, timeout: int = 120) -> str:
     result = subprocess.run(
         args,
@@ -37,9 +78,18 @@ def command(*args: str, timeout: int = 120) -> str:
     )
     if result.returncode:
         raise RuntimeError(
-            f"isolated rehearsal command failed (exit {result.returncode})"
+            "isolated rehearsal command failed: "
+            f"operation={_command_description(args)}; "
+            f"exit_code={result.returncode}; "
+            f"details={_sanitize_diagnostic(result.stderr or result.stdout)}"
         )
     return result.stdout.strip()
+
+
+def require_schema_077(current_output: str) -> None:
+    """Validate the authoritative Alembic current result, not upgrade log output."""
+    if "077_facebook_publication_history" not in current_output:
+        raise RuntimeError("database did not reach schema 077")
 
 
 def write_json(directory: Path, name: str, value: Any) -> bytes:
@@ -205,7 +255,7 @@ def run_rehearsal(plan_path: Path, output: Path) -> dict[str, Any]:
         measurements = json.loads(report_line[len(prefix) :])
         if measurements.get("source_rows_preserved") is not True:
             raise RuntimeError("legacy publication data was not preserved")
-        output_probe = command(
+        command(
             "docker",
             "run",
             "--rm",
@@ -240,11 +290,7 @@ def run_rehearsal(plan_path: Path, output: Path) -> dict[str, Any]:
             "current",
             timeout=120,
         )
-        if (
-            "077_facebook_publication_history" not in current
-            or "077_facebook_publication_history" not in output_probe
-        ):
-            raise RuntimeError("database did not reach schema 077")
+        require_schema_077(current)
     finally:
         if database_created:
             subprocess.run(
@@ -369,8 +415,13 @@ def main() -> int:
         print(json.dumps(run_rehearsal(args.plan, args.output), sort_keys=True))
         return 0
     except Exception as exc:
-        # Never print subprocess output or connection credentials.
-        print("077 recovery rehearsal failed: " + type(exc).__name__, file=sys.stderr)
+        # command() includes only a bounded operation label and sanitized diagnostics.
+        # Other failures use fixed runner messages and never include the database URL.
+        detail = _sanitize_diagnostic(str(exc))
+        print(
+            f"077 recovery rehearsal failed: {type(exc).__name__}: {detail}",
+            file=sys.stderr,
+        )
         return 1
 
 

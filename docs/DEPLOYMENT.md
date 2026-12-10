@@ -1140,6 +1140,10 @@ the original rows and append-only attempt audit history survive downgrade and
 re-upgrade. It uses no production rows and calls no Meta endpoint. This receipt
 does not verify the live writer fence, production maintenance, ingress, or
 application readiness; those are checked during root activation.
+Alembic command success is determined by its exit status and the final
+`alembic current` result; upgrade progress text may be written to stderr. A
+failed subprocess reports a bounded operation label, exit code, and sanitized
+diagnostic without echoing full arguments or credentials.
 
 There is no old post-077 fallback. The exact reviewed candidate image set is
 the only application source that may run after the migration. If it fails its

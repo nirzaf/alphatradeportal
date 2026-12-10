@@ -21,6 +21,7 @@ SCRIPT = Path(__file__).parents[2] / "scripts/recovery-controlled-release.sh"
 PROBE_069 = Path(__file__).parents[2] / "scripts/recovery-forward-probe-058-to-069.py"
 RUNTIME_069 = Path(__file__).parents[2] / "scripts/recovery-forward-runtime-058-to-069.py"
 RUNTIME_068 = Path(__file__).parents[2] / "scripts/recovery-forward-runtime-058-to-068.py"
+RUNTIME_077 = Path(__file__).parents[2] / "scripts/recovery-forward-runtime-076-to-077.py"
 POLICY = Path(__file__).parents[2] / "scripts/recovery_release_plan.py"
 
 
@@ -129,6 +130,58 @@ def operator(monkeypatch):
 
     monkeypatch.setattr(module, "run", forbidden)
     return module
+
+
+def test_schema_077_rehearsal_uses_authoritative_alembic_current_output():
+    spec = importlib.util.spec_from_file_location("recovery_runtime_077", RUNTIME_077)
+    assert spec is not None and spec.loader is not None
+    runtime = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(runtime)
+
+    runtime.require_schema_077("077_facebook_publication_history (head)")
+    with pytest.raises(RuntimeError, match="database did not reach schema 077"):
+        runtime.require_schema_077("076_coordinated_pwa_updates (head)")
+
+
+def test_schema_077_rehearsal_diagnostics_include_safe_operation_and_exit_code(monkeypatch):
+    spec = importlib.util.spec_from_file_location("recovery_runtime_077", RUNTIME_077)
+    assert spec is not None and spec.loader is not None
+    runtime = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(runtime)
+    sentinel = "sentinel-rehearsal-password"
+    result = subprocess.CompletedProcess(
+        args=["docker", "run"],
+        returncode=17,
+        stdout="",
+        stderr=(
+            "connection failed at postgresql+asyncpg://rehearsal:"
+            + sentinel
+            + "@test-db/forward_test password="
+            + sentinel
+        ),
+    )
+    monkeypatch.setattr(runtime.subprocess, "run", lambda *args, **kwargs: result)
+
+    with pytest.raises(RuntimeError) as error:
+        runtime.command(
+            "docker",
+            "run",
+            "--env",
+            "DATABASE_URL=postgresql+asyncpg://rehearsal:synthetic@test-db/forward_test",
+            "sha256:" + "a" * 64,
+            "alembic",
+            "-c",
+            "/code/alembic.ini",
+            "upgrade",
+            "head",
+        )
+
+    message = str(error.value)
+    assert "operation=docker run sha256:aaaaaaaaaaaa alembic upgrade head" in message
+    assert "exit_code=17" in message
+    assert "connection failed" in message
+    assert sentinel not in message
+    assert "[REDACTED]" in message
 
 
 @pytest.mark.parametrize("version", [1, 2, 3])
