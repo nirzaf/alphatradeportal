@@ -6,9 +6,21 @@ export type FacebookPublication = {
   operationId: string;
   pageId: string;
   revisionId: string;
+  language: "en" | "ta" | "si";
   status: "publishing" | "published" | "failed" | "unknown";
   postUrl: string | null;
   errorCode: string | null;
+  retryable: boolean;
+  correlationId: string | null;
+  attemptNumber: number;
+  retryOfOperationId: string | null;
+  createdAt: string | null;
+};
+export type FacebookPublicationHistoryItem = FacebookPublication & {
+  productName: string;
+  revisionVersion: number;
+  pageName: string;
+  submittedBy: string | null;
 };
 
 export function listFacebookPages(signal?: AbortSignal) {
@@ -56,11 +68,28 @@ export function getFacebookPublication(pageId: string, revisionId: string, signa
   );
 }
 
-type FacebookPreviewInput = {
+export function listFacebookPublicationHistory(
+  input: { limit?: number; offset?: number } = {},
+  signal?: AbortSignal,
+) {
+  const query = new URLSearchParams();
+  if (input.limit !== undefined) query.set("limit", String(input.limit));
+  if (input.offset !== undefined) query.set("offset", String(input.offset));
+  const suffix = query.size > 0 ? `?${query}` : "";
+  return request<{
+    items: FacebookPublicationHistoryItem[];
+    total: number;
+    limit: number;
+    offset: number;
+  }>(`/admin/facebook/publications${suffix}`, { signal });
+}
+
+export type FacebookPreviewInput = {
   operationId: string;
   pageId: string;
   revisionId: string;
   language: "en" | "ta" | "si";
+  retryOfOperationId?: string;
 };
 
 export type FacebookPublishPreview = FacebookPageChoice & {

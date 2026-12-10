@@ -443,8 +443,9 @@ def test_steps_are_available_without_root_or_runtime_commands(operator, monkeypa
     assert operator.main() == 0
     output = capsys.readouterr().out
     assert "measured forward migration" in output
-    assert "ONLY while DB is still exactly 058" in output
-    assert "all writers stay off" in output
+    assert "exact 076 release" in output
+    assert "schema-077 profile" in output
+    assert "all writers fenced" in output
     assert "Database restore is NOT implemented" in output
 
 
@@ -697,7 +698,7 @@ def test_schema_068_runner_provenance_binds_candidate_and_installed_tools(
         operator.verify_v2_runner_provenance(code_hashes, candidate)
 
 
-@pytest.mark.parametrize("version", [3, 4])
+@pytest.mark.parametrize("version", [3, 4, 5])
 def test_runner_provenance_binds_the_exact_transitive_toolchain(
     operator, tmp_path, monkeypatch, version
 ):
@@ -712,17 +713,25 @@ def test_runner_provenance_binds_the_exact_transitive_toolchain(
 
     names = (
         "recovery-controlled-release.sh",
-        "recovery-forward-probe-058-to-069.py",
-        "recovery-forward-runtime-058-to-069.py",
         "recovery_release_plan.py",
         "recovery_writer_fence.py",
     )
+    if version in (3, 4):
+        names += (
+            "recovery-forward-probe-058-to-069.py",
+            "recovery-forward-runtime-058-to-069.py",
+        )
     if version == 4:
         names += (
             "recovery-forward-probe-058-to-074.py",
             "recovery-forward-runtime-058-to-074.py",
             "recovery_preservation_070_to_073.py",
             "check_migration_safety.py",
+        )
+    if version == 5:
+        names += (
+            "recovery-forward-probe-076-to-077.py",
+            "recovery-forward-runtime-076-to-077.py",
         )
     code_hashes = {}
     for name in names:
@@ -748,6 +757,13 @@ def test_runner_provenance_binds_the_exact_transitive_toolchain(
             operator.verify_runner_provenance(version, incomplete, candidate)
     if version == 4:
         helper = runner / "recovery_preservation_070_to_073.py"
+        original = helper.read_bytes()
+        helper.write_bytes(b"changed")
+        with pytest.raises(ValueError, match="not from the exact candidate"):
+            operator.verify_runner_provenance(version, code_hashes, candidate)
+        helper.write_bytes(original)
+    if version == 5:
+        helper = runner / "recovery-forward-runtime-076-to-077.py"
         original = helper.read_bytes()
         helper.write_bytes(b"changed")
         with pytest.raises(ValueError, match="not from the exact candidate"):
@@ -2258,7 +2274,10 @@ def test_prepare_binds_existing_build_without_rebuilding(operator, monkeypatch, 
     assert (tmp_path / ("prepared-" + "b" * 64) / "prepared.json").exists()
 
 
-@pytest.mark.parametrize("failure", ["rsync", "cp", "SIGINT", "SIGTERM", "restore_host_jobs"])
+@pytest.mark.parametrize(
+    "failure",
+    ["candidate_startup", "rsync", "cp", "SIGINT", "SIGTERM", "restore_host_jobs"],
+)
 def test_real_activation_path_refences_on_late_command_or_signal(
     operator, monkeypatch, tmp_path, failure
 ):
@@ -2311,6 +2330,8 @@ def test_real_activation_path_refences_on_late_command_or_signal(
     monkeypatch.setattr(operator, "restore_host_jobs", restore_host_jobs)
 
     def start(*args):
+        if failure == "candidate_startup":
+            raise ValueError("candidate readiness failed")
         events.append("writers-started")
         return source, stage / "candidate-runtime.json"
 
@@ -2335,13 +2356,53 @@ def test_real_activation_path_refences_on_late_command_or_signal(
         return "static-holder" if args[:2] == ("docker", "create") else ""
 
     monkeypatch.setattr(operator, "run", command)
-    with pytest.raises((subprocess.CalledProcessError, InterruptedError)):
+    with pytest.raises((ValueError, subprocess.CalledProcessError, InterruptedError)):
         operator.activate(plan, stage, prepared, "db", result)
     assert events[-3:] == ["writers-stopped", "maintenance", "503"]
+    if failure == "candidate_startup":
+        assert "writers-started" not in events
     if failure == "restore_host_jobs":
         assert (operator.APP / ".deployed-commit").read_text() == operator.PRE + "\n"
         assert operator.PENDING_MARKER.read_text() == pending_marker
         assert not (operator.APP / ".deployed-commit.pending").exists()
+
+
+def test_schema_077_startup_accepts_only_exact_candidate_images(operator, monkeypatch):
+    candidate = "a" * 40
+    app_image = "sha256:" + "1" * 64
+    plan = {
+        "version": 5,
+        "approved_candidate_sha": candidate,
+        "post_schema_fallback_sha": candidate,
+        "source_images": {
+            "candidate": {"app": app_image},
+            "post_schema_fallback": {"app": app_image},
+        },
+    }
+    record = {"sha": candidate, "images": {"app": app_image}}
+    prepared = {"sources": {"candidate": record, "post_schema_fallback": record}}
+    monkeypatch.setattr(
+        operator,
+        "sql",
+        lambda *args: "077_facebook_publication_history",
+    )
+    monkeypatch.setattr(
+        operator,
+        "compose",
+        lambda *args: pytest.fail("invalid schema-077 role must be rejected before start"),
+    )
+
+    with pytest.raises(ValueError, match="exact reviewed candidate image set"):
+        operator.start_compatible(Path("/unused"), "post_schema_fallback", prepared, "db", plan, {})
+
+    bad_prepared = {
+        "sources": {
+            "candidate": {"sha": candidate, "images": {"app": "sha256:" + "2" * 64}},
+            "post_schema_fallback": record,
+        }
+    }
+    with pytest.raises(ValueError, match="exact reviewed candidate image set"):
+        operator.start_compatible(Path("/unused"), "candidate", bad_prepared, "db", plan, {})
 
 
 def test_shared_lock_is_held_during_validation_and_failed_maintenance(

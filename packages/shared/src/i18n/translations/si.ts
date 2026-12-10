@@ -2438,13 +2438,60 @@ export const si = {
   facebookOpenPublishedPost: "පළ කළ සටහන විවෘත කරන්න",
   facebookPublicationPending: "Facebook මෙම පළ කිරීම සකසයි. නැවත යවන්න එපා.",
   facebookPublicationFailed:
-    "Facebook මෙම සටහන ප්‍රතික්ෂේප කළේය. මෙම අනුවාදය නැවත යැවිය නොහැක; නව අනුවාදයක් සැකසීමට පෙර පිටු සම්බන්ධතාව පරීක්ෂා කරන්න.",
+    "මෙම උත්සාහය පළ නොවූ බව Facebook තහවුරු කළේය. වෙනත් පියවරකට පෙර පළකිරීමේ ඉතිහාසයේ හේතුව බලන්න.",
   facebookPublicationUncertain: "පළ කිරීමේ ප්‍රතිඵලය පැහැදිලි නැත. ඉදිරි පියවරකට පෙර පිටුව පරීක්ෂා කරන්න.",
   facebookPublishUncertain:
     "ප්‍රතිඵලය පැහැදිලි නැත. ඉදිරි පියවරකට පෙර පිටුව පරීක්ෂා කරන්න; මෙම සංශෝධනය AlphaTrade වෙතින් නැවත යැවිය නොහැක.",
   facebookNotConfigured:
     "Facebook පළ කිරීම තවම සකසා නැත. Meta App ID සහ secret එක එක් කර callback URL ලියාපදිංචි කර Meta live-mode අවශ්‍යතා සම්පූර්ණ කරන්න.",
   facebookActionFailed: "Facebook පිටු ක්‍රියාව සම්පූර්ණ කළ නොහැකි විය. නැවත පූරණය කර උත්සාහ කරන්න.",
+  facebookRefreshPageConnection: "පිටු සම්බන්ධතාව යාවත්කාලීන කරන්න",
+  facebookHistoryTitle: "Facebook පළකිරීම් ඉතිහාසය",
+  facebookHistoryDescription:
+    "සෑම පේළියක්ම සුරැකි අනුවාදයක එක් උත්සාහයක් පෙන්වයි. තහවුරු නොකළ ප්‍රතිඵලයක් ස්වයංක්‍රීයව නැවත නොයවයි.",
+  facebookHistoryEmpty: "Facebook පළකිරීමේ උත්සාහ කිසිවක් සටහන් කර නැත.",
+  facebookHistoryRefreshFailed: "පළකිරීමේ ඉතිහාසය යාවත්කාලීන කළ නොහැකි විය. දැනට පෙන්වන වාර්තා පැරණි විය හැක.",
+  facebookHistoryPublishing: "පළ කරමින්",
+  facebookHistoryPublished: "පළ කර ඇත",
+  facebookHistoryNotPublished: "පළ කර නැත",
+  facebookHistoryUnconfirmed: "පළ කිරීම තහවුරු වී නැත",
+  facebookHistoryRevision: "සුරැකි අනුවාදය {version}",
+  facebookHistoryPage: "Facebook පිටුව",
+  facebookHistoryLanguage: "භාෂාව",
+  facebookHistorySubmittedBy: "ඉදිරිපත් කළේ",
+  facebookUnknownSubmitter: "පරිපාලක",
+  facebookHistoryTime: "ඉදිරිපත් කළ වේලාව",
+  facebookHistoryUnknownNextStep:
+    "සම්බන්ධිත පිටුව සෘජුව පරීක්ෂා කරන්න. Meta ප්‍රතිඵලය තහවුරු කළ නොහැකි නිසා AlphaTrade මෙම උත්සාහය නැවත නොයවයි.",
+  facebookHistoryReference: "යොමු අංකය: {reference}",
+  facebookHistoryCheckStatus: "තත්ත්වය පරීක්ෂා කරන්න",
+  facebookHistoryCheckPage: "පරීක්ෂා කිරීමට පිටුව විවෘත කරන්න",
+  facebookHistoryReviewRevision: "සුරැකි අනුවාද සමාලෝචනය කරන්න",
+  facebookHistoryPrepareRetry: "සමාලෝචනය කර නව උත්සාහයක් සූදානම් කරන්න",
+  facebookHistoryLoadOlder: "පැරණි උත්සාහ පෙන්වන්න",
+  facebookHistoryRetryConfirmTitle: "මෙම නව පළකිරීමේ උත්සාහය සමාලෝචනය කරන්න",
+  facebookHistoryRetryConfirmDescription:
+    "සුරැකි අනුවාදය සහ වත්මන් පිටු සම්බන්ධතාව නැවත පරීක්ෂා කර ඇත. මෙම රූපය, සිරස්තලය සහ සබැඳිය නිවැරදි නම් පමණක් තහවුරු කරන්න. මෙය වෙනම විගණන උත්සාහයක් ලෙස සටහන් වේ.",
+  facebookHistoryPreviewImageAlt: "සුරැකි නිෂ්පාදන රූප පෙරදසුන",
+  facebookHistoryRetryConfirm: "මෙම උත්සාහය පළ කරන්න",
+  facebookReconnectBeforeRetry:
+    "Facebook පිටුව නැවත සම්බන්ධ කර එහි පළ කිරීමේ අවසරය තහවුරු කළ පසු නව පෙරදසුනක් සූදානම් කරන්න.",
+  facebookRetryNoLongerAvailable:
+    "මෙම උත්සාහය තවදුරටත් නැවත කිරීමට සුදුසු නැත. ඉතිහාසය යාවත්කාලීන කර වත්මන් තත්ත්වය බලන්න.",
+  facebookRetryWait: "සීමාවක් ඇතිවූ පසු අවම වශයෙන් විනාඩියක් රැඳී ඉතිහාසය යාවත්කාලීන කර නව පෙරදසුනක් සූදානම් කරන්න.",
+  facebookErrorSessionExpired:
+    "Facebook පිටු සැසිය කල් ඉකුත් වී ඇත. නැවත උත්සාහ කිරීමට පෙර පිටු සම්බන්ධතාව යාවත්කාලීන කරන්න.",
+  facebookErrorPermissionMissing: "පිටු පළකිරීමේ අවසරය නොමැති නිසා Facebook ඉල්ලීම ප්‍රතික්ෂේප කළේය.",
+  facebookErrorMediaRejected: "Facebook රූපය ප්‍රතික්ෂේප කළේය. රූපය පරීක්ෂා කර නව සුරැකි අනුවාදයක් සාදන්න.",
+  facebookErrorRateLimited:
+    "Facebook මෙම ඉල්ලීමට සීමාවක් යෙදුවේය. එය පළ වී නැත; ටිකක් රැඳී නව උත්සාහය සමාලෝචනය කරන්න.",
+  facebookErrorProviderRejected:
+    "Facebook ඉල්ලීම ප්‍රතික්ෂේප කළේය. වෙනත් පියවරකට පෙර පිටුව සහ සුරැකි අනුවාදය පරීක්ෂා කරන්න.",
+  facebookErrorProviderUnavailable:
+    "Facebook ප්‍රතිඵලය තහවුරු කළේ නැත. ඉදිරියට යාමට පෙර පිටුව සෘජුව පරීක්ෂා කරන්න.",
+  facebookErrorResponseInvalid:
+    "Facebook වෙතින් කියවිය නොහැකි ප්‍රතිචාරයක් ලැබුණි. ඉදිරියට යාමට පෙර පිටුව සෘජුව පරීක්ෂා කරන්න.",
+  facebookErrorPublicationUnconfirmed: "ප්‍රතිඵලය තහවුරු කළ නොහැක. සම්බන්ධිත පිටුව සෘජුව පරීක්ෂා කරන්න.",
   promotionOpenAsset: "රූපය විවෘත කරන්න",
   promotionCaptionCopied: "අනුමත සටහන පිටපත් කරන ලදී.",
   promotionCopyCaption: "සටහන පිටපත් කරන්න",

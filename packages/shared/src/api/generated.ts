@@ -588,6 +588,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/facebook/publications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Facebook Publication History
+         * @description **Requires admin role and MFA.**
+         */
+        get: operations["list_facebook_publication_history_api_v1_admin_facebook_publications_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/facebook/publications/{revision_id}": {
         parameters: {
             query?: never;
@@ -4886,18 +4906,12 @@ export interface components {
         };
         /** Body_add_claim_attachment_api_v1_claims__claim_id__attachments_post */
         Body_add_claim_attachment_api_v1_claims__claim_id__attachments_post: {
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
         };
         /** Body_preview_catalog_import_api_v1_admin_catalog_imports_preview_post */
         Body_preview_catalog_import_api_v1_admin_catalog_imports_preview_post: {
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
             /** Options */
             options: string;
@@ -4921,10 +4935,7 @@ export interface components {
             screenshotCaptureFailureCode?: ("SCREENSHOT_CAPTURE_UNSUPPORTED" | "SCREENSHOT_CAPTURE_FAILED") | null;
             /** Screenshot */
             screenshot?: string | null;
-            /**
-             * Diagnostics
-             * Format: binary
-             */
+            /** Diagnostics */
             diagnostics: string;
         };
         /** Body_submit_buyer_feedback_api_v1_feedback_post */
@@ -4946,10 +4957,7 @@ export interface components {
             screenshotCaptureFailureCode?: ("SCREENSHOT_CAPTURE_UNSUPPORTED" | "SCREENSHOT_CAPTURE_FAILED") | null;
             /** Screenshot */
             screenshot?: string | null;
-            /**
-             * Diagnostics
-             * Format: binary
-             */
+            /** Diagnostics */
             diagnostics: string;
         };
         /** Body_upload_media_assets_api_v1_admin_media_upload_post */
@@ -4959,10 +4967,7 @@ export interface components {
         };
         /** Body_upload_product_image_api_v1_admin_upload_product_image_post */
         Body_upload_product_image_api_v1_admin_upload_product_image_post: {
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
         };
         /** Body_upload_product_images_api_v1_admin_upload_product_images_post */
@@ -9182,6 +9187,67 @@ export interface components {
             /** Active */
             active: boolean;
         };
+        /** PublicationHistoryItem */
+        PublicationHistoryItem: {
+            /**
+             * Operationid
+             * Format: uuid
+             */
+            operationId: string;
+            /** Pageid */
+            pageId: string;
+            /** Revisionid */
+            revisionId: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "publishing" | "published" | "failed" | "unknown";
+            /** Posturl */
+            postUrl?: string | null;
+            /** Errorcode */
+            errorCode?: string | null;
+            /**
+             * Retryable
+             * @default false
+             */
+            retryable: boolean;
+            /** Correlationid */
+            correlationId?: string | null;
+            /**
+             * Attemptnumber
+             * @default 1
+             */
+            attemptNumber: number;
+            /** Retryofoperationid */
+            retryOfOperationId?: string | null;
+            /** Createdat */
+            createdAt?: string | null;
+            /** Productname */
+            productName: string;
+            /** Revisionversion */
+            revisionVersion: number;
+            /** Pagename */
+            pageName: string;
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "en" | "ta" | "si";
+            /** Submittedby */
+            submittedBy?: string | null;
+        };
+        /** PublicationHistoryOut */
+        PublicationHistoryOut: {
+            /** Items */
+            items: components["schemas"]["PublicationHistoryItem"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
         /** PublicationOut */
         PublicationOut: {
             /**
@@ -9202,6 +9268,22 @@ export interface components {
             postUrl?: string | null;
             /** Errorcode */
             errorCode?: string | null;
+            /**
+             * Retryable
+             * @default false
+             */
+            retryable: boolean;
+            /** Correlationid */
+            correlationId?: string | null;
+            /**
+             * Attemptnumber
+             * @default 1
+             */
+            attemptNumber: number;
+            /** Retryofoperationid */
+            retryOfOperationId?: string | null;
+            /** Createdat */
+            createdAt?: string | null;
         };
         /** PublicationStatusOut */
         PublicationStatusOut: {
@@ -9223,6 +9305,8 @@ export interface components {
              * @enum {string}
              */
             language: "en" | "ta" | "si";
+            /** Retryofoperationid */
+            retryOfOperationId?: string | null;
             /** Previewtoken */
             previewToken?: string | null;
         };
@@ -9242,6 +9326,8 @@ export interface components {
              * @enum {string}
              */
             language: "en" | "ta" | "si";
+            /** Retryofoperationid */
+            retryOfOperationId?: string | null;
         };
         /** PublishPreviewOut */
         PublishPreviewOut: {
@@ -12896,6 +12982,38 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_facebook_publication_history_api_v1_admin_facebook_publications_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationHistoryOut"];
+                };
             };
             /** @description Validation Error */
             422: {

@@ -109,6 +109,110 @@ def schema_069_plan(base):
     return result
 
 
+def schema_077_plan(base):
+    profile = policy.plan_profile(5)
+    result = copy.deepcopy(base)
+    candidate = "6" * 40
+    result.update(
+        version=5,
+        forward_only_authorization="APPROVE AND RELEASE",
+        approved_candidate_sha=candidate,
+        pre_change_sha=policy.PRE_CHANGE_076_SHA,
+        pre_schema=profile["pre_schema"],
+        target_schema=profile["target_schema"],
+        post_schema_fallback_sha=candidate,
+        source_images={
+            role: {
+                service: "sha256:" + ("6" if role != "pre_change" else "7") * 64
+                for service in services
+            }
+            for role, services in profile["image_sets"].items()
+        },
+    )
+    result["source_images"]["post_schema_fallback"] = copy.deepcopy(
+        result["source_images"]["candidate"]
+    )
+    result["recovery_point"] = {
+        **result["recovery_point"],
+        "application_release_sha": policy.PRE_CHANGE_076_SHA,
+        "migration_head": profile["pre_schema"],
+        "evidence_scope": "release_checkpoint",
+        "schema_version": 2,
+        "metadata_sha256": "4" * 64,
+        "media_append_preserving": True,
+        "verification_status": "success",
+        "verification_mode": "size",
+        "verification_manifest_sha256": "5" * 64,
+        "media_references_status": "success",
+        "media_references_manifest_sha256": "5" * 64,
+        "database_completed_at": "2026-10-29T10:59:00Z",
+        "media_completed_at": "2026-10-29T10:59:00Z",
+    }
+    result["rollback"]["pre_schema_fallback_sha"] = policy.PRE_CHANGE_076_SHA
+    result["expected_fenced_inventory"].append(
+        {"service": "rustfs", "project": policy.PROJECT, "state": "stopped", "instances": 0}
+    )
+    result["rollback"]["after_schema_policy"] = profile["rollback_policy"]
+    return result
+
+
+def evidence_077(plan):
+    profile = policy.plan_profile(5)
+    observations = {
+        "migration": {
+            "from": profile["pre_schema"],
+            "to": profile["target_schema"],
+            "registry_version": 4,
+        },
+        policy.DATA_PRESERVATION_CHECK: {
+            "legacy_publication_count": 3,
+            "initial_attempt_count": 3,
+            "initial_backfill_exact": True,
+            "attempt_count_after_reupgrade": 4,
+            "retry_attempt_count_after_reupgrade": 1,
+            "legacy_ids_sha256": "1" * 64,
+            "migrated_legacy_ids_sha256": "1" * 64,
+            "legacy_rows_before_sha256": "2" * 64,
+            "legacy_rows_after_sha256": "2" * 64,
+            "attempts_after_upgrade_sha256": "3" * 64,
+            "attempts_after_downgrade_sha256": "3" * 64,
+            "attempts_after_reupgrade_sha256": "3" * 64,
+            "source_rows_preserved": True,
+            "retry_attempt_preserved": True,
+            "foreign_keys_valid": True,
+            "constraints_valid": True,
+            "indexes_valid": True,
+            "reupgrade_idempotent": True,
+        },
+    }
+    receipt = {
+        "version": 1,
+        "runner": profile["runner"],
+        "isolation": "disposable_compose",
+        "rehearsal_project": "recovery-rehearsal-077-test",
+        "completed_at": STAMP,
+        "plan_sha256": policy.digest(plan),
+        "source_images_sha256": policy.digest(plan["source_images"]),
+        "outputs": {},
+    }
+    artifacts = {}
+    for name, observation in observations.items():
+        raw = json.dumps(
+            {
+                "check": name,
+                "plan_sha256": receipt["plan_sha256"],
+                "source_images_sha256": receipt["source_images_sha256"],
+                "exit_code": 0,
+                "observations": observation,
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode()
+        artifacts[name] = raw
+        receipt["outputs"][name] = hashlib.sha256(raw).hexdigest()
+    return receipt, artifacts
+
+
 def evidence(plan):
     profile = policy.plan_profile(plan["version"])
     observations = {
@@ -759,6 +863,82 @@ def test_schema_068_profile_rejects_a_schema_060_rehearsal_observation(plan):
 
     with pytest.raises(policy.PlanError, match="migration: observations failed"):
         policy.validate_evidence(schema_068, receipt, artifacts, now=NOW)
+
+
+def test_schema_077_profile_requires_a_release_checkpoint_and_exact_candidate(plan):
+    schema_077 = schema_077_plan(plan)
+    prepared = policy.prepare_validation(schema_077, now=NOW)
+
+    assert prepared["release_profile"] == "schema-076-to-077"
+    assert prepared["post_schema_fallback_sha"] == schema_077["approved_candidate_sha"]
+    assert prepared["rollback_policy"] == "forward_only_candidate_or_keep_fenced_preserve_data"
+    assert prepared["required_checks"] == ["data_preservation", "migration"]
+    assert "candidate_ready_before_ingress" in prepared["required_live_activation_gates"]
+
+    receipt, artifacts = evidence_077(schema_077)
+    result = policy.validate_evidence(schema_077, receipt, artifacts, now=NOW)
+    assert result["activation_authorized"] is False
+    assert result["evidence_status"] == "validated_isolated_outputs"
+
+
+@pytest.mark.parametrize(
+    "path,value",
+    [
+        (("post_schema_fallback_sha",), "8" * 40),
+        (("recovery_point", "evidence_scope"), "routine"),
+        (("recovery_point", "migration_head"), "075_meta_facebook_publishing"),
+        (("recovery_point", "media_append_preserving"), False),
+        (("recovery_point", "verification_status"), "failed"),
+        (("recovery_point", "media_references_manifest_sha256"), "9" * 64),
+        (("rollback", "after_schema_policy"), "compatible_076_fallback_preserve_data"),
+    ],
+)
+def test_schema_077_profile_rejects_unsafe_checkpoint_or_old_binary(plan, path, value):
+    schema_077 = schema_077_plan(plan)
+    target = schema_077
+    for key in path[:-1]:
+        target = target[key]
+    target[path[-1]] = value
+    with pytest.raises(policy.PlanError):
+        policy.validate_plan(schema_077, now=NOW)
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        "migration_wrong_target",
+        "legacy_attempt_missing",
+        "initial_backfill_not_exact",
+        "attempt_audit_changed_on_downgrade",
+        "missing_retry_preservation",
+        "missing_fk_validation",
+    ],
+)
+def test_schema_077_profile_rejects_incomplete_rehearsal_evidence(plan, mutation):
+    schema_077 = schema_077_plan(plan)
+    receipt, artifacts = evidence_077(schema_077)
+    if mutation == "migration_wrong_target":
+        output = json.loads(artifacts["migration"])
+        output["observations"]["to"] = "076_coordinated_pwa_updates"
+        check = "migration"
+    else:
+        output = json.loads(artifacts[policy.DATA_PRESERVATION_CHECK])
+        facts = output["observations"]
+        if mutation == "legacy_attempt_missing":
+            facts["initial_attempt_count"] = 2
+        elif mutation == "initial_backfill_not_exact":
+            facts["initial_backfill_exact"] = False
+        elif mutation == "attempt_audit_changed_on_downgrade":
+            facts["attempts_after_downgrade_sha256"] = "e" * 64
+        elif mutation == "missing_retry_preservation":
+            facts["retry_attempt_preserved"] = False
+        else:
+            facts["foreign_keys_valid"] = False
+        check = policy.DATA_PRESERVATION_CHECK
+    artifacts[check] = json.dumps(output).encode()
+    receipt["outputs"][check] = hashlib.sha256(artifacts[check]).hexdigest()
+    with pytest.raises(policy.PlanError):
+        policy.validate_evidence(schema_077, receipt, artifacts, now=NOW)
 
 
 def test_schema_068_plan_pins_every_buildable_candidate_image(plan):

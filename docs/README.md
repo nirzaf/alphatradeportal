@@ -1,7 +1,7 @@
 # Documentation handbook
 
 > **Last code audit:** 2026-10-30
-> **Backend migration head:** `076_coordinated_pwa_updates`
+> **Backend migration head:** `077_facebook_publication_history`
 
 This handbook is the single index for every tracked Markdown file. It says how
 much to trust each document, which document owns each subject, and what must
@@ -43,6 +43,7 @@ section that answers it today.
 | Where is the Super Admin endpoint surface mapped?                     | [`PROJECT_FEATURES.md`](./PROJECT_FEATURES.md) §10.3                                                                   |
 | Why is a route absent from `openapi.json`?                            | [`API.md`](./API.md), then [`FRONTEND_API_TRANSPORT_INVENTORY.md`](./architecture/FRONTEND_API_TRANSPORT_INVENTORY.md) |
 | How do I release, and what stops a bad release?                       | [`DEPLOYMENT.md`](./DEPLOYMENT.md) health gates and post-activation Recovery Point                                     |
+| What should I do when a Facebook post result is unconfirmed?          | [`DEPLOYMENT.md`](./DEPLOYMENT.md#facebook-publication-recovery)                                                       |
 | How do buyers search and navigate deep category trees?                | [`CATEGORY_HIERARCHY.md`](./CATEGORY_HIERARCHY.md) contracts and navigation                                            |
 | What is the current coverage floor, suite list, or quarantine policy? | [`TEST_AUTOMATION_STATUS.md`](./TEST_AUTOMATION_STATUS.md)                                                             |
 | Which file do I edit for feature X?                                   | [`PROJECT_FEATURES.md`](./PROJECT_FEATURES.md) §23–§24                                                                 |

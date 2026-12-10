@@ -25,6 +25,7 @@ from app.modules.administration.facebook_publishing_models import (
     FacebookOAuthState,
     FacebookPageConnection,
     FacebookPublication,
+    FacebookPublicationAttempt,
 )
 from app.modules.administration.promotion_models import PromotionRevision
 from app.modules.administration.promotion_service import (
@@ -54,6 +55,29 @@ _OAUTH_TTL = timedelta(minutes=10)
 _CANDIDATE_TTL = timedelta(minutes=5)
 _PUBLISH_PERMISSION = "business.settings.manage"
 _PREVIEW_TTL_SECONDS = 300
+_PUBLICATION_STALE_AFTER = timedelta(minutes=2)
+_RATE_LIMIT_RETRY_DELAY = timedelta(minutes=1)
+_RETRYABLE_META_ERROR_CODES = {4, 17, 32, 341, 613, 80001}
+
+
+class FacebookProviderFailure(RuntimeError):
+    """A bounded provider result that never retains Meta's raw error message."""
+
+    def __init__(self, code: str, *, confirmed_rejection: bool, retryable: bool = False):
+        self.code = code
+        self.confirmed_rejection = confirmed_rejection
+        self.retryable = retryable
+        reason = {
+            "provider_response_invalid": "FACEBOOK_PROVIDER_RESPONSE_INVALID",
+            "provider_unavailable": "FACEBOOK_PROVIDER_UNAVAILABLE",
+            "publication_unconfirmed": "FACEBOOK_PROVIDER_UNAVAILABLE",
+        }.get(
+            code,
+            "FACEBOOK_PROVIDER_REJECTED"
+            if confirmed_rejection
+            else "FACEBOOK_PROVIDER_UNAVAILABLE",
+        )
+        super().__init__(reason)
 
 
 class OAuthStartOut(BaseModel):
@@ -104,10 +128,20 @@ class PublishPreviewIn(BaseModel):
     page_id: StrictStr = Field(min_length=1, max_length=64, alias="pageId")
     revision_id: StrictStr = Field(min_length=36, max_length=36, alias="revisionId")
     language: Literal["en", "ta", "si"]
+    retry_of_operation_id: UUID | None = Field(default=None, alias="retryOfOperationId")
 
     @field_validator("operation_id", mode="before")
     @classmethod
     def operation_id_is_canonical(cls, value: object) -> str:
+        if not isinstance(value, str) or value != str(UUID(value)):
+            raise ValueError("INPUT_INVALID")
+        return value
+
+    @field_validator("retry_of_operation_id", mode="before")
+    @classmethod
+    def retry_operation_id_is_canonical(cls, value: object) -> str | None:
+        if value is None:
+            return None
         if not isinstance(value, str) or value != str(UUID(value)):
             raise ValueError("INPUT_INVALID")
         return value
@@ -148,6 +182,28 @@ class PublicationOut(BaseModel):
     status: Literal["publishing", "published", "failed", "unknown"]
     post_url: str | None = Field(default=None, serialization_alias="postUrl")
     error_code: str | None = Field(default=None, serialization_alias="errorCode")
+    retryable: bool = False
+    correlation_id: str | None = Field(default=None, serialization_alias="correlationId")
+    attempt_number: int = Field(default=1, serialization_alias="attemptNumber")
+    retry_of_operation_id: UUID | None = Field(
+        default=None, serialization_alias="retryOfOperationId"
+    )
+    created_at: datetime | None = Field(default=None, serialization_alias="createdAt")
+
+
+class PublicationHistoryItem(PublicationOut):
+    product_name: str = Field(serialization_alias="productName")
+    revision_version: int = Field(serialization_alias="revisionVersion")
+    page_name: str = Field(serialization_alias="pageName")
+    language: Literal["en", "ta", "si"]
+    submitted_by: str | None = Field(default=None, serialization_alias="submittedBy")
+
+
+class PublicationHistoryOut(BaseModel):
+    items: list[PublicationHistoryItem]
+    total: int
+    limit: int
+    offset: int
 
 
 class PublicationStatusOut(BaseModel):
@@ -240,15 +296,42 @@ async def _graph_json(method: str, path: str, **kwargs: Any) -> dict:
     try:
         response = await client.request(method, path, **kwargs)
     except httpx.HTTPError as exc:
-        raise RuntimeError("FACEBOOK_PROVIDER_UNAVAILABLE") from exc
+        raise FacebookProviderFailure("provider_unavailable", confirmed_rejection=False) from exc
     try:
         payload = response.json()
     except ValueError as exc:
-        raise RuntimeError("FACEBOOK_PROVIDER_RESPONSE_INVALID") from exc
+        raise FacebookProviderFailure(
+            "provider_response_invalid", confirmed_rejection=False
+        ) from exc
     if not isinstance(payload, dict):
-        raise RuntimeError("FACEBOOK_PROVIDER_RESPONSE_INVALID")
-    if response.status_code >= 400 or isinstance(payload.get("error"), dict):
-        raise RuntimeError("FACEBOOK_PROVIDER_REJECTED")
+        raise FacebookProviderFailure("provider_response_invalid", confirmed_rejection=False)
+    error = payload.get("error")
+    provider_code = error.get("code") if isinstance(error, dict) else None
+    status_code = response.status_code
+    if status_code == 408 or status_code >= 500:
+        raise FacebookProviderFailure("provider_unavailable", confirmed_rejection=False)
+    if status_code == 429 or (
+        isinstance(provider_code, int)
+        and not isinstance(provider_code, bool)
+        and provider_code in _RETRYABLE_META_ERROR_CODES
+    ):
+        raise FacebookProviderFailure("rate_limited", confirmed_rejection=True, retryable=True)
+    if status_code == 401 or provider_code in {102, 190}:
+        raise FacebookProviderFailure("session_expired", confirmed_rejection=True, retryable=True)
+    if (
+        status_code == 403
+        or provider_code == 10
+        or (isinstance(provider_code, int) and 200 <= provider_code <= 299)
+    ):
+        raise FacebookProviderFailure(
+            "permission_missing", confirmed_rejection=True, retryable=True
+        )
+    if status_code >= 400 or isinstance(error, dict):
+        media_failure = provider_code == 100 and "/photos" in str(path)
+        raise FacebookProviderFailure(
+            "media_rejected" if media_failure else "provider_rejected",
+            confirmed_rejection=status_code < 500,
+        )
     return payload
 
 
@@ -597,7 +680,9 @@ async def disconnect_facebook_page(
         )
 
 
-def _publication_out(row: FacebookPublication | None) -> PublicationOut | None:
+def _publication_out(
+    row: FacebookPublicationAttempt | FacebookPublication | None,
+) -> PublicationOut | None:
     if row is None:
         return None
     post_url = (
@@ -612,6 +697,232 @@ def _publication_out(row: FacebookPublication | None) -> PublicationOut | None:
         status=cast(Literal["publishing", "published", "failed", "unknown"], row.status),
         post_url=post_url,
         error_code=row.error_code,
+        retryable=bool(getattr(row, "retryable", False)),
+        correlation_id=getattr(row, "correlation_id", None),
+        attempt_number=int(getattr(row, "attempt_number", 1)),
+        retry_of_operation_id=getattr(row, "retry_of_operation_id", None),
+        created_at=getattr(row, "created_at", None),
+    )
+
+
+def _request_correlation_id(request: Request) -> str | None:
+    return getattr(request.state, "request_id", None)
+
+
+async def _ensure_attempt_ledger(
+    db: AsyncSession, publication: FacebookPublication
+) -> FacebookPublicationAttempt:
+    attempt = await db.get(FacebookPublicationAttempt, publication.operation_id)
+    if attempt is not None:
+        return attempt
+    previous_number = await db.scalar(
+        select(func.max(FacebookPublicationAttempt.attempt_number)).where(
+            FacebookPublicationAttempt.page_id == publication.page_id,
+            FacebookPublicationAttempt.revision_id == publication.revision_id,
+        )
+    )
+    attempt = FacebookPublicationAttempt(
+        operation_id=publication.operation_id,
+        page_id=publication.page_id,
+        revision_id=publication.revision_id,
+        request_hash=publication.request_hash,
+        language=publication.language,
+        status=publication.status,
+        provider_post_id=publication.provider_post_id,
+        error_code=publication.error_code,
+        retryable=False,
+        attempt_number=(previous_number or 0) + 1,
+        mode="reviewed",
+        actor_id=publication.actor_id,
+        created_at=publication.created_at,
+        updated_at=publication.updated_at,
+    )
+    db.add(attempt)
+    await db.flush()
+    return attempt
+
+
+async def _mark_stale_publication_unconfirmed(
+    db: AsyncSession,
+    publication: FacebookPublication,
+    attempt: FacebookPublicationAttempt,
+    request: Request,
+    *,
+    actor_id: int,
+) -> None:
+    now = datetime.now(timezone.utc)
+    if attempt.status != "publishing" or attempt.updated_at > now - _PUBLICATION_STALE_AFTER:
+        return
+    attempt.status = "unknown"
+    attempt.error_code = "publication_unconfirmed"
+    attempt.retryable = False
+    attempt.updated_at = now
+    if publication.operation_id == attempt.operation_id:
+        publication.status = "unknown"
+        publication.error_code = "publication_unconfirmed"
+        publication.updated_at = now
+    await _audit_publication(
+        db,
+        attempt,
+        request,
+        direct=attempt.mode == "direct",
+        audit_actor_id=actor_id,
+    )
+
+
+async def _reconcile_unledgered_publications(db: AsyncSession) -> None:
+    rows = (
+        await db.scalars(
+            select(FacebookPublication)
+            .outerjoin(
+                FacebookPublicationAttempt,
+                FacebookPublicationAttempt.operation_id == FacebookPublication.operation_id,
+            )
+            .where(FacebookPublicationAttempt.operation_id.is_(None))
+            .order_by(FacebookPublication.created_at.desc())
+            .limit(100)
+            .with_for_update(of=FacebookPublication)
+        )
+    ).all()
+    for row in rows:
+        await _ensure_attempt_ledger(db, row)
+
+
+def _publication_history_item(
+    attempt: FacebookPublicationAttempt,
+    product_name: str,
+    revision_version: int,
+    revision_owner_id: int,
+    page_name: str,
+    page_connected: bool,
+    has_page_token: bool,
+    page_updated_at: datetime,
+    submitted_by: str | None,
+    current_operation_id: UUID,
+    actor_id: int,
+) -> PublicationHistoryItem:
+    publication = _publication_out(attempt)
+    assert publication is not None
+    reconnect_required = attempt.error_code in {"session_expired", "permission_missing"}
+    publication.retryable = bool(
+        attempt.retryable
+        and attempt.operation_id == current_operation_id
+        and (attempt.mode != "direct" or revision_owner_id == actor_id)
+        and page_connected
+        and has_page_token
+        and (not reconnect_required or page_updated_at > attempt.updated_at)
+        and (
+            attempt.error_code != "rate_limited"
+            or attempt.updated_at <= datetime.now(timezone.utc) - _RATE_LIMIT_RETRY_DELAY
+        )
+    )
+    return PublicationHistoryItem(
+        **publication.model_dump(),
+        product_name=product_name,
+        revision_version=revision_version,
+        page_name=page_name,
+        language=cast(Literal["en", "ta", "si"], attempt.language),
+        submitted_by=submitted_by,
+    )
+
+
+@router.get("/publications", response_model=PublicationHistoryOut)
+async def list_facebook_publication_history(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
+    actor: Admin,
+    identity: CurrentIdentity,
+    limit: Annotated[int, Query(ge=1, le=50)] = 25,
+    offset: Annotated[int, Query(ge=0, le=5000)] = 0,
+) -> PublicationHistoryOut:
+    if identity.get("support_session_id"):
+        raise HTTPException(status_code=403, detail="SUPPORT_SESSION_NOT_ALLOWED")
+    await _require_marketing_permission(actor, identity, db)
+    await _reconcile_unledgered_publications(db)
+    stale_rows = (
+        await db.scalars(
+            select(FacebookPublication)
+            .where(
+                FacebookPublication.status == "publishing",
+                FacebookPublication.updated_at
+                <= datetime.now(timezone.utc) - _PUBLICATION_STALE_AFTER,
+            )
+            .order_by(FacebookPublication.created_at)
+            .limit(100)
+            .with_for_update()
+        )
+    ).all()
+    for publication in stale_rows:
+        attempt = await _ensure_attempt_ledger(db, publication)
+        await _mark_stale_publication_unconfirmed(
+            db, publication, attempt, request, actor_id=actor.id
+        )
+
+    count = await db.scalar(select(func.count()).select_from(FacebookPublicationAttempt)) or 0
+    rows = (
+        await db.execute(
+            select(
+                FacebookPublicationAttempt,
+                PromotionRevision.product_name_snapshot,
+                PromotionRevision.version,
+                PromotionRevision.created_by,
+                FacebookPageConnection.page_name,
+                FacebookPageConnection.connected,
+                FacebookPageConnection.access_token_ciphertext.is_not(None),
+                FacebookPageConnection.updated_at,
+                User.contact_name,
+                FacebookPublication.operation_id,
+            )
+            .join(PromotionRevision, PromotionRevision.id == FacebookPublicationAttempt.revision_id)
+            .join(
+                FacebookPageConnection,
+                FacebookPageConnection.page_id == FacebookPublicationAttempt.page_id,
+            )
+            .join(
+                FacebookPublication,
+                (FacebookPublication.page_id == FacebookPublicationAttempt.page_id)
+                & (FacebookPublication.revision_id == FacebookPublicationAttempt.revision_id),
+            )
+            .join(User, User.id == FacebookPublicationAttempt.actor_id)
+            .order_by(
+                FacebookPublicationAttempt.created_at.desc(),
+                FacebookPublicationAttempt.operation_id.desc(),
+            )
+            .limit(limit)
+            .offset(offset)
+        )
+    ).all()
+    return PublicationHistoryOut(
+        items=[
+            _publication_history_item(
+                attempt,
+                product_name,
+                revision_version,
+                revision_owner_id,
+                page_name,
+                page_connected,
+                has_page_token,
+                page_updated_at,
+                contact_name,
+                current_operation_id,
+                actor.id,
+            )
+            for (
+                attempt,
+                product_name,
+                revision_version,
+                revision_owner_id,
+                page_name,
+                page_connected,
+                has_page_token,
+                page_updated_at,
+                contact_name,
+                current_operation_id,
+            ) in rows
+        ],
+        total=count,
+        limit=limit,
+        offset=offset,
     )
 
 
@@ -619,20 +930,27 @@ def _publication_out(row: FacebookPublication | None) -> PublicationOut | None:
 async def get_facebook_publication(
     revision_id: Annotated[str, Path(pattern=r"^[0-9a-f-]{36}$")],
     page_id: Annotated[str, Query(pattern=r"^[0-9]{1,64}$", alias="pageId")],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     actor: Admin,
     identity: CurrentIdentity,
 ) -> PublicationStatusOut:
     if identity.get("support_session_id"):
         raise HTTPException(status_code=403, detail="SUPPORT_SESSION_NOT_ALLOWED")
     await _require_marketing_permission(actor, identity, db)
-    row = await db.scalar(
-        select(FacebookPublication).where(
+    current = await db.scalar(
+        select(FacebookPublication)
+        .where(
             FacebookPublication.page_id == page_id,
             FacebookPublication.revision_id == revision_id,
         )
+        .with_for_update()
     )
-    return PublicationStatusOut(publication=_publication_out(row))
+    if current is None:
+        return PublicationStatusOut(publication=None)
+    attempt = await _ensure_attempt_ledger(db, current)
+    await _mark_stale_publication_unconfirmed(db, current, attempt, request, actor_id=actor.id)
+    return PublicationStatusOut(publication=_publication_out(attempt))
 
 
 def _publication_hash(body: PublishPreviewIn, revision: PromotionRevision) -> str:
@@ -652,17 +970,20 @@ def _preview_signature(
     connection: FacebookPageConnection,
     request_hash: str,
     expires: str,
+    mode: str,
 ) -> str:
     key = settings.runtime_settings_encryption_key
     if not key:
         raise HTTPException(status_code=503, detail="FACEBOOK_NOT_CONFIGURED")
     claims = [
-        "facebook-draft-preview:v1",
+        "facebook-publish-preview:v2",
         settings.admin_portal_url,
         actor.id,
         identity["sub"],
         identity["session_id"],
         str(body.operation_id),
+        str(body.retry_of_operation_id or ""),
+        mode,
         connection.page_name,
         connection.updated_at.isoformat(),
         _hash(connection.access_token_ciphertext or ""),
@@ -677,6 +998,49 @@ async def _connected_page(db: AsyncSession, page_id: str, *, lock: bool) -> Face
     if connection is None or not connection.connected:
         raise HTTPException(status_code=404, detail="FACEBOOK_PAGE_NOT_CONNECTED")
     return connection
+
+
+async def _retry_source(
+    db: AsyncSession,
+    body: PublishPreviewIn,
+    *,
+    lock: bool,
+) -> FacebookPublicationAttempt:
+    source_id = body.retry_of_operation_id
+    if source_id is None:
+        raise HTTPException(status_code=409, detail="FACEBOOK_RETRY_NOT_AVAILABLE")
+    source = await db.get(FacebookPublicationAttempt, source_id, with_for_update=lock)
+    if (
+        source is None
+        or source.page_id != body.page_id
+        or source.revision_id != body.revision_id
+        or source.language != body.language
+        or source.status != "failed"
+        or not source.retryable
+    ):
+        raise HTTPException(status_code=409, detail="FACEBOOK_RETRY_NOT_AVAILABLE")
+    current = await db.scalar(
+        select(FacebookPublication)
+        .where(
+            FacebookPublication.page_id == body.page_id,
+            FacebookPublication.revision_id == body.revision_id,
+        )
+        .with_for_update()
+    )
+    if current is None or current.operation_id != source.operation_id or current.status != "failed":
+        raise HTTPException(status_code=409, detail="FACEBOOK_RETRY_NOT_AVAILABLE")
+    connection = await _connected_page(db, body.page_id, lock=lock)
+    if not connection.access_token_ciphertext:
+        raise HTTPException(status_code=503, detail="FACEBOOK_PAGE_TOKEN_UNAVAILABLE")
+    if source.error_code in {"session_expired", "permission_missing"} and (
+        connection.updated_at <= source.updated_at
+    ):
+        raise HTTPException(status_code=409, detail="FACEBOOK_PAGE_RECONNECT_REQUIRED")
+    if source.error_code == "rate_limited" and (
+        source.updated_at > datetime.now(timezone.utc) - _RATE_LIMIT_RETRY_DELAY
+    ):
+        raise HTTPException(status_code=409, detail="FACEBOOK_RETRY_WAIT")
+    return source
 
 
 def _caption(revision: PromotionRevision, language: str) -> str:
@@ -704,13 +1068,23 @@ async def preview_facebook_draft(
     _require_direct_admin(actor)
     await _require_marketing_permission(actor, identity, db)
     await recheck_normal_session(identity, db)
-    revision = await facebook_draft_revision(db, body.revision_id, actor.id, lock=False)
+    retry_source = await _retry_source(db, body, lock=True) if body.retry_of_operation_id else None
+    if retry_source is not None and retry_source.mode == "reviewed":
+        revision = await approved_promotion_revision(db, body.revision_id, lock=False)
+    else:
+        revision = await facebook_draft_revision(db, body.revision_id, actor.id, lock=False)
     connection = await _connected_page(db, body.page_id, lock=False)
     if not connection.access_token_ciphertext:
         raise HTTPException(status_code=503, detail="FACEBOOK_PAGE_TOKEN_UNAVAILABLE")
     expires = str(int(time.time()) + _PREVIEW_TTL_SECONDS)
     signature = _preview_signature(
-        body, actor, identity, connection, _publication_hash(body, revision), expires
+        body,
+        actor,
+        identity,
+        connection,
+        _publication_hash(body, revision),
+        expires,
+        retry_source.mode if retry_source is not None else "direct",
     )
     response.headers["Cache-Control"] = "no-store"
     return PublishPreviewOut(
@@ -725,12 +1099,17 @@ async def preview_facebook_draft(
 
 
 async def _audit_publication(
-    db: AsyncSession, publication: FacebookPublication, request: Request, *, direct: bool
+    db: AsyncSession,
+    publication: FacebookPublicationAttempt | FacebookPublication,
+    request: Request,
+    *,
+    direct: bool,
+    audit_actor_id: int | None = None,
 ) -> None:
     await record_event(
         db,
         event_type="meta_facebook_publication",
-        actor_id=publication.actor_id,
+        actor_id=audit_actor_id or publication.actor_id,
         target_type="meta_facebook_publication",
         target_id=str(publication.operation_id),
         new={
@@ -741,8 +1120,13 @@ async def _audit_publication(
             "outcome": publication.status,
             "meta_post_id": publication.provider_post_id,
             "error_code": publication.error_code,
+            "attempt_number": getattr(publication, "attempt_number", 1),
+            "retry_of_operation_id": str(getattr(publication, "retry_of_operation_id", None))
+            if getattr(publication, "retry_of_operation_id", None)
+            else None,
+            "correlation_id": getattr(publication, "correlation_id", None),
         },
-        request_id=request.headers.get("x-request-id"),
+        request_id=_request_correlation_id(request),
     )
 
 
@@ -758,7 +1142,27 @@ async def publish_facebook_page(
         raise HTTPException(status_code=403, detail="SUPPORT_SESSION_NOT_ALLOWED")
     await recheck_normal_session(identity, db)
     await _require_marketing_permission(actor, identity, db)
-    if body.preview_token is not None:
+    prior_operation = await db.get(FacebookPublicationAttempt, body.operation_id)
+    if prior_operation is not None:
+        if (
+            prior_operation.page_id != body.page_id
+            or prior_operation.revision_id != body.revision_id
+            or prior_operation.language != body.language
+            or prior_operation.retry_of_operation_id != body.retry_of_operation_id
+        ):
+            raise HTTPException(status_code=409, detail="FACEBOOK_OPERATION_ID_REUSED")
+        return _publication_out(prior_operation)  # type: ignore[return-value]
+
+    retry_source = None
+    if body.retry_of_operation_id is not None:
+        if body.preview_token is None:
+            raise HTTPException(status_code=409, detail="FACEBOOK_RETRY_PREVIEW_REQUIRED")
+        retry_source = await _retry_source(db, body, lock=True)
+        mode = retry_source.mode
+    else:
+        mode = "direct" if body.preview_token is not None else "reviewed"
+
+    if mode == "direct":
         _require_direct_admin(actor)
         await lock_normal_session(identity, db)
         revision = await facebook_draft_revision(db, body.revision_id, actor.id, lock=True)
@@ -767,54 +1171,101 @@ async def publish_facebook_page(
 
     connection = await _connected_page(db, body.page_id, lock=True)
     request_hash = _publication_hash(body, revision)
+    if retry_source is not None and retry_source.request_hash != request_hash:
+        raise HTTPException(status_code=409, detail="FACEBOOK_PREVIEW_STALE")
     if body.preview_token is not None:
         await recheck_normal_session(identity, db)
-        await require_role("admin")(actor, identity, db)
+        if mode == "direct":
+            await require_role("admin")(actor, identity, db)
         expires, signature = body.preview_token.split(".")
-        expected = _preview_signature(body, actor, identity, connection, request_hash, expires)
+        expected = _preview_signature(
+            body, actor, identity, connection, request_hash, expires, mode
+        )
         if int(expires) <= time.time() or not hmac.compare_digest(signature, expected):
             raise HTTPException(status_code=409, detail="FACEBOOK_PREVIEW_STALE")
 
     page_token = decrypt_secret(connection.access_token_ciphertext)
     if not page_token:
         raise HTTPException(status_code=503, detail="FACEBOOK_PAGE_TOKEN_UNAVAILABLE")
-    existing = await db.scalar(
-        select(FacebookPublication).where(
+    message = f"{_caption(revision, body.language)}\n\n{revision.destination_url}"
+    publication = await db.scalar(
+        select(FacebookPublication)
+        .where(
             FacebookPublication.page_id == body.page_id,
             FacebookPublication.revision_id == body.revision_id,
         )
+        .with_for_update()
     )
-    if existing is not None:
-        if existing.request_hash != request_hash:
+    if publication is not None:
+        current_attempt = await _ensure_attempt_ledger(db, publication)
+        await _mark_stale_publication_unconfirmed(
+            db, publication, current_attempt, request, actor_id=actor.id
+        )
+        if publication.status in {"publishing", "published", "unknown"}:
+            return _publication_out(current_attempt)  # type: ignore[return-value]
+        if (
+            publication.status != "failed"
+            or retry_source is None
+            or publication.operation_id != retry_source.operation_id
+        ):
             raise HTTPException(status_code=409, detail="FACEBOOK_PUBLICATION_ALREADY_ATTEMPTED")
-        if existing.status == "published":
-            return _publication_out(existing)  # type: ignore[return-value]
-        raise HTTPException(status_code=409, detail="FACEBOOK_PUBLICATION_ALREADY_ATTEMPTED")
+    elif retry_source is not None:
+        raise HTTPException(status_code=409, detail="FACEBOOK_RETRY_NOT_AVAILABLE")
 
-    message = f"{_caption(revision, body.language)}\n\n{revision.destination_url}"
-    publication = FacebookPublication(
+    attempt_number = retry_source.attempt_number + 1 if retry_source is not None else 1
+    correlation_id = _request_correlation_id(request)
+    attempt = FacebookPublicationAttempt(
         operation_id=body.operation_id,
         page_id=body.page_id,
         revision_id=body.revision_id,
         request_hash=request_hash,
         language=body.language,
-        actor_id=actor.id,
         status="publishing",
+        retryable=False,
+        correlation_id=correlation_id,
+        retry_of_operation_id=body.retry_of_operation_id,
+        attempt_number=attempt_number,
+        mode=mode,
+        actor_id=actor.id,
     )
-    db.add(publication)
-    await _audit_publication(db, publication, request, direct=body.preview_token is not None)
+    db.add(attempt)
+    if publication is None:
+        publication = FacebookPublication(
+            operation_id=body.operation_id,
+            page_id=body.page_id,
+            revision_id=body.revision_id,
+            request_hash=request_hash,
+            language=body.language,
+            actor_id=actor.id,
+            status="publishing",
+        )
+        db.add(publication)
+    else:
+        publication.operation_id = body.operation_id
+        publication.request_hash = request_hash
+        publication.language = body.language
+        publication.status = "publishing"
+        publication.provider_post_id = None
+        publication.error_code = None
+        publication.actor_id = actor.id
+        publication.updated_at = datetime.now(timezone.utc)
+    await _audit_publication(db, attempt, request, direct=mode == "direct")
     try:
         await db.commit()
     except IntegrityError as exc:
         await db.rollback()
-        existing = await db.scalar(
+        concurrent_operation = await db.get(FacebookPublicationAttempt, body.operation_id)
+        if concurrent_operation is not None:
+            return _publication_out(concurrent_operation)  # type: ignore[return-value]
+        concurrent_intent = await db.scalar(
             select(FacebookPublication).where(
                 FacebookPublication.page_id == body.page_id,
                 FacebookPublication.revision_id == body.revision_id,
             )
         )
-        if existing and existing.status == "published" and existing.request_hash == request_hash:
-            return _publication_out(existing)  # type: ignore[return-value]
+        if concurrent_intent is not None:
+            concurrent_attempt = await _ensure_attempt_ledger(db, concurrent_intent)
+            return _publication_out(concurrent_attempt)  # type: ignore[return-value]
         raise HTTPException(
             status_code=409, detail="FACEBOOK_PUBLICATION_ALREADY_ATTEMPTED"
         ) from exc
@@ -828,21 +1279,26 @@ async def publish_facebook_page(
         )
         post_id = result.get("post_id") or result.get("id")
         if not isinstance(post_id, str) or not post_id:
-            publication.status = "unknown"
-            publication.error_code = "provider_response_invalid"
+            attempt.status = "unknown"
+            attempt.error_code = "provider_response_invalid"
         else:
-            publication.status = "published"
-            publication.provider_post_id = post_id[:128]
-    except RuntimeError as exc:
-        reason = str(exc)
-        publication.status = "failed" if reason == "FACEBOOK_PROVIDER_REJECTED" else "unknown"
-        publication.error_code = {
-            "FACEBOOK_PROVIDER_REJECTED": "provider_rejected",
-            "FACEBOOK_PROVIDER_UNAVAILABLE": "provider_unavailable",
-        }.get(reason, "provider_response_invalid")
-    await _audit_publication(db, publication, request, direct=body.preview_token is not None)
+            attempt.status = "published"
+            attempt.provider_post_id = post_id[:128]
+    except FacebookProviderFailure as exc:
+        attempt.status = "failed" if exc.confirmed_rejection else "unknown"
+        attempt.error_code = exc.code
+        attempt.retryable = exc.retryable and exc.confirmed_rejection
+    except Exception:
+        attempt.status = "unknown"
+        attempt.error_code = "publication_unconfirmed"
+        attempt.retryable = False
+
+    publication.status = attempt.status
+    publication.provider_post_id = attempt.provider_post_id
+    publication.error_code = attempt.error_code
+    await _audit_publication(db, attempt, request, direct=mode == "direct")
     await db.commit()
-    return _publication_out(publication)  # type: ignore[return-value]
+    return _publication_out(attempt)  # type: ignore[return-value]
 
 
 __all__ = ["router"]

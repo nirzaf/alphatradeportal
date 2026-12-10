@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
+import httpx
 import pytest
 from app.platform.database.database import engine
 from app.platform.settings.config import settings
@@ -16,18 +17,25 @@ pytestmark = pytest.mark.integration
 
 
 class FakeGraphResponse:
-    status_code = 200
-
-    def __init__(self, payload):
+    def __init__(self, payload, status_code=200):
         self.payload = payload
+        self.status_code = status_code
 
     def json(self):
         return self.payload
 
 
+class AcceptedThenTimeout(httpx.ReadTimeout):
+    def __init__(self, provider_post_id):
+        super().__init__("synthetic transport timeout after provider acceptance")
+        self.provider_post_id = provider_post_id
+
+
 class FakeGraphClient:
     def __init__(self):
         self.calls = []
+        self.photo_responses = []
+        self.provider_accepted_posts = []
 
     async def request(self, method, url, **kwargs):
         self.calls.append((method, str(url), kwargs))
@@ -49,6 +57,14 @@ class FakeGraphClient:
                 }
             )
         if str(url).endswith("/123456789/photos"):
+            if self.photo_responses:
+                response = self.photo_responses.pop(0)
+                if isinstance(response, AcceptedThenTimeout):
+                    self.provider_accepted_posts.append(response.provider_post_id)
+                    raise response
+                if isinstance(response, Exception):
+                    raise response
+                return response
             return FakeGraphResponse({"post_id": "123456789_987654321"})
         raise AssertionError(f"Unexpected Meta request: {method} {url}")
 
@@ -437,7 +453,194 @@ async def test_admin_draft_preview_binds_confirmed_payload_without_approving(
         "outcome": "published",
         "meta_post_id": "123456789_987654321",
         "error_code": None,
+        "attempt_number": 1,
+        "retry_of_operation_id": None,
+        "correlation_id": published.json()["correlationId"],
     }
+
+    history = await api_client.get("/api/v1/admin/facebook/publications?limit=50", headers=admin)
+    assert history.status_code == 200, history.text
+    first_history_item = next(
+        item
+        for item in history.json()["items"]
+        if item["operationId"] == published.json()["operationId"]
+    )
+    assert first_history_item["status"] == "published"
+    assert first_history_item["productName"] == revision["productName"]
+    assert first_history_item["revisionVersion"] == revision["version"]
+    assert first_history_item["pageName"] == "AlphaTrade Page"
+    assert first_history_item["language"] == "ta"
+    assert first_history_item["submittedBy"] == "Admin"
+    assert first_history_item["postUrl"] == "https://www.facebook.com/123456789_987654321"
+    assert (
+        await api_client.get("/api/v1/admin/facebook/publications", headers=staff)
+    ).status_code == 403
+
+    retry_revision_response = await api_client.put(
+        f"{promotions}/{revision['draftId']}",
+        headers=admin,
+        json=revision_body
+        | {
+            "operationId": str(uuid4()),
+            "expectedVersion": revision["version"],
+            "captionEn": "Fresh tea for safe retry",
+        },
+    )
+    assert retry_revision_response.status_code == 200, retry_revision_response.text
+    retry_revision = retry_revision_response.json()
+    retry_input = {
+        "operationId": str(uuid4()),
+        "pageId": "123456789",
+        "revisionId": retry_revision["revisionId"],
+        "language": "en",
+    }
+    retry_preview = await api_client.post(f"{publish}/preview", headers=admin, json=retry_input)
+    assert retry_preview.status_code == 200, retry_preview.text
+    assert retry_preview.json()["caption"] == "Fresh tea for safe retry"
+    graph.photo_responses.append(
+        FakeGraphResponse(
+            {"error": {"code": 613, "message": "provider secret must not escape"}}, 400
+        )
+    )
+    rejected = await api_client.post(
+        publish,
+        headers=admin,
+        json=retry_input | {"previewToken": retry_preview.json()["previewToken"]},
+    )
+    assert rejected.status_code == 200, rejected.text
+    assert rejected.json()["status"] == "failed"
+    assert rejected.json()["errorCode"] == "rate_limited"
+    assert rejected.json()["retryable"] is True
+    assert "provider secret" not in rejected.text
+    rejected_operation = rejected.json()["operationId"]
+    too_soon_input = {
+        **retry_input,
+        "operationId": str(uuid4()),
+        "retryOfOperationId": rejected_operation,
+    }
+    too_soon = await api_client.post(f"{publish}/preview", headers=admin, json=too_soon_input)
+    assert too_soon.status_code == 409
+    assert too_soon.json()["detail"] == "FACEBOOK_RETRY_WAIT"
+    async with engine.begin() as db:
+        await db.execute(
+            text("""
+                UPDATE meta_facebook_publication_attempts
+                SET updated_at=NOW()-INTERVAL '2 minutes'
+                WHERE operation_id=:operation_id
+                """),
+            {"operation_id": rejected_operation},
+        )
+        await db.execute(
+            text("""
+                UPDATE meta_facebook_publications
+                SET updated_at=NOW()-INTERVAL '2 minutes'
+                WHERE page_id='123456789' AND revision_id=:revision_id
+                """),
+            {"revision_id": retry_revision["revisionId"]},
+        )
+    retry_preview = await api_client.post(f"{publish}/preview", headers=admin, json=too_soon_input)
+    assert retry_preview.status_code == 200, retry_preview.text
+    graph.photo_responses.append(FakeGraphResponse({"post_id": "123456789_987654322"}))
+    retried = await api_client.post(
+        publish,
+        headers=admin,
+        json=too_soon_input | {"previewToken": retry_preview.json()["previewToken"]},
+    )
+    assert retried.status_code == 200, retried.text
+    assert retried.json()["status"] == "published"
+    assert retried.json()["attemptNumber"] == 2
+    assert retried.json()["retryOfOperationId"] == rejected_operation
+    assert retried.json()["postUrl"] == "https://www.facebook.com/123456789_987654322"
+    retry_history = await api_client.get(
+        "/api/v1/admin/facebook/publications?limit=50", headers=admin
+    )
+    retry_items = [
+        item
+        for item in retry_history.json()["items"]
+        if item["revisionId"] == retry_revision["revisionId"]
+    ]
+    assert {item["status"] for item in retry_items} == {"failed", "published"}
+    assert sum(url.endswith("/123456789/photos") for _, url, _ in graph.calls) == 3
+
+    unknown_revision_response = await api_client.put(
+        f"{promotions}/{retry_revision['draftId']}",
+        headers=admin,
+        json=revision_body
+        | {
+            "operationId": str(uuid4()),
+            "expectedVersion": retry_revision["version"],
+            "captionEn": "Publication with a lost response",
+        },
+    )
+    assert unknown_revision_response.status_code == 200, unknown_revision_response.text
+    unknown_revision = unknown_revision_response.json()
+    unknown_input = {
+        "operationId": str(uuid4()),
+        "pageId": "123456789",
+        "revisionId": unknown_revision["revisionId"],
+        "language": "en",
+    }
+    unknown_preview = await api_client.post(f"{publish}/preview", headers=admin, json=unknown_input)
+    assert unknown_preview.status_code == 200, unknown_preview.text
+    graph.photo_responses.append(AcceptedThenTimeout("123456789_987654323"))
+    unknown = await api_client.post(
+        publish,
+        headers=admin,
+        json=unknown_input | {"previewToken": unknown_preview.json()["previewToken"]},
+    )
+    assert unknown.status_code == 200, unknown.text
+    assert unknown.json()["status"] == "unknown"
+    assert unknown.json()["retryable"] is False
+    assert "synthetic transport timeout" not in unknown.text
+    assert graph.provider_accepted_posts == ["123456789_987654323"]
+    calls_after_unknown = sum(url.endswith("/123456789/photos") for _, url, _ in graph.calls)
+    exact_replay = await api_client.post(
+        publish,
+        headers=admin,
+        json=unknown_input | {"previewToken": unknown_preview.json()["previewToken"]},
+    )
+    assert exact_replay.json() == unknown.json()
+    assert (
+        sum(url.endswith("/123456789/photos") for _, url, _ in graph.calls) == calls_after_unknown
+    )
+
+    async with engine.begin() as db:
+        await db.execute(
+            text("""
+                UPDATE meta_facebook_publication_attempts
+                SET status='publishing', error_code=NULL, updated_at=NOW()-INTERVAL '5 minutes'
+                WHERE operation_id=:operation_id
+                """),
+            {"operation_id": unknown.json()["operationId"]},
+        )
+        await db.execute(
+            text("""
+                UPDATE meta_facebook_publications
+                SET status='publishing', error_code=NULL, updated_at=NOW()-INTERVAL '5 minutes'
+                WHERE page_id='123456789' AND revision_id=:revision_id
+                """),
+            {"revision_id": unknown_revision["revisionId"]},
+        )
+    recovered_history = await api_client.get(
+        "/api/v1/admin/facebook/publications?limit=50", headers=admin
+    )
+    recovered_attempt = next(
+        item
+        for item in recovered_history.json()["items"]
+        if item["operationId"] == unknown.json()["operationId"]
+    )
+    assert recovered_attempt["status"] == "unknown"
+    assert recovered_attempt["errorCode"] == "publication_unconfirmed"
+    assert recovered_attempt["retryable"] is False
+    after_recovery_replay = await api_client.post(
+        publish,
+        headers=admin,
+        json=unknown_input | {"previewToken": unknown_preview.json()["previewToken"]},
+    )
+    assert after_recovery_replay.json()["status"] == "unknown"
+    assert (
+        sum(url.endswith("/123456789/photos") for _, url, _ in graph.calls) == calls_after_unknown
+    )
 
     start = datetime.now(timezone.utc) + timedelta(minutes=10)
     schedule = await api_client.post(

@@ -2552,7 +2552,7 @@ export const en = {
   facebookOpenPublishedPost: "Open published post",
   facebookPublicationPending: "Facebook is processing this publication. Do not submit again.",
   facebookPublicationFailed:
-    "Facebook rejected this post. This revision cannot be retried; check the Page connection before preparing a new revision.",
+    "Facebook confirmed that this attempt was not published. Review its reason in publishing history before taking another action.",
   facebookPublicationUncertain:
     "The publication outcome is uncertain. Check the Page before taking further action.",
   facebookPublishUncertain:
@@ -2560,6 +2560,58 @@ export const en = {
   facebookNotConfigured:
     "Facebook publishing is not configured. Add the Meta App ID and secret, register the callback URL, and complete Meta's live-mode requirements.",
   facebookActionFailed: "Could not complete the Facebook Page action. Refresh and try again.",
+  facebookRefreshPageConnection: "Refresh Page connection",
+  facebookHistoryTitle: "Facebook publishing history",
+  facebookHistoryDescription:
+    "Each row is one saved-revision attempt. An unconfirmed result is never sent again automatically.",
+  facebookHistoryEmpty: "No Facebook publication attempts have been recorded.",
+  facebookHistoryRefreshFailed:
+    "Could not refresh publishing history. The records currently shown may be out of date.",
+  facebookHistoryPublishing: "Publishing",
+  facebookHistoryPublished: "Published",
+  facebookHistoryNotPublished: "Not published",
+  facebookHistoryUnconfirmed: "Publication unconfirmed",
+  facebookHistoryRevision: "Saved revision {version}",
+  facebookHistoryPage: "Facebook Page",
+  facebookHistoryLanguage: "Language",
+  facebookHistorySubmittedBy: "Submitted by",
+  facebookUnknownSubmitter: "Administrator",
+  facebookHistoryTime: "Submitted",
+  facebookHistoryUnknownNextStep:
+    "Check the connected Page directly. AlphaTrade will not resend this attempt because Meta's result could not be confirmed.",
+  facebookHistoryReference: "Reference: {reference}",
+  facebookHistoryCheckStatus: "Check status",
+  facebookHistoryCheckPage: "Open Page to check",
+  facebookHistoryReviewRevision: "Review saved revisions",
+  facebookHistoryPrepareRetry: "Review and prepare retry",
+  facebookHistoryLoadOlder: "Load older attempts",
+  facebookHistoryRetryConfirmTitle: "Review this new publishing attempt",
+  facebookHistoryRetryConfirmDescription:
+    "The saved revision and current Page connection were checked again. Confirm only if this exact image, caption and link are correct. This creates a separate audited attempt.",
+  facebookHistoryPreviewImageAlt: "Saved product image preview",
+  facebookHistoryRetryConfirm: "Publish this attempt",
+  facebookReconnectBeforeRetry:
+    "Reconnect the Facebook Page and confirm its publishing permission, then prepare a new preview.",
+  facebookRetryNoLongerAvailable:
+    "This attempt is no longer eligible for retry. Refresh history and review its current status.",
+  facebookRetryWait:
+    "Wait at least one minute after a rate limit, then refresh history and prepare a new preview.",
+  facebookErrorSessionExpired:
+    "The Facebook Page session expired. Refresh the Page connection before retrying.",
+  facebookErrorPermissionMissing:
+    "Facebook rejected the request because Page publishing permission is missing.",
+  facebookErrorMediaRejected:
+    "Facebook rejected the image. Review the image and create a new saved revision.",
+  facebookErrorRateLimited:
+    "Facebook rate limited this request. It was not published; wait, then review and prepare a new attempt.",
+  facebookErrorProviderRejected:
+    "Facebook rejected the request. Review the Page and saved revision before taking another action.",
+  facebookErrorProviderUnavailable:
+    "Facebook did not confirm the result. Check the Page directly before proceeding.",
+  facebookErrorResponseInvalid:
+    "Facebook returned an unreadable response. Check the Page directly before proceeding.",
+  facebookErrorPublicationUnconfirmed:
+    "The result could not be confirmed. Check the connected Page directly.",
   promotionOpenAsset: "Open image",
   promotionCaptionCopied: "Approved caption copied.",
   promotionCopyCaption: "Copy caption",
