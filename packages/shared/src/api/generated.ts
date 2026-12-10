@@ -4906,12 +4906,18 @@ export interface components {
         };
         /** Body_add_claim_attachment_api_v1_claims__claim_id__attachments_post */
         Body_add_claim_attachment_api_v1_claims__claim_id__attachments_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_preview_catalog_import_api_v1_admin_catalog_imports_preview_post */
         Body_preview_catalog_import_api_v1_admin_catalog_imports_preview_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /** Options */
             options: string;
@@ -4935,7 +4941,10 @@ export interface components {
             screenshotCaptureFailureCode?: ("SCREENSHOT_CAPTURE_UNSUPPORTED" | "SCREENSHOT_CAPTURE_FAILED") | null;
             /** Screenshot */
             screenshot?: string | null;
-            /** Diagnostics */
+            /**
+             * Diagnostics
+             * Format: binary
+             */
             diagnostics: string;
         };
         /** Body_submit_buyer_feedback_api_v1_feedback_post */
@@ -4957,7 +4966,10 @@ export interface components {
             screenshotCaptureFailureCode?: ("SCREENSHOT_CAPTURE_UNSUPPORTED" | "SCREENSHOT_CAPTURE_FAILED") | null;
             /** Screenshot */
             screenshot?: string | null;
-            /** Diagnostics */
+            /**
+             * Diagnostics
+             * Format: binary
+             */
             diagnostics: string;
         };
         /** Body_upload_media_assets_api_v1_admin_media_upload_post */
@@ -4967,7 +4979,10 @@ export interface components {
         };
         /** Body_upload_product_image_api_v1_admin_upload_product_image_post */
         Body_upload_product_image_api_v1_admin_upload_product_image_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_upload_product_images_api_v1_admin_upload_product_images_post */
