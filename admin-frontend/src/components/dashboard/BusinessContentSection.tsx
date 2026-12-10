@@ -130,11 +130,21 @@ export default function BusinessContentSection({
   }, [dirty, promotionDirty]);
 
   useEffect(() => {
-    if (contentQuery.data) {
+    if (website && contentQuery.data) {
       setValues((current) => current ?? contentQuery.data.values);
       setPersistedValues((current) => current ?? contentQuery.data.values);
     }
-  }, [contentQuery.data]);
+  }, [contentQuery.data, website]);
+
+  useEffect(() => {
+    if (website) return;
+    setValues(null);
+    setPersistedValues(null);
+    setReason("");
+    setReasonInvalid(false);
+    setError("");
+    setSaved(false);
+  }, [website]);
 
   function update(key: keyof BusinessContentValues, value: string | boolean) {
     setValues((current) =>
