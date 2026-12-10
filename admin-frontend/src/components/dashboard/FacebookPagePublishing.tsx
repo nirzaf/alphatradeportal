@@ -17,6 +17,7 @@ import {
   type FacebookPublishPreview,
 } from "@/api/facebookPublishing";
 import type { PromotionRevision } from "@/api/promotions";
+import FacebookPublicationHistory from "./FacebookPublicationHistory";
 
 type Props = {
   revision?: PromotionRevision;
@@ -216,7 +217,8 @@ export default function FacebookPagePublishing({ revision, language, onLanguageC
             },
       );
       setPublication(result);
-      if (result.status !== "published") setError(t("facebookPublishUncertain"));
+      if (result.status === "failed") setError(t("facebookPublicationFailed"));
+      else if (result.status === "unknown") setError(t("facebookPublishUncertain"));
     } catch (cause) {
       if (cause instanceof RequestError && cause.code === "FACEBOOK_PREVIEW_STALE") {
         setError(t("facebookPreviewStale"));
@@ -336,6 +338,16 @@ export default function FacebookPagePublishing({ revision, language, onLanguageC
               >
                 {t("facebookDisconnectPage")}
               </button>
+              {canConnect && (
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void connect()}
+                  className="min-h-11 rounded-lg border border-slate-300 bg-white px-4 text-sm font-bold text-slate-700 disabled:opacity-50"
+                >
+                  {t("facebookRefreshPageConnection")}
+                </button>
+              )}
               {revision && publication?.status === "published" && publication.postUrl ? (
                 <a
                   href={publication.postUrl}
@@ -370,6 +382,10 @@ export default function FacebookPagePublishing({ revision, language, onLanguageC
           )}
         </>
       )}
+      <FacebookPublicationHistory
+        pages={pages}
+        onReconnect={canConnect ? () => void connect() : undefined}
+      />
       {(confirmedDraft || (!direct && showPublishConfirm)) && pageId && revision && (
         <Dialog
           kicker={t("facebookPublishingTitle")}

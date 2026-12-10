@@ -7,7 +7,7 @@ and does not own workflow triggers ([GitHub CI/CD operations](./GITHUB_CI_CD_OPE
 
 > **Status:** Current production release runbook
 > **Last code audit:** 2026-11-01
-> **Backend migration head:** `076_coordinated_pwa_updates`
+> **Backend migration head:** `077_facebook_publication_history`
 > **Documentation map:** [Documentation handbook](./README.md)
 
 This is the canonical release, verification, and rollback procedure for ALPHA
@@ -124,7 +124,7 @@ and [`validate_prod_env.py`](../scripts/validate_prod_env.py).
 
 ## Group 1 authorization cutover gate
 
-The local repository source head is `076_coordinated_pwa_updates`; migration 073 prepares a disabled order-event outbox without a live sender or scheduled delivery, and migration 075 adds encrypted Meta Page credentials and publication receipts. Before this release, the API readiness response reported release `cc5ea9b3fc47c7c150619d30f8825c407ac78e02` with database and auth dependencies healthy; release evidence records migration 075 under Recovery Point `RP-20261104-221353`. Migrations 070–072 add task comments/reminders, Buyer order-update preferences, and recovery-controlled promotion approvals. The combined Group 1 candidate includes high-risk migrations 059–061 and 063, requires a verified Recovery Point, and rejects older role-only authorization behavior. The automatic release path must block newly staged high-risk revisions.
+At the 4 November release evidence snapshot, the source head was `076_coordinated_pwa_updates`; migration 073 prepared a disabled order-event outbox without a live sender or scheduled delivery, and migration 075 added encrypted Meta Page credentials and publication receipts. The API readiness response reported release `cc5ea9b3fc47c7c150619d30f8825c407ac78e02` with database and auth dependencies healthy; release evidence records migration 075 under Recovery Point `RP-20261104-221353`. Migrations 070–072 add task comments/reminders, Buyer order-update preferences, and recovery-controlled promotion approvals. The combined Group 1 candidate includes high-risk migrations 059–061 and 063, requires a verified Recovery Point, and rejects older role-only authorization behavior. The automatic release path must block newly staged high-risk revisions.
 This documentation update authorizes no production operation.
 
 Migration 069 independently adds opt-in staff low-stock alerts. It is
@@ -367,7 +367,7 @@ PYTHONPATH=backend python3 scripts/migration_head.py
 bun run check:migrations
 ```
 
-The head must be `076_coordinated_pwa_updates`, and the migration-safety command
+The head must be `077_facebook_publication_history`, and the migration-safety command
 must return a JSON result with `"status": "passed"`. Revisions 001–045 are
 frozen by `backend/app/migrations/safety-baseline.json`; every later revision
 must carry the literal safety declaration described below.
@@ -664,7 +664,7 @@ done
 ```
 
 The migration query must return the candidate's expected revision. The current
-source migration head is `076_coordinated_pwa_updates`; verify the exact live
+source migration head is `077_facebook_publication_history`; verify the exact live
 revision against the release candidate and never replay an already-applied
 migration.
 
@@ -1120,6 +1120,36 @@ check their candidate application and migration images against the same profile.
 Changing these scripts changes their reviewed hashes and requires a fresh
 rehearsal; these checks do not create a recovery profile for schema 072 or 073.
 
+#### Profile 5: schema 076 to 077
+
+Migration `077_facebook_publication_history` is high-risk and incompatible
+with the previous application after the schema change. Profile 5 is bound to
+the currently deployed 076 source and requires an exact-source Release Gate,
+the reviewed root operator/rehearsal hashes, and a fresh schema-2
+`release_checkpoint` for the deployed release and migration head. The point
+must include the PostgreSQL archive and media manifest plus passing, ordered
+backup and media-reference verification with matching manifest identity. A
+routine backup or Neon mirror is not a substitute for this Recovery Point; the
+Neon publisher is fenced and remains paused until its DDL is separately
+reviewed.
+
+The isolated `scripts/recovery-forward-runtime-076-to-077.py` rehearsal starts
+from 076 using the plan-bound immutable migration image, backfills synthetic
+legacy publication rows, verifies the exact initial mapping, and checks that
+the original rows and append-only attempt audit history survive downgrade and
+re-upgrade. It uses no production rows and calls no Meta endpoint. This receipt
+does not verify the live writer fence, production maintenance, ingress, or
+application readiness; those are checked during root activation.
+
+There is no old post-077 fallback. The exact reviewed candidate image set is
+the only application source that may run after the migration. If it fails its
+health checks, public traffic remains in 503 maintenance and every writer
+stays fenced for root review. Do not downgrade Alembic, restore the database,
+or start the previous 076 binary against 077. Preserve the previous successful
+application source as a separate pre-change rollback reference, not as a
+post-migration compatible binary. The post-activation release Recovery Point
+and standard health/worker checks remain required after activation.
+
 The `resume` phase is a controlled continuation for a failed activation and
 reacquires both deployment locks. It requires the unchanged deployed SHA,
 original container identities, and database at the reviewed pre-change schema.
@@ -1409,6 +1439,42 @@ Record without secrets:
 Never claim deployment success from a source push alone. The exact deployed
 commit, health gates, migration, worker, and non-interference evidence must all
 agree.
+
+## Facebook publication recovery
+
+Publishing attempts are account-scoped, durable audit records. Use the Admin
+Marketing Hub history or the authorized
+`GET /api/v1/admin/facebook/publications?limit=25&offset=0` route. Retain the
+sanitized `correlationId` when escalating; never include Page tokens, OAuth
+credentials, raw provider responses, or private customer data in incident notes.
+
+- **Publishing:** refresh history to read the current result. The server turns a
+  dispatch still marked `publishing` after two minutes into
+  **Publication unconfirmed**. A browser refresh or operation replay does not
+  send another provider request.
+- **Published:** treat the attempt as verified only when a provider post ID was
+  persisted. Open the returned Facebook link to inspect the Page result.
+- **Publication unconfirmed:** keep the attempt blocked. An authorized Admin
+  should open the connected Page and check directly. A missing post in the
+  recent-post list is not proof that publication failed. AlphaTrade does not
+  currently use a reliable Meta lookup to reconcile an ambiguous response, and
+  a manual observation does not rewrite the durable attempt record.
+- **Not published:** retry only when the server marks the latest attempt
+  `retryable`. The user must refresh the Page connection when requested, wait
+  out the rate-limit delay, review a new preview of the current saved revision,
+  and explicitly confirm. The system records the retry as a separate audited
+  attempt; it never replaces the prior failure.
+- **Media or non-retryable rejection:** review the image and saved promotion
+  revision, then create a corrected revision through the normal workflow.
+  Do not edit the publication receipt or force a retry.
+
+Migration `077_facebook_publication_history` adds a separate attempt ledger and
+intentionally retains it on Alembic downgrade. The previous single-row
+Page/revision publication remains the active-intent lock. This migration is
+high-risk and recovery-controlled because a source rollback must not erase the
+attempt audit. Never drop or manually rewrite this ledger during rollback.
+An older application may not display the ledger; keep the schema and records,
+and use the normal qualified forward release path to restore the history UI.
 
 ## Scheduled offer release boundary
 

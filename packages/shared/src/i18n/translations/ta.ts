@@ -2566,7 +2566,7 @@ export const ta = {
   facebookOpenPublishedPost: "வெளியிடப்பட்ட பதிவைத் திறக்கவும்",
   facebookPublicationPending: "Facebook இந்த வெளியீட்டைச் செயலாக்குகிறது. மீண்டும் சமர்ப்பிக்க வேண்டாம்.",
   facebookPublicationFailed:
-    "இந்தப் பதிவை Facebook நிராகரித்தது. இந்தப் பதிப்பை மீண்டும் அனுப்ப முடியாது; புதிய பதிப்பைத் தயாரிக்கும் முன் பக்க இணைப்பைச் சரிபார்க்கவும்.",
+    "இந்த முயற்சி வெளியிடப்படவில்லை என்று Facebook உறுதிப்படுத்தியது. அடுத்த நடவடிக்கைக்கு முன் வெளியீட்டு வரலாற்றில் காரணத்தைப் பாருங்கள்.",
   facebookPublicationUncertain:
     "வெளியீட்டு முடிவு உறுதியாகத் தெரியவில்லை. அடுத்த நடவடிக்கைக்கு முன் பக்கத்தைச் சரிபார்க்கவும்.",
   facebookPublishUncertain:
@@ -2574,6 +2574,57 @@ export const ta = {
   facebookNotConfigured:
     "Facebook வெளியீடு இன்னும் அமைக்கப்படவில்லை. Meta App ID மற்றும் secret சேர்த்து callback URL பதிவு செய்து Meta live-mode தேவைகளை நிறைவேற்றவும்.",
   facebookActionFailed: "Facebook பக்கச் செயலை முடிக்க முடியவில்லை. மீண்டும் ஏற்றி முயற்சிக்கவும்.",
+  facebookRefreshPageConnection: "பக்க இணைப்பைப் புதுப்பிக்கவும்",
+  facebookHistoryTitle: "Facebook வெளியீட்டு வரலாறு",
+  facebookHistoryDescription:
+    "ஒவ்வொரு வரியும் ஒரு சேமிக்கப்பட்ட பதிப்பின் முயற்சியைக் காட்டுகிறது. முடிவு உறுதியாகாத முயற்சி தானாக மீண்டும் அனுப்பப்படாது.",
+  facebookHistoryEmpty: "Facebook வெளியீட்டு முயற்சிகள் எதுவும் பதிவு செய்யப்படவில்லை.",
+  facebookHistoryRefreshFailed:
+    "வெளியீட்டு வரலாற்றைப் புதுப்பிக்க முடியவில்லை. தற்போது காட்டப்படும் பதிவுகள் பழையதாக இருக்கலாம்.",
+  facebookHistoryPublishing: "வெளியிடுகிறது",
+  facebookHistoryPublished: "வெளியிடப்பட்டது",
+  facebookHistoryNotPublished: "வெளியிடப்படவில்லை",
+  facebookHistoryUnconfirmed: "வெளியீடு உறுதிப்படுத்தப்படவில்லை",
+  facebookHistoryRevision: "சேமிக்கப்பட்ட பதிப்பு {version}",
+  facebookHistoryPage: "Facebook பக்கம்",
+  facebookHistoryLanguage: "மொழி",
+  facebookHistorySubmittedBy: "சமர்ப்பித்தவர்",
+  facebookUnknownSubmitter: "நிர்வாகி",
+  facebookHistoryTime: "சமர்ப்பித்த நேரம்",
+  facebookHistoryUnknownNextStep:
+    "இணைக்கப்பட்ட பக்கத்தை நேரடியாகச் சரிபார்க்கவும். Meta முடிவை உறுதிப்படுத்த முடியாததால் AlphaTrade இந்த முயற்சியை மீண்டும் அனுப்பாது.",
+  facebookHistoryReference: "குறிப்பு: {reference}",
+  facebookHistoryCheckStatus: "நிலையைச் சரிபார்க்கவும்",
+  facebookHistoryCheckPage: "சரிபார்க்கப் பக்கத்தைத் திறக்கவும்",
+  facebookHistoryReviewRevision: "சேமிக்கப்பட்ட பதிப்புகளை மதிப்பாய்வு செய்யவும்",
+  facebookHistoryPrepareRetry: "மதிப்பாய்வு செய்து புதிய முயற்சியைத் தயாரிக்கவும்",
+  facebookHistoryLoadOlder: "பழைய முயற்சிகளை ஏற்றவும்",
+  facebookHistoryRetryConfirmTitle: "இந்தப் புதிய வெளியீட்டு முயற்சியை மதிப்பாய்வு செய்யவும்",
+  facebookHistoryRetryConfirmDescription:
+    "சேமிக்கப்பட்ட பதிப்பும் தற்போதைய பக்க இணைப்பும் மீண்டும் சரிபார்க்கப்பட்டன. இந்தப் படம், உரை, இணைப்பு சரியாக இருந்தால் மட்டுமே உறுதிப்படுத்தவும். இது தனியான தணிக்கை செய்யப்பட்ட முயற்சியை உருவாக்கும்.",
+  facebookHistoryPreviewImageAlt: "சேமிக்கப்பட்ட தயாரிப்புப் பட முன்னோட்டம்",
+  facebookHistoryRetryConfirm: "இந்த முயற்சியை வெளியிடவும்",
+  facebookReconnectBeforeRetry:
+    "Facebook பக்கத்தை மீண்டும் இணைத்து அதன் வெளியீட்டு அனுமதியை உறுதிப்படுத்திய பின் புதிய முன்னோட்டத்தைத் தயாரிக்கவும்.",
+  facebookRetryNoLongerAvailable:
+    "இந்த முயற்சியை இனி மீண்டும் செய்ய முடியாது. வரலாற்றைப் புதுப்பித்து தற்போதைய நிலையைப் பாருங்கள்.",
+  facebookRetryWait:
+    "வரம்பு விதிக்கப்பட்ட பின் குறைந்தது ஒரு நிமிடம் காத்திருந்து வரலாற்றைப் புதுப்பித்து புதிய முன்னோட்டத்தைத் தயாரிக்கவும்.",
+  facebookErrorSessionExpired:
+    "Facebook பக்க அமர்வு காலாவதியானது. மீண்டும் முயற்சிக்கும் முன் பக்க இணைப்பைப் புதுப்பிக்கவும்.",
+  facebookErrorPermissionMissing: "பக்க வெளியீட்டு அனுமதி இல்லாததால் Facebook கோரிக்கையை நிராகரித்தது.",
+  facebookErrorMediaRejected:
+    "படத்தை Facebook நிராகரித்தது. படத்தைச் சரிபார்த்து புதிய சேமிக்கப்பட்ட பதிப்பை உருவாக்கவும்.",
+  facebookErrorRateLimited:
+    "Facebook இந்தக் கோரிக்கையை வரம்பிட்டது. இது வெளியிடப்படவில்லை; சிறிது நேரம் காத்திருந்து புதிய முயற்சியை மதிப்பாய்வு செய்யவும்.",
+  facebookErrorProviderRejected:
+    "Facebook கோரிக்கையை நிராகரித்தது. அடுத்த நடவடிக்கைக்கு முன் பக்கத்தையும் சேமிக்கப்பட்ட பதிப்பையும் சரிபார்க்கவும்.",
+  facebookErrorProviderUnavailable:
+    "Facebook முடிவை உறுதிப்படுத்தவில்லை. தொடர்வதற்கு முன் பக்கத்தை நேரடியாகச் சரிபார்க்கவும்.",
+  facebookErrorResponseInvalid:
+    "Facebook-இலிருந்து வாசிக்க முடியாத பதில் வந்தது. தொடர்வதற்கு முன் பக்கத்தை நேரடியாகச் சரிபார்க்கவும்.",
+  facebookErrorPublicationUnconfirmed:
+    "முடிவை உறுதிப்படுத்த முடியவில்லை. இணைக்கப்பட்ட பக்கத்தை நேரடியாகச் சரிபார்க்கவும்.",
   promotionOpenAsset: "படத்தைத் திறக்கவும்",
   promotionCaptionCopied: "ஒப்புதல் பெற்ற உரை நகலெடுக்கப்பட்டது.",
   promotionCopyCaption: "உரையை நகலெடுக்கவும்",

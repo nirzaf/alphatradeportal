@@ -2,6 +2,7 @@ import {
   completeFacebookOAuth,
   disconnectFacebookPage,
   getFacebookPublication,
+  listFacebookPublicationHistory,
   listFacebookOAuthCandidates,
   listFacebookPages,
   publishFacebookPage,
@@ -53,6 +54,12 @@ describe("Facebook publishing API client", () => {
       { signal: undefined },
     );
 
+    await listFacebookPublicationHistory({ limit: 25, offset: 50 });
+    expect(requestMock).toHaveBeenLastCalledWith(
+      "/admin/facebook/publications?limit=25&offset=50",
+      { signal: undefined },
+    );
+
     const publish = {
       operationId: "operation-1",
       pageId: "123",
@@ -65,6 +72,6 @@ describe("Facebook publishing API client", () => {
       body: JSON.stringify(publish),
       noAutomaticRetry: true,
     });
-    expect(requestMock).toHaveBeenCalledTimes(7);
+    expect(requestMock).toHaveBeenCalledTimes(8);
   });
 });

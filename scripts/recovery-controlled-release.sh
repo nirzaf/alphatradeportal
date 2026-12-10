@@ -105,11 +105,15 @@ It preserves the prior marker before binding the exact new reviewed plan; it nev
 clears a pending activation. Saved host-unit definitions are checked and retained.
 The schema-074 profile requires complete isolated evidence and a protected
 069-to-074 continuation with fresh recovery evidence and live writer fencing.
+The schema-077 profile starts at the exact deployed 076 release and has no
+older post-schema application fallback: it may continue with the exact reviewed
+candidate only, or remain in 503 maintenance with all writers fenced.
 Activate performs fencing and activation in one lock-holding process. Any failure
 after maintenance starts retains the lock and maintenance until operator review.
 Activation requirements and sequence:
 1. Authenticate root-owned rehearsal outputs against plan-contract.json, exact
-   archive SHAs, image IDs, Recovery Point metadata for deployed fad70/058, and
+   archive SHAs, image IDs, Recovery Point metadata for the profile's deployed
+   source/schema (058 for profiles 1-4; exact 076 release for profile 5), and
    measured forward migration, compatible fallback, 503, writer fence, security
    and data-preservation cases. Restore is untested and never executed here.
 2. Take exclusive release/deployment/maintenance locks and revalidate identities.
@@ -121,14 +125,13 @@ Activation requirements and sequence:
    grafana, all oneoffs, maintenance jobs, Neon and storage paths. Stop RustFS.
 5. Prove all others stopped and no foreign DB clients; terminate old sessions,
    recheck, then and only then restart DB and verify exclusive writer ownership.
-6. Run the migration checker and profile-bound 059..target migration commands
+6. Run the migration checker and profile-bound migration commands
    with pinned images. Never run the automatic deployment wrapper to bypass policy.
 7. Only after all gates switch immutable sources/images. On failure retain 503
-   and all writers fenced until root review. The old fad fallback is permitted
-   ONLY while DB is still exactly 058. After schema change, only the exact plan-bound
-   fallback image with the matching target schema and permission registry may
-   write; otherwise all writers stay off. No database restore or automatic
-   application rollback is performed.
+   and all writers fenced until root review. Profiles 1-4 use only their exact
+   qualified post-schema image; profile 5 after 077 may start only the exact
+   reviewed candidate. No older binary may write against 077. No database
+   restore or automatic application rollback is performed.
 8. Database restore is NOT implemented. Only the explicit root-reviewed
    forward_only_no_database_restore plan mode is accepted. Retain the verified
    Recovery Point; acknowledge restore is untested. Never rotate token epochs,
@@ -1570,8 +1573,13 @@ def prepare_activation_resume(plan, result, stage):
                 '074 continuation has an unexpected original schema')
         verify_074_resume_origin(plan, result, stage, marker)
         target_matches = True
+    if plan.get('version') == 5:
+        require(marker.get('target_schema') == plan['target_schema'],
+                '077 continuation target schema mismatch')
+        target_matches = True
+    profile_pre_change_sha = plan['pre_change_sha']
     require(marker.get('status') == 'activation_in_progress' and
-            marker.get('pre_change_sha') == plan['pre_change_sha'] == PRE and
+            marker.get('pre_change_sha') == profile_pre_change_sha and
             target_matches and
             re.fullmatch(r'[0-9a-f]{64}', marker.get('plan_sha256', '')) is not None and
             re.fullmatch(r'[0-9a-f]{40}', marker.get('candidate_sha', '')) is not None,
@@ -1608,7 +1616,7 @@ def prepare_activation_resume(plan, result, stage):
             'original activation snapshot is incomplete')
 
     deployed = protected(APP / '.deployed-commit')
-    require(deployed.read_text().strip() == plan['pre_change_sha'],
+    require(deployed.read_text().strip() == profile_pre_change_sha,
             'deployed release changed after the failed activation')
     rows = inventory()
     current = {row['Id']: row for row in rows}
@@ -1625,8 +1633,11 @@ def prepare_activation_resume(plan, result, stage):
             'resume requires the original running database container')
     schema = sql(db['Id'], 'SELECT version_num FROM alembic_version')
     listener = sql(db['Id'], 'SHOW listen_addresses')
-    require(schema == plan['pre_schema'],
-            'resume requires the original reviewed pre-change schema')
+    permitted_resume_schemas = {plan['pre_schema']}
+    if plan.get('version') == 5:
+        permitted_resume_schemas.add(plan['target_schema'])
+    require(schema in permitted_resume_schemas,
+            'resume schema is outside this release profile')
     applications_stopped = all(
         not row.get('State', {}).get('Running', False)
         for row in rows if row['Id'] != db['Id'])
@@ -1882,12 +1893,18 @@ def activation_gate(plan, result):
     return stage, prepared
 
 def verify_runner_provenance(plan_version, code_hashes, candidate_source):
-    suffix = {2: '068', 3: '069', 4: '074'}.get(plan_version)
-    require(suffix is not None, 'unsupported recovery runner profile')
+    runner_paths = {
+        2: ('068', 'recovery-forward-probe-058-to-068.py', 'recovery-forward-runtime-058-to-068.py'),
+        3: ('069', 'recovery-forward-probe-058-to-069.py', 'recovery-forward-runtime-058-to-069.py'),
+        4: ('074', 'recovery-forward-probe-058-to-074.py', 'recovery-forward-runtime-058-to-074.py'),
+        5: ('077', 'recovery-forward-probe-076-to-077.py', 'recovery-forward-runtime-076-to-077.py'),
+    }
+    require(plan_version in runner_paths, 'unsupported recovery runner profile')
+    suffix, probe_name, runtime_name = runner_paths[plan_version]
     expected_paths = {
         'recovery-controlled-release.sh': candidate_source / 'scripts/recovery-controlled-release.sh',
-        'recovery-forward-probe-058-to-' + suffix + '.py': candidate_source / ('scripts/recovery-forward-probe-058-to-' + suffix + '.py'),
-        'recovery-forward-runtime-058-to-' + suffix + '.py': candidate_source / ('scripts/recovery-forward-runtime-058-to-' + suffix + '.py'),
+        probe_name: candidate_source / 'scripts' / probe_name,
+        runtime_name: candidate_source / 'scripts' / runtime_name,
         'recovery_release_plan.py': candidate_source / 'scripts/recovery_release_plan.py',
         'recovery_writer_fence.py': candidate_source / 'scripts/recovery_writer_fence.py',
     }
@@ -2608,8 +2625,12 @@ def fence(plan, stage, result, resume=False, *, operation_kind='schema_migration
     rows = inventory()
     db = next(row for row in rows if row['Config']['Labels']['com.docker.compose.service'] == 'db')
     listener = listener_configuration(db['Id'])
-    require(sql(db['Id'], 'SELECT version_num FROM alembic_version') == plan['pre_schema'],
-            'database no longer at reviewed pre-schema')
+    observed_schema = sql(db['Id'], 'SELECT version_num FROM alembic_version')
+    permitted_schemas = {plan['pre_schema']}
+    if resume and plan.get('version') == 5:
+        permitted_schemas.add(plan['target_schema'])
+    require(observed_schema in permitted_schemas,
+            'database no longer at a reviewed 076-to-077 resume boundary')
     ids = {row['Id'] for row in rows}
     networks = {network for row in rows for network in row['NetworkSettings']['Networks']}
     for network in networks:
@@ -2839,6 +2860,16 @@ def wait_public_release(candidate, domain):
     raise ValueError('public portal/readiness checks failed; maintenance retained')
 
 def start_compatible(stage, role, prepared, db, plan, result):
+    if plan.get('version') == 5:
+        require(role == 'candidate' and
+                plan['post_schema_fallback_sha'] == plan['approved_candidate_sha'] and
+                prepared['sources']['candidate']['sha'] == plan['approved_candidate_sha'] and
+                prepared['sources']['post_schema_fallback']['sha'] == plan['approved_candidate_sha'] and
+                prepared['sources']['candidate']['images'] == plan['source_images']['candidate'] and
+                prepared['sources']['post_schema_fallback']['images'] == plan['source_images']['post_schema_fallback'] and
+                prepared['sources']['candidate']['images'] ==
+                prepared['sources']['post_schema_fallback']['images'],
+                '077 schema permits only the exact reviewed candidate image set')
     source = stage / role / prepared['sources'][role]['sha']
     override = runtime_override(stage, role, prepared)
     require(sql(db, 'SELECT version_num FROM alembic_version') == plan['target_schema'],
@@ -3110,17 +3141,21 @@ def evidence(require_receipt=True):
         evidence_result = module.validate_evidence(plan, receipt, outputs)
         result = {**result, **evidence_result}
     profile = module.plan_profile(plan['version'])
-    require(plan['pre_change_sha'] == PRE, 'pre-change SHA must be deployed fad70')
-    require(plan['post_schema_fallback_sha'] == profile['post_schema_fallback_sha'],
+    expected_pre_change_sha = profile.get('pre_change_sha', PRE)
+    expected_post_schema_sha = (plan['approved_candidate_sha'] if plan['version'] == 5
+                                else profile['post_schema_fallback_sha'])
+    require(plan['pre_change_sha'] == expected_pre_change_sha,
+            'pre-change SHA does not match the reviewed profile')
+    require(plan['post_schema_fallback_sha'] == expected_post_schema_sha,
             'incompatible fallback')
     protected(APP / '.deployed-commit')
-    require((APP / '.deployed-commit').read_text().strip() == PRE,
+    require((APP / '.deployed-commit').read_text().strip() == expected_pre_change_sha,
             'deployed identity changed; prepare a new plan')
     rp = plan['recovery_point']
     metadata = load_json(Path('/var/lib/ckc-backup/recovery-points') / (rp['id'] + '.json'), module)
     require(metadata.get('schemaVersion') == 2 and metadata.get('status') == 'verified' and
             metadata.get('evidenceScope') == 'release_checkpoint' and
-            metadata.get('applicationReleaseSha') == PRE and
+            metadata.get('applicationReleaseSha') == expected_pre_change_sha and
             metadata.get('database', {}).get('migrationHead') == plan['pre_schema'] and
             metadata.get('database', {}).get('checksum') == rp['database_checksum'] and
             metadata.get('media', {}).get('manifestChecksum') == rp['media_manifest_checksum'],
@@ -3330,6 +3365,16 @@ def prepare(plan, result, bootstrap=False):
         work = stage / role
         work.mkdir(mode=0o700)
         source, checksum = archive(sha, work)
+        if plan['version'] == 5 and role == 'post_schema_fallback':
+            # 077 has no compatible old binary. Reuse the candidate's measured
+            # immutable image IDs; recovery may start this exact source only.
+            candidate = records['candidate']
+            records[role] = {
+                'sha': sha,
+                'archive_sha256': checksum,
+                'images': candidate['images'],
+            }
+            continue
         run('python3', str(source / 'scripts/check_migration_safety.py'), '--root', str(source))
         run('python3', str(source / 'scripts/check_migration_safety.py'), '--root', str(source),
             '--database-revision', plan['target_schema'])
@@ -3368,7 +3413,7 @@ def bootstrap_build():
     request = read_protected(ROOT / 'input/build-request.json')
     require(set(request) == {'action', 'profile_version', 'approved_candidate_sha'} and
             request['action'] == 'BUILD_IMMUTABLE_RELEASE_INPUTS' and
-            type(request['profile_version']) is int and request['profile_version'] in (1, 2, 3, 4) and
+            type(request['profile_version']) is int and request['profile_version'] in (1, 2, 3, 4, 5) and
             re.fullmatch('[0-9a-f]{40}', request['approved_candidate_sha']) is not None,
             'exact root-reviewed candidate build request required')
     protected(TOOL)
@@ -3377,7 +3422,9 @@ def bootstrap_build():
     spec.loader.exec_module(module)
     profile = module.plan_profile(request['profile_version'])
     protected(APP / '.deployed-commit')
-    require((APP / '.deployed-commit').read_text().strip() == PRE, 'pre-change release mismatch')
+    pre_change_sha = profile.get('pre_change_sha', PRE)
+    require((APP / '.deployed-commit').read_text().strip() == pre_change_sha,
+            'pre-change release mismatch')
     observed = {}
     for row in inventory():
         service = row['Config']['Labels']['com.docker.compose.service']
@@ -3388,10 +3435,12 @@ def bootstrap_build():
     plan = {
         'version': request['profile_version'],
         'approved_candidate_sha': request['approved_candidate_sha'],
-        'pre_change_sha': PRE,
+        'pre_change_sha': pre_change_sha,
         'pre_schema': profile['pre_schema'],
         'target_schema': profile['target_schema'],
-        'post_schema_fallback_sha': profile['post_schema_fallback_sha'],
+        'post_schema_fallback_sha': (request['approved_candidate_sha']
+                                     if request['profile_version'] == 5
+                                     else profile['post_schema_fallback_sha']),
         'source_images': {'pre_change': observed},
     }
     result = {

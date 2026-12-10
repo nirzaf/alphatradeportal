@@ -1972,6 +1972,69 @@
         "description": "**Requires admin role and MFA.**"
       }
     },
+    "/api/v1/admin/facebook/publications": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "List Facebook Publication History",
+        "operationId": "list_facebook_publication_history_api_v1_admin_facebook_publications_get",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 25,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 5000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationHistoryOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
     "/api/v1/admin/facebook/publications/{revision_id}": {
       "get": {
         "tags": [
@@ -18012,7 +18075,6 @@
         "properties": {
           "file": {
             "type": "string",
-            "format": "binary",
             "contentMediaType": "application/octet-stream",
             "title": "File"
           }
@@ -18027,7 +18089,6 @@
         "properties": {
           "file": {
             "type": "string",
-            "format": "binary",
             "contentMediaType": "application/octet-stream",
             "title": "File"
           },
@@ -18106,7 +18167,6 @@
             "anyOf": [
               {
                 "type": "string",
-                "format": "binary",
                 "contentMediaType": "application/octet-stream"
               },
               {
@@ -18117,7 +18177,6 @@
           },
           "diagnostics": {
             "type": "string",
-            "format": "binary",
             "contentMediaType": "application/octet-stream",
             "title": "Diagnostics"
           }
@@ -18193,7 +18252,6 @@
             "anyOf": [
               {
                 "type": "string",
-                "format": "binary",
                 "contentMediaType": "application/octet-stream"
               },
               {
@@ -18204,7 +18262,6 @@
           },
           "diagnostics": {
             "type": "string",
-            "format": "binary",
             "contentMediaType": "application/octet-stream",
             "title": "Diagnostics"
           }
@@ -18223,7 +18280,6 @@
           "files": {
             "items": {
               "type": "string",
-              "format": "binary",
               "contentMediaType": "application/octet-stream"
             },
             "type": "array",
@@ -18242,7 +18298,6 @@
         "properties": {
           "file": {
             "type": "string",
-            "format": "binary",
             "contentMediaType": "application/octet-stream",
             "title": "File"
           }
@@ -18258,7 +18313,6 @@
           "files": {
             "items": {
               "type": "string",
-              "format": "binary",
               "contentMediaType": "application/octet-stream"
             },
             "type": "array",
@@ -30950,6 +31004,175 @@
         ],
         "title": "PromotionScheduleOut"
       },
+      "PublicationHistoryItem": {
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Operationid"
+          },
+          "pageId": {
+            "type": "string",
+            "title": "Pageid"
+          },
+          "revisionId": {
+            "type": "string",
+            "title": "Revisionid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "publishing",
+              "published",
+              "failed",
+              "unknown"
+            ],
+            "title": "Status"
+          },
+          "postUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Posturl"
+          },
+          "errorCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errorcode"
+          },
+          "retryable": {
+            "type": "boolean",
+            "title": "Retryable",
+            "default": false
+          },
+          "correlationId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correlationid"
+          },
+          "attemptNumber": {
+            "type": "integer",
+            "title": "Attemptnumber",
+            "default": 1
+          },
+          "retryOfOperationId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retryofoperationid"
+          },
+          "createdAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Createdat"
+          },
+          "productName": {
+            "type": "string",
+            "title": "Productname"
+          },
+          "revisionVersion": {
+            "type": "integer",
+            "title": "Revisionversion"
+          },
+          "pageName": {
+            "type": "string",
+            "title": "Pagename"
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "en",
+              "ta",
+              "si"
+            ],
+            "title": "Language"
+          },
+          "submittedBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submittedby"
+          }
+        },
+        "type": "object",
+        "required": [
+          "operationId",
+          "pageId",
+          "revisionId",
+          "status",
+          "productName",
+          "revisionVersion",
+          "pageName",
+          "language"
+        ],
+        "title": "PublicationHistoryItem"
+      },
+      "PublicationHistoryOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PublicationHistoryItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "PublicationHistoryOut"
+      },
       "PublicationOut": {
         "properties": {
           "operationId": {
@@ -30996,6 +31219,51 @@
               }
             ],
             "title": "Errorcode"
+          },
+          "retryable": {
+            "type": "boolean",
+            "title": "Retryable",
+            "default": false
+          },
+          "correlationId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correlationid"
+          },
+          "attemptNumber": {
+            "type": "integer",
+            "title": "Attemptnumber",
+            "default": 1
+          },
+          "retryOfOperationId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retryofoperationid"
+          },
+          "createdAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Createdat"
           }
         },
         "type": "object",
@@ -31054,6 +31322,18 @@
             ],
             "title": "Language"
           },
+          "retryOfOperationId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retryofoperationid"
+          },
           "previewToken": {
             "anyOf": [
               {
@@ -31104,6 +31384,18 @@
               "si"
             ],
             "title": "Language"
+          },
+          "retryOfOperationId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retryofoperationid"
           }
         },
         "additionalProperties": false,

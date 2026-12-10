@@ -972,7 +972,9 @@ function PromotionWorkflow({ actorId, isAdmin }: { actorId: number; isAdmin: boo
 
           <aside className="space-y-4">
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-              <h3 className="font-bold text-ink">{t("promotionRevisions")}</h3>
+              <h3 id="promotion-revisions" className="font-bold text-ink">
+                {t("promotionRevisions")}
+              </h3>
               <div className="mt-3 max-h-64 space-y-2 overflow-y-auto">
                 {revisions.map((revision) => (
                   <button

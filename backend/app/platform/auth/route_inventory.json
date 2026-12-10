@@ -80,6 +80,12 @@
     "support_forbidden": true,
     "endpoint": "app.modules.administration.facebook_publishing_router.list_facebook_pages"
   },
+  "GET /api/v1/admin/facebook/publications": {
+    "kind": "business_content",
+    "permissions": ["business.settings.manage"],
+    "support_forbidden": true,
+    "endpoint": "app.modules.administration.facebook_publishing_router.list_facebook_publication_history"
+  },
   "DELETE /api/v1/admin/facebook/pages/{page_id}": {
     "kind": "business_content",
     "permissions": ["business.settings.manage"],
