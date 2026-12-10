@@ -1,5 +1,5 @@
 import type { components } from "@alphatrade/shared";
-import { request } from "@alphatrade/shared/api";
+import { RequestError, request } from "@alphatrade/shared/api";
 import type { CampaignAudience, CampaignJobResponse } from "@/api/businessContent";
 
 export type PromotionProductOption = { id: number; name: string; assetUrl: string };
@@ -66,8 +66,60 @@ export function listPromotionProducts(signal?: AbortSignal) {
   return request<PromotionProductOption[]>("/admin/promotions/products", { signal });
 }
 
+export async function getPromotionProduct(productId: number, signal?: AbortSignal) {
+  if (!Number.isSafeInteger(productId) || productId < 1) {
+    throw new RequestError(
+      "The selected product is unavailable.",
+      404,
+      "PROMOTION_PRODUCT_NOT_FOUND",
+    );
+  }
+  const query = new URLSearchParams({ productId: String(productId) });
+  const result = await request<PromotionProductOption[]>(`/admin/promotions/products?${query}`, {
+    signal,
+  });
+  if (
+    !Array.isArray(result) ||
+    result.length !== 1 ||
+    result[0]?.id !== productId ||
+    typeof result[0]?.name !== "string" ||
+    typeof result[0]?.assetUrl !== "string"
+  ) {
+    throw new RequestError(
+      "The selected product is unavailable.",
+      404,
+      "PROMOTION_PRODUCT_NOT_FOUND",
+    );
+  }
+  return result[0];
+}
+
 export function listPromotions(signal?: AbortSignal) {
   return request<PromotionList>("/admin/promotions", { signal });
+}
+
+const CANONICAL_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+export async function getPromotionRevision(revisionId: string, signal?: AbortSignal) {
+  if (!CANONICAL_UUID.test(revisionId)) {
+    throw new RequestError(
+      "The requested promotion revision is unavailable.",
+      404,
+      "PROMOTION_REVISION_NOT_FOUND",
+    );
+  }
+  const revision = await request<PromotionRevision>(
+    `/admin/promotions/revisions/${encodeURIComponent(revisionId)}`,
+    { signal },
+  );
+  if (!revision || revision.revisionId !== revisionId) {
+    throw new RequestError(
+      "The requested promotion revision is unavailable.",
+      404,
+      "PROMOTION_REVISION_NOT_FOUND",
+    );
+  }
+  return revision;
 }
 
 export function createPromotionRevision(

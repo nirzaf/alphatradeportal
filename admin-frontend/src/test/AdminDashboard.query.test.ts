@@ -47,6 +47,54 @@ describe("Admin dashboard deep-link state", () => {
     expect(query).toBe("productId=7&buyerSearch=shop");
   });
 
+  it("[NAV-ADMIN-008] validates Marketing Hub tabs, identity, language, filters, and UTC dates", () => {
+    const query = readAdminQuery(
+      new URLSearchParams(
+        "section=business-content&marketingTab=history&marketingProductId=42&marketingRevisionId=01234567-89ab-cdef-0123-456789abcdef&marketingLanguage=ta&marketingHistoryStatus=unknown&marketingHistoryPageId=98765432101234567890&marketingHistoryProductId=43&marketingHistoryLanguage=si&marketingHistoryFrom=2026-12-01T12%3A00%3A00%2B03%3A00&marketingHistoryTo=2026-12-08T12%3A00%3A00Z&marketingHistorySearch=%20torch%20",
+      ),
+    );
+
+    expect(query).toMatchObject({
+      section: "business-content",
+      marketingTab: "history",
+      marketingProductId: 42,
+      marketingRevisionId: "01234567-89ab-cdef-0123-456789abcdef",
+      marketingLanguage: "ta",
+      marketingHistoryStatus: "unknown",
+      marketingHistoryPageId: "98765432101234567890",
+      marketingHistoryProductId: 43,
+      marketingHistoryLanguage: "si",
+      marketingHistoryFrom: "2026-12-01T09:00:00.000Z",
+      marketingHistoryTo: "2026-12-08T12:00:00.000Z",
+      marketingHistorySearch: "torch",
+    });
+  });
+
+  it("[NAV-ADMIN-008] rejects malformed Marketing Hub state and strips it when leaving the hub", () => {
+    const query = readAdminQuery(
+      new URLSearchParams(
+        "section=business-content&marketingTab=not-a-tab&marketingProductId=0&marketingRevisionId=bad&marketingLanguage=fr&marketingHistoryPageId=1.5&marketingHistoryFrom=2026-12-10T12%3A00%3A00Z&marketingHistoryTo=2026-12-01T12%3A00%3A00Z&marketingHistorySearch=%00secret",
+      ),
+    );
+
+    expect(query).toMatchObject({
+      marketingTab: "overview",
+      marketingProductId: null,
+      marketingRevisionId: null,
+      marketingLanguage: "en",
+      marketingHistoryPageId: null,
+      marketingHistoryFrom: undefined,
+      marketingHistoryTo: undefined,
+      marketingHistorySearch: "secret",
+    });
+    expect(
+      updateAdminQuery(
+        "?section=business-content&marketingTab=history&marketingHistoryPageId=123&marketingHistorySearch=lamp",
+        { section: "catalog" },
+      ),
+    ).toBe("section=catalog");
+  });
+
   it("[NAV-ADMIN-001] falls back for invalid pagination, IDs, and catalog activity values", () => {
     const query = readAdminQuery(
       new URLSearchParams(

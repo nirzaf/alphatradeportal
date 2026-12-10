@@ -2465,6 +2465,13 @@ export const en = {
   geminiApiKeyHint:
     "Write-only secret. It is encrypted on the server and never displayed or logged.",
   mediaGallery: "Media gallery",
+  marketingQuickPublish: "Quick Publish",
+  marketingStartPromotion: "Start Facebook promotion",
+  marketingProductUnavailable:
+    "This product is unavailable for promotion. Check that it is active and has an eligible public image.",
+  marketingOAuthSaveFirst: "Save or discard your edits before connecting to Facebook.",
+  marketingConnectUnconfirmed:
+    "The Page connection could not be confirmed. Check the current Page list before starting a fresh connection.",
   marketingHub: "Marketing Hub",
   businessContent: "Business content",
   businessContentDescription:
@@ -2507,6 +2514,38 @@ export const en = {
     "No active products with a catalog image are available for promotion.",
   promotionDraft: "Promotion draft",
   promotionNewDraft: "New draft",
+  marketingCaptionTemplate: "Caption template",
+  marketingTemplateSelectPrompt: "Choose a template",
+  marketingTemplateApply: "Apply template to all captions",
+  marketingTemplateReplaceTitle: "Replace the current captions?",
+  marketingTemplateReplaceMessage:
+    "This replaces the English, Tamil, and Sinhala caption drafts. Your other promotion fields remain unchanged.",
+  marketingTemplateReplace: "Replace captions",
+  marketingTemplateCancel: "Keep current captions",
+  marketingTemplateCharacterCount: "{count} of 500 characters",
+  marketingTemplateContentSafety:
+    "Review every caption before saving. Do not include confidential wholesale prices, buyer-specific terms, or private information.",
+  marketingTemplateTooLong:
+    "This suggestion exceeds the 500-character limit. Review the product name and shorten the text before applying it.",
+  marketingGenericProduct: "this product",
+  marketingTemplateNewArrivalName: "New arrival introduction",
+  marketingTemplateAvailabilityName: "Availability enquiry",
+  marketingTemplateProductSpotlightName: "Product spotlight",
+  marketingTemplatePromotionalOfferName: "Offer details enquiry",
+  marketingTemplateBuyerRegistrationName: "Buyer registration invitation",
+  marketingTemplateCategorySpotlightName: "Related catalogue items",
+  marketingCaptionNewArrival:
+    "Discover {productName} at Alpha Trade Centre. Contact us for current product details.",
+  marketingCaptionAvailability:
+    "Explore {productName}. Contact our team to check current availability.",
+  marketingCaptionProductSpotlight:
+    "Take a closer look at {productName}. Ask Alpha Trade Centre for product details.",
+  marketingCaptionPromotionalOffer:
+    "Explore {productName} and contact our team for current offer details.",
+  marketingCaptionBuyerRegistration:
+    "Discover {productName} with Alpha Trade Centre. Register as a buyer to explore the catalogue and ask for current details.",
+  marketingCaptionCategorySpotlight:
+    "Explore {productName} and related catalogue items. Contact our team to learn more.",
   promotionProduct: "Product",
   promotionCaptionEnglish: "English caption",
   promotionCaptionTamil: "Tamil caption",
@@ -2558,13 +2597,96 @@ export const en = {
   facebookPublishUncertain:
     "The result is uncertain. Check the Page before taking further action; this revision cannot be sent again from AlphaTrade.",
   facebookNotConfigured:
-    "Facebook publishing is not configured. Add the Meta App ID and secret, register the callback URL, and complete Meta's live-mode requirements.",
+    "Facebook publishing is not configured. Ask the system administrator to review the server-side Meta app configuration and required owner approvals. Do not enter credentials here.",
   facebookActionFailed: "Could not complete the Facebook Page action. Refresh and try again.",
+  facebookStatusChecking: "Checking whether this revision already has a Facebook publication.",
+  facebookStatusCheckFailed:
+    "Could not verify publication status. Publishing stays paused until the status can be checked.",
   facebookRefreshPageConnection: "Refresh Page connection",
+  facebookConnectionCentreTitle: "Facebook connection",
+  facebookTestConnection: "Check saved connection status",
+  facebookHealthChecking: "Checking the saved Page connection.",
+  facebookHealthReadFailed:
+    "Connection status could not be checked. Publishing is paused until it can be checked.",
+  facebookHealthReady: "Connection checks passed",
+  facebookHealthNotConfigured:
+    "Facebook app configuration is missing. Ask the system administrator to review it.",
+  facebookHealthReconnectRequired: "Reconnect this Page before publishing.",
+  facebookHealthPermissionMissing:
+    "The connected account is missing a required Page publishing permission.",
+  facebookHealthProviderUnavailable:
+    "Meta could not be reached for a connection check. Review the post carefully before continuing.",
+  facebookHealthUnverified:
+    "The Page is saved, but its live publishing readiness could not be verified.",
+  facebookHealthNoMetaApprovalClaim:
+    "This check does not confirm app mode, business verification, Advanced Access, or App Review.",
+  facebookHealthStale: "This saved status may be out of date. Refresh before publishing.",
+  facebookHealthConnectionChanged: "Connection last changed",
+  facebookHealthLastChecked: "Last local status check",
+  facebookHealthChecksLabel: "Connection check details",
+  facebookHealthCheckConfiguration: "App configuration",
+  facebookHealthCheckStoredAuthorization: "Saved Page authorization",
+  facebookHealthCheckAppIdentity: "App identity",
+  facebookHealthCheckPageIdentity: "Page identity",
+  facebookHealthCheckTokenValidity: "Authorization validity",
+  facebookHealthCheckPublishPermission: "Page publishing permission",
+  facebookHealthCheckExpiry: "Authorization expiry",
+  facebookHealthCheckPassed: "Passed",
+  facebookHealthCheckFailed: "Failed",
+  facebookHealthCheckUnknown: "Not verified",
+  facebookHealthCheckNotApplicable: "Not applicable",
+  facebookHealthAcknowledgeUnverified:
+    "I understand that publishing readiness could not be verified. I will review the exact Page, image, caption and link before confirming a post.",
+  facebookChoosePagePrompt: "Select a Page to connect",
+  facebookPageDiscoveryLimited:
+    "Facebook Page discovery is limited to 500 entries. If your Page is missing, check your Facebook account and its Page access before reconnecting.",
+  facebookNoEligiblePages:
+    "No eligible Facebook Page was returned for this authorization. Confirm that the signed-in account has a Page with content-creation access, then start a fresh connection.",
+  facebookRestartConnection: "Start a fresh connection",
+  facebookSearchPages: "Search eligible Pages by name or ID",
+  facebookSelectPageBeforeConnect:
+    "Confirm which authorized Page AlphaTrade should connect. A single result is not selected automatically.",
+  facebookOpenBusinessSettings: "Open Meta Business Settings",
+  facebookOpenDeveloperDashboard: "Open Meta Developer Dashboard",
+  facebookOAuthInvalidState:
+    "The Facebook authorization session expired or did not match. Start a fresh connection; no Page was connected.",
+  facebookOAuthDenied:
+    "Facebook authorization was cancelled or denied. Review the requested Page permissions and restart only if you intended to connect it.",
+  facebookOAuthSessionExpired:
+    "Your Admin sign-in or elevation session expired. Sign in again and start a fresh connection; this one-time handoff cannot be replayed.",
+  facebookOAuthProviderFailed:
+    "Facebook connection setup could not be confirmed. Check the current connection status before starting another flow.",
+  facebookOAuthAlreadyPending:
+    "Several Facebook connection flows are still open. Finish an existing flow or wait for it to expire before starting another.",
+  facebookOAuthHandoffExpired:
+    "This one-time Page selection expired or was already used. Start a fresh Facebook connection.",
+  facebookOAuthCandidatesUnavailable:
+    "The authorized Page choices could not be read. Start a fresh connection and choose from the current list.",
+  facebookOAuthPageNoLongerAvailable:
+    "That Page is no longer available in the current authorization. Refresh the choices and select an available Page.",
+  facebookImagePreviewLoading:
+    "Loading the saved image preview. Publishing stays disabled until it loads.",
+  facebookImagePreviewFailed:
+    "The saved image preview could not be loaded. Review or replace the product image before publishing.",
+  facebookPendingStorageUnavailable:
+    "This tab could not save its recovery marker. Check publishing history before taking another action; do not start a replacement post while the result is uncertain.",
   facebookHistoryTitle: "Facebook publishing history",
   facebookHistoryDescription:
     "Each row is one saved-revision attempt. An unconfirmed result is never sent again automatically.",
   facebookHistoryEmpty: "No Facebook publication attempts have been recorded.",
+  facebookHistoryFilterPage: "Filter by Facebook Page",
+  facebookHistoryAllPages: "All Pages",
+  facebookHistoryAllLanguages: "All languages",
+  facebookHistoryFilterStatus: "Filter by attempt status",
+  facebookHistoryFilterLanguage: "Filter by language",
+  facebookHistoryFilterProduct: "Search saved product name",
+  facebookHistoryFilterFrom: "From date",
+  facebookHistoryFilterTo: "Through date",
+  facebookHistoryClearFilters: "Clear filters",
+  facebookHistoryProductId: "Product ID",
+  facebookHistoryRevisionId: "Revision ID",
+  facebookHistoryAttemptCounts: "Attempt counts (each retry is separate)",
+  facebookHistoryInvalidDateRange: "Choose a valid date range and apply the filters again.",
   facebookHistoryRefreshFailed:
     "Could not refresh publishing history. The records currently shown may be out of date.",
   facebookHistoryPublishing: "Publishing",
@@ -2580,9 +2702,21 @@ export const en = {
   facebookHistoryUnknownNextStep:
     "Check the connected Page directly. AlphaTrade will not resend this attempt because Meta's result could not be confirmed.",
   facebookHistoryReference: "Reference: {reference}",
+  facebookHistoryCopyReference: "Copy reference",
+  facebookHistoryReferenceCopied: "Reference copied.",
+  facebookHistoryCopyReferenceFallback: "Clipboard is unavailable. Select and copy this reference:",
   facebookHistoryCheckStatus: "Check status",
   facebookHistoryCheckPage: "Open Page to check",
   facebookHistoryReviewRevision: "Review saved revisions",
+  facebookHistoryAttemptsForRevision: "Publishing attempts for this saved revision",
+  facebookHistoryAttemptNumber: "Attempt {number}",
+  facebookHistoryLoadedGroupsPartial:
+    "These groups show loaded attempts only. Load older to see more.",
+  promotionRevisionLoading: "Loading the exact saved revision…",
+  promotionRevisionUnavailable: "This saved revision is no longer available to your account.",
+  promotionReturnToHistory: "Return to publication history",
+  promotionHistoricalRevisionReadOnly:
+    "Saved revision {version} is open for review. It cannot be edited or published from this history link.",
   facebookHistoryPrepareRetry: "Review and prepare retry",
   facebookHistoryLoadOlder: "Load older attempts",
   facebookHistoryRetryConfirmTitle: "Review this new publishing attempt",
@@ -2596,6 +2730,16 @@ export const en = {
     "This attempt is no longer eligible for retry. Refresh history and review its current status.",
   facebookRetryWait:
     "Wait at least one minute after a rate limit, then refresh history and prepare a new preview.",
+  facebookRetryNeedsReconnect:
+    "Reconnect the Facebook Page, then refresh history to see whether a new attempt is allowed.",
+  facebookRetryCountdown:
+    "You may prepare a retry in {seconds} seconds. Refresh will check eligibility; nothing will publish automatically.",
+  facebookRetryWaitRefreshStatus:
+    "The wait has ended. Refresh history to check current eligibility; nothing will publish automatically.",
+  facebookRetryNotCurrent:
+    "A newer attempt exists for this saved revision. Refresh history and review the latest attempt.",
+  facebookRetryNotAuthorized:
+    "Only the administrator who owns this direct draft can retry it. Ask that administrator to review it.",
   facebookErrorSessionExpired:
     "The Facebook Page session expired. Refresh the Page connection before retrying.",
   facebookErrorPermissionMissing:

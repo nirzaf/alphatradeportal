@@ -588,6 +588,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/facebook/pages/{page_id}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Facebook Page
+         * @description **Requires admin role and MFA.**
+         */
+        post: operations["check_facebook_page_api_v1_admin_facebook_pages__page_id__check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/facebook/publications": {
         parameters: {
             query?: never;
@@ -1845,6 +1865,26 @@ export interface paths {
          * @description **Requires admin role and MFA.**
          */
         post: operations["submit_admin_promotion_api_v1_admin_promotions_revisions_submit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/promotions/revisions/{revision_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Admin Promotion Revision
+         * @description **Requires admin role and MFA.**
+         */
+        get: operations["get_admin_promotion_revision_api_v1_admin_promotions_revisions__revision_id__get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6431,6 +6471,47 @@ export interface components {
              */
             as_of: string;
         };
+        /** FacebookConnectionHealth */
+        FacebookConnectionHealth: {
+            /** Pageid */
+            pageId: string;
+            /**
+             * Connectionupdatedat
+             * Format: date-time
+             */
+            connectionUpdatedAt: string;
+            /**
+             * Checkedat
+             * Format: date-time
+             */
+            checkedAt: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ready" | "not_configured" | "reconnect_required" | "permission_missing" | "provider_unavailable" | "unverified";
+            /** Checks */
+            checks: components["schemas"]["FacebookHealthCheck"][];
+            /** Expiresat */
+            expiresAt?: string | null;
+            /** Dataaccessexpiresat */
+            dataAccessExpiresAt?: string | null;
+        };
+        /** FacebookHealthCheck */
+        FacebookHealthCheck: {
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "configuration" | "stored_authorization" | "app_identity" | "page_identity" | "token_validity" | "publish_permission" | "expiry";
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "passed" | "failed" | "unknown" | "not_applicable";
+            /** Diagnostickey */
+            diagnosticKey?: ("configuration_missing" | "stored_authorization_missing" | "provider_credential_transport_unsupported") | null;
+        };
         /** FacebookPageOut */
         FacebookPageOut: {
             /** Pageid */
@@ -6442,6 +6523,13 @@ export interface components {
              * Format: date-time
              */
             connectedAt: string;
+            /** Connectionupdatedat */
+            connectionUpdatedAt?: string | null;
+            /**
+             * Hasstoredauthorization
+             * @default false
+             */
+            hasStoredAuthorization: boolean;
         };
         /** FeedbackAttachmentOut */
         FeedbackAttachmentOut: {
@@ -9202,6 +9290,19 @@ export interface components {
             /** Active */
             active: boolean;
         };
+        /** PublicationHistoryCursor */
+        PublicationHistoryCursor: {
+            /**
+             * Beforecreatedat
+             * Format: date-time
+             */
+            beforeCreatedAt: string;
+            /**
+             * Beforeoperationid
+             * Format: uuid
+             */
+            beforeOperationId: string;
+        };
         /** PublicationHistoryItem */
         PublicationHistoryItem: {
             /**
@@ -9238,6 +9339,8 @@ export interface components {
             retryOfOperationId?: string | null;
             /** Createdat */
             createdAt?: string | null;
+            /** Productid */
+            productId: number;
             /** Productname */
             productName: string;
             /** Revisionversion */
@@ -9251,6 +9354,14 @@ export interface components {
             language: "en" | "ta" | "si";
             /** Submittedby */
             submittedBy?: string | null;
+            /**
+             * Retryavailability
+             * @default not_retryable
+             * @enum {string}
+             */
+            retryAvailability: "eligible" | "reconnect_required" | "wait" | "not_current" | "not_authorized" | "not_retryable" | "unknown_outcome" | "publishing" | "published";
+            /** Retryavailableat */
+            retryAvailableAt?: string | null;
         };
         /** PublicationHistoryOut */
         PublicationHistoryOut: {
@@ -9262,6 +9373,8 @@ export interface components {
             limit: number;
             /** Offset */
             offset: number;
+            nextCursor?: components["schemas"]["PublicationHistoryCursor"] | null;
+            statusCounts?: components["schemas"]["PublicationStatusCounts"];
         };
         /** PublicationOut */
         PublicationOut: {
@@ -9299,6 +9412,29 @@ export interface components {
             retryOfOperationId?: string | null;
             /** Createdat */
             createdAt?: string | null;
+        };
+        /** PublicationStatusCounts */
+        PublicationStatusCounts: {
+            /**
+             * Published
+             * @default 0
+             */
+            published: number;
+            /**
+             * Failed
+             * @default 0
+             */
+            failed: number;
+            /**
+             * Publishing
+             * @default 0
+             */
+            publishing: number;
+            /**
+             * Unknown
+             * @default 0
+             */
+            unknown: number;
         };
         /** PublicationStatusOut */
         PublicationStatusOut: {
@@ -13009,11 +13145,52 @@ export interface operations {
             };
         };
     };
+    check_facebook_page_api_v1_admin_facebook_pages__page_id__check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacebookConnectionHealth"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_facebook_publication_history_api_v1_admin_facebook_publications_get: {
         parameters: {
             query?: {
                 limit?: number;
                 offset?: number;
+                pageId?: string | null;
+                productId?: number | null;
+                revisionId?: string | null;
+                status?: ("published" | "failed" | "publishing" | "unknown") | null;
+                language?: ("en" | "ta" | "si") | null;
+                createdFrom?: string | null;
+                createdTo?: string | null;
+                productSearch?: string | null;
+                beforeCreatedAt?: string | null;
+                beforeOperationId?: string | null;
             };
             header?: never;
             path?: never;
@@ -15440,7 +15617,9 @@ export interface operations {
     };
     get_admin_promotion_products_api_v1_admin_promotions_products_get: {
         parameters: {
-            query?: never;
+            query?: {
+                productId?: number | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -15454,6 +15633,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PromotionProductOption"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -15503,6 +15691,37 @@ export interface operations {
                 "application/json": components["schemas"]["PromotionActionIn"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromotionRevisionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_admin_promotion_revision_api_v1_admin_promotions_revisions__revision_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                revision_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

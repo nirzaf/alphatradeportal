@@ -1463,10 +1463,30 @@ credentials, raw provider responses, or private customer data in incident notes.
   `retryable`. The user must refresh the Page connection when requested, wait
   out the rate-limit delay, review a new preview of the current saved revision,
   and explicitly confirm. The system records the retry as a separate audited
-  attempt; it never replaces the prior failure.
+  attempt; it never replaces the prior failure. History exposes the finite
+  `retryAvailability` state and, during the existing rate-limit delay,
+  `retryAvailableAt` derived from the attempt timestamp. Refreshing at that time
+  only rechecks eligibility; it never starts a publish.
 - **Media or non-retryable rejection:** review the image and saved promotion
   revision, then create a corrected revision through the normal workflow.
   Do not edit the publication receipt or force a retry.
+
+### Facebook connection diagnostics
+
+The Admin's saved-connection status check reads local server configuration and
+whether the selected Page connection has encrypted authorization material. It
+does not send a request to Meta. A stored authorization therefore remains
+**unverified** until a credential-safe provider check is supported; this status
+does not prove that the token is valid, the publishing permission is present,
+or the Meta app has passed review or is in Live mode. The check never returns
+credentials and does not mutate the connection. Continue using an explicit
+authorized publish preview and the existing server-side Page, permission,
+revision and attempt checks as the final authority.
+
+For the local Marketing Hub candidate, an unconfirmed OAuth completion
+returns the operator to the Page connection view. Check the current authorized
+Page list before starting another connection. Returning to a saved draft does
+not schedule or submit a publication.
 
 Migration `077_facebook_publication_history` adds a separate attempt ledger and
 intentionally retains it on Alembic downgrade. The previous single-row

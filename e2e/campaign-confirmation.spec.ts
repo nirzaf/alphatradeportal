@@ -98,7 +98,7 @@ test("@regression promotion requires independent approval before preview, broadc
       response.request().method() === "GET" &&
       response.url().endsWith("/admin/promotions/products"),
   );
-  await page.goto(`${ADMIN_URL}/?section=business-content`);
+  await page.goto(`${ADMIN_URL}/?section=business-content&marketingTab=promotions`);
   await expect(page.getByRole("heading", { name: "Promotions and review" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Broadcast to selected Buyers" })).toHaveCount(0);
   const productsResponse = await productsResponsePromise;
@@ -162,7 +162,7 @@ test("@regression promotion requires independent approval before preview, broadc
       });
     });
     await browserAdminSignIn(reviewer, reviewerEmail);
-    await reviewer.goto(`${ADMIN_URL}/?section=business-content`);
+    await reviewer.goto(`${ADMIN_URL}/?section=business-content&marketingTab=promotions`);
     await selectFixturePromotion(reviewer, productName);
     await expect(reviewer.getByText(/Status: submitted/)).toBeVisible();
     await expect(reviewer.getByRole("button", { name: "Open share options" })).toHaveCount(0);
@@ -239,8 +239,9 @@ test("@regression promotion requires independent approval before preview, broadc
       await buyer.getByRole("button", { name: "Confirm link", exact: true }).click();
       expect(await (await observation).json()).toEqual({ accepted: true });
 
-      await reviewer.reload();
-      await selectFixturePromotion(reviewer, productName);
+      await reviewer.goto(
+        `${ADMIN_URL}/?section=business-content&marketingTab=performance&marketingRevisionId=${revisionId}`,
+      );
       await expect(promotionOutcome(reviewer, "Buyers with confirmed link")).toHaveText("1");
 
       await buyer.getByText("Promotion attribution privacy", { exact: true }).click();
@@ -253,8 +254,9 @@ test("@regression promotion requires independent approval before preview, broadc
         .getByRole("button", { name: "Withdraw promotion consent and delete records" })
         .click();
       expect(await (await withdrawal).json()).toMatchObject({ consented: false });
-      await reviewer.reload();
-      await selectFixturePromotion(reviewer, productName);
+      await reviewer.goto(
+        `${ADMIN_URL}/?section=business-content&marketingTab=performance&marketingRevisionId=${revisionId}`,
+      );
       await expect(promotionOutcome(reviewer, "Buyers with confirmed link")).toHaveText("0");
       // Exercise the actual Better Auth endpoint, rather than simulating session
       // deletion in SQL. A valid consent intent and unexpired JWT must both stop
@@ -294,6 +296,8 @@ test("@regression promotion requires independent approval before preview, broadc
         return { signout: signout.status, replay: replay.status, read: read.status };
       });
       expect(signedOutPrivacy).toEqual({ signout: 200, replay: 401, read: 401 });
+      await reviewer.goto(`${ADMIN_URL}/?section=business-content&marketingTab=promotions`);
+      await selectFixturePromotion(reviewer, productName);
       await reviewer
         .getByLabel("Reason for this action", { exact: true })
         .fill("Independent review approved");
@@ -374,8 +378,9 @@ test("@regression promotion requires independent approval before preview, broadc
       ]);
       await expect(buyer.getByRole("heading", { name: "Approval is pending" })).toBeVisible();
 
-      await reviewer.reload();
-      await selectFixturePromotion(reviewer, productName);
+      await reviewer.goto(
+        `${ADMIN_URL}/?section=business-content&marketingTab=performance&marketingRevisionId=${revisionId}`,
+      );
       await expect(promotionOutcome(reviewer, "Buyers with confirmed link")).toHaveText("1");
       await expect(promotionOutcome(reviewer, "Registrations submitted")).toHaveText("1");
       await buyer.getByText("Promotion attribution privacy", { exact: true }).click();
@@ -388,10 +393,13 @@ test("@regression promotion requires independent approval before preview, broadc
         .getByRole("button", { name: "Withdraw promotion consent and delete records" })
         .click();
       expect(await (await withdrawal).json()).toMatchObject({ consented: false });
-      await reviewer.reload();
-      await selectFixturePromotion(reviewer, productName);
+      await reviewer.goto(
+        `${ADMIN_URL}/?section=business-content&marketingTab=performance&marketingRevisionId=${revisionId}`,
+      );
       await expect(promotionOutcome(reviewer, "Buyers with confirmed link")).toHaveText("0");
       await expect(promotionOutcome(reviewer, "Registrations submitted")).toHaveText("0");
+      await reviewer.goto(`${ADMIN_URL}/?section=business-content&marketingTab=promotions`);
+      await selectFixturePromotion(reviewer, productName);
       await reviewer
         .getByLabel("Reason for this action", { exact: true })
         .fill("Independent review approved");
@@ -431,6 +439,12 @@ test("@regression promotion requires independent approval before preview, broadc
       reviewer.getByText(/The approved campaign was queued|Campaign processing complete/),
     ).toBeVisible();
 
+    await reviewer.goto(
+      `${ADMIN_URL}/?section=business-content&marketingTab=calendar&marketingRevisionId=${revisionId}`,
+    );
+    await reviewer
+      .getByLabel("Reason for this action", { exact: true })
+      .fill("Schedule the approved E2E promotion");
     const scheduled = reviewer.waitForResponse(
       (response) =>
         response.request().method() === "POST" &&

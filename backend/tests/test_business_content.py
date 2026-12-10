@@ -185,6 +185,76 @@ async def test_broadcast_uses_approved_revision_destination(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_exact_promotion_product_lookup_reuses_active_safe_snapshot(monkeypatch):
+    from app.modules.administration import promotion_service
+
+    actor = make_user(user_id=7, role="admin", email="admin@alphatrade.test")
+    db = FakeSession([])
+    product_snapshot = AsyncMock(return_value=("Selected product", "https://cdn.test/item.webp"))
+    authorize = AsyncMock()
+    monkeypatch.setattr(promotion_service, "policy_lock", AsyncMock())
+    monkeypatch.setattr(promotion_service, "_authorize", authorize)
+    monkeypatch.setattr(promotion_service, "_product_snapshot", product_snapshot)
+
+    products = await promotion_service.list_promotion_products(db, actor, product_id=481)
+
+    assert [item.model_dump(by_alias=True) for item in products] == [
+        {"id": 481, "name": "Selected product", "assetUrl": "https://cdn.test/item.webp"}
+    ]
+    authorize.assert_awaited_once_with(db, actor)
+    product_snapshot.assert_awaited_once_with(db, 481)
+
+
+@pytest.mark.asyncio
+async def test_exact_promotion_product_lookup_preserves_ineligible_product_error(monkeypatch):
+    from app.modules.administration import promotion_service
+    from fastapi import HTTPException
+
+    actor = make_user(user_id=7, role="admin", email="admin@alphatrade.test")
+    monkeypatch.setattr(promotion_service, "policy_lock", AsyncMock())
+    monkeypatch.setattr(promotion_service, "_authorize", AsyncMock())
+    monkeypatch.setattr(
+        promotion_service,
+        "_product_snapshot",
+        AsyncMock(
+            side_effect=HTTPException(status_code=409, detail="PROMOTION_PRODUCT_IMAGE_REQUIRED")
+        ),
+    )
+
+    with pytest.raises(HTTPException) as error:
+        await promotion_service.list_promotion_products(FakeSession([]), actor, product_id=481)
+
+    assert error.value.status_code == 409
+    assert error.value.detail == "PROMOTION_PRODUCT_IMAGE_REQUIRED"
+
+
+@pytest.mark.asyncio
+async def test_exact_promotion_revision_route_requires_canonical_id_and_passes_exact_id(
+    monkeypatch,
+):
+    from fastapi import HTTPException
+
+    revision_id = "6c514418-7f58-4779-9b6e-1f6c9e4eb5e5"
+    actor = make_user(user_id=7, role="admin", email="admin@alphatrade.test")
+    read_revision = AsyncMock(return_value={"revisionId": revision_id})
+    monkeypatch.setattr(business_content_router, "get_promotion_revision", read_revision)
+    db = FakeSession([])
+
+    result = await business_content_router.get_admin_promotion_revision(
+        revision_id=revision_id, db=db, admin=actor
+    )
+
+    assert result == {"revisionId": revision_id}
+    read_revision.assert_awaited_once_with(db, actor, revision_id)
+    with pytest.raises(HTTPException) as error:
+        await business_content_router.get_admin_promotion_revision(
+            revision_id=revision_id.upper(), db=db, admin=actor
+        )
+    assert error.value.status_code == 422
+    assert read_revision.await_count == 1
+
+
+@pytest.mark.asyncio
 async def test_public_business_content_supports_etag_revalidation(monkeypatch):
     monkeypatch.setattr(
         business_content_router,

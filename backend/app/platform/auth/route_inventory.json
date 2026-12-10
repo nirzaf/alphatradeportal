@@ -51,6 +51,11 @@
     "permissions": ["business.settings.manage"],
     "endpoint": "app.modules.administration.business_content_router.get_admin_promotion_products"
   },
+  "GET /api/v1/admin/promotions/revisions/{revision_id}": {
+    "kind": "business_content",
+    "permissions": ["business.settings.manage"],
+    "endpoint": "app.modules.administration.business_content_router.get_admin_promotion_revision"
+  },
   "POST /api/v1/admin/facebook/oauth/start": {
     "kind": "business_content",
     "permissions": ["business.settings.manage"],
@@ -79,6 +84,12 @@
     "permissions": ["business.settings.manage"],
     "support_forbidden": true,
     "endpoint": "app.modules.administration.facebook_publishing_router.list_facebook_pages"
+  },
+  "POST /api/v1/admin/facebook/pages/{page_id}/check": {
+    "kind": "business_content",
+    "permissions": ["business.settings.manage"],
+    "support_forbidden": true,
+    "endpoint": "app.modules.administration.facebook_publishing_router.check_facebook_page"
   },
   "GET /api/v1/admin/facebook/publications": {
     "kind": "business_content",

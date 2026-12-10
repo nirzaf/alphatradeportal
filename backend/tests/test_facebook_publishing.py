@@ -1,7 +1,9 @@
 """Focused validation for Facebook publishing boundaries and provider responses."""
 
 import importlib
+from datetime import datetime, timezone
 from types import SimpleNamespace
+from uuid import UUID
 
 import httpx
 import pytest
@@ -83,6 +85,127 @@ def test_facebook_history_route_uses_marketing_access_policy():
     assert route["kind"] == "business_content"
     assert route["permissions"] == ["business.settings.manage"]
     assert route["support_forbidden"] is True
+
+
+def test_facebook_health_route_uses_marketing_policy_and_never_infers_readiness():
+    route = ROUTE_INVENTORY["POST /api/v1/admin/facebook/pages/{page_id}/check"]
+    assert route["kind"] == "business_content"
+    assert route["permissions"] == ["business.settings.manage"]
+    assert route["support_forbidden"] is True
+    now = datetime.now(timezone.utc)
+    health = publishing.local_connection_health(
+        page_id="123",
+        connection_updated_at=now,
+        checked_at=now,
+        configuration_present=True,
+        stored_authorization=True,
+    )
+    assert health.status == "unverified"
+    assert {item.key: item.state for item in health.checks} == {
+        "configuration": "passed",
+        "stored_authorization": "passed",
+        "app_identity": "unknown",
+        "page_identity": "unknown",
+        "token_validity": "unknown",
+        "publish_permission": "unknown",
+        "expiry": "unknown",
+    }
+    serialized = health.model_dump_json(by_alias=True)
+    assert "access_token" not in serialized
+    assert "app_secret" not in serialized
+
+
+def test_facebook_retry_projection_is_authoritative_and_never_retries_unknown_outcomes():
+    operation_id = UUID("123e4567-e89b-12d3-a456-426614174000")
+    later_operation = UUID("123e4567-e89b-12d3-a456-426614174001")
+    now = datetime(2026, 12, 10, 10, 0, tzinfo=timezone.utc)
+    base = SimpleNamespace(
+        status="failed",
+        operation_id=operation_id,
+        mode="direct",
+        retryable=True,
+        error_code="provider_rejected",
+        updated_at=now - publishing._RATE_LIMIT_RETRY_DELAY * 2,
+    )
+    context = {
+        "revision_owner_id": 7,
+        "current_operation_id": operation_id,
+        "actor_id": 7,
+        "page_connected": True,
+        "has_page_token": True,
+        "page_updated_at": now,
+        "now": now,
+    }
+
+    assert publishing._retry_projection(base, **context) == ("eligible", None)
+    assert publishing._retry_projection(
+        SimpleNamespace(**{**vars(base), "status": "unknown"}), **context
+    ) == ("unknown_outcome", None)
+    assert publishing._retry_projection(
+        SimpleNamespace(**{**vars(base), "operation_id": later_operation}), **context
+    ) == ("not_current", None)
+    assert publishing._retry_projection(base, **{**context, "revision_owner_id": 8}) == (
+        "not_authorized",
+        None,
+    )
+    assert publishing._retry_projection(base, **{**context, "page_connected": False}) == (
+        "reconnect_required",
+        None,
+    )
+
+    limited = SimpleNamespace(**{**vars(base), "error_code": "rate_limited", "updated_at": now})
+    assert publishing._retry_projection(limited, **context) == (
+        "wait",
+        now + publishing._RATE_LIMIT_RETRY_DELAY,
+    )
+    assert publishing._retry_projection(
+        limited,
+        **{**context, "now": now + publishing._RATE_LIMIT_RETRY_DELAY},
+    ) == ("eligible", None)
+
+    expired = SimpleNamespace(**{**vars(base), "error_code": "session_expired"})
+    assert publishing._retry_projection(
+        expired, **{**context, "page_updated_at": expired.updated_at}
+    ) == ("reconnect_required", None)
+    assert publishing._retry_projection(
+        expired,
+        **{**context, "page_updated_at": expired.updated_at + publishing.timedelta(seconds=1)},
+    ) == ("eligible", None)
+
+
+@pytest.mark.parametrize(
+    ("configuration_present", "stored_authorization", "expected_status", "provider_state"),
+    [
+        (False, True, "not_configured", "unknown"),
+        (True, False, "reconnect_required", "not_applicable"),
+        (False, False, "not_configured", "not_applicable"),
+    ],
+)
+def test_facebook_health_reports_only_verified_local_prerequisites(
+    configuration_present, stored_authorization, expected_status, provider_state
+):
+    now = datetime.now(timezone.utc)
+    health = publishing.local_connection_health(
+        page_id="123",
+        connection_updated_at=now,
+        checked_at=now,
+        configuration_present=configuration_present,
+        stored_authorization=stored_authorization,
+    )
+
+    assert health.status == expected_status
+    assert health.checks[0].state == ("passed" if configuration_present else "failed")
+    assert health.checks[1].state == ("passed" if stored_authorization else "failed")
+    assert {item.key: item.state for item in health.checks[2:]} == {
+        key: provider_state
+        for key in (
+            "app_identity",
+            "page_identity",
+            "token_validity",
+            "publish_permission",
+            "expiry",
+        )
+    }
 
 
 def test_facebook_publication_history_migration_backfills_and_preserves_audit_records(
@@ -197,3 +320,51 @@ async def test_graph_json_classifies_only_confirmed_retryable_rejections(
     assert caught.value.confirmed_rejection is confirmed
     assert caught.value.retryable is retryable
     assert "private provider" not in str(caught.value)
+
+
+@pytest.mark.asyncio
+async def test_oauth_discovery_uses_same_origin_cursor_and_deduplicates(monkeypatch):
+    calls = []
+    eligible = {
+        "id": "123",
+        "name": "Fixture Page",
+        "access_token": "synthetic",
+        "tasks": ["CREATE_CONTENT"],
+    }
+
+    async def graph(method, url, **kwargs):
+        calls.append((method, url, kwargs["params"]))
+        if len(calls) == 1:
+            return {
+                "data": [eligible],
+                "paging": {
+                    "next": "https://untrusted.example/ignored",
+                    "cursors": {"after": "valid-cursor"},
+                },
+            }
+        return {"data": [eligible, {**eligible, "id": "456", "tasks": []}]}
+
+    monkeypatch.setattr(publishing, "_graph_json", graph)
+    pages, partial = await publishing._discover_oauth_pages("v26.0", "synthetic")
+    assert [page["pageId"] for page in pages] == ["123"]
+    assert not partial
+    assert len(calls) == 2
+    assert all(
+        method == "GET" and url == "https://graph.facebook.com/v26.0/me/accounts"
+        for method, url, _ in calls
+    )
+    assert calls[1][2]["after"] == "valid-cursor"
+
+
+@pytest.mark.asyncio
+async def test_oauth_discovery_caps_requests_and_reports_partial_result(monkeypatch):
+    calls = 0
+
+    async def graph(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        return {"data": [], "paging": {"next": True, "cursors": {"after": f"cursor-{calls}"}}}
+
+    monkeypatch.setattr(publishing, "_graph_json", graph)
+    assert await publishing._discover_oauth_pages("v26.0", "synthetic") == ([], True)
+    assert calls == 5

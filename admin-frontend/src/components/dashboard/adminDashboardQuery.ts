@@ -25,6 +25,53 @@ const ADMIN_SECTIONS: readonly AdminSection[] = [
   "inventory",
 ];
 
+export type MarketingTab =
+  | "overview"
+  | "quick-publish"
+  | "promotions"
+  | "calendar"
+  | "history"
+  | "performance"
+  | "connections"
+  | "templates"
+  | "website-content";
+
+export const MARKETING_TABS: readonly MarketingTab[] = [
+  "overview",
+  "quick-publish",
+  "promotions",
+  "calendar",
+  "history",
+  "performance",
+  "connections",
+  "templates",
+  "website-content",
+];
+
+const PUBLICATION_STATUSES = ["publishing", "published", "failed", "unknown"] as const;
+const MARKETING_LANGUAGES = ["en", "ta", "si"] as const;
+const CANONICAL_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+function canonicalUuid(value: string | null): string | null {
+  return value && CANONICAL_UUID.test(value) ? value : null;
+}
+
+function canonicalPageId(value: string | null): string | null {
+  return value && /^[1-9][0-9]{0,19}$/.test(value) ? value : null;
+}
+
+function parseMarketingTimestamp(value: string | null): string | undefined {
+  if (
+    !value ||
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)
+  ) {
+    return undefined;
+  }
+  const javascriptValue = value.replace(/\.(\d{3})\d+(?=Z|[+-]\d{2}:\d{2})/, ".$1");
+  const parsed = new Date(javascriptValue);
+  return Number.isFinite(parsed.valueOf()) ? parsed.toISOString() : undefined;
+}
+
 function parsePositiveInteger(value: string | null): number | null {
   if (!value || !/^\d+$/.test(value)) return null;
   const parsed = Number(value);
@@ -45,11 +92,44 @@ export type AdminQueryUpdate = string | number | boolean | undefined;
 export function readAdminQuery(params = new URLSearchParams(window.location.search)) {
   const requestedSection = params.get("section");
   const requestedActivity = params.get("catalogActivity");
+  const requestedMarketingTab = params.get("marketingTab");
+  const marketingFrom = parseMarketingTimestamp(params.get("marketingHistoryFrom"));
+  const marketingTo = parseMarketingTimestamp(params.get("marketingHistoryTo"));
+  const validMarketingRange = !marketingFrom || !marketingTo || marketingFrom < marketingTo;
   return {
     ...readSalesQuery(params),
     taskId: locationIdentity(params.get("taskId")),
     taskReturn: params.get("taskReturn") === "true",
     taskOverdue: params.get("taskOverdue") === "true",
+    marketingTab: MARKETING_TABS.includes(requestedMarketingTab as MarketingTab)
+      ? (requestedMarketingTab as MarketingTab)
+      : "overview",
+    marketingProductId: parsePositiveInteger(params.get("marketingProductId")),
+    marketingRevisionId: canonicalUuid(params.get("marketingRevisionId")),
+    marketingLanguage: MARKETING_LANGUAGES.includes(
+      params.get("marketingLanguage") as (typeof MARKETING_LANGUAGES)[number],
+    )
+      ? (params.get("marketingLanguage") as (typeof MARKETING_LANGUAGES)[number])
+      : "en",
+    marketingHistoryStatus: PUBLICATION_STATUSES.includes(
+      params.get("marketingHistoryStatus") as (typeof PUBLICATION_STATUSES)[number],
+    )
+      ? (params.get("marketingHistoryStatus") as (typeof PUBLICATION_STATUSES)[number])
+      : undefined,
+    marketingHistoryPageId: canonicalPageId(params.get("marketingHistoryPageId")),
+    marketingHistoryProductId: parsePositiveInteger(params.get("marketingHistoryProductId")),
+    marketingHistoryRevisionId: canonicalUuid(params.get("marketingHistoryRevisionId")),
+    marketingHistoryLanguage: MARKETING_LANGUAGES.includes(
+      params.get("marketingHistoryLanguage") as (typeof MARKETING_LANGUAGES)[number],
+    )
+      ? (params.get("marketingHistoryLanguage") as (typeof MARKETING_LANGUAGES)[number])
+      : undefined,
+    marketingHistoryFrom: validMarketingRange ? marketingFrom : undefined,
+    marketingHistoryTo: validMarketingRange ? marketingTo : undefined,
+    marketingHistorySearch: (() => {
+      const search = (params.get("marketingHistorySearch") ?? "").trim();
+      return search.length <= 80 ? search.split("\0").join("") : "";
+    })(),
     inventoryTab: (["balances", "movements", "adjustments", "counts"].includes(
       params.get("inventoryTab") ?? "",
     )
@@ -153,9 +233,29 @@ export function updateAdminQuery(
         value === 1) ||
       (key === "catalogActivity" && value === "active") ||
       (key === "catalogView" && value === "products") ||
-      (key === "inventoryTab" && value === "locations");
+      (key === "inventoryTab" && value === "locations") ||
+      (key === "marketingTab" && value === "overview") ||
+      (key === "marketingLanguage" && value === "en");
     if (empty) params.delete(key);
     else params.set(key, String(value));
   });
+  if (Object.hasOwn(updates, "section") && updates.section !== "business-content") {
+    for (const key of [
+      "marketingTab",
+      "marketingProductId",
+      "marketingRevisionId",
+      "marketingLanguage",
+      "marketingHistoryStatus",
+      "marketingHistoryPageId",
+      "marketingHistoryProductId",
+      "marketingHistoryRevisionId",
+      "marketingHistoryLanguage",
+      "marketingHistoryFrom",
+      "marketingHistoryTo",
+      "marketingHistorySearch",
+    ]) {
+      params.delete(key);
+    }
+  }
   return params.toString();
 }

@@ -346,6 +346,20 @@ Mail-transaction retention is configured only on the worker process through
 `FOR UPDATE SKIP LOCKED`, flushes bounded deletes, and commits in its own
 transaction. A later-batch failure therefore cannot roll back earlier commits.
 
+## Facebook publication and connection recovery
+
+Publication requires a successful lookup for the selected saved revision and
+Page. An uncertain send retains its operation identity and is checked through
+the receipt endpoint. An absent receipt after an uncertain send leaves the
+operation unresolved. The operator can check the connected Page and use the
+[publication recovery runbook](./DEPLOYMENT.md#facebook-publication-recovery).
+
+The connection check reports stored configuration and authorization presence.
+Meta token validity, grants, and expiry remain unverified by this endpoint.
+After OAuth completion, the controller rereads the Page list before restoring
+the saved workspace. When the completion response is lost, a changed
+connection version from fresh reads is required to confirm the result.
+
 ## Timeouts and retry policy
 
 | Boundary                 | Default behavior                                                                                                                                                                                                                                                                 | Retry owner                                                                                                                                                                         |

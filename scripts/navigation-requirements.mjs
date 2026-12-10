@@ -172,6 +172,12 @@ export const navigationRequirements = [
     tiers: ["unit"],
   },
   {
+    id: "NAV-ADMIN-008",
+    description:
+      "Marketing Hub tab, product, revision, language, and history filter state is validated and URL-owned",
+    tiers: ["unit", "e2e"],
+  },
+  {
     id: "NAV-SUPER-001",
     description:
       "Super Admin section, page, filter, and feedback state follows URL Back and Forward",

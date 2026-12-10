@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import hmac
 import json
@@ -17,10 +18,14 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response, status
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictStr, field_validator
-from sqlalchemy import delete, func, select
+from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.administration.facebook_connection_health import (
+    FacebookConnectionHealth,
+    local_connection_health,
+)
 from app.modules.administration.facebook_publishing_models import (
     FacebookOAuthState,
     FacebookPageConnection,
@@ -114,6 +119,12 @@ class FacebookPageOut(BaseModel):
     page_id: str = Field(serialization_alias="pageId")
     page_name: str = Field(serialization_alias="pageName")
     connected_at: datetime = Field(serialization_alias="connectedAt")
+    connection_updated_at: datetime | None = Field(
+        default=None, serialization_alias="connectionUpdatedAt"
+    )
+    has_stored_authorization: bool = Field(
+        default=False, serialization_alias="hasStoredAuthorization"
+    )
 
 
 class PagesOut(BaseModel):
@@ -192,11 +203,38 @@ class PublicationOut(BaseModel):
 
 
 class PublicationHistoryItem(PublicationOut):
+    product_id: int = Field(serialization_alias="productId")
     product_name: str = Field(serialization_alias="productName")
     revision_version: int = Field(serialization_alias="revisionVersion")
     page_name: str = Field(serialization_alias="pageName")
     language: Literal["en", "ta", "si"]
     submitted_by: str | None = Field(default=None, serialization_alias="submittedBy")
+    retry_availability: Literal[
+        "eligible",
+        "reconnect_required",
+        "wait",
+        "not_current",
+        "not_authorized",
+        "not_retryable",
+        "unknown_outcome",
+        "publishing",
+        "published",
+    ] = Field(default="not_retryable", serialization_alias="retryAvailability")
+    retry_available_at: datetime | None = Field(
+        default=None, serialization_alias="retryAvailableAt"
+    )
+
+
+class PublicationHistoryCursor(BaseModel):
+    before_created_at: datetime = Field(serialization_alias="beforeCreatedAt")
+    before_operation_id: UUID = Field(serialization_alias="beforeOperationId")
+
+
+class PublicationStatusCounts(BaseModel):
+    published: int = 0
+    failed: int = 0
+    publishing: int = 0
+    unknown: int = 0
 
 
 class PublicationHistoryOut(BaseModel):
@@ -204,6 +242,25 @@ class PublicationHistoryOut(BaseModel):
     total: int
     limit: int
     offset: int
+    next_cursor: PublicationHistoryCursor | None = Field(
+        default=None, serialization_alias="nextCursor"
+    )
+    status_counts: PublicationStatusCounts = Field(
+        default_factory=PublicationStatusCounts, serialization_alias="statusCounts"
+    )
+
+
+RetryAvailability = Literal[
+    "eligible",
+    "reconnect_required",
+    "wait",
+    "not_current",
+    "not_authorized",
+    "not_retryable",
+    "unknown_outcome",
+    "publishing",
+    "published",
+]
 
 
 class PublicationStatusOut(BaseModel):
@@ -335,6 +392,65 @@ async def _graph_json(method: str, path: str, **kwargs: Any) -> dict:
     return payload
 
 
+async def _discover_oauth_pages(version: str, user_token: str) -> tuple[list[dict[str, str]], bool]:
+    """Read bounded pages from the same Graph path without following provider URLs."""
+    candidates: dict[str, dict[str, str]] = {}
+    seen_cursors: set[str] = set()
+    params: dict[str, str | int] = {"fields": "id,name,access_token,tasks", "limit": 100}
+    deadline = time.monotonic() + 15
+    for _ in range(5):
+        try:
+            async with asyncio.timeout(max(0, deadline - time.monotonic())):
+                accounts = await _graph_json(
+                    "GET",
+                    f"https://graph.facebook.com/{version}/me/accounts",
+                    params=params.copy(),
+                    headers={"Authorization": f"Bearer {user_token}"},
+                )
+        except TimeoutError:
+            return list(candidates.values()), True
+        raw_pages = accounts.get("data")
+        if not isinstance(raw_pages, list):
+            raise RuntimeError("FACEBOOK_PROVIDER_RESPONSE_INVALID")
+        for page in raw_pages[:100]:
+            if not isinstance(page, dict):
+                continue
+            page_id, page_name, page_token, tasks = (
+                page.get("id"),
+                page.get("name"),
+                page.get("access_token"),
+                page.get("tasks"),
+            )
+            if (
+                isinstance(page_id, str)
+                and _PAGE_ID.fullmatch(page_id)
+                and page_id not in candidates
+                and isinstance(page_name, str)
+                and page_name.strip()
+                and isinstance(page_token, str)
+                and page_token
+                and isinstance(tasks, list)
+                and "CREATE_CONTENT" in tasks
+            ):
+                candidates[page_id] = {
+                    "pageId": page_id,
+                    "pageName": page_name.strip()[:180],
+                    "token": page_token,
+                }
+        paging = accounts.get("paging")
+        if not isinstance(paging, dict) or not paging.get("next"):
+            return list(candidates.values()), len(raw_pages) > 100
+        cursors = paging.get("cursors")
+        cursor = cursors.get("after") if isinstance(cursors, dict) else None
+        if not isinstance(cursor, str) or not re.fullmatch(r"[A-Za-z0-9_+=/-]{1,512}", cursor):
+            break
+        if cursor in seen_cursors:
+            break
+        seen_cursors.add(cursor)
+        params["after"] = cursor
+    return list(candidates.values()), True
+
+
 def _state_identity(oauth: FacebookOAuthState) -> dict:
     return {
         "sub": oauth.auth_user_id,
@@ -457,42 +573,13 @@ async def facebook_oauth_callback(
         user_token = long_token_result.get("access_token")
         if not isinstance(user_token, str) or not user_token:
             raise RuntimeError("FACEBOOK_PROVIDER_RESPONSE_INVALID")
-        accounts = await _graph_json(
-            "GET",
-            f"https://graph.facebook.com/{version}/me/accounts",
-            params={"fields": "id,name,access_token,tasks", "limit": 100},
-            headers={"Authorization": f"Bearer {user_token}"},
-        )
-        raw_pages = accounts.get("data")
-        if not isinstance(raw_pages, list):
-            raise RuntimeError("FACEBOOK_PROVIDER_RESPONSE_INVALID")
-        candidates = []
-        for page in raw_pages[:100]:
-            if not isinstance(page, dict):
-                continue
-            page_id, page_name, page_token, tasks = (
-                page.get("id"),
-                page.get("name"),
-                page.get("access_token"),
-                page.get("tasks"),
-            )
-            if (
-                isinstance(page_id, str)
-                and _PAGE_ID.fullmatch(page_id)
-                and isinstance(page_name, str)
-                and page_name.strip()
-                and isinstance(page_token, str)
-                and page_token
-                and isinstance(tasks, list)
-                and "CREATE_CONTENT" in tasks
-            ):
-                candidates.append(
-                    {"pageId": page_id, "pageName": page_name.strip()[:180], "token": page_token}
-                )
+        candidates, partial = await _discover_oauth_pages(version, user_token)
         if not candidates:
             oauth.status = "failed"
             await db.commit()
-            return _admin_redirect(error="no_eligible_pages")
+            return _admin_redirect(
+                error="page_discovery_limited" if partial else "no_eligible_pages"
+            )
 
         owner = await db.get(User, oauth.portal_user_id)
         if owner is None:
@@ -623,6 +710,8 @@ async def complete_facebook_oauth(
         page_id=connection.page_id,
         page_name=connection.page_name,
         connected_at=connection.created_at,
+        connection_updated_at=connection.updated_at or connection.created_at,
+        has_stored_authorization=bool(connection.access_token_ciphertext),
     )
 
 
@@ -644,11 +733,42 @@ async def list_facebook_pages(
         can_connect=settings.meta_facebook_credentials is not None,
         pages=[
             FacebookPageOut(
-                page_id=row.page_id, page_name=row.page_name, connected_at=row.created_at
+                page_id=row.page_id,
+                page_name=row.page_name,
+                connected_at=row.created_at,
+                connection_updated_at=row.updated_at,
+                has_stored_authorization=bool(row.access_token_ciphertext),
             )
             for row in rows
         ],
     )
+
+
+@router.post("/pages/{page_id}/check", response_model=FacebookConnectionHealth)
+async def check_facebook_page(
+    page_id: Annotated[str, Path(pattern=r"^[0-9]{1,64}$")],
+    response: Response,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    actor: Admin,
+    identity: CurrentIdentity,
+) -> FacebookConnectionHealth:
+    if identity.get("support_session_id"):
+        raise HTTPException(status_code=403, detail="SUPPORT_SESSION_NOT_ALLOWED")
+    await recheck_normal_session(identity, db)
+    await _require_marketing_permission(actor, identity, db)
+    connection = await db.get(FacebookPageConnection, page_id)
+    if connection is None or not connection.connected:
+        raise HTTPException(status_code=404, detail="FACEBOOK_PAGE_NOT_CONNECTED")
+
+    result = local_connection_health(
+        page_id=connection.page_id,
+        connection_updated_at=connection.updated_at,
+        checked_at=datetime.now(timezone.utc),
+        configuration_present=settings.meta_facebook_credentials is not None,
+        stored_authorization=bool(connection.access_token_ciphertext),
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return result
 
 
 @router.delete("/pages/{page_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -788,8 +908,46 @@ async def _reconcile_unledgered_publications(db: AsyncSession) -> None:
         await _ensure_attempt_ledger(db, row)
 
 
+def _retry_projection(
+    attempt: FacebookPublicationAttempt,
+    *,
+    revision_owner_id: int,
+    current_operation_id: UUID,
+    actor_id: int,
+    page_connected: bool,
+    has_page_token: bool,
+    page_updated_at: datetime,
+    now: datetime | None = None,
+) -> tuple[RetryAvailability, datetime | None]:
+    """Project current retry eligibility without weakening the locked retry checks."""
+    if attempt.status == "published":
+        return "published", None
+    if attempt.status == "unknown":
+        return "unknown_outcome", None
+    if attempt.status == "publishing":
+        return "publishing", None
+    if attempt.operation_id != current_operation_id:
+        return "not_current", None
+    if attempt.mode == "direct" and revision_owner_id != actor_id:
+        return "not_authorized", None
+    if not attempt.retryable:
+        return "not_retryable", None
+    if not page_connected or not has_page_token:
+        return "reconnect_required", None
+    if attempt.error_code in {"session_expired", "permission_missing"} and (
+        page_updated_at <= attempt.updated_at
+    ):
+        return "reconnect_required", None
+    if attempt.error_code == "rate_limited":
+        retry_at = attempt.updated_at + _RATE_LIMIT_RETRY_DELAY
+        if (now or datetime.now(timezone.utc)) < retry_at:
+            return "wait", retry_at
+    return "eligible", None
+
+
 def _publication_history_item(
     attempt: FacebookPublicationAttempt,
+    product_id: int,
     product_name: str,
     revision_version: int,
     revision_owner_id: int,
@@ -803,26 +961,64 @@ def _publication_history_item(
 ) -> PublicationHistoryItem:
     publication = _publication_out(attempt)
     assert publication is not None
-    reconnect_required = attempt.error_code in {"session_expired", "permission_missing"}
-    publication.retryable = bool(
-        attempt.retryable
-        and attempt.operation_id == current_operation_id
-        and (attempt.mode != "direct" or revision_owner_id == actor_id)
-        and page_connected
-        and has_page_token
-        and (not reconnect_required or page_updated_at > attempt.updated_at)
-        and (
-            attempt.error_code != "rate_limited"
-            or attempt.updated_at <= datetime.now(timezone.utc) - _RATE_LIMIT_RETRY_DELAY
-        )
+    retry_availability, retry_available_at = _retry_projection(
+        attempt,
+        revision_owner_id=revision_owner_id,
+        current_operation_id=current_operation_id,
+        actor_id=actor_id,
+        page_connected=page_connected,
+        has_page_token=has_page_token,
+        page_updated_at=page_updated_at,
     )
+    publication.retryable = retry_availability == "eligible"
     return PublicationHistoryItem(
         **publication.model_dump(),
+        product_id=product_id,
         product_name=product_name,
         revision_version=revision_version,
         page_name=page_name,
         language=cast(Literal["en", "ta", "si"], attempt.language),
         submitted_by=submitted_by,
+        retry_availability=retry_availability,
+        retry_available_at=retry_available_at,
+    )
+
+
+def _history_utc(value: datetime | None) -> datetime | None:
+    if value is None:
+        return None
+    if value.tzinfo is None or value.utcoffset() is None:
+        raise HTTPException(status_code=422, detail="INVALID_FACEBOOK_HISTORY_FILTER")
+    return value.astimezone(timezone.utc)
+
+
+def _history_uuid(value: str | None) -> UUID | None:
+    if value is None:
+        return None
+    try:
+        parsed = UUID(value)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="INVALID_FACEBOOK_HISTORY_FILTER") from exc
+    if str(parsed) != value:
+        raise HTTPException(status_code=422, detail="INVALID_FACEBOOK_HISTORY_FILTER")
+    return parsed
+
+
+def _facebook_history_source():
+    return (
+        FacebookPublicationAttempt.__table__.join(
+            PromotionRevision, PromotionRevision.id == FacebookPublicationAttempt.revision_id
+        )
+        .join(
+            FacebookPageConnection,
+            FacebookPageConnection.page_id == FacebookPublicationAttempt.page_id,
+        )
+        .join(
+            FacebookPublication,
+            (FacebookPublication.page_id == FacebookPublicationAttempt.page_id)
+            & (FacebookPublication.revision_id == FacebookPublicationAttempt.revision_id),
+        )
+        .join(User, User.id == FacebookPublicationAttempt.actor_id)
     )
 
 
@@ -834,10 +1030,42 @@ async def list_facebook_publication_history(
     identity: CurrentIdentity,
     limit: Annotated[int, Query(ge=1, le=50)] = 25,
     offset: Annotated[int, Query(ge=0, le=5000)] = 0,
+    page_id: Annotated[str | None, Query(alias="pageId", pattern=r"^[1-9][0-9]{0,63}$")] = None,
+    product_id: Annotated[int | None, Query(alias="productId", ge=1)] = None,
+    revision_id: Annotated[str | None, Query(alias="revisionId")] = None,
+    status_filter: Annotated[
+        Literal["published", "failed", "publishing", "unknown"] | None,
+        Query(alias="status"),
+    ] = None,
+    language_filter: Annotated[Literal["en", "ta", "si"] | None, Query(alias="language")] = None,
+    created_from: Annotated[datetime | None, Query(alias="createdFrom")] = None,
+    created_to: Annotated[datetime | None, Query(alias="createdTo")] = None,
+    product_search: Annotated[
+        str | None, Query(alias="productSearch", min_length=1, max_length=80)
+    ] = None,
+    before_created_at: Annotated[datetime | None, Query(alias="beforeCreatedAt")] = None,
+    before_operation_id: Annotated[str | None, Query(alias="beforeOperationId")] = None,
 ) -> PublicationHistoryOut:
     if identity.get("support_session_id"):
         raise HTTPException(status_code=403, detail="SUPPORT_SESSION_NOT_ALLOWED")
     await _require_marketing_permission(actor, identity, db)
+
+    revision_uuid = _history_uuid(revision_id)
+    cursor_operation_id = _history_uuid(before_operation_id)
+    from_utc = _history_utc(created_from)
+    to_utc = _history_utc(created_to)
+    cursor_created_at = _history_utc(before_created_at)
+    if from_utc is not None and to_utc is not None and from_utc >= to_utc:
+        raise HTTPException(status_code=422, detail="INVALID_FACEBOOK_HISTORY_FILTER")
+    if (cursor_created_at is None) != (cursor_operation_id is None) or (
+        cursor_created_at is not None and offset != 0
+    ):
+        raise HTTPException(status_code=422, detail="INVALID_FACEBOOK_HISTORY_FILTER")
+    if product_search is not None:
+        product_search = product_search.strip()
+        if not product_search or len(product_search) > 80:
+            raise HTTPException(status_code=422, detail="INVALID_FACEBOOK_HISTORY_FILTER")
+
     await _reconcile_unledgered_publications(db)
     stale_rows = (
         await db.scalars(
@@ -858,11 +1086,57 @@ async def list_facebook_publication_history(
             db, publication, attempt, request, actor_id=actor.id
         )
 
-    count = await db.scalar(select(func.count()).select_from(FacebookPublicationAttempt)) or 0
+    history_source = _facebook_history_source()
+    base_filters = []
+    if page_id is not None:
+        base_filters.append(FacebookPublicationAttempt.page_id == page_id)
+    if product_id is not None:
+        base_filters.append(PromotionRevision.product_id == product_id)
+    if revision_uuid is not None:
+        base_filters.append(FacebookPublicationAttempt.revision_id == str(revision_uuid))
+    if language_filter is not None:
+        base_filters.append(FacebookPublicationAttempt.language == language_filter)
+    if from_utc is not None:
+        base_filters.append(FacebookPublicationAttempt.created_at >= from_utc)
+    if to_utc is not None:
+        base_filters.append(FacebookPublicationAttempt.created_at < to_utc)
+    if product_search is not None:
+        escaped_search = (
+            product_search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        )
+        base_filters.append(
+            PromotionRevision.product_name_snapshot.ilike(f"%{escaped_search}%", escape="\\")
+        )
+
+    status_counts_rows = await db.execute(
+        select(FacebookPublicationAttempt.status, func.count())
+        .select_from(history_source)
+        .where(*base_filters)
+        .group_by(FacebookPublicationAttempt.status)
+    )
+    status_counts = {state: count for state, count in status_counts_rows.all()}
+    count_filters = list(base_filters)
+    if status_filter is not None:
+        count_filters.append(FacebookPublicationAttempt.status == status_filter)
+    count = (
+        await db.scalar(select(func.count()).select_from(history_source).where(*count_filters)) or 0
+    )
+    row_filters = list(count_filters)
+    if cursor_created_at is not None and cursor_operation_id is not None:
+        row_filters.append(
+            or_(
+                FacebookPublicationAttempt.created_at < cursor_created_at,
+                and_(
+                    FacebookPublicationAttempt.created_at == cursor_created_at,
+                    FacebookPublicationAttempt.operation_id < cursor_operation_id,
+                ),
+            )
+        )
     rows = (
         await db.execute(
             select(
                 FacebookPublicationAttempt,
+                PromotionRevision.product_id,
                 PromotionRevision.product_name_snapshot,
                 PromotionRevision.version,
                 PromotionRevision.created_by,
@@ -873,29 +1147,32 @@ async def list_facebook_publication_history(
                 User.contact_name,
                 FacebookPublication.operation_id,
             )
-            .join(PromotionRevision, PromotionRevision.id == FacebookPublicationAttempt.revision_id)
-            .join(
-                FacebookPageConnection,
-                FacebookPageConnection.page_id == FacebookPublicationAttempt.page_id,
-            )
-            .join(
-                FacebookPublication,
-                (FacebookPublication.page_id == FacebookPublicationAttempt.page_id)
-                & (FacebookPublication.revision_id == FacebookPublicationAttempt.revision_id),
-            )
-            .join(User, User.id == FacebookPublicationAttempt.actor_id)
+            .select_from(history_source)
+            .where(*row_filters)
             .order_by(
                 FacebookPublicationAttempt.created_at.desc(),
                 FacebookPublicationAttempt.operation_id.desc(),
             )
-            .limit(limit)
-            .offset(offset)
+            .limit(limit + 1)
+            .offset(offset if cursor_created_at is None else 0)
         )
     ).all()
+    has_more = len(rows) > limit
+    visible_rows = rows[:limit]
+    next_cursor = None
+    if has_more and visible_rows:
+        last_created_at = visible_rows[-1][0].created_at
+        if last_created_at.tzinfo is None:
+            last_created_at = last_created_at.replace(tzinfo=timezone.utc)
+        next_cursor = PublicationHistoryCursor(
+            before_created_at=last_created_at,
+            before_operation_id=visible_rows[-1][0].operation_id,
+        )
     return PublicationHistoryOut(
         items=[
             _publication_history_item(
                 attempt,
+                product_id,
                 product_name,
                 revision_version,
                 revision_owner_id,
@@ -909,6 +1186,7 @@ async def list_facebook_publication_history(
             )
             for (
                 attempt,
+                product_id,
                 product_name,
                 revision_version,
                 revision_owner_id,
@@ -918,11 +1196,18 @@ async def list_facebook_publication_history(
                 page_updated_at,
                 contact_name,
                 current_operation_id,
-            ) in rows
+            ) in visible_rows
         ],
         total=count,
         limit=limit,
         offset=offset,
+        next_cursor=next_cursor,
+        status_counts=PublicationStatusCounts(
+            published=status_counts.get("published", 0),
+            failed=status_counts.get("failed", 0),
+            publishing=status_counts.get("publishing", 0),
+            unknown=status_counts.get("unknown", 0),
+        ),
     )
 
 

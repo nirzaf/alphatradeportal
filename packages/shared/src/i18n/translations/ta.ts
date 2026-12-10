@@ -2479,6 +2479,13 @@ export const ta = {
   geminiApiKeyHint:
     "எழுத மட்டுமே இயலும் ரகசிய விசை. இது சேவையகத்தில் மறைகுறியாக்கப்பட்டு வைக்கப்படும்; ஒருபோதும் திரையில் காட்டப்படவோ பதிவுகளில் பதிவு செய்யப்படவோ மாட்டாது.",
   mediaGallery: "ஊடகக் காட்சியகம்",
+  marketingQuickPublish: "விரைவாக வெளியிடு",
+  marketingStartPromotion: "Facebook விளம்பரத்தைத் தொடங்கு",
+  marketingProductUnavailable:
+    "இந்தப் பொருளை விளம்பரப்படுத்த முடியவில்லை. பொருள் செயலில் உள்ளதா, பொதுவில் காட்டக்கூடிய படம் உள்ளதா எனச் சரிபார்க்கவும்.",
+  marketingOAuthSaveFirst: "Facebook உடன் இணைப்பதற்கு முன் உங்கள் மாற்றங்களைச் சேமிக்கவும் அல்லது கைவிடவும்.",
+  marketingConnectUnconfirmed:
+    "பக்க இணைப்பை உறுதிப்படுத்த முடியவில்லை. மீண்டும் இணைப்பதற்கு முன் தற்போதைய பக்கப் பட்டியலைச் சரிபார்க்கவும்.",
   marketingHub: "சந்தைப்படுத்தல் மையம்",
   businessContent: "வணிக உள்ளடக்கம்",
   businessContentDescription:
@@ -2521,6 +2528,38 @@ export const ta = {
   promotionNoEligibleProducts: "விளம்பரத்திற்கு செயலில் உள்ள பட்டியல் படத்துடன் தயாரிப்புகள் இல்லை.",
   promotionDraft: "விளம்பர வரைவு",
   promotionNewDraft: "புதிய வரைவு",
+  marketingCaptionTemplate: "சமூக ஊடகச் சுருக்குரைக்கான மாதிரி",
+  marketingTemplateSelectPrompt: "ஒரு மாதிரியைத் தேர்ந்தெடுக்கவும்",
+  marketingTemplateApply: "மூன்று மொழிச் சுருக்குரைகளிலும் மாதிரியைப் பயன்படுத்து",
+  marketingTemplateReplaceTitle: "தற்போதைய சுருக்குரைகளை மாற்றவா?",
+  marketingTemplateReplaceMessage:
+    "இது ஆங்கிலம், தமிழ், சிங்களம் ஆகிய சுருக்குரைகளை மாற்றும். விளம்பரத்தின் பிற விவரங்கள் மாறாது.",
+  marketingTemplateReplace: "சுருக்குரைகளை மாற்று",
+  marketingTemplateCancel: "தற்போதைய சுருக்குரைகளை வைத்திரு",
+  marketingTemplateCharacterCount: "500 எழுத்துகளில் {count}",
+  marketingTemplateContentSafety:
+    "சேமிப்பதற்கு முன் ஒவ்வொரு சுருக்குரையையும் சரிபார்க்கவும். ரகசிய மொத்த விலைகள், வாங்குபவருக்கே உரிய விதிமுறைகள் அல்லது தனிப்பட்ட தகவல்களைச் சேர்க்க வேண்டாம்.",
+  marketingTemplateTooLong:
+    "இந்தப் பரிந்துரை 500 எழுத்து வரம்பை மீறுகிறது. தயாரிப்புப் பெயரைச் சரிபார்த்து, பயன்படுத்துவதற்கு முன் உரையைச் சுருக்கவும்.",
+  marketingGenericProduct: "இந்தத் தயாரிப்பு",
+  marketingTemplateNewArrivalName: "புதிய அறிமுக உரை",
+  marketingTemplateAvailabilityName: "கிடைப்பை விசாரித்தல்",
+  marketingTemplateProductSpotlightName: "தயாரிப்பு அறிமுகம்",
+  marketingTemplatePromotionalOfferName: "சலுகை விவரங்களை விசாரித்தல்",
+  marketingTemplateBuyerRegistrationName: "வாங்குபவர் பதிவுக்கான அழைப்பு",
+  marketingTemplateCategorySpotlightName: "தொடர்புடைய பட்டியல் பொருட்கள்",
+  marketingCaptionNewArrival:
+    "Alpha Trade Centre-இல் {productName} பற்றி அறியுங்கள். தற்போதைய தயாரிப்பு விவரங்களுக்கு எங்களைத் தொடர்புகொள்ளுங்கள்.",
+  marketingCaptionAvailability:
+    "{productName} பற்றி அறியுங்கள். தற்போதைய கிடைப்பைச் சரிபார்க்க எங்கள் குழுவைத் தொடர்புகொள்ளுங்கள்.",
+  marketingCaptionProductSpotlight:
+    "{productName} தயாரிப்பை விரிவாகப் பாருங்கள். தயாரிப்பு விவரங்களுக்கு Alpha Trade Centre-ஐக் கேளுங்கள்.",
+  marketingCaptionPromotionalOffer:
+    "{productName} பற்றி அறிந்து, தற்போதைய சலுகை விவரங்களுக்கு எங்கள் குழுவைத் தொடர்புகொள்ளுங்கள்.",
+  marketingCaptionBuyerRegistration:
+    "Alpha Trade Centre-இல் {productName} பற்றி அறியுங்கள். பட்டியலைப் பார்க்கவும் தற்போதைய விவரங்களைக் கேட்கவும் வாங்குபவராகப் பதிவு செய்யுங்கள்.",
+  marketingCaptionCategorySpotlight:
+    "{productName} மற்றும் தொடர்புடைய பட்டியல் பொருட்களைப் பாருங்கள். மேலும் அறிய எங்கள் குழுவைத் தொடர்புகொள்ளுங்கள்.",
   promotionProduct: "தயாரிப்பு",
   promotionCaptionEnglish: "ஆங்கில விளக்க உரை",
   promotionCaptionTamil: "தமிழ் விளக்க உரை",
@@ -2572,13 +2611,95 @@ export const ta = {
   facebookPublishUncertain:
     "முடிவு உறுதியாகத் தெரியவில்லை. அடுத்த நடவடிக்கைக்கு முன் பக்கத்தைச் சரிபார்க்கவும்; இந்தத் திருத்தத்தை AlphaTrade வழியாக மீண்டும் அனுப்ப முடியாது.",
   facebookNotConfigured:
-    "Facebook வெளியீடு இன்னும் அமைக்கப்படவில்லை. Meta App ID மற்றும் secret சேர்த்து callback URL பதிவு செய்து Meta live-mode தேவைகளை நிறைவேற்றவும்.",
+    "Facebook வெளியீடு அமைக்கப்படவில்லை. சேவையக Meta பயன்பாட்டு அமைப்பையும் உரிமையாளரின் தேவையான ஒப்புதல்களையும் சரிபார்க்க கணினி நிர்வாகியிடம் கேளுங்கள். இங்கே சான்றுகளை உள்ளிட வேண்டாம்.",
   facebookActionFailed: "Facebook பக்கச் செயலை முடிக்க முடியவில்லை. மீண்டும் ஏற்றி முயற்சிக்கவும்.",
+  facebookStatusChecking: "இந்தத் திருத்தத்திற்கு Facebook வெளியீடு உள்ளதா எனச் சரிபார்க்கிறது.",
+  facebookStatusCheckFailed:
+    "வெளியீட்டு நிலையைச் சரிபார்க்க முடியவில்லை. நிலையை அறியும் வரை வெளியீடு நிறுத்தி வைக்கப்படும்.",
   facebookRefreshPageConnection: "பக்க இணைப்பைப் புதுப்பிக்கவும்",
+  facebookConnectionCentreTitle: "Facebook இணைப்பு",
+  facebookTestConnection: "சேமித்த இணைப்பு நிலையைச் சரிபார்க்கவும்",
+  facebookHealthChecking: "சேமிக்கப்பட்ட பக்க இணைப்பைச் சரிபார்க்கிறது.",
+  facebookHealthReadFailed:
+    "இணைப்பு நிலையைச் சரிபார்க்க முடியவில்லை. சரிபார்க்கும் வரை வெளியீடு நிறுத்தி வைக்கப்படும்.",
+  facebookHealthReady: "இணைப்புச் சோதனைகள் வெற்றி",
+  facebookHealthNotConfigured:
+    "Facebook பயன்பாட்டு அமைப்பு இல்லை. இதைச் சரிபார்க்க கணினி நிர்வாகியிடம் கேளுங்கள்.",
+  facebookHealthReconnectRequired: "வெளியிடுவதற்கு முன் இந்தப் பக்கத்தை மீண்டும் இணைக்கவும்.",
+  facebookHealthPermissionMissing: "இணைக்கப்பட்ட கணக்கில் தேவையான பக்க வெளியீட்டு அனுமதி இல்லை.",
+  facebookHealthProviderUnavailable:
+    "இணைப்புச் சோதனைக்காக Meta-வை அணுக முடியவில்லை. தொடர்வதற்கு முன் பதிவை கவனமாகப் பரிசீலிக்கவும்.",
+  facebookHealthUnverified:
+    "பக்கம் சேமிக்கப்பட்டுள்ளது; ஆனால் நேரடி வெளியீட்டுத் தயார்நிலையைச் சரிபார்க்க முடியவில்லை.",
+  facebookHealthNoMetaApprovalClaim:
+    "இந்தச் சோதனை பயன்பாட்டு முறை, வணிகச் சரிபார்ப்பு, மேம்பட்ட அணுகல் அல்லது App Review-ஐ உறுதிப்படுத்தாது.",
+  facebookHealthStale: "சேமித்த இந்த நிலை பழையதாக இருக்கலாம். வெளியிடுவதற்கு முன் புதுப்பிக்கவும்.",
+  facebookHealthConnectionChanged: "இணைப்பு கடைசியாக மாற்றப்பட்டது",
+  facebookHealthLastChecked: "கடைசி உள்ளூர் நிலைச் சரிபார்ப்பு",
+  facebookHealthChecksLabel: "இணைப்புச் சோதனை விவரங்கள்",
+  facebookHealthCheckConfiguration: "பயன்பாட்டு அமைப்பு",
+  facebookHealthCheckStoredAuthorization: "சேமிக்கப்பட்ட பக்க அனுமதி",
+  facebookHealthCheckAppIdentity: "பயன்பாட்டு அடையாளம்",
+  facebookHealthCheckPageIdentity: "பக்க அடையாளம்",
+  facebookHealthCheckTokenValidity: "அனுமதி செல்லுபடியாகும் நிலை",
+  facebookHealthCheckPublishPermission: "பக்க வெளியீட்டு அனுமதி",
+  facebookHealthCheckExpiry: "அனுமதி காலாவதி",
+  facebookHealthCheckPassed: "வெற்றி",
+  facebookHealthCheckFailed: "தோல்வி",
+  facebookHealthCheckUnknown: "சரிபார்க்கப்படவில்லை",
+  facebookHealthCheckNotApplicable: "பொருந்தாது",
+  facebookHealthAcknowledgeUnverified:
+    "வெளியீட்டுத் தயார்நிலையைச் சரிபார்க்க முடியவில்லை என்பதைப் புரிந்துகொள்கிறேன். பதிவை உறுதிப்படுத்தும் முன் சரியான பக்கம், படம், தலைப்புரை மற்றும் இணைப்பைச் சரிபார்ப்பேன்.",
+  facebookChoosePagePrompt: "இணைக்க ஒரு பக்கத்தைத் தேர்ந்தெடுக்கவும்",
+  facebookPageDiscoveryLimited:
+    "Facebook பக்கத் தேடல் 500 பதிவுகளுக்கு மட்டுப்படுத்தப்பட்டுள்ளது. உங்கள் பக்கம் தெரியவில்லை என்றால், மீண்டும் இணைப்பதற்கு முன் Facebook கணக்கையும் அதன் பக்க அணுகலையும் சரிபார்க்கவும்.",
+  facebookNoEligiblePages:
+    "இந்த அங்கீகாரத்திற்கு ஏற்ற Facebook பக்கம் கிடைக்கவில்லை. உள்நுழைந்த கணக்கிற்கு உள்ளடக்கம் உருவாக்கும் அணுகல் உள்ள பக்கம் இருக்கிறதா என உறுதிப்படுத்தி புதிய இணைப்பைத் தொடங்கவும்.",
+  facebookRestartConnection: "புதிய இணைப்பைத் தொடங்கவும்",
+  facebookSearchPages: "பெயர் அல்லது அடையாள எண் மூலம் பொருத்தமான பக்கங்களைத் தேடவும்",
+  facebookSelectPageBeforeConnect:
+    "AlphaTrade எந்த அங்கீகரிக்கப்பட்ட பக்கத்தை இணைக்க வேண்டும் என்பதை உறுதிப்படுத்தவும். ஒரே முடிவு இருந்தாலும் அது தானாகத் தேர்ந்தெடுக்கப்படாது.",
+  facebookOpenBusinessSettings: "Meta வணிக அமைப்புகளைத் திறக்கவும்",
+  facebookOpenDeveloperDashboard: "Meta டெவலப்பர் கட்டுப்பாட்டுப் பலகத்தைத் திறக்கவும்",
+  facebookOAuthInvalidState:
+    "Facebook அங்கீகார அமர்வு காலாவதியானது அல்லது பொருந்தவில்லை. புதிய இணைப்பைத் தொடங்கவும்; எந்தப் பக்கமும் இணைக்கப்படவில்லை.",
+  facebookOAuthDenied:
+    "Facebook அங்கீகாரம் ரத்து செய்யப்பட்டது அல்லது மறுக்கப்பட்டது. கோரப்பட்ட பக்க அனுமதிகளைப் பார்த்து, இணைக்க விரும்பினால் மட்டுமே மீண்டும் தொடங்கவும்.",
+  facebookOAuthSessionExpired:
+    "உங்கள் Admin உள்நுழைவு அல்லது உயர்த்தப்பட்ட அமர்வு காலாவதியானது. மீண்டும் உள்நுழைந்து புதிய இணைப்பைத் தொடங்கவும்; இந்த ஒருமுறை கைமாற்றை மீண்டும் பயன்படுத்த முடியாது.",
+  facebookOAuthProviderFailed:
+    "Facebook இணைப்பு அமைப்பை உறுதிப்படுத்த முடியவில்லை. மற்றொரு செயல்முறையைத் தொடங்கும் முன் தற்போதைய இணைப்பு நிலையைச் சரிபார்க்கவும்.",
+  facebookOAuthAlreadyPending:
+    "பல Facebook இணைப்பு செயல்முறைகள் இன்னும் திறந்துள்ளன. மற்றொன்றைத் தொடங்கும் முன் ஏற்கனவே உள்ளதை முடிக்கவும் அல்லது அது காலாவதியாகும் வரை காத்திருக்கவும்.",
+  facebookOAuthHandoffExpired:
+    "இந்த ஒருமுறை பக்கத் தேர்வு காலாவதியானது அல்லது ஏற்கனவே பயன்படுத்தப்பட்டது. புதிய Facebook இணைப்பைத் தொடங்கவும்.",
+  facebookOAuthCandidatesUnavailable:
+    "அங்கீகரிக்கப்பட்ட பக்கத் தேர்வுகளைப் படிக்க முடியவில்லை. புதிய இணைப்பைத் தொடங்கி தற்போதைய பட்டியலிலிருந்து தேர்ந்தெடுக்கவும்.",
+  facebookOAuthPageNoLongerAvailable:
+    "அந்தப் பக்கம் தற்போதைய அங்கீகாரத்தில் இனி கிடைக்கவில்லை. தேர்வுகளைப் புதுப்பித்து கிடைக்கும் பக்கத்தைத் தேர்ந்தெடுக்கவும்.",
+  facebookImagePreviewLoading:
+    "சேமிக்கப்பட்ட பட முன்னோட்டம் ஏற்றப்படுகிறது. அது ஏறும் வரை வெளியீடு முடக்கப்படும்.",
+  facebookImagePreviewFailed:
+    "சேமிக்கப்பட்ட பட முன்னோட்டத்தை ஏற்ற முடியவில்லை. வெளியிடுவதற்கு முன் தயாரிப்பு படத்தைச் சரிபார்க்கவும் அல்லது மாற்றவும்.",
+  facebookPendingStorageUnavailable:
+    "இந்தத் தாவலில் மீட்பு குறியீட்டைச் சேமிக்க முடியவில்லை. அடுத்த நடவடிக்கைக்கு முன் வெளியீட்டு வரலாற்றைச் சரிபார்க்கவும்; முடிவு உறுதியற்ற நிலையில் மாற்றுப் பதிவைத் தொடங்க வேண்டாம்.",
   facebookHistoryTitle: "Facebook வெளியீட்டு வரலாறு",
   facebookHistoryDescription:
     "ஒவ்வொரு வரியும் ஒரு சேமிக்கப்பட்ட பதிப்பின் முயற்சியைக் காட்டுகிறது. முடிவு உறுதியாகாத முயற்சி தானாக மீண்டும் அனுப்பப்படாது.",
   facebookHistoryEmpty: "Facebook வெளியீட்டு முயற்சிகள் எதுவும் பதிவு செய்யப்படவில்லை.",
+  facebookHistoryFilterPage: "Facebook பக்கத்தின் அடிப்படையில் வடிகட்டவும்",
+  facebookHistoryAllPages: "அனைத்து பக்கங்களும்",
+  facebookHistoryAllLanguages: "அனைத்து மொழிகளும்",
+  facebookHistoryFilterStatus: "முயற்சியின் நிலையின் அடிப்படையில் வடிகட்டவும்",
+  facebookHistoryFilterLanguage: "மொழியின் அடிப்படையில் வடிகட்டவும்",
+  facebookHistoryFilterProduct: "சேமிக்கப்பட்ட தயாரிப்பு பெயரைத் தேடவும்",
+  facebookHistoryFilterFrom: "தொடக்க தேதி",
+  facebookHistoryFilterTo: "முடிவு தேதி",
+  facebookHistoryClearFilters: "வடிகட்டிகளை அழிக்கவும்",
+  facebookHistoryProductId: "தயாரிப்பு ID",
+  facebookHistoryRevisionId: "பதிப்பு ID",
+  facebookHistoryAttemptCounts: "முயற்சி எண்ணிக்கை (ஒவ்வொரு மறுமுயற்சியும் தனியாகக் கணக்கிடப்படும்)",
+  facebookHistoryInvalidDateRange: "சரியான தேதி வரம்பைத் தேர்ந்தெடுத்து வடிகட்டிகளை மீண்டும் பயன்படுத்தவும்.",
   facebookHistoryRefreshFailed:
     "வெளியீட்டு வரலாற்றைப் புதுப்பிக்க முடியவில்லை. தற்போது காட்டப்படும் பதிவுகள் பழையதாக இருக்கலாம்.",
   facebookHistoryPublishing: "வெளியிடுகிறது",
@@ -2594,9 +2715,22 @@ export const ta = {
   facebookHistoryUnknownNextStep:
     "இணைக்கப்பட்ட பக்கத்தை நேரடியாகச் சரிபார்க்கவும். Meta முடிவை உறுதிப்படுத்த முடியாததால் AlphaTrade இந்த முயற்சியை மீண்டும் அனுப்பாது.",
   facebookHistoryReference: "குறிப்பு: {reference}",
+  facebookHistoryCopyReference: "குறிப்பை நகலெடுக்கவும்",
+  facebookHistoryReferenceCopied: "குறிப்பு நகலெடுக்கப்பட்டது.",
+  facebookHistoryCopyReferenceFallback:
+    "கிளிப்போர்டு கிடைக்கவில்லை. இந்தக் குறிப்பைத் தேர்ந்தெடுத்து நகலெடுக்கவும்:",
   facebookHistoryCheckStatus: "நிலையைச் சரிபார்க்கவும்",
   facebookHistoryCheckPage: "சரிபார்க்கப் பக்கத்தைத் திறக்கவும்",
   facebookHistoryReviewRevision: "சேமிக்கப்பட்ட பதிப்புகளை மதிப்பாய்வு செய்யவும்",
+  facebookHistoryAttemptsForRevision: "இந்தச் சேமிக்கப்பட்ட பதிப்பிற்கான வெளியீட்டு முயற்சிகள்",
+  facebookHistoryAttemptNumber: "முயற்சி {number}",
+  facebookHistoryLoadedGroupsPartial:
+    "இந்தக் குழுக்கள் ஏற்றப்பட்ட முயற்சிகளை மட்டுமே காட்டுகின்றன. மேலும் பார்க்க பழைய பதிவுகளை ஏற்றவும்.",
+  promotionRevisionLoading: "குறிப்பிட்ட சேமிக்கப்பட்ட பதிப்பு ஏற்றப்படுகிறது…",
+  promotionRevisionUnavailable: "இந்த சேமிக்கப்பட்ட பதிப்பை உங்கள் கணக்கால் இனி அணுக முடியாது.",
+  promotionReturnToHistory: "வெளியீட்டு வரலாற்றிற்குத் திரும்பு",
+  promotionHistoricalRevisionReadOnly:
+    "சேமிக்கப்பட்ட பதிப்பு {version} மதிப்பாய்விற்காக திறக்கப்பட்டுள்ளது. இந்த வரலாற்று இணைப்பிலிருந்து அதைத் திருத்தவோ வெளியிடவோ முடியாது.",
   facebookHistoryPrepareRetry: "மதிப்பாய்வு செய்து புதிய முயற்சியைத் தயாரிக்கவும்",
   facebookHistoryLoadOlder: "பழைய முயற்சிகளை ஏற்றவும்",
   facebookHistoryRetryConfirmTitle: "இந்தப் புதிய வெளியீட்டு முயற்சியை மதிப்பாய்வு செய்யவும்",
@@ -2610,6 +2744,16 @@ export const ta = {
     "இந்த முயற்சியை இனி மீண்டும் செய்ய முடியாது. வரலாற்றைப் புதுப்பித்து தற்போதைய நிலையைப் பாருங்கள்.",
   facebookRetryWait:
     "வரம்பு விதிக்கப்பட்ட பின் குறைந்தது ஒரு நிமிடம் காத்திருந்து வரலாற்றைப் புதுப்பித்து புதிய முன்னோட்டத்தைத் தயாரிக்கவும்.",
+  facebookRetryNeedsReconnect:
+    "Facebook பக்கத்தை மீண்டும் இணைத்து, புதிய முயற்சி அனுமதிக்கப்படுகிறதா என்பதை அறிய வரலாற்றைப் புதுப்பிக்கவும்.",
+  facebookRetryCountdown:
+    "இன்னும் {seconds} வினாடிகளில் மீண்டும் முயற்சிக்கத் தயாரிக்கலாம். தகுதியை அறியப் புதுப்பிக்கவும்; எதுவும் தானாக வெளியிடப்படாது.",
+  facebookRetryWaitRefreshStatus:
+    "காத்திருப்பு முடிந்தது. தற்போதைய தகுதியை அறிய வரலாற்றைப் புதுப்பிக்கவும்; எதுவும் தானாக வெளியிடப்படாது.",
+  facebookRetryNotCurrent:
+    "இந்தச் சேமித்த பதிப்பிற்கு புதிய முயற்சி உள்ளது. வரலாற்றைப் புதுப்பித்து சமீபத்திய முயற்சியைப் பாருங்கள்.",
+  facebookRetryNotAuthorized:
+    "இந்த நேரடி வரைவின் உரிமையாளர் நிர்வாகி மட்டுமே மீண்டும் முயற்சி செய்யலாம். அவரிடம் மதிப்பாய்வு செய்யக் கேளுங்கள்.",
   facebookErrorSessionExpired:
     "Facebook பக்க அமர்வு காலாவதியானது. மீண்டும் முயற்சிக்கும் முன் பக்க இணைப்பைப் புதுப்பிக்கவும்.",
   facebookErrorPermissionMissing: "பக்க வெளியீட்டு அனுமதி இல்லாததால் Facebook கோரிக்கையை நிராகரித்தது.",

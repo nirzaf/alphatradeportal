@@ -812,3 +812,125 @@ test("@navigation @regression [NAV-SUPER-003 NAV-SUPER-004] dirty Settings guard
   await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("feedback");
   expect(new URL(page.url()).searchParams.get("feedbackId")).toBe("73");
 });
+
+test("@navigation @regression [NAV-ADMIN-008] Marketing Hub tabs follow browser history and preserve dirty Quick Publish inputs", async ({
+  page,
+}) => {
+  const productId = "45789";
+  await browserAdminSignIn(page, ADMIN_EMAIL);
+  await page.route(/\/admin\/promotions\/products(?:\?.*)?$/, (route) => {
+    const url = new URL(route.request().url());
+    return route.fulfill({
+      json:
+        url.searchParams.get("productId") === productId
+          ? [
+              {
+                id: Number(productId),
+                name: "Synthetic Marketing Hub product",
+                assetUrl: "https://cdn.example.test/marketing.png",
+              },
+            ]
+          : [],
+    });
+  });
+  let publishRequests = 0;
+  await page.route("**/admin/facebook/publish", (route) => {
+    publishRequests++;
+    return route.abort();
+  });
+  await page.goto(
+    `${ADMIN_URL}/?section=business-content&marketingTab=quick-publish&marketingProductId=${productId}`,
+  );
+  await expect(page.getByRole("combobox", { name: "Product", exact: true })).toHaveValue(productId);
+  const hub = page.getByRole("navigation", { name: "Marketing Hub" });
+  await page.getByLabel("English caption", { exact: true }).fill("Preserve this draft");
+  await hub.getByRole("link", { name: "Facebook publishing history" }).click();
+  const guard = page.getByRole("dialog");
+  await guard.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByLabel("English caption", { exact: true })).toHaveValue(
+    "Preserve this draft",
+  );
+  await expect(page).toHaveURL(/marketingTab=quick-publish/);
+  await page.getByLabel("English caption", { exact: true }).fill("");
+  await hub.getByRole("link", { name: "Facebook publishing history" }).click();
+  await expect(page).toHaveURL(/marketingTab=history/);
+  await page.goBack();
+  await expect(page.getByRole("combobox", { name: "Product", exact: true })).toHaveValue(productId);
+  await page.goForward();
+  await expect(hub.getByRole("link", { name: "Facebook publishing history" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  expect(publishRequests).toBe(0);
+});
+
+test("@navigation @regression [NAV-ADMIN-008] Facebook OAuth returns to the saved Marketing Hub context", async ({
+  page,
+}) => {
+  await browserAdminSignIn(page, ADMIN_EMAIL);
+  const productId = "45800";
+  const pageId = "123456";
+  let connected = false;
+  let completions = 0;
+  let publications = 0;
+  await page.route(/\/admin\/promotions\/products(?:\?.*)?$/, (route) =>
+    route.fulfill({
+      json: [
+        {
+          id: Number(productId),
+          name: "OAuth fixture",
+          assetUrl: "https://cdn.example.test/marketing.png",
+        },
+      ],
+    }),
+  );
+  await page.route("**/admin/facebook/pages", (route) =>
+    route.fulfill({
+      json: {
+        canConnect: true,
+        pages: connected
+          ? [{ pageId, pageName: "Synthetic Page", connectionUpdatedAt: "2026-12-10T00:00:00Z" }]
+          : [],
+      },
+    }),
+  );
+  await page.route("**/admin/facebook/oauth/start", (route) =>
+    route.fulfill({ json: { authorizeUrl: "https://www.facebook.com/v26.0/dialog/oauth" } }),
+  );
+  await page.route("https://www.facebook.com/v26.0/dialog/oauth", (route) =>
+    route.fulfill({
+      status: 302,
+      headers: {
+        location: `${ADMIN_URL}/?section=business-content#facebook_handoff=fixture-handoff`,
+      },
+    }),
+  );
+  await page.route("**/admin/facebook/oauth/candidates", (route) =>
+    route.fulfill({ json: { pages: [{ pageId, pageName: "Synthetic Page" }] } }),
+  );
+  await page.route("**/admin/facebook/oauth/complete", (route) => {
+    completions++;
+    connected = true;
+    return route.fulfill({ json: { pageId, pageName: "Synthetic Page" } });
+  });
+  await page.route("**/admin/facebook/publish", (route) => {
+    publications++;
+    return route.abort();
+  });
+  await page.goto(
+    `${ADMIN_URL}/?section=business-content&marketingTab=quick-publish&marketingProductId=${productId}&marketingLanguage=ta`,
+  );
+  await expect(page.getByRole("combobox", { name: "Product", exact: true })).toHaveValue(productId);
+  await page.getByRole("button", { name: "Connect Facebook Page", exact: true }).click();
+  const picker = page.getByRole("combobox", { name: "Choose a Facebook Page" });
+  await expect(picker).toBeVisible();
+  await expect(page).not.toHaveURL(/facebook_handoff/);
+  expect(completions).toBe(0);
+  await picker.selectOption(pageId);
+  await page.getByRole("button", { name: "Connect Facebook Page", exact: true }).click();
+  await expect(page).toHaveURL(/marketingTab=quick-publish/);
+  await expect(page).toHaveURL(/marketingLanguage=ta/);
+  await expect(page.getByRole("combobox", { name: "Product", exact: true })).toHaveValue(productId);
+  expect(completions).toBe(1);
+  expect(publications).toBe(0);
+});

@@ -1,6 +1,13 @@
 import { request } from "@alphatrade/shared/api";
+import type { components } from "@alphatrade/shared/api/generated";
 
-export type FacebookPage = { pageId: string; pageName: string; connectedAt: string };
+type FacebookPageWire = components["schemas"]["FacebookPageOut"];
+export type FacebookPage = Omit<
+  FacebookPageWire,
+  "connectionUpdatedAt" | "hasStoredAuthorization"
+> &
+  Partial<Pick<FacebookPageWire, "connectionUpdatedAt" | "hasStoredAuthorization">>;
+export type FacebookConnectionHealth = components["schemas"]["FacebookConnectionHealth"];
 export type FacebookPageChoice = Pick<FacebookPage, "pageId" | "pageName">;
 export type FacebookPublication = {
   operationId: string;
@@ -17,16 +24,35 @@ export type FacebookPublication = {
   createdAt: string | null;
 };
 export type FacebookPublicationHistoryItem = FacebookPublication & {
+  productId?: number;
   productName: string;
   revisionVersion: number;
   pageName: string;
   submittedBy: string | null;
+  retryAvailability?:
+    | "eligible"
+    | "reconnect_required"
+    | "wait"
+    | "not_current"
+    | "not_authorized"
+    | "not_retryable"
+    | "unknown_outcome"
+    | "publishing"
+    | "published";
+  retryAvailableAt?: string | null;
 };
 
 export function listFacebookPages(signal?: AbortSignal) {
   return request<{ canConnect: boolean; pages: FacebookPage[] }>("/admin/facebook/pages", {
     signal,
   });
+}
+
+export function checkFacebookPage(pageId: string, signal?: AbortSignal) {
+  return request<FacebookConnectionHealth>(
+    `/admin/facebook/pages/${encodeURIComponent(pageId)}/check`,
+    { method: "POST", signal, noAutomaticRetry: true },
+  );
 }
 
 export function startFacebookOAuth() {
@@ -69,18 +95,48 @@ export function getFacebookPublication(pageId: string, revisionId: string, signa
 }
 
 export function listFacebookPublicationHistory(
-  input: { limit?: number; offset?: number } = {},
+  input: {
+    limit?: number;
+    offset?: number;
+    pageId?: string;
+    productId?: number;
+    revisionId?: string;
+    status?: FacebookPublication["status"];
+    language?: FacebookPublication["language"];
+    createdFrom?: string;
+    createdTo?: string;
+    productSearch?: string;
+    beforeCreatedAt?: string;
+    beforeOperationId?: string;
+  } = {},
   signal?: AbortSignal,
 ) {
   const query = new URLSearchParams();
-  if (input.limit !== undefined) query.set("limit", String(input.limit));
-  if (input.offset !== undefined) query.set("offset", String(input.offset));
+  for (const key of [
+    "limit",
+    "offset",
+    "pageId",
+    "productId",
+    "revisionId",
+    "status",
+    "language",
+    "createdFrom",
+    "createdTo",
+    "productSearch",
+    "beforeCreatedAt",
+    "beforeOperationId",
+  ] as const) {
+    const value = input[key];
+    if (value !== undefined) query.set(key, String(value));
+  }
   const suffix = query.size > 0 ? `?${query}` : "";
   return request<{
     items: FacebookPublicationHistoryItem[];
     total: number;
     limit: number;
     offset: number;
+    nextCursor?: { beforeCreatedAt: string; beforeOperationId: string } | null;
+    statusCounts?: Record<FacebookPublication["status"], number>;
   }>(`/admin/facebook/publications${suffix}`, { signal });
 }
 
