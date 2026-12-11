@@ -1377,7 +1377,10 @@ Use `scripts/backup-postgres-archive.sh` for encrypted historical custom-format
 archives and independently verify every restore. The archive job uploads the
 ciphertext and checksum separately, compares the off-host ciphertext SHA-256,
 and publishes its success report only after both uploads and verification
-succeed. Plaintext dumps are removed on success or failure.
+succeed. It records the Alembic revision read directly from the live database
+before and after `pg_dump`, and refuses to publish backup status if the revision
+is absent, malformed, or changes while the archive is produced. Plaintext dumps
+are removed on success or failure.
 
 Production media uses `scripts/backup-rustfs-to-sharepoint.sh`: a 15-minute
 recent `rclone copy` with `--max-age 48h --no-traverse` and a nightly full
