@@ -42,8 +42,8 @@ COPY super-admin-frontend/package.json super-admin-frontend/package.json
 COPY packages/shared/package.json packages/shared/package.json
 RUN bun install --frozen-lockfile --production --ignore-scripts --filter alpha-trade-auth-service
 COPY --from=build /workspace/auth-service/dist ./auth-service/dist
-COPY --from=build /workspace/auth-service/assets ./auth-service/assets
-COPY --from=build /workspace/packages/shared/src ./packages/shared/src
+COPY --from=build --chmod=u=rwX,go=rX /workspace/auth-service/assets ./auth-service/assets
+COPY --from=build --chmod=u=rwX,go=rX /workspace/packages/shared/src ./packages/shared/src
 WORKDIR /workspace/auth-service
 USER node
 EXPOSE 3000
