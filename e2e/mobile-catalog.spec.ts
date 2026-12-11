@@ -31,6 +31,7 @@ for (const language of ["en", "ta", "si"] as const) {
     });
     await page.getByRole("combobox", { name: /^Language:/ }).selectOption(language);
     await expect(page.locator("html")).toHaveAttribute("lang", `${language}-LK`);
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
 
     for (const width of [320, 360, 390, 430]) {
       await page.setViewportSize({ width, height: 740 });
@@ -56,13 +57,19 @@ for (const language of ["en", "ta", "si"] as const) {
           .slice(0, 12),
       }));
       expect(overflow.width, `${width}px: ${overflow.elements.join(", ")}`).toBeLessThanOrEqual(1);
-      const filters = await page
-        .getByRole("button", { name: copy.openFilters, exact: true })
-        .boundingBox();
-      const sort = await page
-        .getByRole("combobox", { name: copy.sortBy, exact: true })
-        .boundingBox();
-      expect(Math.abs(filters!.y - sort!.y)).toBeLessThan(2);
+      const [filters, sort] = await Promise.all([
+        page.getByRole("button", { name: copy.openFilters, exact: true }).elementHandle(),
+        page.getByRole("combobox", { name: copy.sortBy, exact: true }).elementHandle(),
+      ]);
+      const controlOffset = await page.evaluate(
+        ([filterButton, sortSelect]) => {
+          const filterBox = filterButton.getBoundingClientRect();
+          const sortBox = sortSelect.getBoundingClientRect();
+          return Math.abs(filterBox.y + filterBox.height / 2 - (sortBox.y + sortBox.height / 2));
+        },
+        [filters, sort] as const,
+      );
+      expect(controlOffset, `filters and sort share a row at ${width}px`).toBeLessThan(2);
       for (const control of [
         cards.first().getByRole("textbox"),
         ...(await cards.first().getByRole("group").getByRole("button").all()),
