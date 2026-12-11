@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({
   role: "admin",
   products: vi.fn(),
   promotions: vi.fn(),
+  getRevision: vi.fn(),
+  getProduct: vi.fn(),
   create: vi.fn(),
   update: vi.fn(),
   submit: vi.fn(),
@@ -38,6 +40,8 @@ vi.mock("@/components/dashboard/FacebookPagePublishing", () => ({
 vi.mock("@/api/promotions", () => ({
   listPromotionProducts: mocks.products,
   listPromotions: mocks.promotions,
+  getPromotionRevision: mocks.getRevision,
+  getPromotionProduct: mocks.getProduct,
   createPromotionRevision: mocks.create,
   updatePromotionRevision: mocks.update,
   submitPromotionRevision: mocks.submit,
@@ -70,10 +74,10 @@ const approvedRevision = {
   latestReason: "Reviewed by an independent operator",
 };
 
-function renderWorkflow() {
+function renderWorkflow(onDirtyChange?: (dirty: boolean) => void) {
   return render(
     <LanguageProvider fixedLanguage="en">
-      <PromotionWorkflowSection />
+      <PromotionWorkflowSection onDirtyChange={onDirtyChange} />
     </LanguageProvider>,
   );
 }
@@ -87,6 +91,7 @@ beforeEach(() => {
     schedules: [],
     scheduleVersion: 0,
   });
+  mocks.getRevision.mockResolvedValue(approvedRevision);
   mocks.create.mockResolvedValue(approvedRevision);
   mocks.update.mockResolvedValue(approvedRevision);
   mocks.submit.mockResolvedValue({ ...approvedRevision, status: "submitted" });
@@ -110,6 +115,109 @@ afterEach(() => {
 });
 
 describe("promotion workflow", () => {
+  it("loads an exact history revision outside the list as read-only", async () => {
+    const revisionId = "70d35526-44ee-4a10-b66c-58fcda5a4b77";
+    const historicalRevision = {
+      ...approvedRevision,
+      revisionId,
+      status: "draft" as const,
+    };
+    mocks.promotions.mockResolvedValue({ revisions: [], schedules: [], scheduleVersion: 0 });
+    mocks.getRevision.mockResolvedValue(historicalRevision);
+    const onReturnToHistory = vi.fn();
+
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <PromotionWorkflowSection
+          requestedRevisionId={revisionId}
+          onReturnToHistory={onReturnToHistory}
+        />
+      </LanguageProvider>,
+    );
+
+    expect(await screen.findByText(/Saved revision 1 is open for review/)).toBeTruthy();
+    expect(mocks.getRevision).toHaveBeenCalledWith(revisionId, expect.any(AbortSignal));
+    expect(screen.getByTestId("facebook-page-publishing").textContent).toBe("");
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(mocks.update).not.toHaveBeenCalled();
+    expect(mocks.review).not.toHaveBeenCalled();
+  });
+
+  it("shows an unavailable exact revision state with return-to-history action", async () => {
+    const revisionId = "80d35526-44ee-4a10-b66c-58fcda5a4b77";
+    mocks.promotions.mockResolvedValue({ revisions: [], schedules: [], scheduleVersion: 0 });
+    mocks.getRevision.mockRejectedValue(new Error("private backend detail"));
+    const onReturnToHistory = vi.fn();
+
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <PromotionWorkflowSection
+          requestedRevisionId={revisionId}
+          onReturnToHistory={onReturnToHistory}
+        />
+      </LanguageProvider>,
+    );
+
+    expect(
+      await screen.findByText("This saved revision is no longer available to your account."),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Return to publication history" }));
+    expect(onReturnToHistory).toHaveBeenCalledOnce();
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it("applies localized caption templates without saving and confirms replacing authored text", async () => {
+    renderWorkflow();
+    fireEvent.click(await screen.findByRole("button", { name: "New draft" }));
+    const template = screen.getByLabelText("Caption template");
+    const apply = screen.getByRole("button", { name: "Apply template to all captions" });
+
+    fireEvent.change(template, { target: { value: "availability" } });
+    fireEvent.click(apply);
+    expect((screen.getByLabelText("English caption") as HTMLTextAreaElement).value).toContain(
+      "Explore Integration tea",
+    );
+    expect((screen.getByLabelText("Tamil caption") as HTMLTextAreaElement).value).toContain(
+      "Integration tea",
+    );
+    expect((screen.getByLabelText("Sinhala caption") as HTMLTextAreaElement).value).toContain(
+      "Integration tea",
+    );
+
+    fireEvent.change(template, { target: { value: "product-spotlight" } });
+    fireEvent.click(apply);
+    expect(screen.getByRole("dialog", { name: "Replace the current captions?" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Keep current captions" }));
+    expect((screen.getByLabelText("English caption") as HTMLTextAreaElement).value).toContain(
+      "Explore Integration tea",
+    );
+
+    fireEvent.click(apply);
+    fireEvent.click(screen.getByRole("button", { name: "Replace captions" }));
+    expect((screen.getByLabelText("English caption") as HTMLTextAreaElement).value).toContain(
+      "Take a closer look at Integration tea",
+    );
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(mocks.update).not.toHaveBeenCalled();
+    expect(mocks.submit).not.toHaveBeenCalled();
+    expect(mocks.review).not.toHaveBeenCalled();
+    expect(mocks.schedule).not.toHaveBeenCalled();
+    expect(mocks.broadcast).not.toHaveBeenCalled();
+  });
+
+  it("reports authored draft changes to the owning navigation guard", async () => {
+    const onDirtyChange = vi.fn();
+    renderWorkflow(onDirtyChange);
+
+    fireEvent.click(await screen.findByRole("button", { name: "New draft" }));
+    fireEvent.change(screen.getByLabelText("English caption"), {
+      target: { value: "A locally edited caption" },
+    });
+
+    await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(true));
+  });
+
   it("keeps Facebook Page connection available when no promotion exists", async () => {
     mocks.products.mockResolvedValue([]);
     mocks.promotions.mockResolvedValue({ revisions: [], schedules: [], scheduleVersion: 0 });
@@ -586,6 +694,57 @@ describe("promotion workflow", () => {
     expect(screen.queryByRole("link", { name: "Share with WhatsApp" })).toBeNull();
   });
 
+  it("starts Quick Publish with the exact catalog product outside the bounded list", async () => {
+    const option = { ...product, id: 42, name: "Exact catalog product" };
+    const saved = {
+      ...approvedRevision,
+      revisionId: "saved-quick-revision",
+      status: "draft" as const,
+      productId: option.id,
+      productName: option.name,
+      createdBy: "1",
+      captionEn: "Catalog promotion",
+      captionTa: "தேநீர் விளம்பரம்",
+      captionSi: "තේ ප්‍රවර්ධනය",
+    };
+    mocks.getProduct.mockResolvedValue(option);
+    mocks.create.mockResolvedValue(saved);
+    const onRevisionSaved = vi.fn();
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <PromotionWorkflowSection
+          tab="quick-publish"
+          requestedProductId={42}
+          onRevisionSaved={onRevisionSaved}
+        />
+      </LanguageProvider>,
+    );
+    await waitFor(() =>
+      expect((screen.getByRole("combobox", { name: /^Product$/ }) as HTMLSelectElement).value).toBe(
+        "42",
+      ),
+    );
+    expect(mocks.getProduct).toHaveBeenCalledWith(42, expect.any(AbortSignal));
+    expect(screen.queryByRole("group", { name: "Campaign audience" })).toBeNull();
+    expect(mocks.create).not.toHaveBeenCalled();
+    for (const [label, value] of [
+      ["English caption", saved.captionEn],
+      ["Tamil caption", saved.captionTa],
+      ["Sinhala caption", saved.captionSi],
+      ["Reason for this action", "Review exact catalog promotion"],
+    ])
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    fireEvent.click(screen.getByRole("button", { name: "Save new revision" }));
+    await waitFor(() => expect(onRevisionSaved).toHaveBeenCalledWith(saved));
+    expect(mocks.create).toHaveBeenCalledWith(
+      expect.objectContaining({ productId: 42, audience: {} }),
+      expect.any(String),
+    );
+    expect(screen.getByTestId("facebook-page-publishing").textContent).toContain(saved.revisionId);
+    expect(mocks.submit).not.toHaveBeenCalled();
+    expect(mocks.broadcast).not.toHaveBeenCalled();
+  });
+
   it("reuses the same create operation after an uncertain response", async () => {
     let revisions: PromotionRevision[] = [];
     mocks.promotions.mockImplementation(async () => ({
@@ -619,7 +778,7 @@ describe("promotion workflow", () => {
       "The promotion result is unconfirmed",
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Save new revision" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Try again$/ }));
     await waitFor(() => {
       expect(
         screen
@@ -628,6 +787,6 @@ describe("promotion workflow", () => {
       ).toBe(true);
     });
     expect(mocks.create).toHaveBeenCalledTimes(2);
-    expect(mocks.create.mock.calls[0]?.[1]).toBe(mocks.create.mock.calls[1]?.[1]);
+    expect(mocks.create.mock.calls[0]).toEqual(mocks.create.mock.calls[1]);
   });
 });

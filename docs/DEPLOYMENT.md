@@ -234,6 +234,33 @@ deploy. Manual Production CD is an outage-recovery path: it requires a
 40-character SHA and the workflow verifies a successful Release Gate for that
 same SHA before deployment can proceed.
 
+### Production CD SSH preflight
+
+Set the GitHub `Production` environment's `DEPLOY_HOST` to the VPS's verified
+public IPv4 address. The provider hostname resolved to both IPv4 and IPv6
+during the December 11, 2026 incident. The hosted runner reported
+`Network is unreachable` on port 22. Using the verified IPv4 address and a
+matching pinned host key resolved the failure.
+
+Set `DEPLOY_SSH_KNOWN_HOSTS` from an already trusted host key record for that
+address, or verify the key independently through the provider console before
+updating the secret. Keep the existing `DEPLOY_SSH_PRIVATE_KEY` scoped to
+`Production`. When the VPS address or host key changes, update the address and
+pin together after verification.
+
+Before uploading the release archive, CD forces IPv4 and uses the deployment
+key with strict host-key checking to confirm root access and readability of
+`/opt/ckc/.deployed-commit`. The SSH connection has a ten-second connect timeout
+and the step has a one-minute limit. A preflight failure blocks the deployment.
+Check the configured address and port 22 routing for a timeout or unreachable
+host, the trusted pin for a host-key error, and the deployment key and VPS
+authorization for `Permission denied (publickey)`.
+
+If the candidate changes only the CD workflow, SSH deployment wrapper, and
+their two runbooks, Production CD stops after the successful preflight. It
+compares the exact commit to its parent. Any change outside those paths, or a
+missing parent, follows the normal deployment path.
+
 This runbook owns release, verification, preservation and rollback. Production
 variables, providers and the service/health matrix are owned by
 [Production configuration reference](./PRODUCTION_DEPLOYMENT.md), host topology
@@ -1123,15 +1150,39 @@ rehearsal; these checks do not create a recovery profile for schema 072 or 073.
 #### Profile 5: schema 076 to 077
 
 Migration `077_facebook_publication_history` is high-risk and incompatible
-with the previous application after the schema change. Profile 5 is bound to
-the currently deployed 076 source and requires an exact-source Release Gate,
-the reviewed root operator/rehearsal hashes, and a fresh schema-2
-`release_checkpoint` for the deployed release and migration head. The point
+with the previous application after the schema change. A new profile-5
+activation is bound to the currently deployed 076 source and requires an
+exact-source Release Gate, the reviewed root operator/rehearsal hashes, and a
+fresh schema-2 `release_checkpoint` for that release at schema 076. The point
 must include the PostgreSQL archive and media manifest plus passing, ordered
 backup and media-reference verification with matching manifest identity. A
 routine backup or Neon mirror is not a substitute for this Recovery Point; the
 Neon publisher is fenced and remains paused until its DDL is separately
 reviewed.
+
+During an active profile-5 continuation, the root build may reuse a prior
+root-owned `build-<candidate>/build.json` pre-change image set only if a stopped
+076 container's image is missing from the local Docker store. The active marker
+must bind that prior candidate, the replacement must descend from it, the
+profile and pre-change SHA/service set must match, and the prior protected
+source archive checksum must match a newly archived copy of the exact 076
+commit. Every reused immutable image ID is inspected again. Any missing,
+changed, unrelated, or unverifiable input fails closed; other recovery profiles
+never use this fallback. The old application is not started against schema 077.
+Root subprocess failures report a bounded operation label, exit code, and
+credential-redacted diagnostic without printing full arguments or environment
+values.
+
+If a prior activation already committed 077 but failed before the candidate
+release became healthy, do not relabel or reuse a 076 point as fresh. Preserve
+the original 076 Recovery Point as historical pre-change evidence, and create a
+new verified checkpoint of the current database and media at schema 077. The
+plan must explicitly set `resume_post_schema: true`; its Recovery Point remains
+bound to the unchanged deployed 076 application SHA but its database migration
+head is 077. This point protects the data that exists after the committed
+migration and does not make the old application compatible with schema 077.
+The isolated rehearsal still starts from synthetic schema 076 and verifies the
+forward migration independently.
 
 The isolated `scripts/recovery-forward-runtime-076-to-077.py` rehearsal starts
 from 076 using the plan-bound immutable migration image, backfills synthetic
@@ -1140,6 +1191,10 @@ the original rows and append-only attempt audit history survive downgrade and
 re-upgrade. It uses no production rows and calls no Meta endpoint. This receipt
 does not verify the live writer fence, production maintenance, ingress, or
 application readiness; those are checked during root activation.
+Alembic command success is determined by its exit status and the final
+`alembic current` result; upgrade progress text may be written to stderr. A
+failed subprocess reports a bounded operation label, exit code, and sanitized
+diagnostic without echoing full arguments or credentials.
 
 There is no old post-077 fallback. The exact reviewed candidate image set is
 the only application source that may run after the migration. If it fails its
@@ -1151,22 +1206,60 @@ post-migration compatible binary. The post-activation release Recovery Point
 and standard health/worker checks remain required after activation.
 
 The `resume` phase is a controlled continuation for a failed activation and
-reacquires both deployment locks. It requires the unchanged deployed SHA,
-original container identities, and database at the reviewed pre-change schema.
-It accepts either an already established fence (loopback listener, stopped
+reacquires both deployment locks. For a pre-schema retry it requires the
+unchanged deployed SHA, original container identities, and database at schema 076. It accepts either an already established fence (loopback listener, stopped
 application containers, public HTTP 503, and a fresh writer observation) or an
 exact restoration of the saved pre-fence state (container running states and
 restart policies plus the full original database listener configuration). For
 that exact restored state, the locked activation path re-establishes maintenance
-and writer fencing before migration. Any state that matches neither case is
-rejected before the pending marker is rebound. A replacement candidate must
-descend from the candidate in the preserved pending marker and must pass the
-same exact candidate verification, image, Recovery Point, and rehearsal checks as a new activation.
+and writer fencing before migration.
+
+The `resume_post_schema` mode is narrower: it is accepted only by profile 5's
+guarded `resume` command, with the database already at 077, the original
+deployment marker and service inventory intact, the same database container,
+all application containers stopped, the PostgreSQL listener restricted to
+loopback, and public maintenance returning 503. Normally, every container ID
+must still match the original activation snapshot. A narrowly scoped exception
+allows only recreated `app`, `auth-service`, `worker`, `worker-media`, or
+`worker-maintenance` containers when their service set is unchanged, every
+non-database container is stopped with restart disabled, and the same database
+identity, schema, 503 response, and fresh exclusive writer-fence check pass.
+The root operator records this exact inventory and fence evidence before it
+rebinds the marker. Other identity changes, service-set changes, restartable
+containers, or a changed database remain blocked for root review. It rejects
+an exposed or running old application instead of trying to fence an
+incompatible 076 binary. Under the locks it verifies 077, records the
+activation-only decision, skips the main Alembic migration, runs only the exact
+candidate's auth migration, and starts only the exact Release-Gate-qualified
+candidate. It does not downgrade, restore, stamp, or rerun migration 077. A
+replacement candidate must descend from the candidate in the preserved pending
+marker and must pass the same exact candidate verification, image, fresh
+target-schema Recovery Point, and isolated 076-to-077 rehearsal checks.
 Resume preserves the original runtime snapshot and archives the superseded
 marker before binding the new plan; it never clears a pending marker or starts
 application services during preflight. Do not terminate a lock-holding failed
 operator or edit its marker by hand. If any precondition differs, retain
 maintenance and stop for root review.
+
+A retry with the same plan validates the archived superseded marker before
+reusing the container recreation review. The operator still checks the live
+inventory and fence again. If the plan or Recovery Point has expired, prepare
+fresh evidence through the documented procedure.
+
+Complete the exact-image build, isolated rehearsal, and host-unit inventory
+review before the planned maintenance window. Run manually supervised release
+or resume commands in a durable root shell with a protected log. An ad hoc
+AlphaTrade systemd unit can itself block the host-unit inventory check. Run
+the post-activation checkpoint with customer traffic open and monitor the
+public storefront and readiness endpoint through completion.
+
+For a recovery tooling release, Production CD retains the running application
+when the candidate only changes the standalone operator and its narrowly
+allowlisted tests, runbook or CD plumbing. Under the deployment lock, CD
+requires the live release to match the candidate's parent. After qualification,
+install the reviewed operator separately into the root-owned recovery tooling
+directory. The application SHA and the installed operator's source SHA are
+separate records.
 
 For a replacement plan, resume also verifies and carries the protected saved
 host-unit definitions referenced by the original runtime snapshot. Missing,
@@ -1331,7 +1424,10 @@ Use `scripts/backup-postgres-archive.sh` for encrypted historical custom-format
 archives and independently verify every restore. The archive job uploads the
 ciphertext and checksum separately, compares the off-host ciphertext SHA-256,
 and publishes its success report only after both uploads and verification
-succeed. Plaintext dumps are removed on success or failure.
+succeed. It records the Alembic revision read directly from the live database
+before and after `pg_dump`, and refuses to publish backup status if the revision
+is absent, malformed, or changes while the archive is produced. Plaintext dumps
+are removed on success or failure.
 
 Production media uses `scripts/backup-rustfs-to-sharepoint.sh`: a 15-minute
 recent `rclone copy` with `--max-age 48h --no-traverse` and a nightly full
@@ -1463,10 +1559,30 @@ credentials, raw provider responses, or private customer data in incident notes.
   `retryable`. The user must refresh the Page connection when requested, wait
   out the rate-limit delay, review a new preview of the current saved revision,
   and explicitly confirm. The system records the retry as a separate audited
-  attempt; it never replaces the prior failure.
+  attempt; it never replaces the prior failure. History exposes the finite
+  `retryAvailability` state and, during the existing rate-limit delay,
+  `retryAvailableAt` derived from the attempt timestamp. Refreshing at that time
+  only rechecks eligibility; it never starts a publish.
 - **Media or non-retryable rejection:** review the image and saved promotion
   revision, then create a corrected revision through the normal workflow.
   Do not edit the publication receipt or force a retry.
+
+### Facebook connection diagnostics
+
+The Admin's saved-connection status check reads local server configuration and
+whether the selected Page connection has encrypted authorization material. It
+does not send a request to Meta. A stored authorization therefore remains
+**unverified** until a credential-safe provider check is supported; this status
+does not prove that the token is valid, the publishing permission is present,
+or the Meta app has passed review or is in Live mode. The check never returns
+credentials and does not mutate the connection. Continue using an explicit
+authorized publish preview and the existing server-side Page, permission,
+revision and attempt checks as the final authority.
+
+For the local Marketing Hub candidate, an unconfirmed OAuth completion
+returns the operator to the Page connection view. Check the current authorized
+Page list before starting another connection. Returning to a saved draft does
+not schedule or submit a publication.
 
 Migration `077_facebook_publication_history` adds a separate attempt ledger and
 intentionally retains it on Alembic downgrade. The previous single-row

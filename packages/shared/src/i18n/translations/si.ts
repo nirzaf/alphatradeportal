@@ -2355,6 +2355,13 @@ export const si = {
   geminiApiKeyHint:
     "ලිවීමට පමණක් ඇති රහස්‍ය යතුරකි. සේවාදායකයේ සංකේතනය වන අතර කිසිවිටෙකත් ප්‍රදර්ශනය කිරීම හෝ ලොග් කිරීම සිදු නොවේ.",
   mediaGallery: "මාධ්‍ය ගැලරිය",
+  marketingQuickPublish: "ඉක්මන් ප්‍රකාශනය",
+  marketingStartPromotion: "Facebook ප්‍රවර්ධනය අරඹන්න",
+  marketingProductUnavailable:
+    "මෙම නිෂ්පාදනය ප්‍රවර්ධනය කළ නොහැක. එය සක්‍රියද සහ සුදුසු පොදු රූපයක් තිබේදැයි බලන්න.",
+  marketingOAuthSaveFirst: "Facebook සම්බන්ධ කිරීමට පෙර ඔබේ වෙනස්කම් සුරකින්න හෝ ඉවත දමන්න.",
+  marketingConnectUnconfirmed:
+    "පිටුව සම්බන්ධ වූ බව තහවුරු කළ නොහැකි විය. නැවත සම්බන්ධ කිරීමට පෙර වත්මන් පිටු ලැයිස්තුව බලන්න.",
   marketingHub: "අලෙවිකරණ මධ්‍යස්ථානය",
   businessContent: "ව්‍යාපාර අන්තර්ගතය",
   businessContentDescription:
@@ -2394,6 +2401,38 @@ export const si = {
   promotionNoEligibleProducts: "ප්‍රවර්ධනය සඳහා සක්‍රිය නාමාවලි රූපයක් සහිත නිෂ්පාදන නොමැත.",
   promotionDraft: "ප්‍රවර්ධන කෙටුම්පත",
   promotionNewDraft: "නව කෙටුම්පත",
+  marketingCaptionTemplate: "සිරස්තල ආකෘතිය",
+  marketingTemplateSelectPrompt: "ආකෘතියක් තෝරන්න",
+  marketingTemplateApply: "භාෂා තුනේම සිරස්තල සඳහා ආකෘතිය යොදන්න",
+  marketingTemplateReplaceTitle: "දැනට ඇති සිරස්තල වෙනස් කරන්නද?",
+  marketingTemplateReplaceMessage:
+    "මෙය ඉංග්‍රීසි, දෙමළ සහ සිංහල සිරස්තල කෙටුම්පත් වෙනස් කරයි. අනෙකුත් ප්‍රවර්ධන විස්තර වෙනස් නොවේ.",
+  marketingTemplateReplace: "සිරස්තල වෙනස් කරන්න",
+  marketingTemplateCancel: "දැනට ඇති සිරස්තල තබාගන්න",
+  marketingTemplateCharacterCount: "අක්ෂර 500න් {count}ක්",
+  marketingTemplateContentSafety:
+    "සුරැකීමට පෙර සෑම සිරස්තලයක්ම පරීක්ෂා කරන්න. රහස් තොග මිල, ගැනුම්කරුවෙකුට විශේෂිත කොන්දේසි හෝ පෞද්ගලික තොරතුරු ඇතුළත් නොකරන්න.",
+  marketingTemplateTooLong:
+    "මෙම යෝජනාව අක්ෂර 500 සීමාව ඉක්මවයි. නිෂ්පාදන නම පරීක්ෂා කර එය යෙදීමට පෙර පෙළ කෙටි කරන්න.",
+  marketingGenericProduct: "මෙම නිෂ්පාදනය",
+  marketingTemplateNewArrivalName: "නව හඳුන්වාදීමේ පණිවිඩය",
+  marketingTemplateAvailabilityName: "ලබාගැනීම පිළිබඳ විමසීම",
+  marketingTemplateProductSpotlightName: "නිෂ්පාදන හැඳින්වීම",
+  marketingTemplatePromotionalOfferName: "දීමනා විස්තර විමසීම",
+  marketingTemplateBuyerRegistrationName: "ගැනුම්කරු ලියාපදිංචි ආරාධනය",
+  marketingTemplateCategorySpotlightName: "අදාළ නාමාවලි අයිතම",
+  marketingCaptionNewArrival:
+    "Alpha Trade Centre වෙතින් {productName} ගැන දැනගන්න. වත්මන් නිෂ්පාදන විස්තර සඳහා අප අමතන්න.",
+  marketingCaptionAvailability:
+    "{productName} ගවේෂණය කරන්න. වත්මන් ලබාගැනීම තහවුරු කිරීමට අපගේ කණ්ඩායම අමතන්න.",
+  marketingCaptionProductSpotlight:
+    "{productName} ගැන තව දැනගන්න. නිෂ්පාදන විස්තර සඳහා Alpha Trade Centre අමතන්න.",
+  marketingCaptionPromotionalOffer:
+    "{productName} ගවේෂණය කර වත්මන් දීමනා විස්තර සඳහා අපගේ කණ්ඩායම අමතන්න.",
+  marketingCaptionBuyerRegistration:
+    "Alpha Trade Centre සමඟ {productName} ගැන දැනගන්න. නාමාවලිය බැලීමට සහ වත්මන් විස්තර විමසීමට ගැනුම්කරුවෙකු ලෙස ලියාපදිංචි වන්න.",
+  marketingCaptionCategorySpotlight:
+    "{productName} සහ අදාළ නාමාවලි අයිතම ගවේෂණය කරන්න. තවදුරටත් දැනගැනීමට අපගේ කණ්ඩායම අමතන්න.",
   promotionProduct: "නිෂ්පාදනය",
   promotionCaptionEnglish: "ඉංග්‍රීසි සටහන",
   promotionCaptionTamil: "දෙමළ සටහන",
@@ -2443,13 +2482,91 @@ export const si = {
   facebookPublishUncertain:
     "ප්‍රතිඵලය පැහැදිලි නැත. ඉදිරි පියවරකට පෙර පිටුව පරීක්ෂා කරන්න; මෙම සංශෝධනය AlphaTrade වෙතින් නැවත යැවිය නොහැක.",
   facebookNotConfigured:
-    "Facebook පළ කිරීම තවම සකසා නැත. Meta App ID සහ secret එක එක් කර callback URL ලියාපදිංචි කර Meta live-mode අවශ්‍යතා සම්පූර්ණ කරන්න.",
+    "Facebook පළ කිරීම සකසා නැත. සේවාදායකයේ Meta යෙදුම් සැකසුම සහ හිමිකරුගේ අනුමැති පරීක්ෂා කරන ලෙස පද්ධති පරිපාලකගෙන් ඉල්ලන්න. මෙහි අක්තපත්‍ර ඇතුළත් නොකරන්න.",
   facebookActionFailed: "Facebook පිටු ක්‍රියාව සම්පූර්ණ කළ නොහැකි විය. නැවත පූරණය කර උත්සාහ කරන්න.",
+  facebookStatusChecking: "මෙම සංශෝධනයට Facebook පළ කිරීමක් තිබේදැයි පරීක්ෂා කරමින්.",
+  facebookStatusCheckFailed:
+    "පළකිරීමේ තත්ත්වය තහවුරු කළ නොහැකි විය. තත්ත්වය පරීක්ෂා කළ හැකි වන තෙක් පළ කිරීම නවතා ඇත.",
   facebookRefreshPageConnection: "පිටු සම්බන්ධතාව යාවත්කාලීන කරන්න",
+  facebookConnectionCentreTitle: "Facebook සම්බන්ධතාව",
+  facebookTestConnection: "සුරකින ලද සම්බන්ධතා තත්ත්වය පරීක්ෂා කරන්න",
+  facebookHealthChecking: "සුරැකි පිටු සම්බන්ධතාව පරීක්ෂා කරමින්.",
+  facebookHealthReadFailed: "සම්බන්ධතා තත්ත්වය පරීක්ෂා කළ නොහැකි විය. පරීක්ෂා කළ හැකි තෙක් පළ කිරීම නවතා ඇත.",
+  facebookHealthReady: "සම්බන්ධතා පරීක්ෂණ සමත්",
+  facebookHealthNotConfigured: "Facebook යෙදුම් සැකසුම නොමැත. එය පරීක්ෂා කරන ලෙස පද්ධති පරිපාලකගෙන් ඉල්ලන්න.",
+  facebookHealthReconnectRequired: "පළ කිරීමට පෙර මෙම පිටුව නැවත සම්බන්ධ කරන්න.",
+  facebookHealthPermissionMissing: "සම්බන්ධ කළ ගිණුමට අවශ්‍ය පිටු පළකිරීමේ අවසරයක් නොමැත.",
+  facebookHealthProviderUnavailable:
+    "සම්බන්ධතා පරීක්ෂාව සඳහා Meta වෙත ළඟා විය නොහැකි විය. ඉදිරියට යාමට පෙර සටහන හොඳින් පරීක්ෂා කරන්න.",
+  facebookHealthUnverified: "පිටුව සුරැකි නමුත් එහි සජීවී පළකිරීමේ සූදානම තහවුරු කළ නොහැකි විය.",
+  facebookHealthNoMetaApprovalClaim:
+    "මෙම පරීක්ෂාවෙන් යෙදුම් මාදිලිය, ව්‍යාපාර සත්‍යාපනය, උසස් ප්‍රවේශය හෝ App Review තහවුරු නොවේ.",
+  facebookHealthStale: "මෙම සුරකින ලද තත්ත්වය යල් පැන ගොස් තිබිය හැක. ප්‍රකාශ කිරීමට පෙර නැවුම් කරන්න.",
+  facebookHealthConnectionChanged: "සම්බන්ධතාව අවසන් වරට වෙනස් කළේ",
+  facebookHealthLastChecked: "අවසන් දේශීය තත්ත්ව පරීක්ෂාව",
+  facebookHealthChecksLabel: "සම්බන්ධතා පරීක්ෂණ විස්තර",
+  facebookHealthCheckConfiguration: "යෙදුම් සැකසුම",
+  facebookHealthCheckStoredAuthorization: "සුරැකි පිටු අවසරය",
+  facebookHealthCheckAppIdentity: "යෙදුම් අනන්‍යතාව",
+  facebookHealthCheckPageIdentity: "පිටු අනන්‍යතාව",
+  facebookHealthCheckTokenValidity: "අවසර වලංගුභාවය",
+  facebookHealthCheckPublishPermission: "පිටු පළකිරීමේ අවසරය",
+  facebookHealthCheckExpiry: "අවසර කල් ඉකුත්වීම",
+  facebookHealthCheckPassed: "සමත්",
+  facebookHealthCheckFailed: "අසාර්ථකයි",
+  facebookHealthCheckUnknown: "තහවුරු කර නැත",
+  facebookHealthCheckNotApplicable: "අදාළ නොවේ",
+  facebookHealthAcknowledgeUnverified:
+    "පළකිරීමේ සූදානම තහවුරු කළ නොහැකි බව මට වැටහේ. සටහන තහවුරු කිරීමට පෙර නිවැරදි පිටුව, රූපය, සිරස්තලය සහ සබැඳිය පරීක්ෂා කරමි.",
+  facebookChoosePagePrompt: "සම්බන්ධ කිරීමට පිටුවක් තෝරන්න",
+  facebookPageDiscoveryLimited:
+    "Facebook පිටු සෙවීම ඇතුළත් කිරීම් 500කට සීමා වේ. ඔබේ පිටුව නොපෙනේ නම්, නැවත සම්බන්ධ කිරීමට පෙර Facebook ගිණුම සහ එහි පිටු ප්‍රවේශය පරීක්ෂා කරන්න.",
+  facebookNoEligiblePages:
+    "මෙම අවසරය සඳහා සුදුසු Facebook පිටුවක් නොලැබුණි. පුරනය වූ ගිණුමට අන්තර්ගත නිර්මාණ ප්‍රවේශය ඇති පිටුවක් තිබේදැයි තහවුරු කර නව සම්බන්ධතාවක් ආරම්භ කරන්න.",
+  facebookRestartConnection: "නව සම්බන්ධතාවක් ආරම්භ කරන්න",
+  facebookSearchPages: "නම හෝ හැඳුනුම් අංකය අනුව සුදුසු පිටු සොයන්න",
+  facebookSelectPageBeforeConnect:
+    "AlphaTrade සම්බන්ධ කළ යුත්තේ කුමන අවසර ලත් පිටුවදැයි තහවුරු කරන්න. එක් ප්‍රතිඵලයක් තිබුණත් එය ස්වයංක්‍රීයව තෝරා නොගනී.",
+  facebookOpenBusinessSettings: "Meta ව්‍යාපාර සැකසුම් විවෘත කරන්න",
+  facebookOpenDeveloperDashboard: "Meta සංවර්ධක උපකරණ පුවරුව විවෘත කරන්න",
+  facebookOAuthInvalidState:
+    "Facebook අවසර සැසිය කල් ඉකුත් වී හෝ නොගැළපේ. නව සම්බන්ධතාවක් ආරම්භ කරන්න; පිටුවක් සම්බන්ධ කර නැත.",
+  facebookOAuthDenied:
+    "Facebook අවසරය අවලංගු කර හෝ ප්‍රතික්ෂේප කර ඇත. ඉල්ලා ඇති පිටු අවසර පරීක්ෂා කර සම්බන්ධ කිරීමට අවශ්‍ය නම් පමණක් නැවත ආරම්භ කරන්න.",
+  facebookOAuthSessionExpired:
+    "ඔබගේ Admin පිවිසුම් හෝ උසස් අවසර සැසිය කල් ඉකුත් විය. නැවත පිවිස නව සම්බන්ධතාවක් ආරම්භ කරන්න; මෙම එක්වර භාවිතා කරන handoff නැවත භාවිතා කළ නොහැක.",
+  facebookOAuthProviderFailed:
+    "Facebook සම්බන්ධතා සැකසුම තහවුරු කළ නොහැකි විය. වෙනත් ප්‍රවාහයක් ආරම්භ කිරීමට පෙර වත්මන් සම්බන්ධතා තත්ත්වය පරීක්ෂා කරන්න.",
+  facebookOAuthAlreadyPending:
+    "Facebook සම්බන්ධතා ප්‍රවාහ කිහිපයක් තවමත් විවෘතය. තවත් එකක් ආරම්භ කිරීමට පෙර පවතින ප්‍රවාහයක් අවසන් කරන්න හෝ එය කල් ඉකුත් වන තෙක් රැඳී සිටින්න.",
+  facebookOAuthHandoffExpired:
+    "මෙම එක්වර භාවිතා කරන පිටු තේරීම කල් ඉකුත් වී හෝ දැනටමත් භාවිතා කර ඇත. නව Facebook සම්බන්ධතාවක් ආරම්භ කරන්න.",
+  facebookOAuthCandidatesUnavailable:
+    "අවසර ලත් පිටු තේරීම් කියවිය නොහැකි විය. නව සම්බන්ධතාවක් ආරම්භ කර වත්මන් ලැයිස්තුවෙන් තෝරන්න.",
+  facebookOAuthPageNoLongerAvailable:
+    "එම පිටුව වත්මන් අවසරයේ තවදුරටත් නොමැත. තේරීම් යාවත්කාලීන කර ලබාගත හැකි පිටුවක් තෝරන්න.",
+  facebookImagePreviewLoading: "සුරැකි රූප පෙරදසුන පූරණය කරමින්. එය පූරණය වන තුරු පළ කිරීම අක්‍රියයි.",
+  facebookImagePreviewFailed:
+    "සුරැකි රූප පෙරදසුන පූරණය කළ නොහැකි විය. පළ කිරීමට පෙර නිෂ්පාදන රූපය පරීක්ෂා කරන්න හෝ ප්‍රතිස්ථාපනය කරන්න.",
+  facebookPendingStorageUnavailable:
+    "මෙම ටැබයට ප්‍රතිසාධන සලකුණ සුරැකිය නොහැකි විය. වෙනත් පියවරකට පෙර පළකිරීමේ ඉතිහාසය පරීක්ෂා කරන්න; ප්‍රතිඵලය අවිනිශ්චිත නම් වෙනත් පළ කිරීමක් ආරම්භ නොකරන්න.",
   facebookHistoryTitle: "Facebook පළකිරීම් ඉතිහාසය",
   facebookHistoryDescription:
     "සෑම පේළියක්ම සුරැකි අනුවාදයක එක් උත්සාහයක් පෙන්වයි. තහවුරු නොකළ ප්‍රතිඵලයක් ස්වයංක්‍රීයව නැවත නොයවයි.",
   facebookHistoryEmpty: "Facebook පළකිරීමේ උත්සාහ කිසිවක් සටහන් කර නැත.",
+  facebookHistoryFilterPage: "Facebook පිටුව අනුව පෙරන්න",
+  facebookHistoryAllPages: "සියලුම පිටු",
+  facebookHistoryAllLanguages: "සියලුම භාෂා",
+  facebookHistoryFilterStatus: "උත්සාහයේ තත්ත්වය අනුව පෙරන්න",
+  facebookHistoryFilterLanguage: "භාෂාව අනුව පෙරන්න",
+  facebookHistoryFilterProduct: "සුරැකි නිෂ්පාදන නාමයෙන් සොයන්න",
+  facebookHistoryFilterFrom: "ආරම්භක දිනය",
+  facebookHistoryFilterTo: "අවසන් දිනය",
+  facebookHistoryClearFilters: "පෙරහන් ඉවත් කරන්න",
+  facebookHistoryProductId: "නිෂ්පාදන අංකය",
+  facebookHistoryRevisionId: "අනුවාද අංකය",
+  facebookHistoryAttemptCounts: "උත්සාහ ගණන (නැවත උත්සාහයක් වෙනම ගණනය වේ)",
+  facebookHistoryInvalidDateRange: "වලංගු දින පරාසයක් තෝරා පෙරහන් නැවත යොදන්න.",
   facebookHistoryRefreshFailed: "පළකිරීමේ ඉතිහාසය යාවත්කාලීන කළ නොහැකි විය. දැනට පෙන්වන වාර්තා පැරණි විය හැක.",
   facebookHistoryPublishing: "පළ කරමින්",
   facebookHistoryPublished: "පළ කර ඇත",
@@ -2464,9 +2581,21 @@ export const si = {
   facebookHistoryUnknownNextStep:
     "සම්බන්ධිත පිටුව සෘජුව පරීක්ෂා කරන්න. Meta ප්‍රතිඵලය තහවුරු කළ නොහැකි නිසා AlphaTrade මෙම උත්සාහය නැවත නොයවයි.",
   facebookHistoryReference: "යොමු අංකය: {reference}",
+  facebookHistoryCopyReference: "යොමුව පිටපත් කරන්න",
+  facebookHistoryReferenceCopied: "යොමුව පිටපත් කරන ලදී.",
+  facebookHistoryCopyReferenceFallback: "ක්ලිප්බෝඩ් ලබාගත නොහැක. මෙම යොමුව තෝරා පිටපත් කරන්න:",
   facebookHistoryCheckStatus: "තත්ත්වය පරීක්ෂා කරන්න",
   facebookHistoryCheckPage: "පරීක්ෂා කිරීමට පිටුව විවෘත කරන්න",
   facebookHistoryReviewRevision: "සුරැකි අනුවාද සමාලෝචනය කරන්න",
+  facebookHistoryAttemptsForRevision: "මෙම සුරැකි අනුවාදය සඳහා ප්‍රකාශන උත්සාහ",
+  facebookHistoryAttemptNumber: "උත්සාහය {number}",
+  facebookHistoryLoadedGroupsPartial:
+    "මෙම කණ්ඩායම්වල පූරණය කළ උත්සාහ පමණක් පෙන්වයි. තවදුරටත් බැලීමට පැරණි උත්සාහ පූරණය කරන්න.",
+  promotionRevisionLoading: "නිශ්චිතව සුරැකි අනුවාදය පූරණය වෙමින් පවතී…",
+  promotionRevisionUnavailable: "මෙම සුරැකි අනුවාදය තවදුරටත් ඔබගේ ගිණුමට ලබාගත නොහැක.",
+  promotionReturnToHistory: "ප්‍රකාශන ඉතිහාසයට ආපසු යන්න",
+  promotionHistoricalRevisionReadOnly:
+    "සුරැකි අනුවාදය {version} සමාලෝචනය සඳහා විවෘත කර ඇත. මෙම ඉතිහාස සබැඳියෙන් එය සංස්කරණය හෝ ප්‍රකාශනය කළ නොහැක.",
   facebookHistoryPrepareRetry: "සමාලෝචනය කර නව උත්සාහයක් සූදානම් කරන්න",
   facebookHistoryLoadOlder: "පැරණි උත්සාහ පෙන්වන්න",
   facebookHistoryRetryConfirmTitle: "මෙම නව පළකිරීමේ උත්සාහය සමාලෝචනය කරන්න",
@@ -2479,6 +2608,15 @@ export const si = {
   facebookRetryNoLongerAvailable:
     "මෙම උත්සාහය තවදුරටත් නැවත කිරීමට සුදුසු නැත. ඉතිහාසය යාවත්කාලීන කර වත්මන් තත්ත්වය බලන්න.",
   facebookRetryWait: "සීමාවක් ඇතිවූ පසු අවම වශයෙන් විනාඩියක් රැඳී ඉතිහාසය යාවත්කාලීන කර නව පෙරදසුනක් සූදානම් කරන්න.",
+  facebookRetryNeedsReconnect:
+    "Facebook පිටුව නැවත සම්බන්ධ කර නව උත්සාහයකට අවසර තිබේදැයි බැලීමට ඉතිහාසය යාවත්කාලීන කරන්න.",
+  facebookRetryCountdown:
+    "තත්පර {seconds} කින් නැවත උත්සාහයක් සූදානම් කළ හැක. සුදුසුකම බැලීමට යාවත්කාලීන කරන්න; කිසිවක් ස්වයංක්‍රීයව පළ නොවේ.",
+  facebookRetryWaitRefreshStatus:
+    "රැඳී සිටීමේ කාලය අවසන්. වත්මන් සුදුසුකම බැලීමට ඉතිහාසය යාවත්කාලීන කරන්න; කිසිවක් ස්වයංක්‍රීයව පළ නොවේ.",
+  facebookRetryNotCurrent: "මෙම සුරැකි අනුවාදයට නව උත්සාහයක් ඇත. ඉතිහාසය යාවත්කාලීන කර නවතම උත්සාහය බලන්න.",
+  facebookRetryNotAuthorized:
+    "මෙම සෘජු කෙටුම්පතේ හිමිකරු පරිපාලකයාට පමණක් නැවත උත්සාහ කළ හැක. එම පරිපාලකගෙන් සමාලෝචනය කිරීමට ඉල්ලන්න.",
   facebookErrorSessionExpired:
     "Facebook පිටු සැසිය කල් ඉකුත් වී ඇත. නැවත උත්සාහ කිරීමට පෙර පිටු සම්බන්ධතාව යාවත්කාලීන කරන්න.",
   facebookErrorPermissionMissing: "පිටු පළකිරීමේ අවසරය නොමැති නිසා Facebook ඉල්ලීම ප්‍රතික්ෂේප කළේය.",

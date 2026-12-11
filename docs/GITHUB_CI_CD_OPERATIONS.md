@@ -51,7 +51,7 @@ The repository is public. These controls remain current:
 - Run current-working-tree and full-history secret scans. Review every finding;
   rotate and remove any real credential before publication. Review tracked
   audit archives and spreadsheets for private operational or customer data.
-- Keep the deployment hostname in the non-secret `DEPLOY_HOST` variable on the
+- Keep the verified VPS IPv4 address in the non-secret `DEPLOY_HOST` variable on the
   `Production` environment. Store `DEPLOY_SSH_PRIVATE_KEY` and
   `DEPLOY_SSH_KNOWN_HOSTS` as environment secrets. The workflow validates the
   key and a matching known-hosts entry, uses strict host-key checking, and

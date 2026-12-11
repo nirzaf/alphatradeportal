@@ -21,6 +21,7 @@ SCRIPT = Path(__file__).parents[2] / "scripts/recovery-controlled-release.sh"
 PROBE_069 = Path(__file__).parents[2] / "scripts/recovery-forward-probe-058-to-069.py"
 RUNTIME_069 = Path(__file__).parents[2] / "scripts/recovery-forward-runtime-058-to-069.py"
 RUNTIME_068 = Path(__file__).parents[2] / "scripts/recovery-forward-runtime-058-to-068.py"
+RUNTIME_077 = Path(__file__).parents[2] / "scripts/recovery-forward-runtime-076-to-077.py"
 POLICY = Path(__file__).parents[2] / "scripts/recovery_release_plan.py"
 
 
@@ -123,12 +124,65 @@ def operator(monkeypatch):
     source = SCRIPT.read_text().split("<<'PY'\n", 1)[1].rsplit("\nPY", 1)[0]
     module = types.ModuleType("operator_under_test")
     exec(compile(source, str(SCRIPT), "exec"), module.__dict__)
+    module.run_under_test = module.run
 
     def forbidden(*args, **kwargs):
         pytest.fail(f"unexpected external command: {args}")
 
     monkeypatch.setattr(module, "run", forbidden)
     return module
+
+
+def test_schema_077_rehearsal_uses_authoritative_alembic_current_output():
+    spec = importlib.util.spec_from_file_location("recovery_runtime_077", RUNTIME_077)
+    assert spec is not None and spec.loader is not None
+    runtime = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(runtime)
+
+    runtime.require_schema_077("077_facebook_publication_history (head)")
+    with pytest.raises(RuntimeError, match="database did not reach schema 077"):
+        runtime.require_schema_077("076_coordinated_pwa_updates (head)")
+
+
+def test_schema_077_rehearsal_diagnostics_include_safe_operation_and_exit_code(monkeypatch):
+    spec = importlib.util.spec_from_file_location("recovery_runtime_077", RUNTIME_077)
+    assert spec is not None and spec.loader is not None
+    runtime = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(runtime)
+    sentinel = "sentinel-rehearsal-password"
+    result = subprocess.CompletedProcess(
+        args=["docker", "run"],
+        returncode=17,
+        stdout="",
+        stderr=(
+            "connection failed at postgresql+asyncpg://rehearsal:"
+            + sentinel
+            + "@test-db/forward_test password="
+            + sentinel
+        ),
+    )
+    monkeypatch.setattr(runtime.subprocess, "run", lambda *args, **kwargs: result)
+
+    with pytest.raises(RuntimeError) as error:
+        runtime.command(
+            "docker",
+            "run",
+            "--env",
+            "DATABASE_URL=postgresql+asyncpg://rehearsal:synthetic@test-db/forward_test",
+            "sha256:" + "a" * 64,
+            "alembic",
+            "-c",
+            "/code/alembic.ini",
+            "upgrade",
+            "head",
+        )
+
+    message = str(error.value)
+    assert "operation=docker run sha256:aaaaaaaaaaaa alembic upgrade head" in message
+    assert "exit_code=17" in message
+    assert "connection failed" in message
+    assert sentinel not in message
+    assert "[REDACTED]" in message
 
 
 @pytest.mark.parametrize("version", [1, 2, 3])
@@ -913,6 +967,7 @@ def test_schema_068_bootstrap_build_binds_exact_compose_image_set(
         "target_schema": profile["target_schema"],
         "post_schema_fallback_sha": profile["post_schema_fallback_sha"],
         "source_images": {"pre_change": pre_images},
+        "_profile": profile,
     }
     result = {
         "plan_version": version,
@@ -936,6 +991,186 @@ def test_schema_068_bootstrap_build_binds_exact_compose_image_set(
         with pytest.raises(ValueError, match="buildable service image set"):
             operator.prepare(plan, result, bootstrap=True)
         assert build_commands == []
+
+
+def test_profile5_bootstrap_reuses_only_verified_prior_pre_change_images(
+    operator, tmp_path, monkeypatch
+):
+    from scripts.recovery_release_plan import plan_profile
+
+    profile = plan_profile(5)
+    prior_candidate = "a" * 40
+    candidate = "c" * 40
+    source_archive = b"synthetic exact b887 source archive"
+    archive_sha = hashlib.sha256(source_archive).hexdigest()
+    prior_images = {
+        service: "sha256:" + str(index) * 64
+        for index, service in enumerate(profile["image_sets"]["pre_change"], start=1)
+    }
+    build = tmp_path / ("build-" + prior_candidate)
+    pre_change = build / "pre_change"
+    pre_change.mkdir(parents=True)
+    (pre_change / (profile["pre_change_sha"] + ".tar")).write_bytes(source_archive)
+    (build / "build.json").write_text(
+        json.dumps(
+            {
+                "profile_version": 5,
+                "candidate_sha": prior_candidate,
+                "post_schema_fallback_sha": prior_candidate,
+                "sources": {
+                    "pre_change": {
+                        "sha": profile["pre_change_sha"],
+                        "archive_sha256": archive_sha,
+                        "images": prior_images,
+                    }
+                },
+            }
+        )
+    )
+    operator.ROOT = tmp_path
+    operator.PENDING_MARKER = tmp_path / "activation-pending.json"
+    (tmp_path / "activation-pending.json").write_text(
+        json.dumps(
+            {
+                "status": "activation_in_progress",
+                "candidate_sha": prior_candidate,
+                "pre_change_sha": profile["pre_change_sha"],
+                "target_schema": profile["target_schema"],
+            }
+        )
+    )
+    (tmp_path / "source.git").mkdir()
+    monkeypatch.setattr(operator, "protected", lambda path, **kwargs: path)
+    missing_observed_image = "sha256:" + "0" * 64
+    observed = {
+        "app": missing_observed_image,
+        "auth-service": missing_observed_image,
+        "nginx": missing_observed_image,
+    }
+    commands = []
+
+    def run(*args):
+        commands.append(args)
+        if args[0] == "git":
+            assert "merge-base" in args
+            return ""
+        assert args[:3] == ("docker", "image", "inspect")
+        image = args[-1]
+        if image == missing_observed_image:
+            raise subprocess.CalledProcessError(1, args, stderr="Error: No such image")
+        return image
+
+    monkeypatch.setattr(operator, "run", run)
+    selected, reused_from = operator.verified_prior_pre_change_images(
+        5, profile, candidate, observed, archive_sha
+    )
+
+    assert selected == prior_images
+    assert reused_from == prior_candidate
+    assert any("merge-base" in command for command in commands)
+    assert sum(command[-1] in prior_images.values() for command in commands) == len(prior_images)
+
+
+@pytest.mark.parametrize("failure", ["profile", "archive", "ancestry", "missing_image"])
+def test_profile5_bootstrap_rejects_unverified_prior_pre_change_images(
+    operator, tmp_path, monkeypatch, failure
+):
+    from scripts.recovery_release_plan import plan_profile
+
+    profile = plan_profile(5)
+    prior_candidate = "a" * 40
+    candidate = "c" * 40
+    source_archive = b"synthetic exact b887 source archive"
+    archive_sha = hashlib.sha256(source_archive).hexdigest()
+    prior_images = {
+        service: "sha256:" + str(index) * 64
+        for index, service in enumerate(profile["image_sets"]["pre_change"], start=1)
+    }
+    build = tmp_path / ("build-" + prior_candidate)
+    pre_change = build / "pre_change"
+    pre_change.mkdir(parents=True)
+    archive_path = pre_change / (profile["pre_change_sha"] + ".tar")
+    archive_path.write_bytes(source_archive + (b"changed" if failure == "archive" else b""))
+    (build / "build.json").write_text(
+        json.dumps(
+            {
+                "profile_version": 4 if failure == "profile" else 5,
+                "candidate_sha": prior_candidate,
+                "post_schema_fallback_sha": prior_candidate,
+                "sources": {
+                    "pre_change": {
+                        "sha": profile["pre_change_sha"],
+                        "archive_sha256": archive_sha,
+                        "images": prior_images,
+                    }
+                },
+            }
+        )
+    )
+    operator.ROOT = tmp_path
+    operator.PENDING_MARKER = tmp_path / "activation-pending.json"
+    (tmp_path / "activation-pending.json").write_text(
+        json.dumps(
+            {
+                "status": "activation_in_progress",
+                "candidate_sha": prior_candidate,
+                "pre_change_sha": profile["pre_change_sha"],
+                "target_schema": profile["target_schema"],
+            }
+        )
+    )
+    (tmp_path / "source.git").mkdir()
+    monkeypatch.setattr(operator, "protected", lambda path, **kwargs: path)
+    missing_observed_image = "sha256:" + "0" * 64
+    observed = {service: missing_observed_image for service in profile["image_sets"]["pre_change"]}
+
+    def run(*args):
+        if args[0] == "git":
+            if failure == "ancestry":
+                raise subprocess.CalledProcessError(1, args, stderr="not an ancestor")
+            return ""
+        image = args[-1]
+        if image == missing_observed_image:
+            raise subprocess.CalledProcessError(1, args, stderr="Error: No such image")
+        if failure == "missing_image" and image == next(iter(prior_images.values())):
+            raise subprocess.CalledProcessError(1, args, stderr="Error: No such image")
+        return image
+
+    monkeypatch.setattr(operator, "run", run)
+    expected_message = {
+        "profile": "prior root build does not match",
+        "archive": "source archive differs",
+    }
+    if failure in {"ancestry", "missing_image"}:
+        with pytest.raises(subprocess.CalledProcessError):
+            operator.verified_prior_pre_change_images(5, profile, candidate, observed, archive_sha)
+    else:
+        with pytest.raises(ValueError, match=expected_message[failure]):
+            operator.verified_prior_pre_change_images(5, profile, candidate, observed, archive_sha)
+
+
+def test_recovery_command_diagnostic_is_actionable_and_redacted(operator, monkeypatch):
+    details = (
+        "permission denied; TOKEN=secret-token; Authorization: Bearer secret-bearer; "
+        "postgresql://user:secret-password@db.example/recovery; connection refused"
+    )
+    monkeypatch.setattr(
+        operator.subprocess,
+        "run",
+        lambda *args, **kwargs: subprocess.CompletedProcess(args[0], 23, "", details),
+    )
+
+    with pytest.raises(subprocess.CalledProcessError) as failure:
+        operator.run_under_test("docker", "compose", "--env-file", "/opt/ckc/.env", "build")
+
+    message = str(failure.value)
+    assert "operation=docker compose build" in message
+    assert "exit_code=23" in message
+    assert "connection refused" in message
+    assert "secret-token" not in message
+    assert "secret-bearer" not in message
+    assert "secret-password" not in message
+    assert "/opt/ckc/.env" not in message
 
 
 @pytest.mark.parametrize("kind", ["symlink", "traversal", "device"])
@@ -1120,6 +1355,65 @@ def test_wrapper_uses_parent_validator_without_fabricating_outputs(
             "required_checks": ["writer_fence"],
         }
     )
+
+
+def test_root_evidence_accepts_only_target_schema_for_explicit_post_schema_resume(
+    operator, monkeypatch, tmp_path
+):
+    operator.ROOT = tmp_path
+    operator.APP = tmp_path / "app"
+    operator.APP.mkdir()
+    (operator.APP / ".deployed-commit").write_text(operator.PRE)
+    monkeypatch.setattr(operator, "protected", lambda path, **kwargs: path)
+    monkeypatch.setattr(operator, "fresh_recovery_point", lambda _metadata, now=None: None)
+    plan = {
+        "version": 5,
+        "resume_post_schema": True,
+        "recovery_mode": "forward_only_no_database_restore",
+        "pre_change_sha": operator.PRE,
+        "approved_candidate_sha": operator.POST,
+        "post_schema_fallback_sha": operator.POST,
+        "pre_schema": "076_coordinated_pwa_updates",
+        "target_schema": "077_facebook_publication_history",
+        "recovery_point": {
+            "id": "RP-20261211-120000",
+            "database_checksum": "a" * 64,
+            "media_manifest_checksum": "b" * 64,
+        },
+    }
+    metadata = {
+        "schemaVersion": 2,
+        "status": "verified",
+        "evidenceScope": "release_checkpoint",
+        "applicationReleaseSha": operator.PRE,
+        "database": {
+            "migrationHead": plan["target_schema"],
+            "checksum": "a" * 64,
+        },
+        "media": {"manifestChecksum": "b" * 64},
+    }
+    validator = types.SimpleNamespace(
+        MAX_BYTES=262144,
+        plan_profile=lambda _version: {
+            "pre_change_sha": operator.PRE,
+            "post_schema_fallback_sha": operator.POST,
+        },
+        prepare_validation=lambda _plan: {"plan_sha256": "c" * 64},
+    )
+    spec = types.SimpleNamespace(loader=types.SimpleNamespace(exec_module=lambda _module: None))
+    monkeypatch.setattr(operator.importlib.util, "spec_from_file_location", lambda *_args: spec)
+    monkeypatch.setattr(operator.importlib.util, "module_from_spec", lambda _spec: validator)
+    monkeypatch.setattr(
+        operator,
+        "load_json",
+        lambda path, _module: plan if path.name == "plan.json" else metadata,
+    )
+
+    assert operator.evidence(require_receipt=False)[0] is plan
+
+    metadata["database"]["migrationHead"] = plan["pre_schema"]
+    with pytest.raises(ValueError, match="Recovery Point metadata identity mismatch"):
+        operator.evidence(require_receipt=False)
 
 
 @pytest.mark.parametrize("age_seconds", [0, 1799, 1800, 1801, -1])
@@ -1941,7 +2235,8 @@ def test_refence_host_jobs_rechecks_snapshot_without_host_unit_inventory(
     assert calls == [state_path.parent]
 
 
-def make_resume_fixture(operator, tmp_path, monkeypatch, failure=None):
+def make_resume_fixture(operator, tmp_path, monkeypatch, failure=None, *, post_schema=False):
+    container_drift = isinstance(failure, str) and failure.startswith("container_drift")
     root = tmp_path / "recovery"
     root.mkdir()
     operator.ROOT = root
@@ -1959,9 +2254,13 @@ def make_resume_fixture(operator, tmp_path, monkeypatch, failure=None):
     new_stage = root / ("prepared-" + new_plan_sha)
     new_stage.mkdir(mode=0o700)
     (root / "source.git").mkdir(mode=0o700)
+    target_schema = (
+        "077_facebook_publication_history" if post_schema else "069_staff_low_stock_alerts"
+    )
+    pre_schema = "076_coordinated_pwa_updates" if post_schema else "058_explicit_fulfillment"
     old_prepared = {
         "plan_sha256": old_plan_sha,
-        "target_schema": "069_staff_low_stock_alerts",
+        "target_schema": target_schema,
         "sources": {"candidate": {"sha": old_candidate}},
     }
     (old_stage / "prepared.json").write_text(json.dumps(old_prepared))
@@ -1982,6 +2281,15 @@ def make_resume_fixture(operator, tmp_path, monkeypatch, failure=None):
             "restart_policy": app_restart,
         },
     ]
+    if failure == "container_drift_nonwriter":
+        containers.append(
+            {
+                "id": "grafana-old-id",
+                "service": "grafana",
+                "running": True,
+                "restart_policy": {"Name": "always", "MaximumRetryCount": 0},
+            }
+        )
     previous_state = {
         "db": "db-id",
         "listener": {
@@ -1999,7 +2307,7 @@ def make_resume_fixture(operator, tmp_path, monkeypatch, failure=None):
         "plan_sha256": old_plan_sha,
         "candidate_sha": old_candidate,
         "pre_change_sha": operator.PRE,
-        "target_schema": "069_staff_low_stock_alerts",
+        "target_schema": target_schema,
         "started_at": "2026-11-01T09:30:00Z",
     }
     old_marker_bytes = json.dumps(marker, sort_keys=True).encode()
@@ -2007,9 +2315,11 @@ def make_resume_fixture(operator, tmp_path, monkeypatch, failure=None):
     plan = {
         "approved_candidate_sha": new_candidate,
         "pre_change_sha": operator.PRE,
-        "pre_schema": "058_explicit_fulfillment",
-        "target_schema": "069_staff_low_stock_alerts",
+        "pre_schema": pre_schema,
+        "target_schema": target_schema,
     }
+    if post_schema:
+        plan.update(version=5, resume_post_schema=True)
     result = {"plan_sha256": new_plan_sha}
     rows = [
         {
@@ -2022,18 +2332,42 @@ def make_resume_fixture(operator, tmp_path, monkeypatch, failure=None):
             },
         },
         {
-            "Id": "app-id",
-            "Config": {"Labels": {"com.docker.compose.service": "app"}},
-            "State": {"Running": failure in {"running_writer", "restored", "restart_policy"}},
+            "Id": ("replacement-app-id" if container_drift else "app-id"),
+            "Config": {
+                "Labels": {
+                    "com.docker.compose.service": (
+                        "worker" if failure == "container_drift_service_set" else "app"
+                    )
+                }
+            },
+            "State": {
+                "Running": failure
+                in {
+                    "running_writer",
+                    "restored",
+                    "restart_policy",
+                    "container_drift_running",
+                }
+            },
             "HostConfig": {
                 "RestartPolicy": (
                     {"Name": "no", "MaximumRetryCount": 0}
                     if failure == "restart_policy"
+                    or ((container_drift or post_schema) and failure != "container_drift_restart")
                     else app_restart
                 )
             },
         },
     ]
+    if failure == "container_drift_nonwriter":
+        rows.append(
+            {
+                "Id": "replacement-grafana-id",
+                "Config": {"Labels": {"com.docker.compose.service": "grafana"}},
+                "State": {"Running": False},
+                "HostConfig": {"RestartPolicy": {"Name": "no", "MaximumRetryCount": 0}},
+            }
+        )
     monkeypatch.setattr(operator, "protected", lambda path, **kwargs: path)
     monkeypatch.setattr(operator, "inventory", lambda: rows)
     monkeypatch.setattr(
@@ -2044,7 +2378,9 @@ def make_resume_fixture(operator, tmp_path, monkeypatch, failure=None):
 
     def sql(_db, statement):
         if statement.startswith("SELECT version_num"):
-            return "057_previous_schema" if failure == "schema" else "058_explicit_fulfillment"
+            if failure == "schema":
+                return "057_previous_schema"
+            return target_schema if post_schema else "058_explicit_fulfillment"
         if statement == "SHOW listen_addresses":
             if failure == "listener":
                 return "0.0.0.0"
@@ -2066,7 +2402,16 @@ def make_resume_fixture(operator, tmp_path, monkeypatch, failure=None):
         )
     else:
         monkeypatch.setattr(operator, "verify_503", lambda: None)
-    monkeypatch.setattr(operator, "collect_fence", lambda: {})
+    monkeypatch.setattr(
+        operator,
+        "collect_fence",
+        lambda: {
+            "project": "ckc",
+            "faults": [],
+            "foreign_database_clients": 0,
+            "running_non_database_containers": 0,
+        },
+    )
     return plan, result, new_stage, previous_state, old_marker_bytes, rows
 
 
@@ -2100,6 +2445,250 @@ def test_resume_rebinds_exact_failed_pre_schema_activation_without_losing_snapsh
         json.loads((operator.ROOT / ("prepared-" + "a" * 64) / "runtime-state.json").read_text())
         == prior_state
     )
+
+
+def test_post_schema_resume_rebinds_only_from_existing_077_fence(operator, monkeypatch, tmp_path):
+    plan, result, stage, prior_state, old_marker, _rows = make_resume_fixture(
+        operator, tmp_path, monkeypatch, post_schema=True
+    )
+
+    state_path = operator.prepare_activation_resume(plan, result, stage)
+
+    assert state_path == stage / "runtime-state.json"
+    assert json.loads(state_path.read_text()) == prior_state
+    assert (stage / "superseded-activation-pending.json").read_bytes() == old_marker
+    rebound = json.loads(operator.PENDING_MARKER.read_text())
+    assert rebound["candidate_sha"] == plan["approved_candidate_sha"]
+    assert rebound["target_schema"] == "077_facebook_publication_history"
+    assert rebound["resumed_from"]["candidate_sha"] == "b" * 40
+
+
+def test_post_schema_resume_rebinds_recreated_stopped_writer_with_fence_evidence(
+    operator, monkeypatch, tmp_path
+):
+    plan, result, stage, prior_state, old_marker, _rows = make_resume_fixture(
+        operator,
+        tmp_path,
+        monkeypatch,
+        "container_drift",
+        post_schema=True,
+    )
+
+    state_path = operator.prepare_activation_resume(plan, result, stage)
+
+    assert json.loads(state_path.read_text()) == prior_state
+    assert (stage / "superseded-activation-pending.json").read_bytes() == old_marker
+    review = json.loads((stage / "post-schema-container-recreation-review.json").read_text())
+    assert review["action"] == "post_schema_fenced_writer_container_recreation_review"
+    assert review["recreated_writer_services"] == ["app"]
+    assert review["database_container_id"] == "db-id"
+    assert review["database_schema"] == "077_facebook_publication_history"
+    assert review["maintenance_503_verified"] is True
+    assert review["writer_fence_verified"]["foreign_database_clients"] == 0
+    assert review["service_inventory"]["app"]["container_id"] == "replacement-app-id"
+    assert (
+        json.loads(operator.PENDING_MARKER.read_text())["candidate_sha"]
+        == plan["approved_candidate_sha"]
+    )
+
+
+def test_post_schema_resume_retry_keeps_original_review_binding(operator, monkeypatch, tmp_path):
+    plan, result, stage, _, _, rows = make_resume_fixture(
+        operator, tmp_path, monkeypatch, "container_drift", post_schema=True
+    )
+    operator.prepare_activation_resume(plan, result, stage)
+    review_path = stage / "post-schema-container-recreation-review.json"
+    reviewed = review_path.read_bytes()
+    marker = operator.PENDING_MARKER.read_bytes()
+
+    assert operator.prepare_activation_resume(plan, result, stage) == stage / "runtime-state.json"
+    assert review_path.read_bytes() == reviewed
+    assert operator.PENDING_MARKER.read_bytes() == marker
+
+    app = next(row for row in rows if row["Id"] == "replacement-app-id")
+    app["Id"] = "different-app-id"
+    with pytest.raises(ValueError, match="container recreation review changed"):
+        operator.prepare_activation_resume(plan, result, stage)
+
+
+def test_post_schema_resume_retry_rejects_changed_origin(operator, monkeypatch, tmp_path):
+    plan, result, stage, _, _, _ = make_resume_fixture(
+        operator, tmp_path, monkeypatch, "container_drift", post_schema=True
+    )
+    operator.prepare_activation_resume(plan, result, stage)
+    archive = stage / "superseded-activation-pending.json"
+    changed = json.loads(archive.read_text())
+    changed["plan_sha256"] = "f" * 64
+    archive.write_text(json.dumps(changed))
+
+    with pytest.raises(ValueError, match="superseded activation marker does not match"):
+        operator.prepare_activation_resume(plan, result, stage)
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        "container_drift_running",
+        "container_drift_restart",
+        "container_drift_nonwriter",
+        "container_drift_service_set",
+    ],
+)
+def test_post_schema_resume_rejects_unsafe_container_inventory_drift(
+    operator, monkeypatch, tmp_path, failure
+):
+    plan, result, stage, _prior_state, old_marker, _rows = make_resume_fixture(
+        operator, tmp_path, monkeypatch, failure, post_schema=True
+    )
+
+    with pytest.raises(ValueError):
+        operator.prepare_activation_resume(plan, result, stage)
+
+    assert operator.PENDING_MARKER.read_bytes() == old_marker
+    assert not (stage / "runtime-state.json").exists()
+    assert not (stage / "superseded-activation-pending.json").exists()
+    assert not (stage / "post-schema-container-recreation-review.json").exists()
+
+
+@pytest.mark.parametrize("failure", ["schema", "listener", "running_writer"])
+def test_post_schema_resume_rejects_wrong_schema_or_lost_maintenance_fence(
+    operator, monkeypatch, tmp_path, failure
+):
+    plan, result, stage, _prior_state, old_marker, _rows = make_resume_fixture(
+        operator, tmp_path, monkeypatch, failure, post_schema=True
+    )
+
+    with pytest.raises(ValueError):
+        operator.prepare_activation_resume(plan, result, stage)
+
+    assert operator.PENDING_MARKER.read_bytes() == old_marker
+    assert not (stage / "runtime-state.json").exists()
+    assert not (stage / "superseded-activation-pending.json").exists()
+
+
+@pytest.mark.parametrize("failure", ["running_app", "public_listener"])
+def test_post_schema_fence_rechecks_maintenance_before_mutating(
+    operator, monkeypatch, tmp_path, failure
+):
+    operator.ROOT = tmp_path
+    operator.PENDING_MARKER = tmp_path / "activation-pending.json"
+    rows = [
+        {
+            "Id": "db-id",
+            "Config": {"Labels": {"com.docker.compose.service": "db"}},
+            "State": {"Running": True},
+            "HostConfig": {"PortBindings": {}},
+            "NetworkSettings": {"Networks": {}},
+            "Mounts": [],
+        },
+        {
+            "Id": "app-id",
+            "Config": {"Labels": {"com.docker.compose.service": "app"}},
+            "State": {"Running": failure == "running_app"},
+            "HostConfig": {"PortBindings": {}},
+            "NetworkSettings": {"Networks": {}},
+            "Mounts": [],
+        },
+    ]
+    listener = "*" if failure == "public_listener" else "localhost"
+    calls = []
+    monkeypatch.setattr(operator, "inventory", lambda: rows)
+    monkeypatch.setattr(operator, "listener_configuration", lambda _db: {})
+    monkeypatch.setattr(
+        operator,
+        "sql",
+        lambda _db, statement: (
+            "077_facebook_publication_history"
+            if statement.startswith("SELECT version_num")
+            else listener
+        ),
+    )
+    monkeypatch.setattr(operator, "runtime_state", lambda: {})
+    monkeypatch.setattr(operator, "run", lambda *args: calls.append(args) or "")
+    monkeypatch.setattr(
+        operator,
+        "verify_503",
+        lambda: calls.append(("verify_503",)),
+    )
+    monkeypatch.setattr(
+        operator,
+        "collect_fence",
+        lambda: calls.append(("collect_fence",)) or {"status": "fenced"},
+    )
+    plan = {
+        "version": 5,
+        "resume_post_schema": True,
+        "pre_schema": "076_coordinated_pwa_updates",
+        "target_schema": "077_facebook_publication_history",
+        "approved_candidate_sha": "a" * 40,
+        "pre_change_sha": "b" * 40,
+    }
+
+    with pytest.raises(ValueError, match="post-schema fence requires"):
+        operator.fence(plan, tmp_path, {"plan_sha256": "c" * 64}, resume=True)
+
+    assert calls == []
+    assert not operator.PENDING_MARKER.exists()
+
+
+def test_post_schema_activation_records_target_without_running_main_migration(
+    operator, monkeypatch, tmp_path
+):
+    stage = tmp_path / "prepared"
+    stage.mkdir(mode=0o700)
+    plan = {
+        "version": 5,
+        "resume_post_schema": True,
+        "approved_candidate_sha": "a" * 40,
+        "target_schema": "077_facebook_publication_history",
+        "recovery_point": {"id": "RP-20261211-120000"},
+    }
+    result = {"plan_sha256": "b" * 64}
+    monkeypatch.setattr(operator, "protected", lambda path, **kwargs: path)
+    monkeypatch.setattr(
+        operator,
+        "sql",
+        lambda _db, statement: (
+            "077_facebook_publication_history"
+            if statement.startswith("SELECT version_num")
+            else pytest.fail("unexpected post-schema SQL")
+        ),
+    )
+    monkeypatch.setattr(
+        operator,
+        "isolated_migration",
+        lambda *args, **kwargs: pytest.fail("main migration must not be rerun"),
+    )
+
+    record = operator.verify_post_schema_resume(plan, result, "db-id", stage)
+    repeated = operator.verify_post_schema_resume(plan, result, "db-id", stage)
+
+    assert repeated == record
+    assert record["action"] == "verify_existing_target_schema_without_rerunning_main_migration"
+    assert json.loads((stage / "post-schema-resume.json").read_text()) == record
+
+
+def test_post_schema_activation_stops_if_database_is_not_at_077(operator, monkeypatch, tmp_path):
+    stage = tmp_path / "prepared"
+    stage.mkdir(mode=0o700)
+    plan = {
+        "version": 5,
+        "resume_post_schema": True,
+        "approved_candidate_sha": "a" * 40,
+        "target_schema": "077_facebook_publication_history",
+        "recovery_point": {"id": "RP-20261211-120000"},
+    }
+    monkeypatch.setattr(operator, "protected", lambda path, **kwargs: path)
+    monkeypatch.setattr(
+        operator,
+        "sql",
+        lambda *_args: "076_coordinated_pwa_updates",
+    )
+
+    with pytest.raises(ValueError, match="committed target schema"):
+        operator.verify_post_schema_resume(plan, {"plan_sha256": "b" * 64}, "db-id", stage)
+
+    assert not (stage / "post-schema-resume.json").exists()
 
 
 def test_resume_re_fences_exact_restored_pre_schema_release_under_operator_locks(
@@ -2443,6 +3032,33 @@ def test_shared_lock_is_held_during_validation_and_failed_maintenance(
     with pytest.raises(RuntimeError, match="test ends hold"):
         operator.main()
     assert observations == ["validation", "fence", "failed-maintenance"]
+
+
+def test_077_host_inventory_failure_stops_before_activation_mutations(
+    operator, monkeypatch, tmp_path
+):
+    operator.ROOT = tmp_path
+    operator.LOCK = tmp_path / "shared-deploy.lock"
+    operator.PENDING_MARKER = tmp_path / "activation-pending.json"
+    monkeypatch.setattr(operator.os, "geteuid", lambda: 0)
+    monkeypatch.setattr(operator, "protected", lambda path, **kwargs: path)
+    monkeypatch.setattr(operator.sys, "argv", [str(SCRIPT), "activate"])
+    monkeypatch.setattr(operator, "evidence", lambda **kwargs: ({"version": 5}, {}))
+    monkeypatch.setattr(operator, "activation_gate", lambda *args: (tmp_path, {}))
+    monkeypatch.setattr(operator, "preflight_listener", lambda: None)
+
+    def unreviewed_host_unit():
+        raise ValueError("unreviewed or active AlphaTrade host unit")
+
+    monkeypatch.setattr(operator, "observe_host_jobs", unreviewed_host_unit)
+    for name in ("fence", "refence", "hold_maintenance"):
+        monkeypatch.setattr(operator, name, lambda *args, **kwargs: pytest.fail("fence touched"))
+
+    with pytest.raises(ValueError, match="unreviewed or active AlphaTrade host unit"):
+        operator.main()
+    assert not operator.PENDING_MARKER.exists()
+    with operator.LOCK.open("a") as contender:
+        operator.fcntl.flock(contender, operator.fcntl.LOCK_EX | operator.fcntl.LOCK_NB)
 
 
 @pytest.fixture

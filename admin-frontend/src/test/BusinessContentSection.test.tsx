@@ -1,3 +1,4 @@
+import { MemoryRouter } from "react-router-dom";
 import { StrictMode, type ReactNode } from "react";
 import { transferableAbortController } from "node:util";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -148,7 +149,9 @@ async function renderEditor() {
   const onDirtyChange = vi.fn();
   const view = render(
     <Providers>
-      <BusinessContentSection onDirtyChange={onDirtyChange} />
+      <MemoryRouter initialEntries={["/?section=business-content&marketingTab=website-content"]}>
+        <BusinessContentSection onDirtyChange={onDirtyChange} />
+      </MemoryRouter>
     </Providers>,
   );
   await screen.findByLabelText("Delivery headline");
@@ -265,7 +268,9 @@ describe("business content draft and saved snapshot", () => {
     });
     view.rerender(
       <Providers>
-        <BusinessContentSection onDirtyChange={view.onDirtyChange} />
+        <MemoryRouter initialEntries={["/?section=business-content&marketingTab=website-content"]}>
+          <BusinessContentSection onDirtyChange={view.onDirtyChange} />
+        </MemoryRouter>
       </Providers>,
     );
     expect((screen.getByLabelText("Delivery headline") as HTMLInputElement).value).toBe(
@@ -345,7 +350,9 @@ it("retries an unavailable current banner without showing an empty banner", asyn
 });
 
 describe("Dashboard campaign navigation", () => {
-  async function renderDashboard(url = "/?section=business-content&keep=1") {
+  async function renderDashboard(
+    url = "/?section=business-content&marketingTab=website-content&keep=1",
+  ) {
     window.history.replaceState(null, "", url);
     render(
       <Providers>
@@ -370,7 +377,9 @@ describe("Dashboard campaign navigation", () => {
   }
 
   function expectDraft() {
-    expect(window.location.search).toBe("?section=business-content&keep=1");
+    expect(window.location.search).toBe(
+      "?section=business-content&marketingTab=website-content&keep=1",
+    );
     expect((screen.getByLabelText("Delivery headline") as HTMLInputElement).value).toBe(
       "Updated delivery headline",
     );
@@ -446,9 +455,12 @@ describe("Dashboard campaign navigation", () => {
       await renderDashboard(direction === "back" ? "/?keep=1" : undefined);
       await notify();
       await screen.findByText("Orders destination");
-      const target = direction === "back" ? "?keep=1" : window.location.search;
+      let target = window.location.search;
       if (direction === "back") {
         fireEvent.click(screen.getByRole("button", { name: "Marketing Hub" }));
+        const website = await screen.findByRole("link", { name: "Business content" });
+        target = window.location.search;
+        fireEvent.click(website);
       } else {
         window.history.back();
       }
@@ -468,7 +480,8 @@ describe("Dashboard campaign navigation", () => {
         within(await discardDialog()).getByRole("button", { name: "Discard changes" }),
       );
       await waitFor(() => expect(window.location.search).toBe(target));
-      await screen.findByText(direction === "back" ? "Overview destination" : "Orders destination");
+      if (direction === "back") await screen.findByRole("heading", { name: "Marketing Hub" });
+      else await screen.findByText("Orders destination");
       await waitFor(() => expect(unloadIsBlocked()).toBe(false));
       // No synthetic duplicate entries: the opposite traversal returns to the clean editor.
       window.history[direction === "back" ? "forward" : "back"]();

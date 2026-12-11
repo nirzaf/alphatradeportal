@@ -6,13 +6,22 @@ import { RequestError } from "@alphatrade/shared/api";
 import { notificationDestinationHref } from "@alphatrade/shared/api/notification-destinations";
 import type { CampaignAudience } from "@/api/businessContent";
 import { getPromoBroadcastJob, type CampaignJobResponse } from "@/api/businessContent";
+import type { MarketingTab } from "./adminDashboardQuery";
 import FacebookPagePublishing from "./FacebookPagePublishing";
 import PromotionOutcomesPanel from "./PromotionOutcomesPanel";
+import {
+  buildMarketingCaptionTemplate,
+  MARKETING_CAPTION_TEMPLATE_IDS,
+  marketingCaptionTemplateNameKey,
+  type MarketingCaptionTemplateId,
+} from "./marketingCaptionTemplates";
 import { colomboInputToUtc } from "./scheduledOfferForm";
 import {
   broadcastPromotion,
   cancelPromotionSchedule,
   createPromotionRevision,
+  getPromotionRevision,
+  getPromotionProduct,
   listPromotionProducts,
   listPromotions,
   previewPromotionAudience,
@@ -24,6 +33,7 @@ import {
   type PromotionList,
   type PromotionProductOption,
   type PromotionRevision,
+  type PromotionRevisionDraft,
 } from "@/api/promotions";
 
 type AudiencePreview = {
@@ -166,7 +176,9 @@ function clearPromotionOperation(actorId: number, scope: string): void {
 function hasDefinitiveClientResponse(cause: unknown): boolean {
   if (!cause || typeof cause !== "object" || !("status" in cause)) return false;
   const status = (cause as { status?: unknown }).status;
-  return typeof status === "number" && status >= 400 && status < 500 && status !== 408;
+  return (
+    typeof status === "number" && status >= 400 && status < 500 && status !== 408 && status !== 429
+  );
 }
 
 const promotionRejections: Partial<Record<string, TranslationKey>> = {
@@ -193,22 +205,66 @@ function promotionErrorKey(cause: unknown, fallback: TranslationKey): Translatio
   return hasDefinitiveClientResponse(cause) ? "promotionActionRejected" : fallback;
 }
 
-export default function PromotionWorkflowSection() {
+type WorkflowProps = {
+  onDirtyChange?: (dirty: boolean) => void;
+  requestedRevisionId?: string;
+  requestedProductId?: number;
+  onReturnToHistory?: () => void;
+  tab?: MarketingTab;
+  publishingLanguage?: "en" | "ta" | "si";
+  onPublishingLanguageChange?: (value: "en" | "ta" | "si") => void;
+  websiteDirty?: boolean;
+  onRevisionSaved?: (revision: PromotionRevision) => void;
+};
+
+export default function PromotionWorkflowSection(props: WorkflowProps) {
   const { user } = useAuth();
   const actorId = user?.id ?? 0;
   const isAdmin = user?.role === "admin" || user?.role === "super_admin";
-  return <PromotionWorkflow key={actorId} actorId={actorId} isAdmin={isAdmin} />;
+  return <PromotionWorkflow key={actorId} actorId={actorId} isAdmin={isAdmin} {...props} />;
 }
 
-function PromotionWorkflow({ actorId, isAdmin }: { actorId: number; isAdmin: boolean }) {
+function PromotionWorkflow({
+  actorId,
+  isAdmin,
+  onDirtyChange,
+  requestedRevisionId,
+  requestedProductId,
+  onReturnToHistory,
+  tab,
+  publishingLanguage,
+  onPublishingLanguageChange,
+  websiteDirty,
+  onRevisionSaved,
+}: WorkflowProps & { actorId: number; isAdmin: boolean }) {
   const { t } = useLanguage();
-  const [products, setProducts] = useState<PromotionProductOption[]>([]);
+  const quick = tab === "quick-publish";
+  const editorVisible = !tab || quick || tab === "promotions" || tab === "templates";
+  const shouldLoadPromotions = editorVisible || tab === "performance" || tab === "calendar";
+  const [exactProduct, setExactProduct] = useState<{
+    id: number;
+    option: PromotionProductOption | null;
+  }>();
+  const [pendingDraftSave, setPendingDraftSave] = useState<{
+    scope: string;
+    operationId: string;
+    draftId?: string;
+    expectedVersion?: number;
+    body: PromotionRevisionDraft;
+  } | null>(null);
+  const saveInFlight = useRef(false);
+  const editVersion = useRef<number | null>(null);
+  const [listProducts, setProducts] = useState<PromotionProductOption[]>([]);
   const [data, setData] = useState<PromotionList | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [readError, setReadError] = useState(false);
   const [confirmedRevision, setConfirmedRevision] = useState<PromotionRevision | null>(null);
+  const [requestedRevisionState, setRequestedRevisionState] = useState<{
+    revisionId: string;
+    status: "loading" | "resolved" | "unavailable";
+  } | null>(null);
   const [invalidField, setInvalidField] = useState<string | null>(null);
   const errorId = useId();
   const [notice, setNotice] = useState("");
@@ -221,7 +277,13 @@ function PromotionWorkflow({ actorId, isAdmin }: { actorId: number; isAdmin: boo
   const [captionEn, setCaptionEn] = useState("");
   const [captionTa, setCaptionTa] = useState("");
   const [captionSi, setCaptionSi] = useState("");
-  const [handoffLanguage, setHandoffLanguage] = useState<"en" | "ta" | "si">("en");
+  const [captionTemplateId, setCaptionTemplateId] = useState<MarketingCaptionTemplateId | "">("");
+  const [pendingTemplateId, setPendingTemplateId] = useState<MarketingCaptionTemplateId | null>(
+    null,
+  );
+  const [localLanguage, setLocalLanguage] = useState<"en" | "ta" | "si">("en");
+  const handoffLanguage = publishingLanguage ?? localLanguage;
+  const setHandoffLanguage = onPublishingLanguageChange ?? setLocalLanguage;
   const [reason, setReason] = useState("");
   const [startsAt, setStartsAt] = useState(() => colomboInput(new Date(Date.now() + 5 * 60_000)));
   const [endsAt, setEndsAt] = useState(() => colomboInput(new Date(Date.now() + 24 * 60 * 60_000)));
@@ -233,18 +295,41 @@ function PromotionWorkflow({ actorId, isAdmin }: { actorId: number; isAdmin: boo
   const hydratedRevisionId = useRef<string | null>(null);
   const lastRead = useRef(0);
 
+  const exactOption = exactProduct?.id === requestedProductId ? exactProduct?.option : undefined;
+  const exactProductRequired = quick && Boolean(requestedProductId) && !requestedRevisionId;
+  const products = exactOption
+    ? [exactOption, ...listProducts.filter((item) => item.id !== exactOption.id)]
+    : listProducts;
+  const editorProducts = exactProductRequired && !exactOption ? [] : products;
   const loadedRevisions = data?.revisions ?? [];
-  const revisions =
-    confirmedRevision &&
-    !loadedRevisions.some((row) => row.revisionId === confirmedRevision.revisionId)
-      ? [confirmedRevision, ...loadedRevisions]
-      : loadedRevisions;
+  const revisions = confirmedRevision
+    ? [
+        confirmedRevision,
+        ...loadedRevisions.filter((row) => row.revisionId !== confirmedRevision.revisionId),
+      ]
+    : loadedRevisions;
   const selected = revisions.find((revision) => revision.revisionId === selectedRevisionId) ?? null;
+  const requestedRevisionPending = Boolean(
+    requestedRevisionId &&
+    (requestedRevisionState?.revisionId !== requestedRevisionId ||
+      requestedRevisionState.status === "loading"),
+  );
+  const requestedRevisionUnavailable = Boolean(
+    requestedRevisionId &&
+    requestedRevisionState?.revisionId === requestedRevisionId &&
+    requestedRevisionState.status === "unavailable",
+  );
   const selectedProduct = products.find((product) => String(product.id) === productId) ?? null;
-  const canPublish = selected?.status === "approved";
-  const canReview = selected?.createdBy !== String(actorId);
+  const openedFromHistory = Boolean(
+    (!tab || tab === "promotions") &&
+    requestedRevisionId &&
+    selectedRevisionId === requestedRevisionId,
+  );
+  const canPublish = !openedFromHistory && selected?.status === "approved";
+  const canReview = !openedFromHistory && selected?.createdBy !== String(actorId);
   const canEditSelected =
-    !selected || (selected.status === "draft" && selected.createdBy === String(actorId));
+    !selected ||
+    (!openedFromHistory && selected.status === "draft" && selected.createdBy === String(actorId));
   const revisionFormHydrated = !selected || hydratedRevisionId.current === selected.revisionId;
   const { audience: normalizedAudience, invalid: invalidAudienceField } =
     normalizeAudience(audience);
@@ -261,6 +346,35 @@ function PromotionWorkflow({ actorId, isAdmin }: { actorId: number; isAdmin: boo
       audienceChanged ||
       invalidAudienceField),
   );
+  const blankDraftChanged = Boolean(
+    !selected &&
+    (productId !== String((exactOption ?? listProducts[0])?.id ?? "") ||
+      campaignType !== "promotional_offers" ||
+      audienceFields.some(([key]) => audience[key] !== emptyAudienceInputs[key]) ||
+      captionEn.trim() ||
+      captionTa.trim() ||
+      captionSi.trim() ||
+      reason.trim() ||
+      invalidAudienceField),
+  );
+  const hasUnresolvedBroadcast = Boolean(
+    broadcastIntent &&
+    broadcastIntent.promotionRevisionId === selectedRevisionId &&
+    (!broadcastJob || broadcastJob.status === "queued" || broadcastJob.status === "processing"),
+  );
+  const workflowDirty = Boolean(
+    saving ||
+    pendingDraftSave ||
+    (selected && revisionFormHydrated && (revisionHasUnsavedChanges || reason.trim())) ||
+    blankDraftChanged ||
+    hasUnresolvedBroadcast,
+  );
+
+  useEffect(() => {
+    onDirtyChange?.(workflowDirty);
+  }, [onDirtyChange, workflowDirty]);
+
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
   const previewMatches = Boolean(
     selected &&
     preview &&
@@ -270,6 +384,7 @@ function PromotionWorkflow({ actorId, isAdmin }: { actorId: number; isAdmin: boo
   );
   const canPublishFacebookDraft =
     isAdmin &&
+    !openedFromHistory &&
     selected?.status === "draft" &&
     selected.createdBy === String(actorId) &&
     !revisionHasUnsavedChanges &&
@@ -302,37 +417,92 @@ function PromotionWorkflow({ actorId, isAdmin }: { actorId: number; isAdmin: boo
     };
   }, [jobId, jobStatus]);
 
-  const refresh = useCallback(async (signal?: AbortSignal) => {
-    const request = ++lastRead.current;
-    setLoading(true);
-    setReadError(false);
-    try {
-      const [productOptions, promotions] = await Promise.all([
-        listPromotionProducts(signal),
-        listPromotions(signal),
-      ]);
-      if (signal?.aborted || request !== lastRead.current) return;
-      setProducts(productOptions);
-      setData(promotions);
-      setConfirmedRevision(null);
-      setProductId((current) => current || String(productOptions[0]?.id ?? ""));
-      setSelectedRevisionId((current) =>
-        promotions.revisions.some((revision) => revision.revisionId === current)
-          ? current
-          : (promotions.revisions[0]?.revisionId ?? ""),
-      );
-    } catch {
-      if (!signal?.aborted && request === lastRead.current) setReadError(true);
-    } finally {
-      if (!signal?.aborted && request === lastRead.current) setLoading(false);
-    }
-  }, []);
+  const refresh = useCallback(
+    async (signal?: AbortSignal) => {
+      const request = ++lastRead.current;
+      setLoading(true);
+      setReadError(false);
+      try {
+        const [productOptions, promotions] = await Promise.all([
+          listPromotionProducts(signal),
+          listPromotions(signal),
+        ]);
+        if (signal?.aborted || request !== lastRead.current) return;
+        setProducts(productOptions);
+        setData(promotions);
+        setProductId((current) => current || String(productOptions[0]?.id ?? ""));
+        setSelectedRevisionId(
+          (current) => current || (quick ? "" : (promotions.revisions[0]?.revisionId ?? "")),
+        );
+      } catch {
+        if (!signal?.aborted && request === lastRead.current) setReadError(true);
+      } finally {
+        if (!signal?.aborted && request === lastRead.current) setLoading(false);
+      }
+    },
+    [quick],
+  );
 
   useEffect(() => {
+    if (!shouldLoadPromotions) return;
     const controller = new AbortController();
     void refresh(controller.signal);
     return () => controller.abort();
-  }, [actorId, refresh]);
+  }, [actorId, refresh, shouldLoadPromotions]);
+
+  useEffect(() => {
+    if (!quick || !requestedProductId || requestedRevisionId) return;
+    const controller = new AbortController();
+    setSelectedRevisionId("");
+    // ui-feedback-ignore: a cancelled read has no visible result for the new product.
+    void getPromotionProduct(requestedProductId, controller.signal)
+      .then((option) => {
+        if (controller.signal.aborted) return;
+        setExactProduct({ id: requestedProductId, option });
+        setProductId(String(option.id));
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setExactProduct({ id: requestedProductId, option: null });
+      });
+    return () => controller.abort();
+  }, [quick, requestedProductId, requestedRevisionId]);
+
+  useEffect(() => {
+    if (!requestedRevisionId) {
+      setRequestedRevisionState(null);
+      return;
+    }
+    if (!shouldLoadPromotions || loading) return;
+    if (confirmedRevision?.revisionId === requestedRevisionId) {
+      setRequestedRevisionState({ revisionId: requestedRevisionId, status: "resolved" });
+      return;
+    }
+    if (data?.revisions.some((revision) => revision.revisionId === requestedRevisionId)) {
+      setConfirmedRevision(null);
+      setSelectedRevisionId(requestedRevisionId);
+      setRequestedRevisionState({ revisionId: requestedRevisionId, status: "resolved" });
+      return;
+    }
+
+    const controller = new AbortController();
+    setSelectedRevisionId(requestedRevisionId);
+    setRequestedRevisionState({ revisionId: requestedRevisionId, status: "loading" });
+    // ui-feedback-ignore: Aborted reads belong to an obsolete revision navigation and must not update UI.
+    void getPromotionRevision(requestedRevisionId, controller.signal)
+      .then((revision) => {
+        if (controller.signal.aborted) return;
+        setConfirmedRevision(revision);
+        setSelectedRevisionId(revision.revisionId);
+        setRequestedRevisionState({ revisionId: requestedRevisionId, status: "resolved" });
+      })
+      .catch(() => {
+        if (controller.signal.aborted) return;
+        setConfirmedRevision(null);
+        setSelectedRevisionId("");
+        setRequestedRevisionState({ revisionId: requestedRevisionId, status: "unavailable" });
+      });
+    return () => controller.abort();
+  }, [confirmedRevision?.revisionId, data, loading, requestedRevisionId, shouldLoadPromotions]);
 
   useEffect(() => {
     setBroadcastIntent(actorId > 0 ? readIntent(actorId) : null);
@@ -345,26 +515,44 @@ function PromotionWorkflow({ actorId, isAdmin }: { actorId: number; isAdmin: boo
       hydratedRevisionId.current = null;
       return;
     }
-    if (hydratedRevisionId.current === selected.revisionId) return;
+    if (hydratedRevisionId.current === selected.revisionId) {
+      if (openedFromHistory) {
+        setProductId(String(selected.productId));
+        setCampaignType(selected.campaignType);
+        setAudience(audienceInputs(selected.audience));
+        setCaptionEn(selected.captionEn);
+        setCaptionTa(selected.captionTa);
+        setCaptionSi(selected.captionSi);
+        setCaptionTemplateId("");
+        setReason("");
+        setPreview(null);
+      }
+      return;
+    }
     hydratedRevisionId.current = selected.revisionId;
+    editVersion.current = selected.version;
     setProductId(String(selected.productId));
     setCampaignType(selected.campaignType);
     setAudience(audienceInputs(selected.audience));
     setCaptionEn(selected.captionEn);
     setCaptionTa(selected.captionTa);
     setCaptionSi(selected.captionSi);
+    setCaptionTemplateId("");
     setReason("");
     setPreview(null);
-  }, [selected]);
+  }, [openedFromHistory, selected]);
 
   function selectRevision(revision: PromotionRevision) {
     setSelectedRevisionId(revision.revisionId);
+    hydratedRevisionId.current = revision.revisionId;
+    editVersion.current = revision.version;
     setProductId(String(revision.productId));
     setCampaignType(revision.campaignType);
     setAudience(audienceInputs(revision.audience));
     setCaptionEn(revision.captionEn);
     setCaptionTa(revision.captionTa);
     setCaptionSi(revision.captionSi);
+    setCaptionTemplateId("");
     setReason("");
     setPreview(null);
     setNotice("");
@@ -379,11 +567,39 @@ function PromotionWorkflow({ actorId, isAdmin }: { actorId: number; isAdmin: boo
     setCaptionEn("");
     setCaptionTa("");
     setCaptionSi("");
+    setCaptionTemplateId("");
     setReason("");
     setPreview(null);
     setNotice("");
     setInvalidField(null);
     setError("");
+  }
+
+  function applyCaptionTemplate(templateId: MarketingCaptionTemplateId) {
+    const result = buildMarketingCaptionTemplate(
+      templateId,
+      selectedProduct?.name ?? selected?.productName,
+    );
+    if (!result.valid) {
+      setError(t("marketingTemplateTooLong"));
+      return;
+    }
+    setCaptionEn(result.captions.en);
+    setCaptionTa(result.captions.ta);
+    setCaptionSi(result.captions.si);
+    setCaptionTemplateId(templateId);
+    setPendingTemplateId(null);
+    setPreview(null);
+    setError("");
+    setNotice("");
+  }
+
+  function requestCaptionTemplate(templateId: MarketingCaptionTemplateId) {
+    if (captionEn.trim() || captionTa.trim() || captionSi.trim()) {
+      setPendingTemplateId(templateId);
+      return;
+    }
+    applyCaptionTemplate(templateId);
   }
 
   function invalid(field: string, key: TranslationKey) {
@@ -410,7 +626,14 @@ function PromotionWorkflow({ actorId, isAdmin }: { actorId: number; isAdmin: boo
   }
 
   async function saveDraft() {
-    if (!productId || saving || !canEditSelected) return;
+    if (
+      !productId ||
+      saveInFlight.current ||
+      saving ||
+      (!pendingDraftSave &&
+        (!canEditSelected || !editorProducts.some((item) => String(item.id) === productId)))
+    )
+      return;
     if (invalidAudienceField)
       return invalid(
         invalidAudienceField,
@@ -432,10 +655,13 @@ function PromotionWorkflow({ actorId, isAdmin }: { actorId: number; isAdmin: boo
     setInvalidField(null);
     setError("");
     setNotice("");
-    const operationScope = selected?.draftId ? `update:${selected.draftId}` : "create:first-draft";
-    const operationId = getPromotionOperationId(actorId, operationScope);
-    try {
-      const body = {
+    const scope = selected?.draftId ? `update:${selected.draftId}` : "create:first-draft";
+    const intent = pendingDraftSave ?? {
+      scope,
+      operationId: getPromotionOperationId(actorId, scope),
+      draftId: selected?.draftId,
+      expectedVersion: editVersion.current ?? selected?.version,
+      body: {
         productId: Number(productId),
         campaignType,
         captionEn,
@@ -443,29 +669,37 @@ function PromotionWorkflow({ actorId, isAdmin }: { actorId: number; isAdmin: boo
         captionSi,
         reason: reason.trim(),
         audience: normalizedAudience,
-      };
-      const revision = selected?.draftId
-        ? await updatePromotionRevision(
-            selected.draftId,
-            {
-              ...body,
-              expectedVersion: selected.version,
-            },
-            operationId,
-          )
-        : await createPromotionRevision(body, operationId);
-      await refresh();
-      clearPromotionOperation(actorId, operationScope);
+      },
+    };
+    saveInFlight.current = true;
+    setPendingDraftSave(intent);
+    try {
+      const revision =
+        intent.draftId && intent.expectedVersion !== undefined
+          ? await updatePromotionRevision(
+              intent.draftId,
+              {
+                ...intent.body,
+                expectedVersion: intent.expectedVersion,
+              },
+              intent.operationId,
+            )
+          : await createPromotionRevision(intent.body, intent.operationId);
+      clearPromotionOperation(actorId, intent.scope);
+      setPendingDraftSave(null);
       setConfirmedRevision(revision);
       selectRevision(revision);
       setNotice(t("promotionSaved"));
+      onRevisionSaved?.(revision);
+      if (!quick) await refresh();
     } catch (cause) {
       if (hasDefinitiveClientResponse(cause)) {
-        await refresh();
-        clearPromotionOperation(actorId, operationScope);
+        clearPromotionOperation(actorId, intent.scope);
+        setPendingDraftSave(null);
       }
       setError(t(promotionErrorKey(cause, "promotionActionUnconfirmed")));
     } finally {
+      saveInFlight.current = false;
       setSaving(false);
     }
   }
@@ -483,6 +717,7 @@ function PromotionWorkflow({ actorId, isAdmin }: { actorId: number; isAdmin: boo
     const operationId = getPromotionOperationId(actorId, scope);
     try {
       await action(operationId);
+      setConfirmedRevision(null);
       await refresh();
       clearPromotionOperation(actorId, scope);
       setNotice(successText);
@@ -695,6 +930,24 @@ function PromotionWorkflow({ actorId, isAdmin }: { actorId: number; isAdmin: boo
     return `https://wa.me/?${parameters.toString()}`;
   }, [copyLink, handoffLanguage, selected]);
 
+  const reasonField = (
+    <label className="block text-sm font-semibold text-ink">
+      {t("promotionReason")}
+      <textarea
+        value={reason}
+        onChange={(event) => {
+          setReason(event.target.value);
+          clearInvalid("reason");
+        }}
+        {...invalidProps("reason")}
+        minLength={10}
+        maxLength={500}
+        rows={2}
+        className="mt-1 w-full resize-y rounded-xl border border-slate-200 px-3 py-2.5 font-normal"
+      />
+    </label>
+  );
+
   return (
     <section
       className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
@@ -714,12 +967,12 @@ function PromotionWorkflow({ actorId, isAdmin }: { actorId: number; isAdmin: boo
         </div>
       </header>
 
-      {loading && (
+      {shouldLoadPromotions && loading && (
         <p role="status" className="text-sm text-slate-600">
           {t("loadingPortal")}
         </p>
       )}
-      {readError && (
+      {shouldLoadPromotions && readError && (
         <div className="flex flex-wrap items-center gap-2 rounded-xl bg-red-50 p-3 text-red-800">
           <p role="alert">{t("promotionReadFailed")}</p>
           <button
@@ -732,182 +985,280 @@ function PromotionWorkflow({ actorId, isAdmin }: { actorId: number; isAdmin: boo
           </button>
         </div>
       )}
-      {!loading && !readError && products.length === 0 && (
-        <>
-          <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
-            {t("promotionNoEligibleProducts")}
-          </p>
-          <FacebookPagePublishing language={handoffLanguage} />
-        </>
+      {requestedRevisionPending && !loading && (
+        <p role="status" className="rounded-xl bg-slate-50 p-3 text-sm text-slate-700">
+          {t("promotionRevisionLoading")}
+        </p>
       )}
-      {!loading && products.length > 0 && (
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(18rem,.85fr)]">
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h3 className="font-bold text-ink">{t("promotionDraft")}</h3>
-              <button
-                type="button"
-                onClick={startNewDraft}
-                className="min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm font-bold text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-              >
-                {t("promotionNewDraft")}
-              </button>
-            </div>
-            <label className="block text-sm font-semibold text-ink">
-              {t("promotionProduct")}
-              <select
-                value={productId}
-                onChange={(event) => {
-                  setProductId(event.target.value);
-                  setPreview(null);
-                }}
-                disabled={!canEditSelected}
-                className="mt-1 min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3"
-              >
-                {products.map((product) => (
-                  <option key={product.id} value={product.id}>
-                    {product.name} · #{product.id}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {selectedProduct && (
-              <img
-                src={selectedProduct.assetUrl}
-                alt=""
-                className="max-h-48 w-full rounded-xl border border-slate-200 bg-slate-50 object-contain"
-              />
-            )}
-            <label className="block text-sm font-semibold text-ink">
-              {t("campaignType")}
-              <select
-                value={campaignType}
-                onChange={(event) => {
-                  setCampaignType(event.target.value as PromotionRevision["campaignType"]);
-                  setPreview(null);
-                }}
-                disabled={!canEditSelected}
-                className="mt-1 min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3"
-              >
-                <option value="new_products">{t("campaignTypeNewProducts")}</option>
-                <option value="promotional_offers">{t("campaignTypePromoOffers")}</option>
-              </select>
-            </label>
-            <fieldset
-              disabled={!canEditSelected || saving}
-              className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4"
+      {requestedRevisionUnavailable && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-950">
+          <p role="status">{t("promotionRevisionUnavailable")}</p>
+          {onReturnToHistory && (
+            <button
+              type="button"
+              className="min-h-11 rounded-lg border border-amber-800/30 bg-white px-3 font-semibold"
+              onClick={onReturnToHistory}
             >
-              <legend className="px-1 text-sm font-bold text-ink">{t("campaignAudience")}</legend>
-              <p className="text-xs text-slate-600">{t("campaignAudienceHint")}</p>
-              <div className="grid gap-3 sm:grid-cols-2">
-                {audienceFields.map(([key, label]) => (
-                  <label key={key} className="block text-sm font-semibold text-ink">
-                    {t(label)}
-                    <input
-                      type={key.endsWith("Days") ? "number" : "text"}
-                      min={key.endsWith("Days") ? 1 : undefined}
-                      max={key.endsWith("Days") ? 3650 : undefined}
-                      step={key.endsWith("Days") ? 1 : undefined}
-                      value={audience[key]}
-                      {...invalidProps(key)}
-                      onChange={(event) => {
-                        setAudience((current) => ({ ...current, [key]: event.target.value }));
-                        setPreview(null);
-                        clearInvalid(key);
-                      }}
-                      className="mt-1 min-h-11 w-full rounded-lg border border-slate-200 bg-white px-3 font-normal"
-                    />
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-            {(
-              [
-                [captionEn, setCaptionEn, "promotionCaptionEnglish"],
-                [captionTa, setCaptionTa, "promotionCaptionTamil"],
-                [captionSi, setCaptionSi, "promotionCaptionSinhala"],
-              ] as const
-            ).map(([value, setValue, label]) => (
-              <label key={label} className="block text-sm font-semibold text-ink">
-                {t(label)}
-                <textarea
-                  value={value}
-                  onChange={(event) => {
-                    setValue(event.target.value);
-                    clearInvalid(label);
-                  }}
-                  {...invalidProps(label)}
-                  disabled={!canEditSelected}
-                  rows={3}
-                  maxLength={500}
-                  className="mt-1 w-full resize-y rounded-xl border border-slate-200 px-3 py-2.5 font-normal"
-                />
-              </label>
-            ))}
-            <label className="block text-sm font-semibold text-ink">
-              {t("promotionReason")}
-              <textarea
-                value={reason}
-                onChange={(event) => {
-                  setReason(event.target.value);
-                  clearInvalid("reason");
-                }}
-                {...invalidProps("reason")}
-                minLength={10}
-                maxLength={500}
-                rows={2}
-                className="mt-1 w-full resize-y rounded-xl border border-slate-200 px-3 py-2.5 font-normal"
-              />
-            </label>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                disabled={saving || !canEditSelected || !productId}
-                onClick={() => void saveDraft()}
-                className="min-h-11 rounded-xl bg-brand-btn px-4 text-sm font-bold text-white disabled:opacity-50"
-              >
-                {saving ? t("submitting") : t("promotionSaveRevision")}
-              </button>
-              {selected?.status === "draft" && (
+              {t("promotionReturnToHistory")}
+            </button>
+          )}
+        </div>
+      )}
+      {openedFromHistory && selected && (
+        <p role="status" className="rounded-xl bg-slate-50 p-3 text-sm text-slate-700">
+          {t("promotionHistoricalRevisionReadOnly", { version: selected.version })}
+        </p>
+      )}
+      {!loading &&
+        !readError &&
+        !requestedRevisionPending &&
+        !requestedRevisionUnavailable &&
+        editorVisible &&
+        editorProducts.length === 0 && (
+          <>
+            <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+              {t(
+                exactProductRequired
+                  ? exactProduct?.id === requestedProductId
+                    ? "marketingProductUnavailable"
+                    : "loading"
+                  : "promotionNoEligibleProducts",
+              )}
+            </p>
+          </>
+        )}
+      {!loading &&
+        !requestedRevisionPending &&
+        !requestedRevisionUnavailable &&
+        (editorVisible || tab === "calendar") &&
+        editorProducts.length > 0 && (
+          <div className="grid gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(18rem,.85fr)]">
+            <div hidden={!editorVisible} className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h3 className="font-bold text-ink">{t("promotionDraft")}</h3>
                 <button
                   type="button"
-                  disabled={saving || !canEditSelected || revisionHasUnsavedChanges}
-                  onClick={() =>
-                    void runAction(
-                      `submit:${selected.revisionId}`,
-                      (operationId) =>
-                        submitPromotionRevision(selected.revisionId, reason.trim(), operationId),
-                      t("promotionSubmitted"),
+                  onClick={() => {
+                    if (
+                      !workflowDirty ||
+                      (!pendingDraftSave &&
+                        !saving &&
+                        window.confirm(t("unsavedBusinessContentChanges")))
                     )
-                  }
-                  className="min-h-11 rounded-xl border border-slate-300 px-4 text-sm font-bold text-slate-700 disabled:opacity-50"
+                      startNewDraft();
+                  }}
+                  className="min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm font-bold text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                 >
-                  {t("promotionSubmitReview")}
+                  {t("promotionNewDraft")}
                 </button>
+              </div>
+              <label className="block text-sm font-semibold text-ink">
+                {t("promotionProduct")}
+                <select
+                  value={productId}
+                  onChange={(event) => {
+                    setProductId(event.target.value);
+                    setPreview(null);
+                  }}
+                  disabled={!canEditSelected || Boolean(pendingDraftSave)}
+                  className="mt-1 min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3"
+                >
+                  {products.map((product) => (
+                    <option key={product.id} value={product.id}>
+                      {product.name} · #{product.id}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {selectedProduct && (
+                <img
+                  src={selectedProduct.assetUrl}
+                  alt=""
+                  className="max-h-48 w-full rounded-xl border border-slate-200 bg-slate-50 object-contain"
+                />
               )}
-              {selected?.status === "submitted" && (
-                <>
+              <label className="block text-sm font-semibold text-ink">
+                {t("campaignType")}
+                <select
+                  value={campaignType}
+                  onChange={(event) => {
+                    setCampaignType(event.target.value as PromotionRevision["campaignType"]);
+                    setPreview(null);
+                  }}
+                  disabled={!canEditSelected || Boolean(pendingDraftSave)}
+                  className="mt-1 min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3"
+                >
+                  <option value="new_products">{t("campaignTypeNewProducts")}</option>
+                  <option value="promotional_offers">{t("campaignTypePromoOffers")}</option>
+                </select>
+              </label>
+              <fieldset
+                hidden={quick}
+                disabled={!canEditSelected || saving || quick}
+                className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4"
+              >
+                <legend className="px-1 text-sm font-bold text-ink">{t("campaignAudience")}</legend>
+                <p className="text-xs text-slate-600">{t("campaignAudienceHint")}</p>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {audienceFields.map(([key, label]) => (
+                    <label key={key} className="block text-sm font-semibold text-ink">
+                      {t(label)}
+                      <input
+                        type={key.endsWith("Days") ? "number" : "text"}
+                        min={key.endsWith("Days") ? 1 : undefined}
+                        max={key.endsWith("Days") ? 3650 : undefined}
+                        step={key.endsWith("Days") ? 1 : undefined}
+                        value={audience[key]}
+                        {...invalidProps(key)}
+                        onChange={(event) => {
+                          setAudience((current) => ({ ...current, [key]: event.target.value }));
+                          setPreview(null);
+                          clearInvalid(key);
+                        }}
+                        className="mt-1 min-h-11 w-full rounded-lg border border-slate-200 bg-white px-3 font-normal"
+                      />
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              <div className="space-y-3 rounded-xl border border-brand/20 bg-brand-soft/30 p-4">
+                <label className="block space-y-1.5 text-sm font-semibold text-ink">
+                  <span>{t("marketingCaptionTemplate")}</span>
+                  <select
+                    value={captionTemplateId}
+                    onChange={(event) =>
+                      setCaptionTemplateId(event.target.value as MarketingCaptionTemplateId | "")
+                    }
+                    disabled={!canEditSelected || saving}
+                    className="min-h-11 w-full rounded-lg border border-slate-200 bg-white px-3"
+                  >
+                    <option value="">{t("marketingTemplateSelectPrompt")}</option>
+                    {MARKETING_CAPTION_TEMPLATE_IDS.map((id) => (
+                      <option key={id} value={id}>
+                        {t(marketingCaptionTemplateNameKey(id))}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  disabled={
+                    !captionTemplateId || !canEditSelected || saving || Boolean(pendingDraftSave)
+                  }
+                  onClick={() => {
+                    if (captionTemplateId) requestCaptionTemplate(captionTemplateId);
+                  }}
+                  className="min-h-11 rounded-lg bg-brand-btn px-4 text-sm font-bold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-50"
+                >
+                  {t("marketingTemplateApply")}
+                </button>
+                <p className="text-sm leading-6 text-slate-700">
+                  {t("marketingTemplateContentSafety")}
+                </p>
+              </div>
+              {(
+                [
+                  [captionEn, setCaptionEn, "promotionCaptionEnglish"],
+                  [captionTa, setCaptionTa, "promotionCaptionTamil"],
+                  [captionSi, setCaptionSi, "promotionCaptionSinhala"],
+                ] as const
+              ).map(([value, setValue, label]) => (
+                <label key={label} className="block text-sm font-semibold text-ink">
+                  {t(label)}
+                  <textarea
+                    value={value}
+                    aria-label={t(label)}
+                    onChange={(event) => {
+                      setValue(event.target.value);
+                      setCaptionTemplateId("");
+                      clearInvalid(label);
+                    }}
+                    {...invalidProps(label)}
+                    disabled={!canEditSelected || Boolean(pendingDraftSave)}
+                    rows={3}
+                    maxLength={500}
+                    className="mt-1 w-full resize-y rounded-xl border border-slate-200 px-3 py-2.5 font-normal"
+                  />
+                  <span className="mt-1 block text-xs font-normal text-slate-600">
+                    {t("marketingTemplateCharacterCount", { count: [...value].length })}
+                  </span>
+                </label>
+              ))}
+              {editorVisible && reasonField}
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={saving || (!pendingDraftSave && (!canEditSelected || !productId))}
+                  onClick={() => void saveDraft()}
+                  className="min-h-11 rounded-xl bg-brand-btn px-4 text-sm font-bold text-white disabled:opacity-50"
+                >
+                  {saving
+                    ? t("submitting")
+                    : t(pendingDraftSave ? "retry" : "promotionSaveRevision")}
+                </button>
+                {!quick && selected?.status === "draft" && (
                   <button
                     type="button"
-                    disabled={saving || !canReview}
+                    disabled={saving || !canEditSelected || revisionHasUnsavedChanges}
                     onClick={() =>
                       void runAction(
-                        `review:${selected.revisionId}`,
+                        `submit:${selected.revisionId}`,
                         (operationId) =>
-                          reviewPromotionRevision(
-                            selected.revisionId,
-                            "approve",
-                            reason.trim(),
-                            operationId,
-                          ),
-                        t("promotionApproved"),
+                          submitPromotionRevision(selected.revisionId, reason.trim(), operationId),
+                        t("promotionSubmitted"),
                       )
                     }
-                    className="min-h-11 rounded-xl bg-emerald-700 px-4 text-sm font-bold text-white disabled:opacity-50"
+                    className="min-h-11 rounded-xl border border-slate-300 px-4 text-sm font-bold text-slate-700 disabled:opacity-50"
                   >
-                    <ShieldCheck size={16} className="mr-1 inline" aria-hidden="true" />
-                    {t("promotionApprove")}
+                    {t("promotionSubmitReview")}
                   </button>
+                )}
+                {!quick && selected?.status === "submitted" && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={saving || !canReview}
+                      onClick={() =>
+                        void runAction(
+                          `review:${selected.revisionId}`,
+                          (operationId) =>
+                            reviewPromotionRevision(
+                              selected.revisionId,
+                              "approve",
+                              reason.trim(),
+                              operationId,
+                            ),
+                          t("promotionApproved"),
+                        )
+                      }
+                      className="min-h-11 rounded-xl bg-emerald-700 px-4 text-sm font-bold text-white disabled:opacity-50"
+                    >
+                      <ShieldCheck size={16} className="mr-1 inline" aria-hidden="true" />
+                      {t("promotionApprove")}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={saving || !canReview}
+                      onClick={() =>
+                        void runAction(
+                          `review:${selected.revisionId}`,
+                          (operationId) =>
+                            reviewPromotionRevision(
+                              selected.revisionId,
+                              "reject",
+                              reason.trim(),
+                              operationId,
+                            ),
+                          t("promotionRejected"),
+                        )
+                      }
+                      className="min-h-11 rounded-xl border border-rose-300 px-4 text-sm font-bold text-rose-800 disabled:opacity-50"
+                    >
+                      {t("promotionReject")}
+                    </button>
+                  </>
+                )}
+                {!quick && selected?.status === "approved" && (
                   <button
                     type="button"
                     disabled={saving || !canReview}
@@ -917,302 +1268,327 @@ function PromotionWorkflow({ actorId, isAdmin }: { actorId: number; isAdmin: boo
                         (operationId) =>
                           reviewPromotionRevision(
                             selected.revisionId,
-                            "reject",
+                            "revoke",
                             reason.trim(),
                             operationId,
                           ),
-                        t("promotionRejected"),
+                        t("promotionRevoked"),
                       )
                     }
                     className="min-h-11 rounded-xl border border-rose-300 px-4 text-sm font-bold text-rose-800 disabled:opacity-50"
                   >
-                    {t("promotionReject")}
+                    {t("promotionRevoke")}
                   </button>
-                </>
-              )}
-              {selected?.status === "approved" && (
-                <button
-                  type="button"
-                  disabled={saving || !canReview}
-                  onClick={() =>
-                    void runAction(
-                      `review:${selected.revisionId}`,
-                      (operationId) =>
-                        reviewPromotionRevision(
-                          selected.revisionId,
-                          "revoke",
-                          reason.trim(),
-                          operationId,
-                        ),
-                      t("promotionRevoked"),
-                    )
-                  }
-                  className="min-h-11 rounded-xl border border-rose-300 px-4 text-sm font-bold text-rose-800 disabled:opacity-50"
-                >
-                  {t("promotionRevoke")}
-                </button>
-              )}
-            </div>
-            {selected &&
-              !canReview &&
-              (selected.status === "submitted" || selected.status === "approved") && (
-                <p role="status" className="text-sm text-amber-900">
-                  {t("promotionIndependentReviewRequired")}
-                </p>
-              )}
-            {selected && (
-              <p className="text-xs text-slate-600" role="status">
-                {t("promotionRevisionStatus", {
-                  status: selected.status,
-                  version: selected.version,
-                })}
-              </p>
-            )}
-          </div>
-
-          <aside className="space-y-4">
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-              <h3 id="promotion-revisions" className="font-bold text-ink">
-                {t("promotionRevisions")}
-              </h3>
-              <div className="mt-3 max-h-64 space-y-2 overflow-y-auto">
-                {revisions.map((revision) => (
-                  <button
-                    key={revision.revisionId}
-                    type="button"
-                    onClick={() => selectRevision(revision)}
-                    aria-pressed={selectedRevisionId === revision.revisionId}
-                    className="block min-h-11 w-full rounded-lg border border-slate-200 bg-white p-3 text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-                  >
-                    <span className="font-bold text-ink">
-                      {revision.productName} · v{revision.version}
-                    </span>
-                    <span className="block text-xs text-slate-600">
-                      {revision.status} ·{" "}
-                      {revision.createdAt ? formatColombo(revision.createdAt) : ""}
-                    </span>
-                  </button>
-                ))}
-                {revisions.length === 0 && (
-                  <p className="text-sm text-slate-600">{t("promotionNoRevisions")}</p>
                 )}
               </div>
-            </div>
-
-            <FacebookPagePublishing
-              revision={selected && (canPublish || canPublishFacebookDraft) ? selected : undefined}
-              language={handoffLanguage}
-              onLanguageChange={setHandoffLanguage}
-            />
-
-            {selected && <PromotionOutcomesPanel revisionId={selected.revisionId} />}
-
-            {selected && canPublish && (
-              <div className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/60 p-4">
-                <h3 className="font-bold text-ink">{t("promotionApprovedHandoff")}</h3>
-                <p className="text-sm text-slate-700">{t("promotionPublicSafeHint")}</p>
-                <p className="text-xs text-slate-600">{t("promotionManualHandoffOnly")}</p>
-                <label className="block text-sm font-semibold text-ink">
-                  {t("promotionHandoffLanguage")}
-                  <select
-                    value={handoffLanguage}
-                    onChange={(event) =>
-                      setHandoffLanguage(event.target.value as "en" | "ta" | "si")
-                    }
-                    className="mt-1 min-h-11 w-full rounded-lg border border-slate-200 bg-white px-3"
-                  >
-                    <option value="en">{t("english")}</option>
-                    <option value="ta">{t("tamil")}</option>
-                    <option value="si">{t("sinhala")}</option>
-                  </select>
-                </label>
-                <div className="flex flex-wrap gap-2">
-                  <a
-                    href={selected.assetUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700"
-                  >
-                    <ImageIcon size={16} aria-hidden="true" />
-                    {t("promotionOpenAsset")}
-                  </a>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void copyText(
-                        { en: selected.captionEn, ta: selected.captionTa, si: selected.captionSi }[
-                          handoffLanguage
-                        ],
-                        t("promotionCaptionCopied"),
-                      )
-                    }
-                    className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700"
-                  >
-                    <Copy size={16} aria-hidden="true" />
-                    {t("promotionCopyCaption")}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void copyText(copyLink, t("promotionLinkCopied"))}
-                    className="min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700"
-                  >
-                    {t("promotionCopyLink")}
-                  </button>
-                  <a
-                    href={whatsappHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700"
-                  >
-                    {t("promotionShareWhatsApp")}
-                  </a>
-                  <button
-                    type="button"
-                    onClick={() => void shareApproved()}
-                    className="min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700"
-                  >
-                    {t("promotionShareOptions")}
-                  </button>
-                </div>
-                {manualCopy?.revisionId === selected.revisionId && (
-                  <label className="block space-y-2 text-sm font-semibold text-slate-700">
-                    <span role="status">{t("copyManually")}</span>
-                    <textarea
-                      readOnly
-                      value={manualCopy.text}
-                      onFocus={(event) => event.currentTarget.select()}
-                      className="block min-h-11 w-full rounded-lg border border-slate-300 bg-white p-2"
-                    />
-                  </label>
-                )}
-                <p className="text-xs text-slate-600">
-                  {Object.keys(selected.audience).length === 0
-                    ? t("audienceAllActive")
-                    : Object.entries(selected.audience).map(([key, value]) => (
-                        <span key={key} className="mr-2 inline-block">
-                          {t(
-                            (
-                              {
-                                province: "audienceProvince",
-                                district: "audienceDistrict",
-                                businessType: "audienceBusinessType",
-                                purchasedCategory: "audiencePurchasedCategory",
-                                purchasedWithinDays: "audiencePurchasedWithinDays",
-                                inactiveDays: "audienceInactiveDays",
-                              } as const
-                            )[key as keyof typeof selected.audience],
-                          )}
-                          : {value}
-                        </span>
-                      ))}
-                </p>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => void previewAudience()}
-                    disabled={saving || revisionHasUnsavedChanges}
-                    className="min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm font-bold text-slate-700 disabled:opacity-50"
-                  >
-                    {t("previewAudience")}
-                  </button>
-                  {previewMatches && (
-                    <span role="status" className="text-sm font-semibold text-slate-700">
-                      {t("audiencePreviewCount", { count: preview!.count })}
-                    </span>
-                  )}
-                </div>
-                {selected.status === "approved" && (
-                  <button
-                    type="button"
-                    onClick={() => setShowBroadcastConfirm(true)}
-                    disabled={
-                      saving ||
-                      revisionHasUnsavedChanges ||
-                      (broadcastIntent
-                        ? broadcastIntent.promotionRevisionId !== selected.revisionId
-                        : !previewMatches)
-                    }
-                    className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand-btn px-4 text-sm font-bold text-white disabled:opacity-50"
-                  >
-                    <Send size={16} aria-hidden="true" />
-                    {broadcastIntent?.promotionRevisionId === selected.revisionId
-                      ? t("retryCampaignBroadcast")
-                      : t("promotionReviewBroadcast")}
-                  </button>
-                )}
-                {broadcastIntent && (
-                  <p role="status" className="text-xs text-amber-900">
-                    {t("campaignBroadcastPending")}
+              {selected &&
+                !canReview &&
+                (selected.status === "submitted" || selected.status === "approved") && (
+                  <p role="status" className="text-sm text-amber-900">
+                    {t("promotionIndependentReviewRequired")}
                   </p>
                 )}
-              </div>
-            )}
+              {selected && (
+                <p className="text-xs text-slate-600" role="status">
+                  {t("promotionRevisionStatus", {
+                    status: selected.status,
+                    version: selected.version,
+                  })}
+                </p>
+              )}
+            </div>
 
-            <div className="space-y-3 rounded-xl border border-slate-200 p-4">
-              <h3 className="font-bold text-ink">{t("promotionSchedule")}</h3>
-              <p className="text-xs text-slate-600">{t("promotionTimezoneHint")}</p>
-              <label className="block text-sm font-semibold text-ink">
-                {t("promotionStartsAt")}
-                <input
-                  type="datetime-local"
-                  value={startsAt}
-                  onChange={(event) => {
-                    setStartsAt(event.target.value);
-                    clearInvalid("start");
-                  }}
-                  {...invalidProps("start")}
-                  className="mt-1 min-h-11 w-full rounded-lg border border-slate-200 px-3"
-                />
-              </label>
-              <label className="block text-sm font-semibold text-ink">
-                {t("promotionEndsAt")}
-                <input
-                  type="datetime-local"
-                  value={endsAt}
-                  onChange={(event) => {
-                    setEndsAt(event.target.value);
-                    clearInvalid("end");
-                  }}
-                  {...invalidProps("end")}
-                  className="mt-1 min-h-11 w-full rounded-lg border border-slate-200 px-3"
-                />
-              </label>
-              <button
-                type="button"
-                disabled={!canPublish || saving || revisionHasUnsavedChanges}
-                onClick={() => void createSchedule()}
-                className="min-h-11 rounded-lg bg-brand-btn px-4 text-sm font-bold text-white disabled:opacity-50"
+            <aside className="space-y-4">
+              <div
+                hidden={quick || tab === "templates"}
+                className="rounded-xl border border-slate-200 bg-slate-50 p-4"
               >
-                {t("promotionScheduleAction")}
-              </button>
-              <ul className="space-y-2">
-                {(data?.schedules ?? []).map((schedule) => (
-                  <li
-                    key={schedule.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 p-3 text-xs text-slate-700"
-                  >
-                    <span>
-                      {formatColombo(schedule.startsAt)} – {formatColombo(schedule.endsAt)} · v
-                      {schedule.revisionVersion}
-                    </span>
+                <h3 id="promotion-revisions" className="font-bold text-ink">
+                  {t("promotionRevisions")}
+                </h3>
+                <div className="mt-3 max-h-64 space-y-2 overflow-y-auto">
+                  {revisions.map((revision) => (
+                    <button
+                      key={revision.revisionId}
+                      type="button"
+                      onClick={() => {
+                        if (
+                          !workflowDirty ||
+                          (!pendingDraftSave &&
+                            !saving &&
+                            window.confirm(t("unsavedBusinessContentChanges")))
+                        )
+                          selectRevision(revision);
+                      }}
+                      aria-pressed={selectedRevisionId === revision.revisionId}
+                      className="block min-h-11 w-full rounded-lg border border-slate-200 bg-white p-3 text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                    >
+                      <span className="font-bold text-ink">
+                        {revision.productName} · v{revision.version}
+                      </span>
+                      <span className="block text-xs text-slate-600">
+                        {revision.status} ·{" "}
+                        {revision.createdAt ? formatColombo(revision.createdAt) : ""}
+                      </span>
+                    </button>
+                  ))}
+                  {revisions.length === 0 && (
+                    <p className="text-sm text-slate-600">{t("promotionNoRevisions")}</p>
+                  )}
+                </div>
+              </div>
+
+              {!quick && tab !== "calendar" && selected && canPublish && (
+                <div className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/60 p-4">
+                  <h3 className="font-bold text-ink">{t("promotionApprovedHandoff")}</h3>
+                  <p className="text-sm text-slate-700">{t("promotionPublicSafeHint")}</p>
+                  <p className="text-xs text-slate-600">{t("promotionManualHandoffOnly")}</p>
+                  <label className="block text-sm font-semibold text-ink">
+                    {t("promotionHandoffLanguage")}
+                    <select
+                      value={handoffLanguage}
+                      onChange={(event) =>
+                        setHandoffLanguage(event.target.value as "en" | "ta" | "si")
+                      }
+                      className="mt-1 min-h-11 w-full rounded-lg border border-slate-200 bg-white px-3"
+                    >
+                      <option value="en">{t("english")}</option>
+                      <option value="ta">{t("tamil")}</option>
+                      <option value="si">{t("sinhala")}</option>
+                    </select>
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    <a
+                      href={selected.assetUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700"
+                    >
+                      <ImageIcon size={16} aria-hidden="true" />
+                      {t("promotionOpenAsset")}
+                    </a>
                     <button
                       type="button"
-                      disabled={saving}
-                      onClick={() => void cancelSchedule(schedule.id)}
-                      className="min-h-11 rounded-lg border border-slate-300 bg-white px-3 font-bold disabled:opacity-50"
+                      onClick={() =>
+                        void copyText(
+                          {
+                            en: selected.captionEn,
+                            ta: selected.captionTa,
+                            si: selected.captionSi,
+                          }[handoffLanguage],
+                          t("promotionCaptionCopied"),
+                        )
+                      }
+                      className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700"
                     >
-                      {t("promotionCancelSchedule")}
+                      <Copy size={16} aria-hidden="true" />
+                      {t("promotionCopyCaption")}
                     </button>
-                  </li>
-                ))}
-                {(data?.schedules.length ?? 0) === 0 && (
-                  <li className="text-sm text-slate-600">{t("promotionNoSchedules")}</li>
-                )}
-              </ul>
-            </div>
-          </aside>
-        </div>
+                    <button
+                      type="button"
+                      onClick={() => void copyText(copyLink, t("promotionLinkCopied"))}
+                      className="min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700"
+                    >
+                      {t("promotionCopyLink")}
+                    </button>
+                    <a
+                      href={whatsappHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700"
+                    >
+                      {t("promotionShareWhatsApp")}
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => void shareApproved()}
+                      className="min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700"
+                    >
+                      {t("promotionShareOptions")}
+                    </button>
+                  </div>
+                  {manualCopy?.revisionId === selected.revisionId && (
+                    <label className="block space-y-2 text-sm font-semibold text-slate-700">
+                      <span role="status">{t("copyManually")}</span>
+                      <textarea
+                        readOnly
+                        value={manualCopy.text}
+                        onFocus={(event) => event.currentTarget.select()}
+                        className="block min-h-11 w-full rounded-lg border border-slate-300 bg-white p-2"
+                      />
+                    </label>
+                  )}
+                  <p className="text-xs text-slate-600">
+                    {Object.keys(selected.audience).length === 0
+                      ? t("audienceAllActive")
+                      : Object.entries(selected.audience).map(([key, value]) => (
+                          <span key={key} className="mr-2 inline-block">
+                            {t(
+                              (
+                                {
+                                  province: "audienceProvince",
+                                  district: "audienceDistrict",
+                                  businessType: "audienceBusinessType",
+                                  purchasedCategory: "audiencePurchasedCategory",
+                                  purchasedWithinDays: "audiencePurchasedWithinDays",
+                                  inactiveDays: "audienceInactiveDays",
+                                } as const
+                              )[key as keyof typeof selected.audience],
+                            )}
+                            : {value}
+                          </span>
+                        ))}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void previewAudience()}
+                      disabled={saving || revisionHasUnsavedChanges}
+                      className="min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm font-bold text-slate-700 disabled:opacity-50"
+                    >
+                      {t("previewAudience")}
+                    </button>
+                    {previewMatches && (
+                      <span role="status" className="text-sm font-semibold text-slate-700">
+                        {t("audiencePreviewCount", { count: preview!.count })}
+                      </span>
+                    )}
+                  </div>
+                  {selected.status === "approved" && (
+                    <button
+                      type="button"
+                      onClick={() => setShowBroadcastConfirm(true)}
+                      disabled={
+                        saving ||
+                        revisionHasUnsavedChanges ||
+                        (broadcastIntent
+                          ? broadcastIntent.promotionRevisionId !== selected.revisionId
+                          : !previewMatches)
+                      }
+                      className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand-btn px-4 text-sm font-bold text-white disabled:opacity-50"
+                    >
+                      <Send size={16} aria-hidden="true" />
+                      {broadcastIntent?.promotionRevisionId === selected.revisionId
+                        ? t("retryCampaignBroadcast")
+                        : t("promotionReviewBroadcast")}
+                    </button>
+                  )}
+                  {broadcastIntent && (
+                    <p role="status" className="text-xs text-amber-900">
+                      {t("campaignBroadcastPending")}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              <div
+                hidden={Boolean(tab && tab !== "calendar")}
+                className="space-y-3 rounded-xl border border-slate-200 p-4"
+              >
+                <h3 className="font-bold text-ink">{t("promotionSchedule")}</h3>
+                <p className="text-xs text-slate-600">{t("promotionTimezoneHint")}</p>
+                {tab === "calendar" && reasonField}
+                <label className="block text-sm font-semibold text-ink">
+                  {t("promotionStartsAt")}
+                  <input
+                    type="datetime-local"
+                    value={startsAt}
+                    onChange={(event) => {
+                      setStartsAt(event.target.value);
+                      clearInvalid("start");
+                    }}
+                    {...invalidProps("start")}
+                    className="mt-1 min-h-11 w-full rounded-lg border border-slate-200 px-3"
+                  />
+                </label>
+                <label className="block text-sm font-semibold text-ink">
+                  {t("promotionEndsAt")}
+                  <input
+                    type="datetime-local"
+                    value={endsAt}
+                    onChange={(event) => {
+                      setEndsAt(event.target.value);
+                      clearInvalid("end");
+                    }}
+                    {...invalidProps("end")}
+                    className="mt-1 min-h-11 w-full rounded-lg border border-slate-200 px-3"
+                  />
+                </label>
+                <button
+                  type="button"
+                  disabled={!canPublish || saving || revisionHasUnsavedChanges}
+                  onClick={() => void createSchedule()}
+                  className="min-h-11 rounded-lg bg-brand-btn px-4 text-sm font-bold text-white disabled:opacity-50"
+                >
+                  {t("promotionScheduleAction")}
+                </button>
+                <ul className="space-y-2">
+                  {(data?.schedules ?? []).map((schedule) => (
+                    <li
+                      key={schedule.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 p-3 text-xs text-slate-700"
+                    >
+                      <span>
+                        {formatColombo(schedule.startsAt)} – {formatColombo(schedule.endsAt)} · v
+                        {schedule.revisionVersion}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={() => void cancelSchedule(schedule.id)}
+                        className="min-h-11 rounded-lg border border-slate-300 bg-white px-3 font-bold disabled:opacity-50"
+                      >
+                        {t("promotionCancelSchedule")}
+                      </button>
+                    </li>
+                  ))}
+                  {(data?.schedules.length ?? 0) === 0 && (
+                    <li className="text-sm text-slate-600">{t("promotionNoSchedules")}</li>
+                  )}
+                </ul>
+              </div>
+            </aside>
+          </div>
+        )}
+      {tab === "performance" && (
+        <label className="block text-sm font-semibold">
+          {t("promotionRevisions")}
+          <select
+            className="ml-2 min-h-11 rounded-lg border border-slate-200 px-2"
+            value={selectedRevisionId}
+            onChange={(event) => {
+              const row = revisions.find((item) => item.revisionId === event.target.value);
+              if (row && !workflowDirty) selectRevision(row);
+            }}
+          >
+            {revisions.map((row) => (
+              <option key={row.revisionId} value={row.revisionId}>
+                {row.productName} · v{row.version}
+              </option>
+            ))}
+          </select>
+        </label>
       )}
+      {(!tab || tab === "performance") && selected && (
+        <PromotionOutcomesPanel revisionId={selected.revisionId} />
+      )}
+      <FacebookPagePublishing
+        tab={tab}
+        revision={
+          !loading &&
+          !requestedRevisionPending &&
+          !requestedRevisionUnavailable &&
+          selected &&
+          (canPublish || canPublishFacebookDraft) &&
+          !pendingDraftSave &&
+          !revisionHasUnsavedChanges
+            ? selected
+            : undefined
+        }
+        language={handoffLanguage}
+        onLanguageChange={setHandoffLanguage}
+        hasUnsavedWork={workflowDirty || Boolean(websiteDirty)}
+      />
       {error && (
         <p
           id={errorId}
@@ -1251,7 +1627,36 @@ function PromotionWorkflow({ actorId, isAdmin }: { actorId: number; isAdmin: boo
           {t("promotionBroadcastReadFailed")}
         </p>
       )}
-      {showBroadcastConfirm && selected && canPublish && (
+      {editorVisible && pendingTemplateId && (
+        <Dialog
+          title={t("marketingTemplateReplaceTitle")}
+          closeLabel={t("close")}
+          onClose={() => setPendingTemplateId(null)}
+        >
+          <div className="space-y-4">
+            <p className="text-sm leading-6 text-slate-700">
+              {t("marketingTemplateReplaceMessage")}
+            </p>
+            <div className="flex flex-wrap justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingTemplateId(null)}
+                className="min-h-11 rounded-lg border border-slate-300 px-4 text-sm font-bold"
+              >
+                {t("marketingTemplateCancel")}
+              </button>
+              <button
+                type="button"
+                onClick={() => applyCaptionTemplate(pendingTemplateId)}
+                className="min-h-11 rounded-lg bg-brand-btn px-4 text-sm font-bold text-white"
+              >
+                {t("marketingTemplateReplace")}
+              </button>
+            </div>
+          </div>
+        </Dialog>
+      )}
+      {(!tab || tab === "promotions") && showBroadcastConfirm && selected && canPublish && (
         <Dialog
           kicker={t("promotionApprovedHandoff")}
           title={t("promotionConfirmBroadcastTitle")}

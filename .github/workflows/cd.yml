@@ -83,7 +83,7 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.release_sha }}
-          fetch-depth: 1
+          fetch-depth: 2
           persist-credentials: false
       - name: Verify trusted release identity
         run: |
@@ -109,10 +109,34 @@ jobs:
           ssh-keygen -F "$DEPLOY_HOST" -f "$deploy_known_hosts_path" >/dev/null
           printf 'DEPLOY_KEY_PATH=%s\n' "$deploy_key_path" >> "$GITHUB_ENV"
           printf 'DEPLOY_KNOWN_HOSTS_PATH=%s\n' "$deploy_known_hosts_path" >> "$GITHUB_ENV"
+      - name: Verify Production SSH access without deploying
+        timeout-minutes: 1
+        run: |
+          set -euo pipefail
+          ssh -4 -o BatchMode=yes -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes -o GlobalKnownHostsFile=/dev/null \
+            -o UserKnownHostsFile="$DEPLOY_KNOWN_HOSTS_PATH" \
+            -o ConnectTimeout=10 -o ConnectionAttempts=1 \
+            -i "$DEPLOY_KEY_PATH" "root@$DEPLOY_HOST" \
+            'test "$(id -u)" = 0 && test -r /opt/ckc/.deployed-commit'
       - name: Deploy through host maintenance wrapper
         env:
           DEPLOY_BASE_DOMAIN: ${{ vars.BASE_DOMAIN }}
-        run: bash infra/github-runners/deploy-commit "$RELEASE_SHA"
+        run: |
+          set -euo pipefail
+          if parent="$(git rev-parse --verify "$RELEASE_SHA^" 2>/dev/null)"; then
+            transport_change="$(git diff --name-only --no-renames "$parent" "$RELEASE_SHA" -- .github/workflows/cd.yml infra/github-runners/deploy-commit)"
+            app_change="$(git diff --name-only --no-renames "$parent" "$RELEASE_SHA" -- . \
+              ':(exclude,literal).github/workflows/cd.yml' \
+              ':(exclude,literal)infra/github-runners/deploy-commit' \
+              ':(exclude,literal)docs/DEPLOYMENT.md' \
+              ':(exclude,literal)docs/GITHUB_CI_CD_OPERATIONS.md')"
+            if [ -n "$transport_change" ] && [ -z "$app_change" ]; then
+              echo "Production SSH preflight passed. CD transport and runbook changes only; the live application was not redeployed."
+              exit 0
+            fi
+          fi
+          bash infra/github-runners/deploy-commit "$RELEASE_SHA"
       - name: Remove temporary SSH credentials
         if: always()
         run: rm -f "$RUNNER_TEMP/alphatrade-deploy-key" "$RUNNER_TEMP/alphatrade-known-hosts"

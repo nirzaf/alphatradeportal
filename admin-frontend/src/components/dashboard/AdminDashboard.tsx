@@ -535,6 +535,7 @@ function AdminDashboardContent({
   ).find((value) => allowedSections[value]);
   const section = !hasExplicitSection && entrySection ? entrySection : requestedSection;
   const sectionAllowed = allowedSections[section];
+  const hasFacebookCallback = /(?:^#|&)(?:facebook_handoff|facebook_error)=/.test(location.hash);
   const pricingView =
     catalogView === "commercialPricing" ||
     (!access.can("catalog.read") && access.can("buyers.read"));
@@ -555,6 +556,39 @@ function AdminDashboardContent({
     location.pathname,
     location.search,
     navigate,
+  ]);
+  useEffect(() => {
+    if (access.state !== "ready" || hasFacebookCallback) return;
+    const normalized = updateAdminQuery(
+      location.search,
+      section === "business-content"
+        ? {
+            marketingTab: queryState.marketingTab,
+            marketingProductId: queryState.marketingProductId ?? undefined,
+            marketingRevisionId: queryState.marketingRevisionId ?? undefined,
+            marketingLanguage: queryState.marketingLanguage,
+            marketingHistoryStatus: queryState.marketingHistoryStatus,
+            marketingHistoryPageId: queryState.marketingHistoryPageId ?? undefined,
+            marketingHistoryProductId: queryState.marketingHistoryProductId ?? undefined,
+            marketingHistoryRevisionId: queryState.marketingHistoryRevisionId ?? undefined,
+            marketingHistoryLanguage: queryState.marketingHistoryLanguage,
+            marketingHistoryFrom: queryState.marketingHistoryFrom,
+            marketingHistoryTo: queryState.marketingHistoryTo,
+            marketingHistorySearch: queryState.marketingHistorySearch,
+          }
+        : { section },
+    );
+    if (normalized !== location.search.replace(/^\?/, "")) {
+      navigate(`${location.pathname}${normalized ? `?${normalized}` : ""}`, { replace: true });
+    }
+  }, [
+    access.state,
+    hasFacebookCallback,
+    location.pathname,
+    location.search,
+    navigate,
+    queryState,
+    section,
   ]);
   const reopenProductIdAfterEdit = useRef<number | null>(null);
   const [showAddProduct, setShowAddProduct] = useState(false);
@@ -1084,10 +1118,10 @@ function AdminDashboardContent({
     }
   }
 
-  function updateQuery(updates: Record<string, AdminQueryUpdate>) {
+  function updateQuery(updates: Record<string, AdminQueryUpdate>, replace = true) {
     const query = updateAdminQuery(location.search, updates);
     const destination = `${location.pathname}${query ? `?${query}` : ""}`;
-    navigate(destination, { replace: true });
+    navigate(destination, { replace });
   }
 
   function categoryProductsHref(
@@ -3890,6 +3924,14 @@ function AdminDashboardContent({
               <BusinessContentSection
                 onSaved={onPortalRefresh}
                 onDirtyChange={onBusinessContentDirtyChange}
+                marketingRevisionId={queryState.marketingRevisionId}
+                onReturnToMarketingHistory={() => {
+                  const search = updateAdminQuery(location.search, {
+                    marketingTab: "history",
+                    marketingRevisionId: undefined,
+                  });
+                  navigate(`${location.pathname}?${search}`);
+                }}
               />
             )}
 
@@ -4021,6 +4063,27 @@ function AdminDashboardContent({
                   setShowAddProduct(true);
                 }}
                 onOpenProduct={openProductDetails}
+                onPromoteProduct={
+                  !productFormDirty &&
+                  !productSaving &&
+                  !imageUploading &&
+                  access.can("business.settings.manage") &&
+                  !getAccessTokenClaims().support_session_id
+                    ? (product) =>
+                        updateQuery(
+                          {
+                            section: "business-content",
+                            marketingTab: "quick-publish",
+                            marketingProductId: product.id,
+                            marketingRevisionId: undefined,
+                            productId: undefined,
+                            reviewImageId: undefined,
+                            reviewIntent: undefined,
+                          },
+                          false,
+                        )
+                    : undefined
+                }
                 onEditProduct={(product) => void openEditProduct(product)}
                 onStatus={(product, active) => {
                   setProductStatusReason("");

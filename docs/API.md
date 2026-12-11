@@ -994,7 +994,8 @@ approval are separate outstanding work.
 | POST     | `/api/v1/admin/business-content/broadcast/preview`                       | Count the selected approved revision audience with SQL aggregation; a changed count blocks submission and requires a fresh preview                                                                                                                                       |
 | GET      | `/api/v1/admin/business-content/broadcast/{job_id}`                      | Read durable campaign state and recipient progress                                                                                                                                                                                                                       |
 | GET/POST | `/api/v1/admin/promotions`                                               | List product promotion revisions or create an immutable revision                                                                                                                                                                                                         |
-| GET      | `/api/v1/admin/promotions/products`                                      | List active products eligible for a public-safe promotion draft                                                                                                                                                                                                          |
+| GET      | `/api/v1/admin/promotions/products`                                      | List active products eligible for a public-safe promotion draft; optional positive `productId` resolves exactly one active eligible product                                                                                                                              |
+| GET      | `/api/v1/admin/promotions/revisions/{revision_id}`                       | Read one exact saved revision, including historical lifecycle state, under existing Marketing Hub read permission                                                                                                                                                        |
 | PUT      | `/api/v1/admin/promotions/{draft_id}`                                    | Create the next draft revision using an expected version and stable operation ID                                                                                                                                                                                         |
 | POST     | `/api/v1/admin/promotions/revisions/submit`                              | Submit an immutable revision for independent review                                                                                                                                                                                                                      |
 | POST     | `/api/v1/admin/promotions/revisions/review`                              | Approve, reject, or revoke a revision; author self-approval is rejected                                                                                                                                                                                                  |
@@ -1005,9 +1006,10 @@ approval are separate outstanding work.
 | POST     | `/api/v1/admin/facebook/oauth/candidates`                                | List eligible Pages for the current OAuth handoff without returning Page tokens                                                                                                                                                                                          |
 | POST     | `/api/v1/admin/facebook/oauth/complete`                                  | Store the chosen Page token encrypted at rest and consume the handoff code                                                                                                                                                                                               |
 | GET      | `/api/v1/admin/facebook/pages`                                           | List connected Pages without credentials and report whether OAuth can be started                                                                                                                                                                                         |
+| POST     | `/api/v1/admin/facebook/pages/{page_id}/check`                           | Read local Facebook configuration and stored-authorization readiness without making a provider request; `Cache-Control: no-store`                                                                                                                                        |
 | DELETE   | `/api/v1/admin/facebook/pages/{page_id}`                                 | Disconnect a Page and clear its stored token; does not revoke Meta-side app permissions                                                                                                                                                                                  |
 | GET      | `/api/v1/admin/facebook/publications/{revision_id}?pageId={page_id}`     | Read publication status for one revision and Page                                                                                                                                                                                                                        |
-| GET      | `/api/v1/admin/facebook/publications?limit={limit}&offset={offset}`      | Read bounded publishing-attempt history for the current authorized Admin account; supports up to 50 rows per page                                                                                                                                                        |
+| GET      | `/api/v1/admin/facebook/publications`                                    | Read bounded publishing-attempt history with legacy offset and additive filters, stable cursor, attempt counts, and server-derived retry availability                                                                                                                    |
 | POST     | `/api/v1/admin/facebook/publish/preview`                                 | Preview a single Page post from an Admin or elevated Super Admin's own current draft; returns a five-minute confirmation token without contacting Meta or writing an approval                                                                                            |
 | POST     | `/api/v1/admin/facebook/publish`                                         | Publish one approved revision or explicitly confirm an Admin or elevated Super Admin's own draft; exact operation replays return the stored attempt, unknown attempts never resend, and a retry requires an explicit fresh preview after a confirmed retryable rejection |
 | GET      | `/api/v1/admin/claims`                                                   | List buyer replacement/damaged-item claims for Admin review                                                                                                                                                                                                              |
@@ -1043,6 +1045,21 @@ approval are separate outstanding work.
 | POST     | `/api/v1/super-admin/restores/{recovery_point_id}/stage`                 | Stage a verified recovery point without modifying production                                                                                                                                                                                                             |
 | POST     | `/api/v1/super-admin/restores/{job_id}/validate`                         | Validate a staged recovery job without production cutover                                                                                                                                                                                                                |
 
+The OAuth callback reports limited Page discovery when Meta indicates more
+results and no eligible Page was found within five responses or the discovery budget. The
+callback continues to use the existing one-time state and handoff contract.
+
+**Facebook connection check:** `POST /api/v1/admin/facebook/pages/{page_id}/check`
+uses the existing `business.settings.manage` and normal-session policy, forbids
+support sessions, accepts no credential or arbitrary provider input, and returns
+`Cache-Control: no-store`. `connectionUpdatedAt` is the local record update time;
+`checkedAt` is when the server evaluated local settings and ciphertext presence.
+The current implementation does not contact Meta: provider identity, token
+validity, scopes and expiry remain `unknown`, so a stored token is never shown as
+verified or ready. The response contains no token, ciphertext, app secret or raw
+provider data. This check does not establish app mode, business verification or
+App Review status.
+
 **Direct Facebook confirmation:** The preview returns the Page name and ID, saved
 image URL, caption, link and language. Send its `previewToken` in the existing
 publish body after explicit confirmation. The API rechecks the email-OTP session,
@@ -1062,7 +1079,31 @@ record actor, Page, revision, attempt number, sanitized error code, correlation
 ID, outcome and Meta post ID without credentials or raw provider errors. The
 authorized publication-history response provides product/revision, Page,
 language, submitter, timestamp, status and a post link only when a provider post
-ID was persisted.
+ID was persisted. Each attempt also reports `retryAvailability` as one of
+`eligible`, `reconnect_required`, `wait`, `not_current`, `not_authorized`,
+`not_retryable`, `unknown_outcome`, `publishing` or `published`. The legacy
+`retryable` field is true only for `eligible`. `retryAvailableAt` is populated
+only for the existing one-minute rate-limit delay; it is derived from the saved
+attempt time and is not a provider guarantee. Clients may refresh eligibility
+when that time passes, but must never publish automatically. Existing clients
+that ignore the new fields continue to receive the original response shape and
+retryable value.
+
+History filtering is additive. `pageId` is a canonical decimal string;
+`productId` is positive; `revisionId` is a canonical UUID; `status` is one of
+`published`, `failed`, `publishing`, or `unknown`; and `language` is `en`, `ta`,
+or `si`. `createdFrom` is inclusive and `createdTo` is exclusive; both require
+timezone-aware ISO 8601 timestamps and, when supplied together, `createdFrom`
+must be earlier. `productSearch` is a trimmed literal substring of the saved
+product-name snapshot (1–80 characters), so SQL wildcard characters are treated
+literally. The response `total` applies all filters including selected status.
+`statusCounts` reports counts for all four attempt statuses using the other
+filters but before the selected status filter; retries count as separate
+attempts. Cursor requests provide both `beforeCreatedAt` and
+`beforeOperationId`, use the existing descending `(created_at, operation_id)`
+ordering, and cannot be combined with nonzero `offset`. `nextCursor` is null
+when no later page is available. Cursor pages are a live view and can reflect
+status changes between requests; they are not a frozen history snapshot.
 
 Recovery-point responses include optional `evidenceScope`: `routine_backup` or
 `release_checkpoint`. Older records may omit it. `verified` reports successful
@@ -2195,7 +2236,14 @@ approval/invoice SMS is unaffected. This contract does not add browser push.
 
 `GET /api/v1/admin/promotions` lists revisions and banner schedules;
 `GET /api/v1/admin/promotions/products` returns active products suitable for
-public promotion. POST creates an immutable product-derived draft revision
+public promotion. Supplying the optional positive `productId` returns only
+that exact active product, reusing the same public-image and authorization
+checks; an inactive/missing product or ineligible image returns the established
+safe product error and never substitutes another item. The additive
+`GET /api/v1/admin/promotions/revisions/{revision_id}` reads one canonical UUID
+revision even when it is outside the bounded current list. It is a read only
+projection under `business.settings.manage`; it does not grant revision edit,
+approval, scheduling, campaign or Facebook publishing authority. POST creates an immutable product-derived draft revision
 with EN/TA/SI captions, approved product image/link snapshots, campaign type,
 audience criteria, a reason, and an operation ID. PUT creates the next draft
 revision using `expectedVersion`. Submission and review decisions are

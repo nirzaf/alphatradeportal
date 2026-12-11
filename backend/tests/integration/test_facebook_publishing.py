@@ -70,6 +70,38 @@ class FakeGraphClient:
 
 
 @pytest.mark.asyncio
+async def test_facebook_page_health_check_rejects_support_sessions_before_page_lookup(
+    api_client, monkeypatch
+):
+    from app.platform.auth import jwt_verifier
+
+    async def verify_support_token(token):
+        assert token == "facebook-support-admin-token"
+        return {
+            "sub": "integration-admin",
+            "email": "integration-admin@example.test",
+            "mfa": True,
+            "session_id": "integration-admin-session",
+            "support_session_id": str(uuid4()),
+            "support_actor_id": 5,
+            "support_target_id": 2,
+            "support_role": "admin",
+            "super_admin_elevated": False,
+            "exp": int(time.time()) + 3600,
+        }
+
+    monkeypatch.setattr(jwt_verifier, "verify_access_token", verify_support_token)
+    response = await api_client.post(
+        "/api/v1/admin/facebook/pages/123456789/check",
+        headers={"Authorization": "Bearer facebook-support-admin-token"},
+    )
+
+    assert response.status_code == 403
+    # The closed route inventory rejects support access before the handler runs.
+    assert response.json()["detail"] == "SUPPORT_REPORTING_ACTION_FORBIDDEN"
+
+
+@pytest.mark.asyncio
 async def test_oauth_connects_encrypted_page_and_publishes_only_approved_revision(
     api_client, monkeypatch
 ):
@@ -174,6 +206,38 @@ async def test_oauth_connects_encrypted_page_and_publishes_only_approved_revisio
         )
     assert encrypted_token and "page-token-secret" not in encrypted_token
 
+    pages = await api_client.get("/api/v1/admin/facebook/pages", headers=admin_headers)
+    assert pages.status_code == 200, pages.text
+    page_projection = pages.json()["pages"][0]
+    assert page_projection["pageId"] == "123456789"
+    assert page_projection["connectionUpdatedAt"]
+    assert page_projection["hasStoredAuthorization"] is True
+    graph_calls_before_health = len(graph.calls)
+    health = await api_client.post(
+        "/api/v1/admin/facebook/pages/123456789/check", headers=admin_headers
+    )
+    assert health.status_code == 200, health.text
+    assert health.headers["cache-control"] == "no-store"
+    health_data = health.json()
+    assert health_data["status"] == "unverified"
+    assert health_data["pageId"] == "123456789"
+    assert health_data["connectionUpdatedAt"] == page_projection["connectionUpdatedAt"]
+    assert health_data["expiresAt"] is None
+    assert health_data["dataAccessExpiresAt"] is None
+    assert len(graph.calls) == graph_calls_before_health
+    safe_payload = health.text
+    assert "page-token-secret" not in safe_payload
+    assert "test-app-secret" not in safe_payload
+
+    unknown_page = await api_client.post(
+        "/api/v1/admin/facebook/pages/999999/check", headers=admin_headers
+    )
+    assert unknown_page.status_code == 404
+    malformed_page = await api_client.post(
+        "/api/v1/admin/facebook/pages/not-a-page/check", headers=admin_headers
+    )
+    assert malformed_page.status_code == 422
+
     promotion_products = await api_client.get(
         "/api/v1/admin/promotions/products", headers=admin_headers
     )
@@ -250,6 +314,10 @@ async def test_oauth_connects_encrypted_page_and_publishes_only_approved_revisio
     pages = await api_client.get("/api/v1/admin/facebook/pages", headers=admin_headers)
     assert pages.status_code == 200
     assert pages.json()["pages"] == []
+    health_after_disconnect = await api_client.post(
+        "/api/v1/admin/facebook/pages/123456789/check", headers=admin_headers
+    )
+    assert health_after_disconnect.status_code == 404
     async with engine.begin() as db:
         assert (
             await db.scalar(
@@ -472,6 +540,33 @@ async def test_admin_draft_preview_binds_confirmed_payload_without_approving(
     assert first_history_item["language"] == "ta"
     assert first_history_item["submittedBy"] == "Admin"
     assert first_history_item["postUrl"] == "https://www.facebook.com/123456789_987654321"
+    assert first_history_item["retryAvailability"] == "published"
+    assert first_history_item["retryAvailableAt"] is None
+    assert first_history_item["productId"] == revision["productId"]
+    assert history.json()["statusCounts"]["published"] >= 1
+    filtered_history = await api_client.get(
+        "/api/v1/admin/facebook/publications",
+        params={
+            "pageId": target["pageId"],
+            "productId": revision["productId"],
+            "revisionId": revision["revisionId"],
+            "status": "published",
+            "language": "ta",
+            "productSearch": revision["productName"],
+        },
+        headers=admin,
+    )
+    assert filtered_history.status_code == 200, filtered_history.text
+    assert filtered_history.json()["total"] == 1
+    assert [item["operationId"] for item in filtered_history.json()["items"]] == [
+        published.json()["operationId"]
+    ]
+    assert filtered_history.json()["statusCounts"]["published"] == 1
+    malformed_filter = await api_client.get(
+        "/api/v1/admin/facebook/publications?createdFrom=2026-01-01T00:00:00",
+        headers=admin,
+    )
+    assert malformed_filter.status_code == 422
     assert (
         await api_client.get("/api/v1/admin/facebook/publications", headers=staff)
     ).status_code == 403
@@ -513,6 +608,17 @@ async def test_admin_draft_preview_binds_confirmed_payload_without_approving(
     assert rejected.json()["retryable"] is True
     assert "provider secret" not in rejected.text
     rejected_operation = rejected.json()["operationId"]
+    limited_history = await api_client.get(
+        "/api/v1/admin/facebook/publications?limit=50", headers=admin
+    )
+    limited_item = next(
+        item
+        for item in limited_history.json()["items"]
+        if item["operationId"] == rejected_operation
+    )
+    assert limited_item["retryAvailability"] == "wait"
+    assert limited_item["retryable"] is False
+    assert datetime.fromisoformat(limited_item["retryAvailableAt"]).tzinfo is not None
     too_soon_input = {
         **retry_input,
         "operationId": str(uuid4()),
@@ -603,6 +709,16 @@ async def test_admin_draft_preview_binds_confirmed_payload_without_approving(
     assert (
         sum(url.endswith("/123456789/photos") for _, url, _ in graph.calls) == calls_after_unknown
     )
+    unknown_history = await api_client.get(
+        "/api/v1/admin/facebook/publications?limit=50", headers=admin
+    )
+    unknown_item = next(
+        item
+        for item in unknown_history.json()["items"]
+        if item["operationId"] == unknown.json()["operationId"]
+    )
+    assert unknown_item["retryAvailability"] == "unknown_outcome"
+    assert unknown_item["retryable"] is False
 
     async with engine.begin() as db:
         await db.execute(

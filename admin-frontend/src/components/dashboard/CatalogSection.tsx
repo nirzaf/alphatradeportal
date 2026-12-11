@@ -55,6 +55,7 @@ type Props = {
   onBulkEdit?: () => void;
   selectionLocked?: boolean;
   onOpenProduct: (product: AdminProductDetail) => void;
+  onPromoteProduct?: (product: AdminProductDetail) => void;
   onEditProduct: (product: AdminProductDetail) => void;
   onStatus: (product: AdminProductDetail, active: boolean) => void;
 };
@@ -88,9 +89,20 @@ export default function CatalogSection({
   selectionLocked,
   onOpenProduct,
   onEditProduct,
+  onPromoteProduct,
   onStatus,
 }: Props) {
   const { t, language, formatCurrency, formatNumber } = useLanguage();
+  const promoteAction = (product: AdminProductDetail) =>
+    onPromoteProduct && product.active && (product.image || product.images?.length) ? (
+      <button
+        type="button"
+        onClick={() => onPromoteProduct(product)}
+        className="min-h-11 rounded-lg px-2 text-xs font-semibold text-brand underline focus-visible:ring-2 focus-visible:ring-brand"
+      >
+        {t("marketingStartPromotion")}
+      </button>
+    ) : undefined;
   const access = useEffectiveAccess();
   const supportSession = Boolean(getAccessTokenClaims().support_session_id);
   const canDownload = access.state === "ready" && access.can("catalog.read") && !supportSession;
@@ -614,7 +626,8 @@ export default function CatalogSection({
                 key: "actions",
                 label: t("actions"),
                 render: (product) => (
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {promoteAction(product)}
                     <PermissionGate
                       anyOf={[
                         "catalog.write",
@@ -677,6 +690,7 @@ export default function CatalogSection({
                 <CatalogMobileCard
                   key={product.id}
                   product={product}
+                  promotion={promoteAction(product)}
                   onOpen={onOpenProduct}
                   onEdit={onEditProduct}
                   onStatus={onStatus}

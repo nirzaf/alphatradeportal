@@ -5,9 +5,9 @@ import json
 import re
 from datetime import datetime, timezone
 from typing import Annotated, Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 from fastapi.responses import JSONResponse, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -36,6 +36,7 @@ from app.modules.administration.promotion_service import (
     cancel_promotion_banner_schedule,
     create_promotion_revision,
     effective_public_banner,
+    get_promotion_revision,
     list_promotion_products,
     list_promotions,
     review_promotion_revision,
@@ -151,8 +152,28 @@ async def get_admin_promotions(
 async def get_admin_promotion_products(
     db: Annotated[AsyncSession, Depends(get_db)],
     admin: Admin,
+    product_id: Annotated[int | None, Query(alias="productId", gt=0)] = None,
 ) -> list[PromotionProductOption]:
-    return await list_promotion_products(db, admin)
+    return await list_promotion_products(db, admin, product_id=product_id)
+
+
+@router.get(
+    "/admin/promotions/revisions/{revision_id}",
+    response_model=PromotionRevisionOut,
+    response_model_exclude_none=True,
+)
+async def get_admin_promotion_revision(
+    revision_id: str,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    admin: Admin,
+) -> PromotionRevisionOut:
+    try:
+        parsed_revision_id = UUID(revision_id)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail="INPUT_INVALID") from error
+    if str(parsed_revision_id) != revision_id:
+        raise HTTPException(status_code=422, detail="INPUT_INVALID")
+    return await get_promotion_revision(db, admin, revision_id)
 
 
 @router.post(

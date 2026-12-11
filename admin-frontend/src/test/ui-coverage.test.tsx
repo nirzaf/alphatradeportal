@@ -1092,13 +1092,14 @@ describe("admin UI release coverage", () => {
       scheduleVersion: 0,
     });
     render(
-      <MemoryRouter>
+      <MemoryRouter initialEntries={["/?section=business-content"]}>
         <LanguageProvider>
           <BusinessContentSection />
         </LanguageProvider>
       </MemoryRouter>,
     );
     expect(await screen.findByRole("heading", { name: "Marketing Hub" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("link", { name: "Promotions and review" }));
     expect(await screen.findByRole("heading", { name: "Promotions and review" })).toBeTruthy();
     expect(await screen.findByLabelText("Product")).toBeTruthy();
     expect(screen.queryByRole("textbox", { name: /Promotional Banner Image URL/i })).toBeNull();

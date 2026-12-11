@@ -60,6 +60,9 @@ HISTORICAL_UNITS = {'alphatrade-hotfix-backup-20261019.service',
                     'alphatrade-hotfix-checkpoint-20261019.service'}
 HOST_WRITER_REFERENCES = ('/opt/ckc', '/etc/ckc', '/var/lib/ckc', 'alphatrade',
                           'neon-mirror', 'rustfs', 'database_url', 'auth_database_url')
+POST_SCHEMA_RECREATED_WRITERS = frozenset({
+    'app', 'auth-service', 'worker', 'worker-media', 'worker-maintenance',
+})
 HOST_UNIT_PROPERTIES = (
     'FragmentPath', 'DropInPaths', 'ExecCondition', 'ExecStartPre', 'ExecStart',
     'ExecStartPost', 'ExecReload', 'ExecStop', 'ExecStopPost', 'Environment',
@@ -100,7 +103,10 @@ validate requires the full measured forward-only rehearsal.
 resume continues a prior activation only from either its exact fenced state
 (public maintenance, app containers stopped and loopback DB) or the exact original
 pre-fence container/restart-policy/listener snapshot at the reviewed pre-schema.
-In the latter case, it re-establishes the fence under both locks before migration.
+For profile 5, an explicit resume_post_schema plan may continue only from the
+already-fenced target schema, with all application containers stopped; it verifies
+077 and never reruns the main migration. In the pre-schema case, the locked path
+re-establishes the fence before migration.
 It preserves the prior marker before binding the exact new reviewed plan; it never
 clears a pending activation. Saved host-unit definitions are checked and retained.
 The schema-074 profile requires complete isolated evidence and a protected
@@ -113,7 +119,8 @@ after maintenance starts retains the lock and maintenance until operator review.
 Activation requirements and sequence:
 1. Authenticate root-owned rehearsal outputs against plan-contract.json, exact
    archive SHAs, image IDs, Recovery Point metadata for the profile's deployed
-   source/schema (058 for profiles 1-4; exact 076 release for profile 5), and
+   source/schema (058 for profiles 1-4; exact 076 release plus schema 076 for a
+   new profile-5 activation, or schema 077 for an explicit activation-only resume), and
    measured forward migration, compatible fallback, 503, writer fence, security
    and data-preservation cases. Restore is untested and never executed here.
 2. Take exclusive release/deployment/maintenance locks and revalidate identities.
@@ -154,8 +161,60 @@ def protected(path, directory=False):
     return path
 
 def run(*args):
-    return subprocess.run(args, check=True, stdin=subprocess.DEVNULL,
-                          capture_output=True, text=True).stdout.strip()
+    completed = subprocess.run(args, check=False, stdin=subprocess.DEVNULL,
+                               capture_output=True, text=True)
+    if completed.returncode:
+        raise RecoveryCommandError(completed.returncode, recovery_operation(args),
+                                   completed.stderr)
+    return completed.stdout.strip()
+
+def recovery_operation(args):
+    """Return a low-risk operation label without echoing paths or arguments."""
+    if not args:
+        return 'external command'
+    executable = Path(str(args[0])).name
+    values = [str(value) for value in args[1:]]
+    if executable == 'docker' and values:
+        if values[0] == 'compose':
+            action = next((value for value in values[1:]
+                           if value in {'build', 'config', 'exec', 'images', 'logs',
+                                        'ps', 'run', 'start', 'stop', 'up', 'down'}), None)
+            return 'docker compose' + (' ' + action if action else '')
+        if values[0] in {'image', 'container', 'network', 'volume'} and len(values) > 1:
+            return 'docker ' + values[0] + ' ' + values[1]
+        return 'docker ' + values[0]
+    if executable == 'git':
+        action = next((value for value in values
+                       if value in {'archive', 'cat-file', 'diff', 'merge-base',
+                                    'rev-parse', 'show-ref', 'status'}), None)
+        return 'git' + (' ' + action if action else '')
+    if executable.startswith('python') and values and values[0].endswith('.py'):
+        return executable + ' ' + Path(values[0]).name
+    return executable
+
+def sanitize_command_diagnostic(value):
+    text = str(value or '')
+    text = re.sub(r'(?i)([a-z][a-z0-9+.-]*://)[^/@\s]+@', r'\1[REDACTED]@', text)
+    text = re.sub(r'(?i)\bBearer\s+[^\s,;]+', 'Bearer [REDACTED]', text)
+    text = re.sub(
+        r'(?i)\b([A-Z0-9_]*(?:PASSWORD|PASSWD|TOKEN|SECRET|API[_-]?KEY|DATABASE_URL|DSN)'
+        r'[A-Z0-9_]*\s*[=:]\s*)("[^"]*"|\'[^\']*\'|[^\s,;]+)',
+        r'\1[REDACTED]', text)
+    text = ''.join(char if char in '\n\t' or 32 <= ord(char) < 127 else '?' for char in text)
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    return ' | '.join(lines[-8:])[-1200:] or 'no diagnostic output'
+
+class RecoveryCommandError(subprocess.CalledProcessError):
+    """Subprocess failure with bounded, credential-redacted operator diagnostics."""
+
+    def __init__(self, returncode, operation, stderr):
+        self.operation = operation
+        super().__init__(returncode, operation,
+                         stderr=sanitize_command_diagnostic(stderr))
+
+    def __str__(self):
+        return (f'recovery operation failed: operation={self.operation}; '
+                f'exit_code={self.returncode}; detail={self.stderr}')
 
 def verify_candidate_migration_image(plan, prepared):
     """Inspect the exact plan-bound migration image without database access."""
@@ -1614,6 +1673,7 @@ def prepare_activation_resume(plan, result, stage):
             isinstance(previous_state.get('containers'), list) and
             previous_state['containers'],
             'original activation snapshot is incomplete')
+    resume_post_schema = plan.get('resume_post_schema') is True
 
     deployed = protected(APP / '.deployed-commit')
     require(deployed.read_text().strip() == profile_pre_change_sha,
@@ -1622,10 +1682,34 @@ def prepare_activation_resume(plan, result, stage):
     current = {row['Id']: row for row in rows}
     prior_services = {row.get('id'): row.get('service')
                       for row in previous_state['containers']}
-    require(None not in prior_services and len(prior_services) == len(previous_state['containers']) and
-            {identifier: row['Config']['Labels']['com.docker.compose.service']
-             for identifier, row in current.items()} == prior_services,
-            'container inventory differs from the original activation snapshot')
+    current_services = {}
+    for row in rows:
+        service = row['Config']['Labels']['com.docker.compose.service']
+        require(service not in current_services,
+                'duplicate service in current activation inventory')
+        current_services[service] = row
+    prior_service_names = list(prior_services.values())
+    require(None not in prior_services and
+            len(prior_services) == len(previous_state['containers']) and
+            len(set(prior_service_names)) == len(prior_service_names),
+            'original activation snapshot has an invalid service inventory')
+    current_identity_matches = {
+        identifier: row['Config']['Labels']['com.docker.compose.service']
+        for identifier, row in current.items()
+    } == prior_services
+    if not current_identity_matches:
+        require(resume_post_schema and
+                set(current_services) == set(prior_service_names),
+                'container inventory differs from the original activation snapshot')
+        original_ids = {row['service']: row['id']
+                        for row in previous_state['containers']}
+        recreated_services = {
+            service for service, row in current_services.items()
+            if original_ids.get(service) != row['Id']
+        }
+        require(recreated_services and
+                recreated_services <= POST_SCHEMA_RECREATED_WRITERS,
+                'post-schema resume found an unreviewed container identity change')
     db = next((row for row in rows
                if row['Config']['Labels']['com.docker.compose.service'] == 'db'), None)
     require(db is not None and db['Id'] == previous_state['db'] and
@@ -1633,15 +1717,90 @@ def prepare_activation_resume(plan, result, stage):
             'resume requires the original running database container')
     schema = sql(db['Id'], 'SELECT version_num FROM alembic_version')
     listener = sql(db['Id'], 'SHOW listen_addresses')
-    permitted_resume_schemas = {plan['pre_schema']}
-    if plan.get('version') == 5:
-        permitted_resume_schemas.add(plan['target_schema'])
+    require(not resume_post_schema or plan.get('version') == 5,
+            'post-schema continuation is valid only for profile 5')
+    permitted_resume_schemas = (
+        {plan['target_schema']} if resume_post_schema else {plan['pre_schema']}
+    )
     require(schema in permitted_resume_schemas,
             'resume schema is outside this release profile')
     applications_stopped = all(
         not row.get('State', {}).get('Running', False)
         for row in rows if row['Id'] != db['Id'])
-    if applications_stopped and listener == 'localhost':
+    if resume_post_schema:
+        require(applications_stopped and listener == 'localhost',
+                'post-schema resume requires the existing maintenance and loopback writer fence')
+        require(all(
+            row['Id'] == db['Id'] or (
+                row.get('State', {}).get('Running') is False and
+                row.get('HostConfig', {}).get('RestartPolicy', {}).get('Name') == 'no' and
+                row.get('HostConfig', {}).get('RestartPolicy', {}).get(
+                    'MaximumRetryCount', 0) == 0
+            )
+            for row in rows
+        ), 'post-schema resume found a running or restartable container')
+        verify_503()
+        fence_report = collect_fence()
+        if not current_identity_matches:
+            original_plan_sha = marker['plan_sha256']
+            if same_attempt and 'resumed_from' in marker:
+                # A retry sees the rebound marker. Keep the review tied to the
+                # marker it originally superseded and verify the archive.
+                origin = marker['resumed_from']
+                archived = read_protected(stage / 'superseded-activation-pending.json')
+                require(type(origin) is dict and origin == {
+                            'plan_sha256': archived.get('plan_sha256'),
+                            'candidate_sha': archived.get('candidate_sha'),
+                        } and
+                        archived.get('status') == 'activation_in_progress' and
+                        archived.get('pre_change_sha') == profile_pre_change_sha and
+                        archived.get('target_schema') == plan['target_schema'] and
+                        re.fullmatch(r'[0-9a-f]{64}', origin.get('plan_sha256') or '') is not None and
+                        re.fullmatch(r'[0-9a-f]{40}', origin.get('candidate_sha') or '') is not None,
+                        'superseded activation marker does not match the resume origin')
+                original_plan_sha = origin['plan_sha256']
+            service_rows = {
+                service: {
+                    'container_id': row['Id'],
+                    'running': row.get('State', {}).get('Running', False),
+                    'restart_policy': row.get('HostConfig', {}).get('RestartPolicy', {}),
+                }
+                for service, row in current_services.items()
+            }
+            review = {
+                'action': 'post_schema_fenced_writer_container_recreation_review',
+                'plan_sha256': result['plan_sha256'],
+                'original_plan_sha256': original_plan_sha,
+                'candidate_sha': plan['approved_candidate_sha'],
+                'database_container_id': db['Id'],
+                'database_schema': schema,
+                'database_listener': listener,
+                'original_snapshot_sha256': canonical(previous_state),
+                'service_inventory': service_rows,
+                'recreated_writer_services': sorted(
+                    service for service, row in current_services.items()
+                    if original_ids.get(service) != row['Id']
+                ),
+                'all_application_containers_stopped': True,
+                'restart_policies_disabled': True,
+                'maintenance_503_verified': True,
+                'writer_fence_verified': {
+                    'project': fence_report['project'],
+                    'faults': fence_report['faults'],
+                    'foreign_database_clients': fence_report['foreign_database_clients'],
+                    'running_non_database_containers': fence_report[
+                        'running_non_database_containers'],
+                },
+            }
+            review_path = stage / 'post-schema-container-recreation-review.json'
+            review_bytes = (json.dumps(review, sort_keys=True, separators=(',', ':')) +
+                            '\n').encode()
+            if review_path.exists() or review_path.is_symlink():
+                require(read_protected(review_path) == review,
+                        'post-schema container recreation review changed')
+            else:
+                write_private_file_once(review_path, review_bytes)
+    elif applications_stopped and listener == 'localhost':
         # The ordinary continuation starts from an already-established fence.
         verify_503()
         collect_fence()
@@ -2626,11 +2785,18 @@ def fence(plan, stage, result, resume=False, *, operation_kind='schema_migration
     db = next(row for row in rows if row['Config']['Labels']['com.docker.compose.service'] == 'db')
     listener = listener_configuration(db['Id'])
     observed_schema = sql(db['Id'], 'SELECT version_num FROM alembic_version')
-    permitted_schemas = {plan['pre_schema']}
-    if resume and plan.get('version') == 5:
-        permitted_schemas.add(plan['target_schema'])
+    resume_post_schema = resume and plan.get('version') == 5 and plan.get('resume_post_schema') is True
+    permitted_schemas = {plan['target_schema']} if resume_post_schema else {plan['pre_schema']}
     require(observed_schema in permitted_schemas,
             'database no longer at a reviewed 076-to-077 resume boundary')
+    if resume_post_schema:
+        applications_stopped = all(
+            not row.get('State', {}).get('Running', False)
+            for row in rows if row['Id'] != db['Id'])
+        require(applications_stopped and sql(db['Id'], 'SHOW listen_addresses') == 'localhost',
+                'post-schema fence requires stopped applications and loopback-only PostgreSQL')
+        verify_503()
+        collect_fence()
     ids = {row['Id'] for row in rows}
     networks = {network for row in rows for network in row['NetworkSettings']['Networks']}
     for network in networks:
@@ -2687,7 +2853,8 @@ def fence(plan, stage, result, resume=False, *, operation_kind='schema_migration
     drain_owned_clients(db['Id'], rows)
     report = collect_fence()
     restrict_listener(db['Id'])
-    require(sql(db['Id'], 'SELECT version_num FROM alembic_version') == plan['pre_schema'],
+    expected_fenced_schema = plan['target_schema'] if resume_post_schema else plan['pre_schema']
+    require(sql(db['Id'], 'SELECT version_num FROM alembic_version') == expected_fenced_schema,
             'schema changed while fenced')
     verify_503()
     (ROOT / 'fence-observed.json').write_text(json.dumps({'report': report, 'host_jobs': jobs,
@@ -2979,6 +3146,29 @@ def activate(plan, stage, prepared, db, result):
         refence()
         raise
 
+def verify_post_schema_resume(plan, result, db, stage):
+    """Continue activation at 077 without re-running an already committed migration."""
+    require(plan.get('version') == 5 and plan.get('resume_post_schema') is True,
+            'activation-only resume requires an explicit schema-077 continuation plan')
+    observed_schema = sql(db, 'SELECT version_num FROM alembic_version')
+    require(observed_schema == plan['target_schema'],
+            'activation-only resume requires the committed target schema')
+    record = {
+        'action': 'verify_existing_target_schema_without_rerunning_main_migration',
+        'candidate_sha': plan['approved_candidate_sha'],
+        'migration_head': observed_schema,
+        'plan_sha256': result['plan_sha256'],
+        'recovery_point_id': plan['recovery_point']['id'],
+    }
+    path = stage / 'post-schema-resume.json'
+    content = (json.dumps(record, sort_keys=True, separators=(',', ':')) + '\n').encode()
+    if path.exists() or path.is_symlink():
+        require(read_protected(path) == record,
+                'existing post-schema continuation evidence conflicts with this plan')
+    else:
+        write_private_file_once(path, content)
+    return record
+
 def activate_steps(plan, stage, prepared, db, result):
     candidate = plan['approved_candidate_sha']
     source = stage / 'candidate' / candidate
@@ -2993,6 +3183,8 @@ def activate_steps(plan, stage, prepared, db, result):
                         if plan.get('version') == 4 else None)
     if plan.get('version') == 4:
         migrate_074_revisions(plan, result, source, override, prepared, db, stage, product_identity)
+    elif plan.get('version') == 5 and plan.get('resume_post_schema') is True:
+        verify_post_schema_resume(plan, result, db, stage)
     else:
         isolated_migration(source, override, prepared, db, 'migrate')
     require(sql(db, 'SELECT version_num FROM alembic_version') == plan['target_schema'],
@@ -3153,10 +3345,12 @@ def evidence(require_receipt=True):
             'deployed identity changed; prepare a new plan')
     rp = plan['recovery_point']
     metadata = load_json(Path('/var/lib/ckc-backup/recovery-points') / (rp['id'] + '.json'), module)
+    expected_recovery_schema = (plan['target_schema'] if plan.get('resume_post_schema') is True
+                                else plan['pre_schema'])
     require(metadata.get('schemaVersion') == 2 and metadata.get('status') == 'verified' and
             metadata.get('evidenceScope') == 'release_checkpoint' and
             metadata.get('applicationReleaseSha') == expected_pre_change_sha and
-            metadata.get('database', {}).get('migrationHead') == plan['pre_schema'] and
+            metadata.get('database', {}).get('migrationHead') == expected_recovery_schema and
             metadata.get('database', {}).get('checksum') == rp['database_checksum'] and
             metadata.get('media', {}).get('manifestChecksum') == rp['media_manifest_checksum'],
             'Recovery Point metadata identity mismatch')
@@ -3237,6 +3431,79 @@ def archive(sha, destination):
                     'unsafe source archive member')
         stream.extractall(source, filter='data')
     return source, hashlib.sha256(target.read_bytes()).hexdigest()
+
+def verified_prior_pre_change_images(profile_version, profile, candidate_sha,
+                                     observed_images, current_archive_sha256):
+    """Reuse only an exact, protected profile-5 pre-change build when a stopped
+    container's immutable image has been removed from the local Docker store.
+    """
+    required_services = set(profile['image_sets']['pre_change'])
+    require(set(observed_images) == required_services,
+            'pre-change image service set differs from reviewed profile')
+    unavailable = False
+    for service, image in observed_images.items():
+        require(type(image) is str and re.fullmatch('sha256:[0-9a-f]{64}', image),
+                'invalid pre-change immutable image identity')
+        try:
+            actual = run('docker', 'image', 'inspect', '--format', '{{.Id}}', image)
+        except subprocess.CalledProcessError as exc:
+            if (exc.returncode == 1 and
+                    'no such image' in str(getattr(exc, 'stderr', '')).lower()):
+                unavailable = True
+                break
+            raise
+        require(actual == image, 'pre-change image identity mismatch')
+    if not unavailable:
+        return observed_images, None
+
+    require(profile_version == 5,
+            'missing pre-change image cannot use a prior build outside profile 5')
+    marker = read_protected(PENDING_MARKER)
+    require(type(marker) is dict, 'active recovery marker is invalid')
+    prior_candidate_sha = marker.get('candidate_sha')
+    require(marker.get('status') == 'activation_in_progress' and
+            marker.get('pre_change_sha') == profile.get('pre_change_sha') and
+            marker.get('target_schema') == profile.get('target_schema') and
+            type(prior_candidate_sha) is str and
+            re.fullmatch('[0-9a-f]{40}', prior_candidate_sha) is not None and
+            prior_candidate_sha != candidate_sha,
+            'active recovery marker cannot authorize prior pre-change images')
+    repository = protected(ROOT / 'source.git', directory=True)
+    run('git', '--git-dir=' + str(repository), 'merge-base', '--is-ancestor',
+        prior_candidate_sha, candidate_sha)
+
+    prior_build = protected(ROOT / ('build-' + prior_candidate_sha), directory=True)
+    prior_manifest = read_protected(prior_build / 'build.json')
+    require(type(prior_manifest) is dict and
+            prior_manifest.get('profile_version') == 5 and
+            prior_manifest.get('candidate_sha') == prior_candidate_sha and
+            prior_manifest.get('post_schema_fallback_sha') == prior_candidate_sha,
+            'prior root build does not match the active profile-5 marker')
+    sources = prior_manifest.get('sources')
+    prior_source = sources.get('pre_change') if type(sources) is dict else None
+    expected_pre_sha = profile.get('pre_change_sha')
+    require(type(prior_source) is dict and
+            prior_source.get('sha') == expected_pre_sha and
+            type(prior_source.get('archive_sha256')) is str and
+            re.fullmatch('[0-9a-f]{64}', prior_source['archive_sha256']) is not None and
+            type(prior_source.get('images')) is dict and
+            set(prior_source['images']) == required_services,
+            'prior root build has no exact pre-change image set')
+    archive_path = protected(
+        prior_build / 'pre_change' / (expected_pre_sha + '.tar'))
+    with archive_path.open('rb') as stream:
+        prior_archive_sha256 = hashlib.file_digest(stream, 'sha256').hexdigest()
+    require(prior_archive_sha256 == prior_source['archive_sha256'] and
+            prior_archive_sha256 == current_archive_sha256,
+            'prior root build source archive differs from the current pre-change source')
+
+    prior_images = prior_source['images']
+    for service, image in prior_images.items():
+        require(type(image) is str and re.fullmatch('sha256:[0-9a-f]{64}', image),
+                'prior root build contains an invalid pre-change image identity')
+        require(run('docker', 'image', 'inspect', '--format', '{{.Id}}', image) == image,
+                'verified prior pre-change image is unavailable')
+    return prior_images, prior_candidate_sha
 
 def inventory_validate_source(manifest, stage):
     """Compare the staged archive and extracted source to the exact Git commit."""
@@ -3354,11 +3621,25 @@ def prepare(plan, result, bootstrap=False):
     pre.mkdir(mode=0o700)
     pre_sha = plan['pre_change_sha']
     _, checksum = archive(pre_sha, pre)
-    for expected in plan['source_images']['pre_change'].values():
+    pre_change_images = plan['source_images']['pre_change']
+    reused_from_candidate = None
+    if bootstrap and plan['version'] == 5:
+        profile = plan.get('_profile')
+        require(type(profile) is dict, 'profile-5 bootstrap profile missing')
+        pre_change_images, reused_from_candidate = verified_prior_pre_change_images(
+            plan['version'], profile,
+            plan['approved_candidate_sha'], pre_change_images, checksum)
+        plan['source_images']['pre_change'] = pre_change_images
+    for expected in pre_change_images.values():
         require(run('docker', 'image', 'inspect', '--format', '{{.Id}}', expected) == expected,
                 'pre-change immutable image missing')
     records['pre_change'] = {'sha': pre_sha, 'archive_sha256': checksum,
-                             'images': plan['source_images']['pre_change']}
+                             'images': pre_change_images}
+    if reused_from_candidate:
+        records['pre_change']['reused_from_build_candidate_sha'] = reused_from_candidate
+        print(json.dumps({'status': 'pre_change_images_reused',
+                          'source_build_candidate_sha': reused_from_candidate,
+                          'source_sha': pre_sha}, sort_keys=True), file=sys.stderr)
     for role in ('candidate', 'post_schema_fallback'):
         sha = (plan['approved_candidate_sha'] if role == 'candidate'
                else plan['post_schema_fallback_sha'])
@@ -3442,6 +3723,7 @@ def bootstrap_build():
                                      if request['profile_version'] == 5
                                      else profile['post_schema_fallback_sha']),
         'source_images': {'pre_change': observed},
+        '_profile': profile,
     }
     result = {
         'plan_version': request['profile_version'],
@@ -3493,6 +3775,9 @@ def main():
                 bootstrap_build()
                 return 0
             plan, result = evidence(require_receipt=args.phase != 'prepare')
+            if args.phase in {'activate', 'resume'} and plan.get('resume_post_schema') is True:
+                require(args.phase == 'resume',
+                        'post-schema continuation must use the guarded resume phase')
             if args.phase == 'validate':
                 print(json.dumps(result, sort_keys=True))
             elif args.phase == 'prepare':
@@ -3502,6 +3787,11 @@ def main():
                 # An unfenceable command-line override must reject before the
                 # failure-maintenance block, which deliberately stops writers.
                 preflight_listener()
+                if plan.get('version') == 5:
+                    # Detect a conflicting host unit before entering the path
+                    # that records a pending activation and can retain 503.
+                    # fence_host_jobs still checks the inventory under the locks.
+                    observe_host_jobs()
                 resume = args.phase == 'resume'
                 if resume:
                     prepare_activation_resume(plan, result, stage)
@@ -3529,6 +3819,7 @@ if __name__ == '__main__':
     except (ValueError, OSError, subprocess.SubprocessError) as exc:
         # Never expose command output, rendered Compose secrets, or provider data.
         print('Recovery-controlled release blocked: ' +
-              (str(exc) if isinstance(exc, ValueError) else type(exc).__name__), file=sys.stderr)
+              (str(exc) if isinstance(exc, (ValueError, RecoveryCommandError))
+               else type(exc).__name__), file=sys.stderr)
         sys.exit(1)
 PY

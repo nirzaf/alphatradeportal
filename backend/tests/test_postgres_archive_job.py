@@ -18,7 +18,18 @@ name=pathlib.Path(sys.argv[0]).name
 args=sys.argv[1:]
 root=pathlib.Path(os.environ['FAKE_BACKUP_ROOT'])
 if name=='docker':
-    sys.stdout.buffer.write(b'custom-format-database-fixture')
+    if 'pg_dump' in args:
+        sys.stdout.buffer.write(b'custom-format-database-fixture')
+    elif 'psql' in args:
+        if os.environ.get('FAIL_MIGRATION_HEAD'):
+            sys.exit(21)
+        log=root/'migration-head-reads.txt'
+        previous=log.read_text().splitlines() if log.exists() else []
+        with log.open('a') as handle: handle.write('read\n')
+        values=os.environ.get('FAKE_MIGRATION_HEAD_SEQUENCE',os.environ.get('FAKE_MIGRATION_HEAD','077_facebook_publication_history')).split(',')
+        print(values[min(len(previous),len(values)-1)])
+    else:
+        sys.exit(20)
 elif name=='age':
     pathlib.Path(args[args.index('-o')+1]).write_bytes(b'ciphertext:'+pathlib.Path(args[-1]).read_bytes())
 elif name=='sha256sum':
@@ -111,6 +122,8 @@ def test_archive_uploads_both_files_and_publishes_verified_success(backup_job):
     metadata = json.loads(report.read_text())
     assert metadata["sha256"] == checksum
     assert metadata["archiveAvailable"] is True
+    assert metadata["migrationHead"] == "077_facebook_publication_history"
+    assert len((root / "migration-head-reads.txt").read_text().splitlines()) == 2
     assert report.stat().st_mode & 0o777 == 0o600
     calls = [json.loads(line) for line in (root / "calls.jsonl").read_text().splitlines()]
     assert [call[0] for call in calls[:3]] == ["copyto", "copyto", "cat"]
@@ -148,6 +161,37 @@ def test_corrupt_off_host_archive_cannot_publish_success(backup_job):
     assert result.returncode != 0
     assert "checksum mismatch" in result.stderr
     assert report.read_text() == previous
+
+
+def test_migration_head_change_during_dump_cannot_publish_backup(backup_job):
+    run, root, report, previous = backup_job
+    result = run(
+        FAKE_MIGRATION_HEAD_SEQUENCE=(
+            "076_coordinated_pwa_updates,077_facebook_publication_history"
+        )
+    )
+    assert result.returncode != 0
+    assert "revision changed during archive" in result.stderr
+    assert report.read_text() == previous
+    assert not list((root / "remote").glob("*.age"))
+    assert not list((root / "archives").rglob("*.dump"))
+
+
+@pytest.mark.parametrize(
+    ("override", "message"),
+    [
+        ({"FAIL_MIGRATION_HEAD": "1"}, "Could not read the live PostgreSQL Alembic revision"),
+        ({"FAKE_MIGRATION_HEAD": "unknown"}, "invalid or non-singular Alembic revision"),
+    ],
+)
+def test_unverified_migration_head_cannot_publish_backup(backup_job, override, message):
+    run, root, report, previous = backup_job
+    result = run(**override)
+    assert result.returncode != 0
+    assert message in result.stderr
+    assert report.read_text() == previous
+    assert not list((root / "remote").glob("*.age"))
+    assert not list((root / "archives").rglob("*.dump"))
 
 
 def test_full_media_manifest_receives_plain_shell_configuration(backup_job):

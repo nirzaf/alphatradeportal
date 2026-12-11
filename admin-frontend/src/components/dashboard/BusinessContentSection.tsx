@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { Megaphone, Save } from "lucide-react";
 import {
@@ -11,9 +12,32 @@ import {
 import { RequestError } from "@alphatrade/shared/api";
 import { saveBusinessContent, type BusinessContentValues } from "@/api/businessContent";
 import { useAdminBusinessContent } from "@/hooks/useAdminData";
+import {
+  MARKETING_TABS,
+  readAdminQuery,
+  updateAdminQuery,
+  type MarketingTab,
+} from "./adminDashboardQuery";
 import PromotionWorkflowSection from "./PromotionWorkflowSection";
 
-type Props = { onSaved?: () => void; onDirtyChange?: (dirty: boolean) => void };
+type Props = {
+  onSaved?: () => void;
+  onDirtyChange?: (dirty: boolean) => void;
+  marketingRevisionId?: string | null;
+  onReturnToMarketingHistory?: () => void;
+};
+
+const tabLabels = {
+  overview: "overview",
+  "quick-publish": "marketingQuickPublish",
+  promotions: "promotionWorkflow",
+  calendar: "promotionSchedule",
+  history: "facebookHistoryTitle",
+  performance: "promotionMetricsTitle",
+  connections: "facebookConnectionCentreTitle",
+  templates: "marketingCaptionTemplate",
+  "website-content": "businessContent",
+} as const;
 
 function normalizedBusinessContent(values: BusinessContentValues): BusinessContentValues {
   const localized = { ...values.localized };
@@ -32,10 +56,29 @@ function normalizedBusinessContent(values: BusinessContentValues): BusinessConte
   return normalized;
 }
 
-export default function BusinessContentSection({ onSaved, onDirtyChange }: Props) {
+export default function BusinessContentSection({
+  onSaved,
+  onDirtyChange,
+  marketingRevisionId,
+  onReturnToMarketingHistory,
+}: Props) {
   const { t, formatCurrency } = useLanguage();
   const queryClient = useQueryClient();
-  const contentQuery = useAdminBusinessContent();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const marketing = readAdminQuery(new URLSearchParams(location.search));
+  const tab = marketing.marketingTab;
+  const website = tab === "website-content";
+  const contentQuery = useAdminBusinessContent(website);
+  const tabDestination = (marketingTab: MarketingTab) => ({
+    pathname: location.pathname,
+    search: updateAdminQuery(location.search, {
+      marketingTab,
+      ...(marketingTab === "promotions" && tab === "history"
+        ? { marketingRevisionId: undefined }
+        : {}),
+    }),
+  });
   const [values, setValues] = useState<BusinessContentValues | null>(null);
   const [persistedValues, setPersistedValues] = useState<BusinessContentValues | null>(null);
   const [reason, setReason] = useState("");
@@ -43,6 +86,8 @@ export default function BusinessContentSection({ onSaved, onDirtyChange }: Props
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const [reasonInvalid, setReasonInvalid] = useState(false);
+  const [promotionDirty, setPromotionDirty] = useState(false);
+  const [savedQuickRevision, setSavedQuickRevision] = useState<string | null>(null);
   const reasonErrorId = useId();
   const [editorLanguage, setEditorLanguage] = useState<Language>("en");
   const dirty = Boolean(
@@ -54,27 +99,52 @@ export default function BusinessContentSection({ onSaved, onDirtyChange }: Props
   );
 
   useEffect(() => {
-    onDirtyChange?.(dirty);
-  }, [dirty, onDirtyChange]);
+    onDirtyChange?.(dirty || promotionDirty);
+  }, [dirty, onDirtyChange, promotionDirty]);
 
   useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
   useEffect(() => {
-    if (!dirty) return;
+    if (!savedQuickRevision || tab !== "quick-publish" || dirty || promotionDirty) return;
+    const search = updateAdminQuery(location.search, { marketingRevisionId: savedQuickRevision });
+    setSavedQuickRevision(null);
+    navigate({ pathname: location.pathname, search }, { replace: true });
+  }, [
+    dirty,
+    location.pathname,
+    location.search,
+    navigate,
+    promotionDirty,
+    savedQuickRevision,
+    tab,
+  ]);
+
+  useEffect(() => {
+    if (!dirty && !promotionDirty) return;
     const warnBeforeUnload = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = "";
     };
     window.addEventListener("beforeunload", warnBeforeUnload);
     return () => window.removeEventListener("beforeunload", warnBeforeUnload);
-  }, [dirty]);
+  }, [dirty, promotionDirty]);
 
   useEffect(() => {
-    if (contentQuery.data) {
+    if (website && contentQuery.data) {
       setValues((current) => current ?? contentQuery.data.values);
       setPersistedValues((current) => current ?? contentQuery.data.values);
     }
-  }, [contentQuery.data]);
+  }, [contentQuery.data, website]);
+
+  useEffect(() => {
+    if (website) return;
+    setValues(null);
+    setPersistedValues(null);
+    setReason("");
+    setReasonInvalid(false);
+    setError("");
+    setSaved(false);
+  }, [website]);
 
   function update(key: keyof BusinessContentValues, value: string | boolean) {
     setValues((current) =>
@@ -162,19 +232,18 @@ export default function BusinessContentSection({ onSaved, onDirtyChange }: Props
   const denied =
     contentQuery.error instanceof RequestError && [401, 403].includes(contentQuery.error.status);
 
-  if (loading)
-    return (
-      <section
-        className="rounded-2xl border border-slate-200 bg-white p-6 text-sm font-semibold text-slate-500"
-        aria-busy="true"
-        role="status"
-        aria-live="polite"
-      >
-        {t("loadingPortal")}
-      </section>
-    );
-  if (!values || denied)
-    return (
+  const websiteLoading = loading ? (
+    <section
+      className="rounded-2xl border border-slate-200 bg-white p-6 text-sm font-semibold text-slate-500"
+      aria-busy="true"
+      role="status"
+      aria-live="polite"
+    >
+      {t("loadingPortal")}
+    </section>
+  ) : null;
+  const websiteError =
+    !loading && (!values || denied) ? (
       <section className="rounded-2xl border border-red-200 bg-red-50 p-6 text-sm font-semibold text-red-700">
         <p role="alert">{t(denied ? "accessForbidden" : "businessContentReadFailed")}</p>
         {!denied && (
@@ -187,7 +256,7 @@ export default function BusinessContentSection({ onSaved, onDirtyChange }: Props
           </button>
         )}
       </section>
-    );
+    ) : null;
 
   const fields: Array<[keyof BusinessContentValues, string]> = [
     ["delivery_coverage", t("deliveryCoverage")],
@@ -226,180 +295,224 @@ export default function BusinessContentSection({ onSaved, onDirtyChange }: Props
           </p>
         </div>
       </div>
-      {contentQuery.isError && (
-        <p role="status" className="text-sm text-amber-900">
-          {t("businessContentReadFailed")}
-        </p>
-      )}
-      <div className="grid gap-4 md:grid-cols-2">
-        <div className="md:col-span-2 rounded-xl border border-brand/20 bg-brand-soft/30 p-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="text-sm font-bold text-ink">{t("businessContentTranslations")}</p>
-              <p className="text-xs text-slate-600">{t("businessContentTranslationsHint")}</p>
-            </div>
-            <div
-              className="flex rounded-lg border border-slate-200 bg-white p-1"
-              aria-label={t("businessContentTranslations")}
-            >
-              {languageTabs.map(([language, label]) => {
-                const missingCount = fields.filter(
-                  ([key]) =>
-                    !localizedValue(key as BusinessContentLocalizedKey) && language !== "en",
-                ).length;
-                return (
-                  <button
-                    key={language}
-                    type="button"
-                    aria-pressed={editorLanguage === language}
-                    onClick={() => setEditorLanguage(language)}
-                    className={`min-h-11 rounded-md px-3 text-xs font-bold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${editorLanguage === language ? "bg-brand-btn hover:bg-brand-btn-hover text-white" : "text-slate-600 hover:bg-slate-50"}`}
-                  >
-                    {label}
-                    {language !== "en" && missingCount > 0 ? ` · ${missingCount}` : ""}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-        {(["delivery_enabled", "free_delivery_enabled", "pickup_enabled"] as const).map((key) => (
-          <label
-            key={key}
-            className="flex min-h-11 items-center justify-between gap-4 rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-bold text-ink"
+      <nav className="flex flex-wrap gap-2" aria-label={t("marketingHub")}>
+        {MARKETING_TABS.map((item) => (
+          <Link
+            key={item}
+            to={tabDestination(item)}
+            aria-current={item === tab ? "page" : undefined}
+            className="inline-flex min-h-11 items-center rounded-lg border border-slate-200 px-3 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-brand aria-[current=page]:bg-brand-soft"
           >
-            <span>
-              {t(
-                key === "delivery_enabled"
-                  ? "deliveryEnabled"
-                  : key === "free_delivery_enabled"
-                    ? "freeDeliveryEnabled"
-                    : "pickupEnabled",
+            {t(tabLabels[item])}
+          </Link>
+        ))}
+      </nav>
+      <PromotionWorkflowSection
+        tab={tab}
+        requestedProductId={marketing.marketingProductId ?? undefined}
+        requestedRevisionId={marketingRevisionId ?? undefined}
+        publishingLanguage={marketing.marketingLanguage}
+        onPublishingLanguageChange={(marketingLanguage) => {
+          // Keep the same editor and saved selection when changing caption language.
+          const search = updateAdminQuery(location.search, { marketingLanguage });
+          navigate({ pathname: location.pathname, search });
+        }}
+        websiteDirty={dirty || saving}
+        onRevisionSaved={
+          tab === "quick-publish"
+            ? (revision) => setSavedQuickRevision(revision.revisionId)
+            : undefined
+        }
+        onDirtyChange={setPromotionDirty}
+        onReturnToHistory={onReturnToMarketingHistory}
+      />
+      {website &&
+        (websiteLoading ||
+          websiteError ||
+          (values && (
+            <>
+              {contentQuery.isError && (
+                <p role="status" className="text-sm text-amber-900">
+                  {t("businessContentReadFailed")}
+                </p>
               )}
-            </span>
-            <input
-              type="checkbox"
-              checked={values[key]}
-              onChange={(event) => update(key, event.target.checked)}
-              className="size-5 accent-brand"
-            />
-          </label>
-        ))}
-        <label className="space-y-1.5 text-sm font-bold text-ink md:col-span-2">
-          <span>{t("deliveryHeadline")}</span>
-          <input
-            name="delivery-headline"
-            autoComplete="off"
-            value={localizedValue("delivery_headline")}
-            onChange={(event) => updateLocalized("delivery_headline", event.target.value)}
-            className="min-h-11 w-full rounded-xl border border-slate-200 px-3 font-normal text-ink outline-none transition focus-visible:border-brand focus-visible:ring-4 focus-visible:ring-brand/10"
-          />
-        </label>
-        <label className="flex min-h-11 items-center justify-between gap-4 rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-bold text-ink md:col-span-2">
-          <span>{t("supportMobileEnabled")}</span>
-          <input
-            type="checkbox"
-            checked={values.support_mobile_enabled}
-            onChange={(event) => update("support_mobile_enabled", event.target.checked)}
-            className="size-5 accent-brand"
-          />
-        </label>
-        <label className="space-y-1.5 text-sm font-bold text-ink md:col-span-2">
-          <span>{t("supportMobileNumber")}</span>
-          <input
-            name="support-mobile-number"
-            autoComplete="tel"
-            type="tel"
-            inputMode="tel"
-            value={values.support_mobile_number}
-            onChange={(event) => update("support_mobile_number", event.target.value)}
-            className="min-h-11 w-full rounded-xl border border-slate-200 px-3 font-normal text-ink outline-none transition focus-visible:border-brand focus-visible:ring-4 focus-visible:ring-brand/10"
-          />
-        </label>
-        <label className="space-y-1.5 text-sm font-bold text-ink md:col-span-2">
-          <span>{t("deliveryFreeThreshold")}</span>
-          <input
-            name="delivery-free-threshold"
-            autoComplete="off"
-            type="number"
-            min="0"
-            step="1000"
-            value={values.delivery_free_threshold}
-            onChange={(event) => update("delivery_free_threshold", event.target.value)}
-            className="min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 font-normal text-ink outline-none transition focus-visible:border-brand focus-visible:ring-4 focus-visible:ring-brand/10"
-          />
-          <small className="block font-normal text-slate-500">
-            {formatCurrency(values.delivery_free_threshold)} {t("freeDelivery")}
-          </small>
-        </label>
-        {fields.map(([key, label]) => (
-          <label key={key} className="space-y-1.5 text-sm font-bold text-ink md:col-span-2">
-            <span>{label}</span>
-            <textarea
-              name={key}
-              autoComplete="off"
-              rows={key === "delivery_coverage" ? 3 : 2}
-              value={localizedValue(key as BusinessContentLocalizedKey)}
-              onChange={(event) =>
-                updateLocalized(key as BusinessContentLocalizedKey, event.target.value)
-              }
-              className="w-full resize-y rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-normal leading-6 text-ink outline-none transition focus-visible:border-brand focus-visible:ring-4 focus-visible:ring-brand/10"
-            />
-          </label>
-        ))}
-      </div>
-      <PromotionWorkflowSection />
-      <div className="grid gap-3 border-t border-slate-100 pt-5 sm:grid-cols-[1fr_auto] sm:items-end">
-        <label className="space-y-1.5 text-sm font-bold text-ink">
-          <span>{t("contentChangeReason")}</span>
-          <textarea
-            name="content-change-reason"
-            autoComplete="off"
-            rows={2}
-            value={reason}
-            onChange={(event) => {
-              setReason(event.target.value);
-              setReasonInvalid(false);
-            }}
-            maxLength={500}
-            aria-invalid={reasonInvalid || undefined}
-            aria-describedby={reasonInvalid ? reasonErrorId : undefined}
-            placeholder={t("contentChangeReason")}
-            className="w-full resize-y rounded-xl border border-slate-200 px-3 py-2.5 font-normal text-ink outline-none transition focus-visible:border-brand focus-visible:ring-4 focus-visible:ring-brand/10"
-          />
-        </label>
-        <AsyncButton
-          type="button"
-          pending={saving}
-          pendingLabel={t("submitting")}
-          onClick={() => void save()}
-          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand-btn px-5 text-sm font-extrabold text-white transition hover:bg-brand-btn-hover disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          <Save size={17} aria-hidden="true" />
-          {t("saveBusinessContent")}
-        </AsyncButton>
-      </div>
-      {reasonInvalid && (
-        <p id={reasonErrorId} role="alert" className="text-red-800">
-          {t("promotionReasonInvalid")}
-        </p>
-      )}
-      {error && (
-        <p
-          className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-semibold text-red-700"
-          role="alert"
-        >
-          {error}
-        </p>
-      )}
-      {saved && !dirty && (
-        <p
-          className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm font-semibold text-emerald-800"
-          role="status"
-        >
-          {t("businessContentSaved")}
-        </p>
-      )}
+              <div className="grid gap-4 md:grid-cols-2">
+                <div className="md:col-span-2 rounded-xl border border-brand/20 bg-brand-soft/30 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-bold text-ink">
+                        {t("businessContentTranslations")}
+                      </p>
+                      <p className="text-xs text-slate-600">
+                        {t("businessContentTranslationsHint")}
+                      </p>
+                    </div>
+                    <div
+                      className="flex rounded-lg border border-slate-200 bg-white p-1"
+                      aria-label={t("businessContentTranslations")}
+                    >
+                      {languageTabs.map(([language, label]) => {
+                        const missingCount = fields.filter(
+                          ([key]) =>
+                            !localizedValue(key as BusinessContentLocalizedKey) &&
+                            language !== "en",
+                        ).length;
+                        return (
+                          <button
+                            key={language}
+                            type="button"
+                            aria-pressed={editorLanguage === language}
+                            onClick={() => setEditorLanguage(language)}
+                            className={`min-h-11 rounded-md px-3 text-xs font-bold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${editorLanguage === language ? "bg-brand-btn hover:bg-brand-btn-hover text-white" : "text-slate-600 hover:bg-slate-50"}`}
+                          >
+                            {label}
+                            {language !== "en" && missingCount > 0 ? ` · ${missingCount}` : ""}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+                {(["delivery_enabled", "free_delivery_enabled", "pickup_enabled"] as const).map(
+                  (key) => (
+                    <label
+                      key={key}
+                      className="flex min-h-11 items-center justify-between gap-4 rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-bold text-ink"
+                    >
+                      <span>
+                        {t(
+                          key === "delivery_enabled"
+                            ? "deliveryEnabled"
+                            : key === "free_delivery_enabled"
+                              ? "freeDeliveryEnabled"
+                              : "pickupEnabled",
+                        )}
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={values[key]}
+                        onChange={(event) => update(key, event.target.checked)}
+                        className="size-5 accent-brand"
+                      />
+                    </label>
+                  ),
+                )}
+                <label className="space-y-1.5 text-sm font-bold text-ink md:col-span-2">
+                  <span>{t("deliveryHeadline")}</span>
+                  <input
+                    name="delivery-headline"
+                    autoComplete="off"
+                    value={localizedValue("delivery_headline")}
+                    onChange={(event) => updateLocalized("delivery_headline", event.target.value)}
+                    className="min-h-11 w-full rounded-xl border border-slate-200 px-3 font-normal text-ink outline-none transition focus-visible:border-brand focus-visible:ring-4 focus-visible:ring-brand/10"
+                  />
+                </label>
+                <label className="flex min-h-11 items-center justify-between gap-4 rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-bold text-ink md:col-span-2">
+                  <span>{t("supportMobileEnabled")}</span>
+                  <input
+                    type="checkbox"
+                    checked={values.support_mobile_enabled}
+                    onChange={(event) => update("support_mobile_enabled", event.target.checked)}
+                    className="size-5 accent-brand"
+                  />
+                </label>
+                <label className="space-y-1.5 text-sm font-bold text-ink md:col-span-2">
+                  <span>{t("supportMobileNumber")}</span>
+                  <input
+                    name="support-mobile-number"
+                    autoComplete="tel"
+                    type="tel"
+                    inputMode="tel"
+                    value={values.support_mobile_number}
+                    onChange={(event) => update("support_mobile_number", event.target.value)}
+                    className="min-h-11 w-full rounded-xl border border-slate-200 px-3 font-normal text-ink outline-none transition focus-visible:border-brand focus-visible:ring-4 focus-visible:ring-brand/10"
+                  />
+                </label>
+                <label className="space-y-1.5 text-sm font-bold text-ink md:col-span-2">
+                  <span>{t("deliveryFreeThreshold")}</span>
+                  <input
+                    name="delivery-free-threshold"
+                    autoComplete="off"
+                    type="number"
+                    min="0"
+                    step="1000"
+                    value={values.delivery_free_threshold}
+                    onChange={(event) => update("delivery_free_threshold", event.target.value)}
+                    className="min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 font-normal text-ink outline-none transition focus-visible:border-brand focus-visible:ring-4 focus-visible:ring-brand/10"
+                  />
+                  <small className="block font-normal text-slate-500">
+                    {formatCurrency(values.delivery_free_threshold)} {t("freeDelivery")}
+                  </small>
+                </label>
+                {fields.map(([key, label]) => (
+                  <label key={key} className="space-y-1.5 text-sm font-bold text-ink md:col-span-2">
+                    <span>{label}</span>
+                    <textarea
+                      name={key}
+                      autoComplete="off"
+                      rows={key === "delivery_coverage" ? 3 : 2}
+                      value={localizedValue(key as BusinessContentLocalizedKey)}
+                      onChange={(event) =>
+                        updateLocalized(key as BusinessContentLocalizedKey, event.target.value)
+                      }
+                      className="w-full resize-y rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-normal leading-6 text-ink outline-none transition focus-visible:border-brand focus-visible:ring-4 focus-visible:ring-brand/10"
+                    />
+                  </label>
+                ))}
+              </div>
+              <div className="grid gap-3 border-t border-slate-100 pt-5 sm:grid-cols-[1fr_auto] sm:items-end">
+                <label className="space-y-1.5 text-sm font-bold text-ink">
+                  <span>{t("contentChangeReason")}</span>
+                  <textarea
+                    name="content-change-reason"
+                    autoComplete="off"
+                    rows={2}
+                    value={reason}
+                    onChange={(event) => {
+                      setReason(event.target.value);
+                      setReasonInvalid(false);
+                    }}
+                    maxLength={500}
+                    aria-invalid={reasonInvalid || undefined}
+                    aria-describedby={reasonInvalid ? reasonErrorId : undefined}
+                    placeholder={t("contentChangeReason")}
+                    className="w-full resize-y rounded-xl border border-slate-200 px-3 py-2.5 font-normal text-ink outline-none transition focus-visible:border-brand focus-visible:ring-4 focus-visible:ring-brand/10"
+                  />
+                </label>
+                <AsyncButton
+                  type="button"
+                  pending={saving}
+                  pendingLabel={t("submitting")}
+                  onClick={() => void save()}
+                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand-btn px-5 text-sm font-extrabold text-white transition hover:bg-brand-btn-hover disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <Save size={17} aria-hidden="true" />
+                  {t("saveBusinessContent")}
+                </AsyncButton>
+              </div>
+              {reasonInvalid && (
+                <p id={reasonErrorId} role="alert" className="text-red-800">
+                  {t("promotionReasonInvalid")}
+                </p>
+              )}
+              {error && (
+                <p
+                  className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-semibold text-red-700"
+                  role="alert"
+                >
+                  {error}
+                </p>
+              )}
+              {saved && !dirty && (
+                <p
+                  className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm font-semibold text-emerald-800"
+                  role="status"
+                >
+                  {t("businessContentSaved")}
+                </p>
+              )}
+            </>
+          )))}
     </section>
   );
 }

@@ -1972,6 +1972,55 @@
         "description": "**Requires admin role and MFA.**"
       }
     },
+    "/api/v1/admin/facebook/pages/{page_id}/check": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Check Facebook Page",
+        "operationId": "check_facebook_page_api_v1_admin_facebook_pages__page_id__check_post",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,64}$",
+              "title": "Page Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacebookConnectionHealth"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
     "/api/v1/admin/facebook/publications": {
       "get": {
         "tags": [
@@ -2007,6 +2056,184 @@
               "minimum": 0,
               "default": 0,
               "title": "Offset"
+            }
+          },
+          {
+            "name": "pageId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[1-9][0-9]{0,63}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Pageid"
+            }
+          },
+          {
+            "name": "productId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Productid"
+            }
+          },
+          {
+            "name": "revisionId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Revisionid"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "published",
+                    "failed",
+                    "publishing",
+                    "unknown"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "en",
+                    "ta",
+                    "si"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Language"
+            }
+          },
+          {
+            "name": "createdFrom",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Createdfrom"
+            }
+          },
+          {
+            "name": "createdTo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Createdto"
+            }
+          },
+          {
+            "name": "productSearch",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Productsearch"
+            }
+          },
+          {
+            "name": "beforeCreatedAt",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Beforecreatedat"
+            }
+          },
+          {
+            "name": "beforeOperationId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Beforeoperationid"
             }
           }
         ],
@@ -6409,27 +6636,56 @@
         ],
         "summary": "Get Admin Promotion Products",
         "operationId": "get_admin_promotion_products_api_v1_admin_promotions_products_get",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "productId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Productid"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
+                  "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/PromotionProductOption"
                   },
-                  "type": "array",
                   "title": "Response Get Admin Promotion Products Api V1 Admin Promotions Products Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
           }
         },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
         "description": "**Requires admin role and MFA.**"
       }
     },
@@ -6524,6 +6780,54 @@
             "bearerAuth": []
           }
         ],
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
+    "/api/v1/admin/promotions/revisions/{revision_id}": {
+      "get": {
+        "tags": [
+          "business-content"
+        ],
+        "summary": "Get Admin Promotion Revision",
+        "operationId": "get_admin_promotion_revision_api_v1_admin_promotions_revisions__revision_id__get",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "revision_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Revision Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromotionRevisionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
         "description": "**Requires admin role and MFA.**"
       }
     },
@@ -22616,6 +22920,125 @@
         ],
         "title": "EffectiveAccessOut"
       },
+      "FacebookConnectionHealth": {
+        "properties": {
+          "pageId": {
+            "type": "string",
+            "title": "Pageid"
+          },
+          "connectionUpdatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Connectionupdatedat"
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Checkedat"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "not_configured",
+              "reconnect_required",
+              "permission_missing",
+              "provider_unavailable",
+              "unverified"
+            ],
+            "title": "Status"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/FacebookHealthCheck"
+            },
+            "type": "array",
+            "title": "Checks"
+          },
+          "expiresAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expiresat"
+          },
+          "dataAccessExpiresAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dataaccessexpiresat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pageId",
+          "connectionUpdatedAt",
+          "checkedAt",
+          "status",
+          "checks"
+        ],
+        "title": "FacebookConnectionHealth"
+      },
+      "FacebookHealthCheck": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "enum": [
+              "configuration",
+              "stored_authorization",
+              "app_identity",
+              "page_identity",
+              "token_validity",
+              "publish_permission",
+              "expiry"
+            ],
+            "title": "Key"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "passed",
+              "failed",
+              "unknown",
+              "not_applicable"
+            ],
+            "title": "State"
+          },
+          "diagnosticKey": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "configuration_missing",
+                  "stored_authorization_missing",
+                  "provider_credential_transport_unsupported"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Diagnostickey"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "state"
+        ],
+        "title": "FacebookHealthCheck"
+      },
       "FacebookPageOut": {
         "properties": {
           "pageId": {
@@ -22630,6 +23053,23 @@
             "type": "string",
             "format": "date-time",
             "title": "Connectedat"
+          },
+          "connectionUpdatedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connectionupdatedat"
+          },
+          "hasStoredAuthorization": {
+            "type": "boolean",
+            "title": "Hasstoredauthorization",
+            "default": false
           }
         },
         "type": "object",
@@ -31013,6 +31453,26 @@
         ],
         "title": "PromotionScheduleOut"
       },
+      "PublicationHistoryCursor": {
+        "properties": {
+          "beforeCreatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Beforecreatedat"
+          },
+          "beforeOperationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Beforeoperationid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "beforeCreatedAt",
+          "beforeOperationId"
+        ],
+        "title": "PublicationHistoryCursor"
+      },
       "PublicationHistoryItem": {
         "properties": {
           "operationId": {
@@ -31105,6 +31565,10 @@
             ],
             "title": "Createdat"
           },
+          "productId": {
+            "type": "integer",
+            "title": "Productid"
+          },
           "productName": {
             "type": "string",
             "title": "Productname"
@@ -31136,6 +31600,34 @@
               }
             ],
             "title": "Submittedby"
+          },
+          "retryAvailability": {
+            "type": "string",
+            "enum": [
+              "eligible",
+              "reconnect_required",
+              "wait",
+              "not_current",
+              "not_authorized",
+              "not_retryable",
+              "unknown_outcome",
+              "publishing",
+              "published"
+            ],
+            "title": "Retryavailability",
+            "default": "not_retryable"
+          },
+          "retryAvailableAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retryavailableat"
           }
         },
         "type": "object",
@@ -31144,6 +31636,7 @@
           "pageId",
           "revisionId",
           "status",
+          "productId",
           "productName",
           "revisionVersion",
           "pageName",
@@ -31171,6 +31664,19 @@
           "offset": {
             "type": "integer",
             "title": "Offset"
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicationHistoryCursor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "statusCounts": {
+            "$ref": "#/components/schemas/PublicationStatusCounts"
           }
         },
         "type": "object",
@@ -31283,6 +31789,32 @@
           "status"
         ],
         "title": "PublicationOut"
+      },
+      "PublicationStatusCounts": {
+        "properties": {
+          "published": {
+            "type": "integer",
+            "title": "Published",
+            "default": 0
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed",
+            "default": 0
+          },
+          "publishing": {
+            "type": "integer",
+            "title": "Publishing",
+            "default": 0
+          },
+          "unknown": {
+            "type": "integer",
+            "title": "Unknown",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "title": "PublicationStatusCounts"
       },
       "PublicationStatusOut": {
         "properties": {

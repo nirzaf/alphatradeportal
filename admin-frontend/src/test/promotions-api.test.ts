@@ -4,6 +4,8 @@ import {
   broadcastPromotion,
   cancelPromotionSchedule,
   createPromotionRevision,
+  getPromotionProduct,
+  getPromotionRevision,
   listPromotionProducts,
   listPromotions,
   previewPromotionAudience,
@@ -14,7 +16,10 @@ import {
 } from "@/api/promotions";
 import type { PromotionRevision, PromotionRevisionDraft } from "@/api/promotions";
 
-vi.mock("@alphatrade/shared/api", () => ({ request: vi.fn() }));
+vi.mock("@alphatrade/shared/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@alphatrade/shared/api")>();
+  return { ...actual, request: vi.fn() };
+});
 
 const revision: PromotionRevision = {
   draftId: "draft/1",
@@ -146,5 +151,40 @@ it("omits empty campaign audiences from preview and broadcast requests", async (
     headers: { "Idempotency-Key": "all-buyers" },
     noAutomaticRetry: true,
     body: JSON.stringify({ promotionRevisionId: revision.revisionId, expectedAudienceCount: 0 }),
+  });
+});
+
+it("loads the exact eligible product and exact saved revision with abort support", async () => {
+  vi.mocked(request).mockReset();
+  const signal = new AbortController().signal;
+  const exactProduct = {
+    id: 481,
+    name: "Selected product",
+    assetUrl: "https://cdn.test/item.webp",
+  };
+  vi.mocked(request).mockResolvedValueOnce([exactProduct] as never);
+
+  await expect(getPromotionProduct(481, signal)).resolves.toEqual(exactProduct);
+  expect(request).toHaveBeenLastCalledWith("/admin/promotions/products?productId=481", { signal });
+
+  const revisionId = "6c514418-7f58-4779-9b6e-1f6c9e4eb5e5";
+  const exactRevision = { ...revision, revisionId };
+  vi.mocked(request).mockResolvedValueOnce(exactRevision as never);
+  await expect(getPromotionRevision(revisionId, signal)).resolves.toEqual(exactRevision);
+  expect(request).toHaveBeenLastCalledWith(`/admin/promotions/revisions/${revisionId}`, { signal });
+});
+
+it("rejects mismatched exact product and revision responses without substituting another record", async () => {
+  vi.mocked(request).mockReset();
+  vi.mocked(request).mockResolvedValueOnce([
+    { id: 482, name: "Different product", assetUrl: "https://cdn.test/other.webp" },
+  ] as never);
+  await expect(getPromotionProduct(481)).rejects.toMatchObject({
+    code: "PROMOTION_PRODUCT_NOT_FOUND",
+  });
+
+  vi.mocked(request).mockResolvedValueOnce({ ...revision, revisionId: "revision-other" } as never);
+  await expect(getPromotionRevision("6c514418-7f58-4779-9b6e-1f6c9e4eb5e5")).rejects.toMatchObject({
+    code: "PROMOTION_REVISION_NOT_FOUND",
   });
 });

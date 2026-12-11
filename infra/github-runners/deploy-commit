@@ -17,7 +17,26 @@ remote_host="$DEPLOY_HOST"
 remote_user="${DEPLOY_USER:-root}"
 archive="/tmp/alphatrade-release-$release_sha.tar.gz"
 remote_archive="/tmp/alphatrade-release-$release_sha.tar.gz"
-remote_opts=(-o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$deploy_known_hosts_path" -i "$deploy_key_path")
+remote_opts=(-4 -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes
+  -o GlobalKnownHostsFile=/dev/null -o UserKnownHostsFile="$deploy_known_hosts_path"
+  -o ConnectTimeout=10 -o ConnectionAttempts=1 -i "$deploy_key_path")
+
+# Only the exact recovery tooling change may leave the live application in
+# place. A missing parent never qualifies. The host verifies the live parent
+# under the deployment lock before accepting this path.
+tooling_only_parent=""
+if parent="$(git rev-parse --verify "$release_sha^" 2>/dev/null)"; then
+  operator_change="$(git diff --name-only --no-renames "$parent" "$release_sha" -- scripts/recovery-controlled-release.sh)"
+  other_changes="$(git diff --name-only --no-renames "$parent" "$release_sha" -- . \
+    ':(exclude,literal)scripts/recovery-controlled-release.sh' \
+    ':(exclude,literal)backend/tests/test_recovery_controlled_release.py' \
+    ':(exclude,literal)docs/DEPLOYMENT.md' \
+    ':(exclude,literal).github/workflows/cd.yml' \
+    ':(exclude,literal)infra/github-runners/deploy-commit')"
+  if [ "$operator_change" = scripts/recovery-controlled-release.sh ] && [ -z "$other_changes" ]; then
+    tooling_only_parent="$parent"
+  fi
+fi
 
 cleanup() {
   rm -f "$archive"
@@ -28,7 +47,7 @@ git archive --format=tar.gz --output="$archive" "$release_sha"
 archive_hash="$(sha256sum "$archive" | cut -d' ' -f1)"
 scp "${remote_opts[@]}" "$archive" "$remote_user@$remote_host:$remote_archive"
 ssh "${remote_opts[@]}" "$remote_user@$remote_host" bash -s -- \
-  "$release_sha" "$archive_hash" "$DEPLOY_BASE_DOMAIN" "$remote_archive" "$DEPLOYMENT_GENERATION" <<'REMOTE_DEPLOY'
+  "$release_sha" "$archive_hash" "$DEPLOY_BASE_DOMAIN" "$remote_archive" "$DEPLOYMENT_GENERATION" "$tooling_only_parent" <<'REMOTE_DEPLOY'
 set -euo pipefail
 
 release_sha="$1"
@@ -36,6 +55,7 @@ archive_hash="$2"
 base_domain="$3"
 remote_archive="$4"
 deployment_generation="$5"
+tooling_only_parent="${6:-}"
 umask 077
 # The explicit recovery operator and ordinary CD share this host lock. A
 # recovery fence must not race another release rebuilding/restarting writers.
@@ -61,6 +81,17 @@ if [ -e "$recovery_dir" ] || [ -L "$recovery_dir" ]; then
     echo "Automatic deployment blocked: a recovery-controlled activation is pending root review." >&2
     exit 1
   fi
+fi
+if [ -n "$tooling_only_parent" ]; then
+  [[ "$tooling_only_parent" =~ ^[0-9a-f]{40}$ ]]
+  test "$(cat "$app_dir/.deployed-commit")" = "$tooling_only_parent" || {
+    echo "Recovery tooling release refused: the live application differs from the reviewed parent." >&2
+    exit 1
+  }
+  test "$(sha256sum "$remote_archive" | cut -d' ' -f1)" = "$archive_hash"
+  rm -f "$remote_archive"
+  echo "Recovery tooling only. Live application retained at $tooling_only_parent."
+  exit 0
 fi
 stage_root="/opt/ckc-deploy-staging"
 stage_dir="$stage_root/$release_sha"

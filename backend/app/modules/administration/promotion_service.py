@@ -772,10 +772,13 @@ async def list_promotions(db: AsyncSession, actor: AuthenticatedUser) -> Promoti
 
 
 async def list_promotion_products(
-    db: AsyncSession, actor: AuthenticatedUser
+    db: AsyncSession, actor: AuthenticatedUser, *, product_id: int | None = None
 ) -> list[PromotionProductOption]:
     await policy_lock(db)
     await _authorize(db, actor)
+    if product_id is not None:
+        name, asset_url = await _product_snapshot(db, product_id)
+        return [PromotionProductOption(id=product_id, name=name, assetUrl=asset_url)]
     image = (
         select(ProductImage.url)
         .where(
@@ -799,10 +802,23 @@ async def list_promotion_products(
     ).all()
     options = []
     for product_id, name, asset_url in rows:
+        if product_id is None:
+            continue
         safe_url = _public_product_asset_url(asset_url)
         if safe_url is not None:
             options.append(PromotionProductOption(id=product_id, name=name, assetUrl=safe_url))
     return options
+
+
+async def get_promotion_revision(
+    db: AsyncSession, actor: AuthenticatedUser, revision_id: str
+) -> PromotionRevisionOut:
+    await policy_lock(db)
+    await _authorize(db, actor)
+    revision = await db.scalar(select(PromotionRevision).where(PromotionRevision.id == revision_id))
+    if revision is None:
+        raise HTTPException(status_code=404, detail="PROMOTION_REVISION_NOT_FOUND")
+    return await _revision_out(db, revision)
 
 
 async def approved_promotion_revision(
@@ -930,6 +946,7 @@ __all__ = [
     "cancel_promotion_banner_schedule",
     "create_promotion_revision",
     "effective_public_banner",
+    "get_promotion_revision",
     "list_promotions",
     "list_promotion_products",
     "promotion_revision_is_approved",

@@ -1,8 +1,13 @@
+import { saveFacebookOAuthReturn } from "@/components/dashboard/facebookOAuthReturn";
+import type { MarketingTab } from "@/components/dashboard/adminDashboardQuery";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { LanguageProvider } from "@alphatrade/shared";
 import { RequestError } from "@alphatrade/shared/api";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { FacebookPublication } from "@/api/facebookPublishing";
+import useFacebookPublishing from "@/hooks/useFacebookPublishing";
 import type { PromotionRevision } from "@/api/promotions";
 import FacebookPagePublishing from "@/components/dashboard/FacebookPagePublishing";
 
@@ -12,13 +17,16 @@ const mocks = vi.hoisted(() => ({
   candidates: vi.fn(),
   completeOAuth: vi.fn(),
   disconnect: vi.fn(),
+  checkPage: vi.fn(),
   getPublication: vi.fn(),
   listHistory: vi.fn(),
   preview: vi.fn(),
   publish: vi.fn(),
+  access: vi.fn(),
 }));
 
 vi.mock("@/api/facebookPublishing", () => ({
+  checkFacebookPage: mocks.checkPage,
   listFacebookPages: mocks.listPages,
   startFacebookOAuth: mocks.startOAuth,
   listFacebookOAuthCandidates: mocks.candidates,
@@ -30,9 +38,17 @@ vi.mock("@/api/facebookPublishing", () => ({
   publishFacebookPage: mocks.publish,
 }));
 
+vi.mock("@alphatrade/shared", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@alphatrade/shared")>();
+  return {
+    ...actual,
+    useEffectiveAccess: () => mocks.access(),
+  };
+});
+
 const revision: PromotionRevision = {
   draftId: "draft-1",
-  revisionId: "revision-1",
+  revisionId: "00000000-0000-4000-8000-000000000010",
   version: 1,
   createdBy: "2",
   createdAt: "2026-11-01T06:00:00Z",
@@ -81,28 +97,72 @@ function RouterLocation() {
   );
 }
 
-function renderPublishing(initialEntry = "/", selected = revision) {
-  return render(
-    <MemoryRouter initialEntries={[initialEntry]}>
-      <LanguageProvider fixedLanguage="en">
-        <RouterLocation />
-        <FacebookPagePublishing revision={selected} language="en" />
-      </LanguageProvider>
-    </MemoryRouter>,
+function renderPublishing(initialEntry = "/", selected = revision, tab?: MarketingTab) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const view = render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={[initialEntry]}>
+        <LanguageProvider fixedLanguage="en">
+          <RouterLocation />
+          <FacebookPagePublishing revision={selected} language="en" tab={tab} />
+        </LanguageProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
+  return { ...view, queryClient };
 }
 
 function renderConnectionOnly() {
-  return render(
-    <MemoryRouter>
-      <LanguageProvider fixedLanguage="en">
-        <FacebookPagePublishing language="en" />
-      </LanguageProvider>
-    </MemoryRouter>,
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const view = render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter>
+        <LanguageProvider fixedLanguage="en">
+          <FacebookPagePublishing language="en" />
+        </LanguageProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  return { ...view, queryClient };
+}
+
+function markReviewedImageLoaded(dialog: HTMLElement) {
+  fireEvent.load(within(dialog).getByRole("img"));
+}
+
+function ConcurrentPublishHarness() {
+  const controller = useFacebookPublishing(revision.revisionId);
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        void controller.publish({
+          operationId: "concurrent-operation-1",
+          pageId: "123",
+          revisionId: revision.revisionId,
+          language: "en",
+        });
+        void controller.publish({
+          operationId: "concurrent-operation-2",
+          pageId: "123",
+          revisionId: revision.revisionId,
+          language: "en",
+        });
+      }}
+    >
+      Send concurrent intents
+    </button>
   );
 }
 
 beforeEach(() => {
+  window.sessionStorage.clear();
+  mocks.access.mockReturnValue({
+    state: "ready",
+    principalKey: "test-admin-session",
+    data: { access_version: 1 },
+    can: () => true,
+  });
   mocks.listPages.mockResolvedValue({
     canConnect: true,
     pages: [{ pageId: "123", pageName: "AlphaTrade Page", connectedAt: "2026-11-01T00:00:00Z" }],
@@ -115,6 +175,13 @@ beforeEach(() => {
     connectedAt: "2026-11-01T00:00:00Z",
   });
   mocks.disconnect.mockResolvedValue(undefined);
+  mocks.checkPage.mockResolvedValue({
+    pageId: "123",
+    connectionUpdatedAt: "2026-11-01T00:00:00Z",
+    checkedAt: "2026-11-01T00:01:00Z",
+    status: "ready",
+    checks: [],
+  });
   mocks.getPublication.mockResolvedValue({ publication: null });
   mocks.listHistory.mockResolvedValue({ items: [], total: 0, limit: 25, offset: 0 });
   mocks.publish.mockResolvedValue({
@@ -135,6 +202,34 @@ afterEach(() => {
 });
 
 describe("Facebook Page publishing", () => {
+  it("uses URL-owned history filters, server attempt counts, and cursor reads", async () => {
+    mocks.listHistory.mockResolvedValue({
+      items: [],
+      total: 7,
+      limit: 25,
+      offset: 0,
+      nextCursor: null,
+      statusCounts: { published: 2, failed: 3, publishing: 1, unknown: 1 },
+    });
+    renderPublishing("/?section=business-content&marketingTab=history");
+
+    expect(await screen.findByText(/Published: 2/)).toBeTruthy();
+    fireEvent.change(await screen.findByLabelText("Filter by attempt status"), {
+      target: { value: "unknown" },
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId("router-location").textContent).toContain(
+        "marketingHistoryStatus=unknown",
+      ),
+    );
+    await waitFor(() =>
+      expect(mocks.listHistory).toHaveBeenLastCalledWith(
+        { limit: 25, status: "unknown" },
+        expect.anything(),
+      ),
+    );
+  });
+
   it("shows saved publishing history and verified post links", async () => {
     mocks.listHistory.mockResolvedValueOnce({
       items: [
@@ -164,8 +259,9 @@ describe("Facebook Page publishing", () => {
     renderConnectionOnly();
 
     const history = await screen.findByRole("list", { name: "Facebook publishing history" });
-    expect(within(history).getByText("Integration tea")).toBeTruthy();
-    expect(within(history).getByText("Saved revision 3")).toBeTruthy();
+    expect(
+      within(history).getByRole("heading", { name: /Integration tea · Saved revision 3/ }),
+    ).toBeTruthy();
     expect(within(history).getByText("Marketing Admin")).toBeTruthy();
     expect(within(history).getByText("Published")).toBeTruthy();
     expect(
@@ -201,12 +297,22 @@ describe("Facebook Page publishing", () => {
     });
     renderConnectionOnly();
 
-    expect(await screen.findByText("Publication unconfirmed")).toBeTruthy();
-    expect(screen.getByText(/will not resend this attempt/i)).toBeTruthy();
+    await waitFor(() => expect(mocks.listHistory).toHaveBeenCalled());
+    expect(mocks.listHistory).toHaveBeenLastCalledWith({ limit: 25 }, expect.anything());
+    await waitFor(() => expect(screen.getAllByText("Publication unconfirmed")).toHaveLength(2));
+    expect(screen.getByText(/never sent again automatically/i)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Open Page to check" }).getAttribute("href")).toBe(
       "https://www.facebook.com/123",
     );
     expect(screen.getByRole("button", { name: "Check status" })).toBeTruthy();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Copy reference" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("publish-ref-unknown"));
+    expect(await screen.findByText("Reference copied.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Review and prepare retry" })).toBeNull();
     expect(mocks.publish).not.toHaveBeenCalled();
   });
@@ -243,9 +349,33 @@ describe("Facebook Page publishing", () => {
     expect(within(history).getByText(/Facebook rejected the image/)).toBeTruthy();
     expect(
       within(history).getByRole("link", { name: "Review saved revisions" }).getAttribute("href"),
-    ).toBe("#promotion-revisions");
+    ).toBe(
+      `/?section=business-content&marketingTab=promotions&marketingRevisionId=${revision.revisionId}`,
+    );
     expect(within(history).queryByRole("button", { name: "Review and prepare retry" })).toBeNull();
     expect(mocks.publish).not.toHaveBeenCalled();
+  });
+
+  it("refreshes once when the server retry wait expires without publishing", async () => {
+    mocks.listHistory.mockResolvedValue({
+      items: [
+        historyItem({
+          retryable: false,
+          retryAvailability: "wait",
+          retryAvailableAt: new Date(Date.now() - 1000).toISOString(),
+          errorCode: "rate_limited",
+        }),
+      ],
+      total: 1,
+      limit: 25,
+      offset: 0,
+    });
+    renderConnectionOnly();
+
+    expect(await screen.findByText(/The wait has ended/)).toBeTruthy();
+    await waitFor(() => expect(mocks.listHistory).toHaveBeenCalledTimes(2));
+    expect(mocks.publish).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Review and prepare retry" })).toBeNull();
   });
 
   it("explains sanitized provider failure categories and in-progress status", async () => {
@@ -313,12 +443,23 @@ describe("Facebook Page publishing", () => {
         total: 2,
         limit: 25,
         offset: 0,
+        nextCursor: {
+          beforeCreatedAt: "2026-12-01T00:00:00Z",
+          beforeOperationId: "00000000-0000-4000-8000-000000000010",
+        },
       })
       .mockResolvedValueOnce({
-        items: [historyItem({ operationId: "older-attempt", productName: "Older tea" })],
+        items: [
+          historyItem({
+            operationId: "older-attempt",
+            revisionId: "00000000-0000-4000-8000-000000000020",
+            productName: "Older tea",
+          }),
+        ],
         total: 2,
         limit: 25,
-        offset: 1,
+        offset: 0,
+        nextCursor: null,
       });
     renderConnectionOnly();
 
@@ -327,13 +468,26 @@ describe("Facebook Page publishing", () => {
     );
     expect(screen.getByRole("alert").textContent).not.toContain("private transport detail");
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
-    expect(await screen.findByText("Integration tea")).toBeTruthy();
+    expect(
+      await screen.findByRole("heading", { name: /Integration tea · Saved revision/ }),
+    ).toBeTruthy();
     fireEvent.click(await screen.findByRole("button", { name: "Load older attempts" }));
-    expect(await screen.findByText("Older tea")).toBeTruthy();
-    expect(mocks.listHistory).toHaveBeenLastCalledWith({ limit: 25, offset: 1 });
+    await waitFor(() => expect(mocks.listHistory).toHaveBeenCalledTimes(3));
+    expect(await screen.findByRole("heading", { name: /Older tea · Saved revision/ })).toBeTruthy();
+    expect(mocks.listHistory).toHaveBeenLastCalledWith(
+      {
+        limit: 25,
+        beforeCreatedAt: "2026-12-01T00:00:00Z",
+        beforeOperationId: "00000000-0000-4000-8000-000000000010",
+      },
+      expect.anything(),
+    );
   });
 
   it("keeps a failed retry outcome unconfirmed and never replays it", async () => {
+    vi.stubGlobal("crypto", {
+      randomUUID: () => "00000000-0000-4000-8000-000000000111",
+    });
     mocks.listHistory
       .mockResolvedValueOnce({
         items: [historyItem({ retryable: true, errorCode: "rate_limited" })],
@@ -366,8 +520,14 @@ describe("Facebook Page publishing", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Publish this attempt" }));
 
     expect((await screen.findByRole("alert")).textContent).toContain("The result is uncertain");
-    expect(await screen.findByText("Publication unconfirmed")).toBeTruthy();
+    expect(await screen.findAllByText("Publication unconfirmed")).toHaveLength(2);
     expect(mocks.publish).toHaveBeenCalledOnce();
+    const pendingRetry = window.sessionStorage.getItem(
+      `alphatrade:facebook-publication-pending:v1:123:${revision.revisionId}`,
+    );
+    expect(pendingRetry).toContain(mocks.publish.mock.calls[0][0].operationId);
+    expect(pendingRetry).not.toContain("previewToken");
+    expect(pendingRetry).not.toContain("Saved caption");
   });
 
   it("allows cancelling a prepared retry without sending it", async () => {
@@ -411,11 +571,16 @@ describe("Facebook Page publishing", () => {
     const reconnectButtons = await screen.findAllByRole("button", {
       name: "Refresh Page connection",
     });
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: "Refresh Page connection" })).toHaveLength(2),
+    );
     fireEvent.click(reconnectButtons[0]);
 
-    expect((await screen.findByRole("alert")).textContent).toContain("Could not complete");
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Facebook connection setup could not be confirmed",
+    );
     expect(screen.getByRole("alert").textContent).not.toContain("private provider detail");
-    fireEvent.click(reconnectButtons[1]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Refresh Page connection" })[1]!);
     await waitFor(() => expect(mocks.startOAuth).toHaveBeenCalledTimes(2));
   });
 
@@ -465,14 +630,17 @@ describe("Facebook Page publishing", () => {
     expect(mocks.publish).not.toHaveBeenCalled();
     fireEvent.click(within(dialog).getByRole("button", { name: "Publish this attempt" }));
     await waitFor(() =>
-      expect(mocks.publish).toHaveBeenCalledWith({
-        operationId: "retry-operation-1",
-        pageId: "123",
-        revisionId: revision.revisionId,
-        language: "en",
-        retryOfOperationId: "failed-op-1",
-        previewToken: "retry-preview-token",
-      }),
+      expect(mocks.publish).toHaveBeenCalledWith(
+        {
+          operationId: "retry-operation-1",
+          pageId: "123",
+          revisionId: revision.revisionId,
+          language: "en",
+          retryOfOperationId: "failed-op-1",
+          previewToken: "retry-preview-token",
+        },
+        expect.anything(),
+      ),
     );
   });
 
@@ -499,14 +667,20 @@ describe("Facebook Page publishing", () => {
       "https://cdn.example.test/snapshot.webp",
     );
     expect(mocks.publish).not.toHaveBeenCalled();
+    markReviewedImageLoaded(dialog);
     fireEvent.click(preview.getByRole("button", { name: "Publish to Facebook" }));
-    expect(mocks.publish).toHaveBeenCalledWith({
-      operationId: "operation-1",
-      pageId: "123",
-      revisionId: revision.revisionId,
-      language: "en",
-      previewToken: "confirmation-token",
-    });
+    await waitFor(() =>
+      expect(mocks.publish).toHaveBeenCalledWith(
+        {
+          operationId: "operation-1",
+          pageId: "123",
+          revisionId: revision.revisionId,
+          language: "en",
+          previewToken: "confirmation-token",
+        },
+        expect.anything(),
+      ),
+    );
     expect(await screen.findByRole("link", { name: "Open published post" })).toBeTruthy();
   });
 
@@ -526,8 +700,9 @@ describe("Facebook Page publishing", () => {
     renderPublishing("/", { ...revision, status: "draft" });
     fireEvent.click(await screen.findByRole("button", { name: "Preview & publish to Facebook" }));
     const dialog = await screen.findByRole("dialog", { name: "Publish this post to Facebook?" });
+    markReviewedImageLoaded(dialog);
     fireEvent.click(within(dialog).getByRole("button", { name: "Publish to Facebook" }));
-    expect((await screen.findByRole("alert")).textContent).toContain("preview is no longer valid");
+    expect(await screen.findByText(/preview is no longer valid/)).toBeTruthy();
     expect(mocks.publish).toHaveBeenCalledOnce();
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByRole("button", { name: "Preview & publish to Facebook" })).toBeTruthy();
@@ -539,6 +714,92 @@ describe("Facebook Page publishing", () => {
 
     expect(await screen.findByRole("button", { name: "Connect Facebook Page" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Publish approved post" })).toBeNull();
+  });
+
+  it("requires acknowledgement when the connection check is unverified", async () => {
+    mocks.checkPage.mockResolvedValueOnce({
+      pageId: "123",
+      connectionUpdatedAt: "2026-11-01T00:00:00Z",
+      checkedAt: "2026-11-01T00:01:00Z",
+      status: "unverified",
+      checks: [],
+    });
+    renderPublishing();
+
+    const publishButton = await screen.findByRole("button", { name: "Publish approved post" });
+    expect((publishButton as HTMLButtonElement).disabled).toBe(true);
+    const acknowledgement = await screen.findByRole("checkbox", {
+      name: /publishing readiness could not be verified/i,
+    });
+    fireEvent.click(acknowledgement);
+    await waitFor(() => expect((publishButton as HTMLButtonElement).disabled).toBe(false));
+  });
+
+  it("keeps publish blocked when the connection check fails", async () => {
+    mocks.checkPage.mockRejectedValueOnce(new Error("private provider detail"));
+    renderPublishing();
+
+    const publishButton = await screen.findByRole("button", { name: "Publish approved post" });
+    await screen.findByText(/Connection status could not be checked/);
+    expect((publishButton as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(publishButton);
+    expect(mocks.publish).not.toHaveBeenCalled();
+    expect(screen.queryByText("private provider detail")).toBeNull();
+  });
+
+  it("blocks publish while a saved-connection check is refreshing", async () => {
+    renderPublishing();
+    const publishButton = await screen.findByRole("button", { name: "Publish approved post" });
+    let finishCheck!: (value: {
+      pageId: string;
+      connectionUpdatedAt: string;
+      checkedAt: string;
+      status: "ready";
+      checks: [];
+    }) => void;
+    mocks.checkPage.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishCheck = resolve;
+        }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Check saved connection status" }));
+    await waitFor(() => expect(mocks.checkPage).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect((publishButton as HTMLButtonElement).disabled).toBe(true));
+
+    finishCheck({
+      pageId: "123",
+      connectionUpdatedAt: "2026-11-01T00:00:00Z",
+      checkedAt: "2026-11-01T00:02:00Z",
+      status: "ready",
+      checks: [],
+    });
+    await waitFor(() => expect((publishButton as HTMLButtonElement).disabled).toBe(false));
+  });
+
+  it("blocks publish when the reviewed image fails to load", async () => {
+    mocks.preview.mockResolvedValue({
+      pageId: "123",
+      pageName: "AlphaTrade Page",
+      imageUrl: "https://cdn.example.test/unavailable.webp",
+      caption: "Saved caption from the current revision",
+      link: revision.destinationUrl,
+      language: "en",
+      previewToken: "preview-token",
+    });
+    renderPublishing("/", { ...revision, status: "draft" });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Preview & publish to Facebook" }));
+    const dialog = await screen.findByRole("dialog", { name: "Publish this post to Facebook?" });
+    const image = within(dialog).getByRole("img");
+    fireEvent.error(image);
+    expect(await within(dialog).findByRole("alert")).toBeTruthy();
+    expect(
+      (within(dialog).getByRole("button", { name: "Publish to Facebook" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    expect(mocks.publish).not.toHaveBeenCalled();
   });
 
   it("requires explicit confirmation and then displays the published post", async () => {
@@ -557,15 +818,19 @@ describe("Facebook Page publishing", () => {
     const confirmation = await screen.findByRole("dialog", {
       name: "Publish this approved post?",
     });
+    markReviewedImageLoaded(confirmation);
     fireEvent.click(within(confirmation).getByRole("button", { name: "Publish approved post" }));
 
     await waitFor(() => expect(mocks.publish).toHaveBeenCalledOnce());
-    expect(mocks.publish).toHaveBeenCalledWith({
-      operationId: "operation-1",
-      pageId: "123",
-      revisionId: revision.revisionId,
-      language: "en",
-    });
+    expect(mocks.publish).toHaveBeenCalledWith(
+      {
+        operationId: "operation-1",
+        pageId: "123",
+        revisionId: revision.revisionId,
+        language: "en",
+      },
+      expect.anything(),
+    );
     expect(
       (await screen.findByRole("link", { name: "Open published post" })).getAttribute("href"),
     ).toBe("https://www.facebook.com/123_789");
@@ -574,15 +839,62 @@ describe("Facebook Page publishing", () => {
   it("uses the one-time OAuth handoff to select and connect the chosen Page", async () => {
     renderPublishing("/?section=business-content#facebook_handoff=handoff-code");
 
-    expect(await screen.findByRole("combobox", { name: "Choose a Facebook Page" })).toBeTruthy();
+    const pagePicker = await screen.findByRole("combobox", { name: "Choose a Facebook Page" });
     expect(mocks.candidates).toHaveBeenCalledWith("handoff-code");
     await waitFor(() =>
       expect(screen.getByTestId("router-location").textContent).toBe("/?section=business-content"),
     );
+    expect(
+      (screen.getByRole("button", { name: "Connect Facebook Page" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    expect(mocks.completeOAuth).not.toHaveBeenCalled();
+    fireEvent.change(pagePicker, { target: { value: "456" } });
     fireEvent.click(screen.getByRole("button", { name: "Connect Facebook Page" }));
 
     await waitFor(() => expect(mocks.completeOAuth).toHaveBeenCalledWith("handoff-code", "456"));
-    expect(mocks.listPages).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(mocks.listPages).toHaveBeenCalledTimes(3));
+  });
+
+  it("restores saved Quick Publish context after the Page connection is confirmed", async () => {
+    const revisionId = "2bf9dcf4-4b4d-4160-83bb-bdbae8ba8182";
+    saveFacebookOAuthReturn({
+      scope: JSON.stringify(["test-admin-session", 1, "ready", true, false, null]),
+      tab: "quick-publish",
+      productId: 7,
+      revisionId,
+      pageId: null,
+      language: "ta",
+      flow: "connect",
+    });
+    const connected = {
+      pageId: "456",
+      pageName: "Second Page",
+      connectionUpdatedAt: "2026-11-01T00:00:00Z",
+    };
+    mocks.listPages
+      .mockResolvedValueOnce({ canConnect: true, pages: [] })
+      .mockResolvedValueOnce({ canConnect: true, pages: [] })
+      .mockResolvedValue({ canConnect: true, pages: [connected] });
+    renderPublishing(
+      "/?section=business-content#facebook_handoff=handoff-code",
+      revision,
+      "overview",
+    );
+    const picker = await screen.findByRole("combobox", { name: "Choose a Facebook Page" });
+    expect(screen.getByTestId("router-location").textContent).not.toContain("handoff-code");
+    expect(mocks.completeOAuth).not.toHaveBeenCalled();
+    fireEvent.change(picker, { target: { value: "456" } });
+    fireEvent.click(screen.getByRole("button", { name: "Connect Facebook Page" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("router-location").textContent).toContain(
+        "marketingTab=quick-publish",
+      ),
+    );
+    const location = screen.getByTestId("router-location");
+    expect(location.textContent).toContain(`marketingRevisionId=${revisionId}`);
+    expect(location.textContent).toContain("marketingLanguage=ta");
+    expect(mocks.publish).not.toHaveBeenCalled();
+    expect(mocks.candidates).toHaveBeenCalledOnce();
   });
 
   it("clears and reports a Meta OAuth callback error", async () => {
@@ -596,16 +908,29 @@ describe("Facebook Page publishing", () => {
     );
   });
 
+  it("maps unknown OAuth callback values to safe localized guidance", async () => {
+    renderPublishing("/?section=business-content#facebook_error=unknown%3Cscript%3E");
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Facebook connection setup could not be confirmed");
+    expect(alert.textContent).not.toContain("unknown");
+    expect(alert.textContent).not.toContain("script");
+  });
+
   it("reports page-load and OAuth-candidate failures", async () => {
     mocks.listPages.mockRejectedValueOnce(new Error("offline"));
     renderPublishing();
-    expect((await screen.findByRole("alert")).textContent).toContain("Could not complete");
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Facebook connection setup could not be confirmed",
+    );
 
     cleanup();
     mocks.listPages.mockResolvedValue({ canConnect: true, pages: [] });
     mocks.candidates.mockRejectedValueOnce(new Error("expired handoff"));
     renderPublishing("/#facebook_handoff=expired");
-    expect((await screen.findByRole("alert")).textContent).toContain("Could not complete");
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Facebook connection setup could not be confirmed",
+    );
   });
 
   it("shows connect failures without navigating away", async () => {
@@ -615,7 +940,9 @@ describe("Facebook Page publishing", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Connect Facebook Page" }));
 
-    expect((await screen.findByRole("alert")).textContent).toContain("Could not complete");
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Facebook connection setup could not be confirmed",
+    );
   });
 
   it("lets the admin cancel or confirm disconnecting a Page", async () => {
@@ -651,8 +978,313 @@ describe("Facebook Page publishing", () => {
     const dialog = await screen.findByRole("dialog", { name: "Disconnect this Facebook Page?" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Disconnect Page" }));
 
-    expect((await screen.findByRole("alert")).textContent).toContain("Could not complete");
+    expect((await screen.findByText(/Could not complete/)).textContent).toContain(
+      "Could not complete",
+    );
+    expect(screen.getByRole("button", { name: "Check status" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Publish approved post" })).toBeNull();
+  });
+
+  it("does not offer a new publish when an uncertain request lookup returns no receipt", async () => {
+    vi.stubGlobal("crypto", { randomUUID: () => "00000000-0000-4000-8000-000000000001" });
+    mocks.publish.mockRejectedValueOnce(new Error("connection lost"));
+    mocks.getPublication
+      .mockResolvedValueOnce({ publication: null })
+      .mockResolvedValueOnce({ publication: null });
+    renderPublishing();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Publish approved post" }));
+    const dialog = await screen.findByRole("dialog", { name: "Publish this approved post?" });
+    markReviewedImageLoaded(dialog);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Publish approved post" }));
+
+    expect(await screen.findByRole("button", { name: "Check status" })).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toContain("result is uncertain");
+    expect(screen.queryByRole("button", { name: "Publish approved post" })).toBeNull();
+    expect(mocks.publish).toHaveBeenCalledTimes(1);
+
+    cleanup();
+    renderPublishing();
+    expect(await screen.findByRole("button", { name: "Check status" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Publish approved post" })).toBeNull();
+    expect(mocks.publish).toHaveBeenCalledTimes(1);
+    const storedMarker = window.sessionStorage.getItem(
+      "alphatrade:facebook-publication-pending:v1:123:" + revision.revisionId,
+    );
+    expect(storedMarker).toContain("00000000-0000-4000-8000-000000000001");
+    expect(storedMarker).not.toContain("previewToken");
+    expect(storedMarker).not.toContain("caption");
+  });
+
+  it("blocks an initial publish from a synchronously restored uncertain marker", async () => {
+    const context = JSON.stringify(["test-admin-session", 1, "ready", true, false, null]);
+    window.sessionStorage.setItem(
+      `alphatrade:facebook-publication-pending:v1:123:${revision.revisionId}`,
+      JSON.stringify({
+        context,
+        pageId: "123",
+        revisionId: revision.revisionId,
+        operationId: "00000000-0000-4000-8000-000000000099",
+        language: "en",
+        startedAt: Date.now(),
+      }),
+    );
+    mocks.getPublication.mockResolvedValue({ publication: null });
+
+    renderPublishing();
+
+    expect(await screen.findByRole("button", { name: "Check status" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Publish approved post" })).toBeNull();
+    expect(mocks.publish).not.toHaveBeenCalled();
+  });
+
+  it("ignores a late publication lookup after the selected revision changes", async () => {
+    let resolveFirstLookup!: (result: { publication: FacebookPublication | null }) => void;
+    const firstLookup = new Promise<{ publication: FacebookPublication | null }>((resolve) => {
+      resolveFirstLookup = resolve;
+    });
+    mocks.getPublication.mockImplementation((_pageId: string, requestedRevisionId: string) =>
+      requestedRevisionId === revision.revisionId
+        ? firstLookup
+        : Promise.resolve({ publication: null }),
+    );
+    const view = renderPublishing();
+    await waitFor(() =>
+      expect(mocks.getPublication).toHaveBeenCalledWith(
+        "123",
+        revision.revisionId,
+        expect.anything(),
+      ),
+    );
+
+    const nextRevision = { ...revision, revisionId: "00000000-0000-4000-8000-000000000011" };
+    view.rerender(
+      <QueryClientProvider client={view.queryClient}>
+        <MemoryRouter initialEntries={["/"]}>
+          <LanguageProvider fixedLanguage="en">
+            <RouterLocation />
+            <FacebookPagePublishing revision={nextRevision} language="en" />
+          </LanguageProvider>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByRole("button", { name: "Publish approved post" })).toBeTruthy();
+
+    resolveFirstLookup({
+      publication: {
+        operationId: "old-operation",
+        pageId: "123",
+        revisionId: revision.revisionId,
+        language: "en",
+        status: "published",
+        postUrl: "https://www.facebook.com/123_old",
+        errorCode: null,
+        retryable: false,
+        correlationId: null,
+        attemptNumber: 1,
+        retryOfOperationId: null,
+        createdAt: null,
+      },
+    });
+    await waitFor(() =>
+      expect(screen.queryByRole("link", { name: "Open published post" })).toBeNull(),
+    );
     expect(screen.getByRole("button", { name: "Publish approved post" })).toBeTruthy();
+  });
+
+  it("does not refetch shared Page and history data when the locale changes", async () => {
+    const view = renderPublishing();
+    expect(await screen.findByRole("button", { name: "Publish approved post" })).toBeTruthy();
+    expect(
+      await screen.findByText("No Facebook publication attempts have been recorded."),
+    ).toBeTruthy();
+    expect(mocks.listPages).toHaveBeenCalledTimes(1);
+    expect(mocks.listHistory).toHaveBeenCalledTimes(1);
+    mocks.listPages.mockClear();
+    mocks.listHistory.mockClear();
+
+    view.rerender(
+      <QueryClientProvider client={view.queryClient}>
+        <MemoryRouter initialEntries={["/"]}>
+          <LanguageProvider fixedLanguage="ta">
+            <RouterLocation />
+            <FacebookPagePublishing revision={revision} language="ta" />
+          </LanguageProvider>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() => {
+      expect(mocks.listPages).not.toHaveBeenCalled();
+      expect(mocks.listHistory).not.toHaveBeenCalled();
+    });
+  });
+
+  it("does not reuse publication data after the authorized principal changes", async () => {
+    let resolveFirstLookup!: (result: { publication: FacebookPublication | null }) => void;
+    const firstLookup = new Promise<{ publication: FacebookPublication | null }>((resolve) => {
+      resolveFirstLookup = resolve;
+    });
+    let publicationReads = 0;
+    mocks.getPublication.mockImplementation(() => {
+      publicationReads += 1;
+      return publicationReads === 1 ? firstLookup : Promise.resolve({ publication: null });
+    });
+    const view = renderPublishing();
+    await waitFor(() => expect(mocks.getPublication).toHaveBeenCalledTimes(1));
+
+    mocks.access.mockReturnValue({
+      state: "ready",
+      principalKey: "different-admin-session",
+      data: { access_version: 1 },
+      can: () => true,
+    });
+    view.rerender(
+      <QueryClientProvider client={view.queryClient}>
+        <MemoryRouter initialEntries={["/"]}>
+          <LanguageProvider fixedLanguage="en">
+            <RouterLocation />
+            <FacebookPagePublishing revision={revision} language="en" />
+          </LanguageProvider>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByRole("button", { name: "Publish approved post" })).toBeTruthy();
+
+    resolveFirstLookup({
+      publication: {
+        operationId: "previous-user-operation",
+        pageId: "123",
+        revisionId: revision.revisionId,
+        language: "en",
+        status: "published",
+        postUrl: "https://www.facebook.com/123_private",
+        errorCode: null,
+        retryable: false,
+        correlationId: null,
+        attemptNumber: 1,
+        retryOfOperationId: null,
+        createdAt: null,
+      },
+    });
+    expect(screen.queryByRole("link", { name: "Open published post" })).toBeNull();
+  });
+
+  it("does not query Facebook data when the current access check denies marketing", async () => {
+    mocks.access.mockReturnValue({
+      state: "ready",
+      principalKey: "denied-admin-session",
+      data: { access_version: 1 },
+      can: () => false,
+    });
+    renderPublishing();
+
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(mocks.listPages).not.toHaveBeenCalled();
+    expect(mocks.getPublication).not.toHaveBeenCalled();
+    expect(mocks.checkPage).not.toHaveBeenCalled();
+    expect(mocks.listHistory).not.toHaveBeenCalled();
+  });
+
+  it("hides previously cached Page and history data after the server denies access", async () => {
+    const { queryClient } = renderConnectionOnly();
+    expect(
+      await screen.findByText("No Facebook publication attempts have been recorded."),
+    ).toBeTruthy();
+    expect(screen.getAllByText("AlphaTrade Page").length).toBeGreaterThan(0);
+
+    mocks.listPages.mockRejectedValueOnce(new RequestError("Access denied", 403, "FORBIDDEN"));
+    mocks.listHistory.mockRejectedValueOnce(new RequestError("Access denied", 403, "FORBIDDEN"));
+    void queryClient.refetchQueries({
+      predicate: (query) => query.queryKey.includes("pages"),
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+
+    await waitFor(() => {
+      expect(screen.queryByText("AlphaTrade Page")).toBeNull();
+      expect(screen.queryByText("No Facebook publication attempts have been recorded.")).toBeNull();
+    });
+    expect(
+      queryClient
+        .getQueryCache()
+        .findAll()
+        .some((query) => query.state.error !== null),
+    ).toBe(true);
+  });
+
+  it("ignores OAuth candidate results after the authorized principal changes", async () => {
+    let resolveCandidates!: (result: { pages: { pageId: string; pageName: string }[] }) => void;
+    mocks.candidates.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveCandidates = resolve;
+        }),
+    );
+    const view = renderPublishing("/#facebook_handoff=opaque-handoff");
+    await waitFor(() => expect(mocks.candidates).toHaveBeenCalledTimes(1));
+
+    mocks.access.mockReturnValue({
+      state: "ready",
+      principalKey: "different-admin-session",
+      data: { access_version: 1 },
+      can: () => true,
+    });
+    view.rerender(
+      <QueryClientProvider client={view.queryClient}>
+        <MemoryRouter initialEntries={["/"]}>
+          <LanguageProvider fixedLanguage="en">
+            <RouterLocation />
+            <FacebookPagePublishing revision={revision} language="en" />
+          </LanguageProvider>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    resolveCandidates({ pages: [{ pageId: "456", pageName: "Previous user's Page" }] });
+
+    await waitFor(() => expect(screen.queryByText("Previous user's Page")).toBeNull());
+  });
+
+  it("permits only one provider send while concurrent publish intents are in flight", async () => {
+    let resolvePublish!: (publication: FacebookPublication) => void;
+    mocks.publish.mockImplementation(
+      () =>
+        new Promise<FacebookPublication>((resolve) => {
+          resolvePublish = resolve;
+        }),
+    );
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ConcurrentPublishHarness />
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Send concurrent intents" }));
+    await waitFor(() => expect(mocks.publish).toHaveBeenCalledTimes(1));
+    resolvePublish({
+      operationId: "concurrent-operation-1",
+      pageId: "123",
+      revisionId: revision.revisionId,
+      language: "en",
+      status: "published",
+      postUrl: "https://www.facebook.com/123_789",
+      errorCode: null,
+      retryable: false,
+      correlationId: null,
+      attemptNumber: 1,
+      retryOfOperationId: null,
+      createdAt: null,
+    });
+    await waitFor(() => {
+      const publicationQuery = queryClient
+        .getQueryCache()
+        .findAll()
+        .find((query) => query.queryKey.includes("publication") && query.queryKey[4] === "123");
+      expect(publicationQuery?.state.data).toMatchObject({
+        publication: { status: "published" },
+      });
+    });
+    expect(mocks.publish).toHaveBeenCalledTimes(1);
   });
 
   it("shows the saved publication for another Page", async () => {
@@ -701,6 +1333,7 @@ describe("Facebook Page publishing", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Publish approved post" }));
     const dialog = await screen.findByRole("dialog", { name: "Publish this approved post?" });
+    markReviewedImageLoaded(dialog);
     fireEvent.click(within(dialog).getByRole("button", { name: "Publish approved post" }));
 
     expect(await screen.findByRole("link", { name: "Open published post" })).toBeTruthy();
@@ -716,6 +1349,7 @@ describe("Facebook Page publishing", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Publish approved post" }));
     const dialog = await screen.findByRole("dialog", { name: "Publish this approved post?" });
+    markReviewedImageLoaded(dialog);
     fireEvent.click(within(dialog).getByRole("button", { name: "Publish approved post" }));
 
     expect((await screen.findByRole("alert")).textContent).toContain("result is uncertain");

@@ -38,12 +38,36 @@ upload_archive() {
   test "$remote_checksum" = "$checksum" || { echo "Remote database archive checksum mismatch" >&2; return 1; }
 }
 
+read_database_migration_head() {
+  local head
+  if ! head="$(docker exec alphatrade-db psql -U alphatrade -d alphatrade -Atqc \
+    'SELECT version_num FROM alembic_version' 2>/dev/null)"; then
+    echo "Could not read the live PostgreSQL Alembic revision" >&2
+    return 1
+  fi
+  if [[ ! "$head" =~ ^[0-9]{3}_[a-z0-9_]+$ ]]; then
+    echo "Live PostgreSQL returned an invalid or non-singular Alembic revision" >&2
+    return 1
+  fi
+  printf '%s' "$head"
+}
+
+# Bind the reported schema to the database being archived, rather than the
+# checked-out application source (which can intentionally lag during a
+# recovery-controlled post-schema activation). Re-read after pg_dump and fail
+# closed if a migration changed the revision while the archive was produced.
+migration_head_before="$(read_database_migration_head)"
 docker exec alphatrade-db pg_dump -U alphatrade -d alphatrade -Fc --no-owner --no-privileges > "$dump"
 test -s "$dump"
+migration_head_after="$(read_database_migration_head)"
+if [[ "$migration_head_before" != "$migration_head_after" ]]; then
+  echo "Live PostgreSQL Alembic revision changed during archive; refusing to publish backup status" >&2
+  exit 1
+fi
+migration_head="$migration_head_after"
 age -r "$AGE_RECIPIENT" -o "$encrypted" "$dump"
 rm -f "$dump"
 checksum="$(sha256sum "$encrypted" | awk '{print $1}')"
-migration_head="$(python3 "$(dirname "$0")/migration_head.py" "$(dirname "$0")/../backend/app/migrations/versions" 2>/dev/null || printf 'unknown')"
 printf '%s  %s\n' "$checksum" "$encrypted" > "$encrypted.sha256"
 upload_archive "$RCLONE_DB_DEST"
 # Publish success only after both files exist off-host and ciphertext matches.

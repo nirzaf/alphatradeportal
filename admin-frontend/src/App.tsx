@@ -118,12 +118,21 @@ function AppContent() {
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
-  const blocker = useBlocker(
-    ({ currentLocation, nextLocation }) =>
-      dirtyRef.current &&
-      (currentLocation.pathname !== nextLocation.pathname ||
-        currentLocation.search !== nextLocation.search),
-  );
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => {
+    if (!dirtyRef.current) return false;
+    if (currentLocation.pathname !== nextLocation.pathname) return true;
+    const current = new URLSearchParams(currentLocation.search);
+    const next = new URLSearchParams(nextLocation.search);
+    if (
+      current.get("section") === "business-content" &&
+      next.get("section") === "business-content"
+    ) {
+      // Changing the selected caption language keeps the same editor and draft.
+      current.delete("marketingLanguage");
+      next.delete("marketingLanguage");
+    }
+    return current.toString() !== next.toString();
+  });
 
   function cancelNavigation() {
     if (loggingOut) return;

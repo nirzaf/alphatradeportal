@@ -10,9 +10,17 @@ type Props = {
   onEdit: (product: AdminProductDetail) => void;
   onStatus: (product: AdminProductDetail, active: boolean) => void;
   selection?: ReactNode;
+  promotion?: ReactNode;
 };
 
-export default function CatalogMobileCard({ product, onOpen, onEdit, onStatus, selection }: Props) {
+export default function CatalogMobileCard({
+  product,
+  onOpen,
+  onEdit,
+  onStatus,
+  selection,
+  promotion,
+}: Props) {
   const { t, language, formatCurrency, formatNumber } = useLanguage();
   const images = Array.from(
     new Set(
@@ -148,6 +156,7 @@ export default function CatalogMobileCard({ product, onOpen, onEdit, onStatus, s
           />
         </PermissionGate>
       </div>
+      {promotion}
     </article>
   );
 }

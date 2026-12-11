@@ -42,8 +42,18 @@ COPY super-admin-frontend/package.json super-admin-frontend/package.json
 COPY packages/shared/package.json packages/shared/package.json
 RUN bun install --frozen-lockfile --production --ignore-scripts --filter alpha-trade-auth-service
 COPY --from=build /workspace/auth-service/dist ./auth-service/dist
-COPY --from=build /workspace/auth-service/assets ./auth-service/assets
-COPY --from=build /workspace/packages/shared/src ./packages/shared/src
+COPY --from=build --chmod=u=rwX,go=rX /workspace/auth-service/assets ./auth-service/assets
+COPY --from=build --chmod=u=rwX,go=rX /workspace/packages/shared/src ./packages/shared/src
+RUN chmod -R a+rX /workspace/auth-service/assets /workspace/packages/shared/src \
+    && chmod a+x /workspace /workspace/auth-service /workspace/packages /workspace/packages/shared \
+    && if [ ! -r /workspace/packages/shared/src/auth/phone.ts ] \
+        || [ ! -x /workspace/packages/shared/src/auth ] \
+        || [ ! -x /workspace/packages/shared/src ] \
+        || [ ! -x /workspace/packages/shared ] \
+        || [ ! -x /workspace/packages ]; then \
+        echo "Auth runtime image is missing readable shared phone-module paths" >&2; \
+        exit 1; \
+    fi
 WORKDIR /workspace/auth-service
 USER node
 EXPOSE 3000
