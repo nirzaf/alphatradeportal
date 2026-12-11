@@ -149,6 +149,13 @@ function CatalogViewContent({
   const loadedCatalogPageCountRef = useRef(0);
   const loadMoreInFlightRef = useRef(false);
   const resultsHeadingRef = useRef<HTMLHeadingElement>(null);
+  const focusResults = useCallback(() => {
+    requestAnimationFrame(() => {
+      const heading = resultsHeadingRef.current;
+      heading?.focus({ preventScroll: true });
+      heading?.scrollIntoView?.({ block: "start", behavior: "instant" });
+    });
+  }, []);
   const rawRequestedPage = searchParams.get("catalogPage");
   const parsedRequestedPage = parseRequestedCatalogPage(rawRequestedPage);
   const requestedPage = parsedRequestedPage ?? 1;
@@ -380,13 +387,19 @@ function CatalogViewContent({
           else params.set("catalogPage", String(next));
           return params;
         });
-        resultsHeadingRef.current?.focus();
-        resultsHeadingRef.current?.scrollIntoView?.({ block: "start", behavior: "instant" });
+        focusResults();
       } finally {
         loadMoreInFlightRef.current = false;
       }
     },
-    [catalogReadFilters, filters.category, catalogPages.length, fetchNextPage, setSearchParams],
+    [
+      catalogReadFilters,
+      filters.category,
+      catalogPages.length,
+      fetchNextPage,
+      focusResults,
+      setSearchParams,
+    ],
   );
 
   useEffect(() => {
@@ -636,7 +649,14 @@ function CatalogViewContent({
     !searchQuery.trim() &&
     !searchDebounced.trim() &&
     requestedPage === 1;
-  const banner = businessContent.promoBannerUrl || businessContent.promo_banner_url;
+  const banner = businessContent.promoBannerUrl?.trim() || businessContent.promo_banner_url?.trim();
+  const wholesaleHero = (
+    <CatalogHero
+      totalCount={totalCount}
+      onSupplierAssurance={onSupplierAssurance}
+      onDeliveryPolicy={onDeliveryPolicy}
+    />
+  );
   const previewOffers =
     cleanEntry && !catalogQuery.accessDenied && !catalogQuery.isError
       ? items.filter(hasProductDiscount).slice(0, 6)
@@ -697,10 +717,7 @@ function CatalogViewContent({
     <div className="mx-auto w-full max-w-[1236px] px-3 pb-6 pt-3 md:px-4 lg:px-6">
       {/* Breadcrumbs */}
       {!cleanEntry && (
-        <nav
-          aria-label={t("breadcrumbs")}
-          className="hidden sm:block py-3 mb-1 font-medium select-none"
-        >
+        <nav aria-label={t("breadcrumbs")} className="mb-2 font-medium">
           <ol className="flex items-center gap-1.5 text-xs text-slate-500">
             <li>
               <Link
@@ -722,15 +739,13 @@ function CatalogViewContent({
 
       {cleanEntry && (
         <div className="mb-4 grid gap-4 lg:mb-6 lg:gap-6">
-          {businessContent.promo_banner_active && banner?.trim() ? (
+          {businessContent.promo_banner_active && banner ? (
             <PromoBanner
               imageUrl={banner}
               linkUrl={businessContent.promo_banner_link_url || undefined}
               campaignType={businessContent.campaign_type}
               storefront
-              fallback={
-                <CatalogHero totalCount={totalCount} onSupplierAssurance={onSupplierAssurance} />
-              }
+              fallback={wholesaleHero}
               companion={
                 <div className="flex flex-wrap content-center justify-center gap-2 rounded-lg border border-border bg-surface p-2 lg:p-3">
                   <Button variant="secondary" onClick={onSupplierAssurance}>
@@ -743,13 +758,13 @@ function CatalogViewContent({
               }
             />
           ) : (
-            <CatalogHero totalCount={totalCount} onSupplierAssurance={onSupplierAssurance} />
+            wholesaleHero
           )}
           <CatalogOffers
             products={previewOffers}
             onViewOffers={() => {
               setSpecialOffersOnly(true);
-              resultsHeadingRef.current?.focus();
+              focusResults();
             }}
             onProductClick={onProductClick}
           />
@@ -759,14 +774,14 @@ function CatalogViewContent({
             counts={categoryCounts}
             onSelect={(value) => {
               setCategory(value);
-              requestAnimationFrame(() => resultsHeadingRef.current?.focus());
+              focusResults();
             }}
             onOpenFilters={() => {
               const control = document.getElementById("catalog-desktop-filters");
               if (control?.offsetWidth) {
                 const toggle = control.querySelector("button");
                 if (filtersCollapsed) toggle?.click();
-                toggle?.focus();
+                requestAnimationFrame(() => control.querySelector("input")?.focus());
               } else setMobileFilters(true);
             }}
           />
@@ -867,13 +882,16 @@ function CatalogViewContent({
                   className="buyerProductSkeleton bg-surface rounded-lg border border-border flex flex-col gap-3 pb-3"
                 >
                   <div className="w-full aspect-square bg-surface-subtle motion-safe:animate-pulse" />
-                  <div className="mx-2 w-20 h-3 bg-surface-subtle motion-safe:animate-pulse" />
-                  <div className="w-full max-w-44 h-5 bg-slate-100 rounded-md animate-pulse" />
-                  <div className="w-28 h-3 bg-slate-100 rounded-md animate-pulse" />
-                  <div className="w-32 h-6 bg-slate-100 rounded-full animate-pulse mt-1" />
-                  <div className="mt-auto pt-3 border-t border-slate-100 flex flex-col gap-2">
-                    <div className="w-32 h-6 bg-slate-100 rounded-md animate-pulse" />
-                    <div className="w-full h-11 bg-slate-100 rounded-xl animate-pulse" />
+                  <div className="grid flex-1 content-start gap-2 px-2 md:px-3">
+                    <div className="h-3 w-20 rounded bg-surface-subtle motion-safe:animate-pulse" />
+                    <div className="h-10 w-full rounded bg-surface-subtle motion-safe:animate-pulse" />
+                    <div className="h-3 w-20 rounded bg-surface-subtle motion-safe:animate-pulse" />
+                    <div className="h-5 w-24 rounded bg-surface-subtle motion-safe:animate-pulse" />
+                  </div>
+                  <div className="grid gap-2 border-t border-border px-2 pt-2 md:px-3">
+                    <div className="h-6 w-24 rounded bg-surface-subtle motion-safe:animate-pulse" />
+                    <div className="h-11 w-full rounded-lg bg-surface-subtle motion-safe:animate-pulse" />
+                    <div className="h-11 w-full rounded-lg bg-surface-subtle motion-safe:animate-pulse" />
                   </div>
                 </div>
               ))}

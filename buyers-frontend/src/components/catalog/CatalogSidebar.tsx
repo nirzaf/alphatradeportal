@@ -276,7 +276,7 @@ export function CatalogSidebar({
             className={cn(
               "size-11 rounded-xl transition-[background-color,color,box-shadow]",
               selectedCategory === "All products"
-                ? "bg-brand text-white shadow-xs"
+                ? "bg-brand-btn text-white shadow-xs"
                 : "text-slate-500 hover:bg-slate-100 hover:text-slate-900",
             )}
             onClick={() => selectCategory("All products", false)}
@@ -298,7 +298,7 @@ export function CatalogSidebar({
             className={cn(
               "size-11 rounded-xl transition-[background-color,color,box-shadow] relative",
               selectedCategory === "Favourites"
-                ? "bg-brand text-white shadow-xs"
+                ? "bg-brand-btn text-white shadow-xs"
                 : "text-brand hover:bg-brand-soft",
             )}
             onClick={() => selectCategory("Favourites", false)}
@@ -372,7 +372,7 @@ export function CatalogSidebar({
               className={cn(
                 "flex min-h-11 min-w-0 items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold transition-colors cursor-pointer",
                 selectedCategory === "All products"
-                  ? "bg-brand text-white"
+                  ? "bg-brand-btn text-white"
                   : "text-slate-600 hover:bg-slate-100",
               )}
             >
@@ -387,7 +387,7 @@ export function CatalogSidebar({
               className={cn(
                 "flex min-h-11 min-w-0 items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold transition-colors cursor-pointer",
                 selectedCategory === "Favourites"
-                  ? "bg-brand text-white"
+                  ? "bg-brand-btn text-white"
                   : "text-slate-600 hover:bg-slate-100",
               )}
             >

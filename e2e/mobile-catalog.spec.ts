@@ -73,12 +73,16 @@ for (const language of ["en", "ta", "si"] as const) {
         expect(box!.width).toBeGreaterThanOrEqual(44);
         expect(box!.x + box!.width).toBeLessThanOrEqual(width);
       }
+      if (language === "en" && width !== 430) {
+        await page.screenshot({ path: testInfo.outputPath(`catalog-${width}.png`) });
+      }
     }
     await page.screenshot({ path: testInfo.outputPath(`catalog-mobile-${language}.png`) });
     await page.getByRole("button", { name: copy.openFilters, exact: true }).click();
     await expect(page.getByRole("button", { name: copy.closeFilters, exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("button", { name: copy.closeFilters, exact: true })).toBeHidden();
+    await expect(page.getByRole("button", { name: copy.openFilters, exact: true })).toBeFocused();
     await page
       .locator(".productCard")
       .first()
@@ -99,6 +103,15 @@ for (const language of ["en", "ta", "si"] as const) {
         .locator(".productGrid")
         .evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(" ").length);
       expect(tracks).toBe(width >= 1280 ? 4 : 3);
+      const masthead = page.locator("header");
+      const logo = await masthead.getByRole("link", { name: "ALPHA TRADE CENTRE" }).boundingBox();
+      const search = await masthead.getByRole("searchbox").boundingBox();
+      const cart = await masthead.getByRole("button", { name: copy.shoppingCart }).boundingBox();
+      expect(Math.abs(logo!.y + logo!.height / 2 - (search!.y + search!.height / 2))).toBeLessThan(
+        2,
+      );
+      expect(logo!.x + logo!.width).toBeLessThan(search!.x);
+      expect(search!.x + search!.width).toBeLessThan(cart!.x);
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
       ).toBeLessThanOrEqual(1);
@@ -120,3 +133,154 @@ for (const language of ["en", "ta", "si"] as const) {
     await page.screenshot({ path: testInfo.outputPath(`catalog-desktop-${language}.png`) });
   });
 }
+
+test("@regression storefront search and category discovery keep focus and URL state", async ({
+  page,
+}, testInfo) => {
+  const copy = translations.en;
+  const search = page.getByRole("searchbox", { name: copy.searchProducts, exact: true });
+  const discovery = page.getByRole("region", { name: copy.categories, exact: true });
+  const resultsHeading = page.locator("#catalog-results-heading");
+  const cards = page.locator(".productCard");
+  await page.goto(`${BUYER_URL}/?q=tea`);
+  await expect(page.getByRole("link", { name: "Sign in to portal" }).first()).toBeVisible();
+  await expect(search).toHaveCount(0);
+  await expect(cards).toHaveCount(0);
+  const denied = await page.request.get(`${BUYER_URL}/api/v1/catalog/v2?limit=1`);
+  expect(denied.status()).toBe(401);
+
+  await browserSignIn(page, BUYER_URL, "buyer@e2e.example.com");
+  await page.setViewportSize({ width: 1440, height: 980 });
+  await expect(cards.first()).toBeVisible();
+  await search.fill("tea");
+  await expect.poll(() => new URL(page.url()).searchParams.get("q")).toBe("tea");
+  await expect(search).toBeFocused();
+  await expect(discovery).toHaveCount(0);
+  await search.press("Enter");
+  await expect(resultsHeading).toBeFocused();
+  await expect(cards.first()).toContainText("E2E Ceylon Tea");
+  await page.reload();
+  await expect(search).toHaveValue("tea");
+  await expect(cards.first()).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("catalog-deep-linked-search.png") });
+
+  await search.fill("storefront-no-result-7T8G");
+  await expect(page.getByRole("heading", { name: copy.noProducts })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("catalog-no-match.png") });
+  await page.getByRole("button", { name: copy.clearSearch, exact: true }).click();
+  await expect(search).toBeFocused();
+  await expect(discovery).toBeVisible();
+  await discovery.getByRole("button", { name: copy.allCategories, exact: true }).click();
+  await expect(page.getByRole("searchbox", { name: copy.searchCategories })).toBeFocused();
+  await discovery.getByRole("button", { name: "GENERAL HOUSEHOLDS", exact: true }).click();
+  await expect(resultsHeading).toBeFocused();
+  await expect
+    .poll(() => new URL(page.url()).searchParams.get("category"))
+    .toBe("GENERAL HOUSEHOLDS");
+  await expect(discovery).toHaveCount(0);
+  const sort = page.getByRole("combobox", { name: copy.sortBy });
+  await sort.selectOption("Price: high to low");
+  await expect.poll(() => new URL(page.url()).searchParams.get("sort")).toBe("Price: high to low");
+  const product = cards.first().getByRole("button", { name: new RegExp(copy.viewDetails) });
+  await product.click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(product).toBeFocused();
+  await page.getByRole("button", { name: copy.collapseFilters }).click();
+  await expect(page.getByRole("button", { name: copy.expandFilters })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("button", { name: copy.expandFilters })).toBeVisible();
+  await expect(sort).toHaveValue("Price: high to low");
+  await page.screenshot({ path: testInfo.outputPath("catalog-category-collapsed.png") });
+});
+
+test("@regression storefront shows one mobile campaign, previews a loaded offer, and falls back on image failure", async ({
+  page,
+}, testInfo) => {
+  const copy = translations.en;
+  let bannerActive = true;
+  const impressions: string[] = [];
+  let catalogueReads = 0;
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path === "/api/v1/catalog/v2") catalogueReads += 1;
+    if (path === "/api/v1/analytics/events" && request.method() === "POST") {
+      const { events } = request.postDataJSON() as { events: Array<{ eventType: string }> };
+      impressions.push(...events.map((event) => event.eventType));
+    }
+  });
+  await page.route("**/api/v1/business-content", async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    await route.fulfill({
+      response,
+      json: {
+        content: {
+          ...body.content,
+          campaign_type: "promotional_offers",
+          promo_banner_active: bannerActive,
+          promo_banner_url: "/storefront-e2e-campaign.png",
+          promoBannerUrl: "/storefront-e2e-campaign.png",
+          promo_banner_link_url: "/?offers=1",
+          promo_banner_next_change_at: null,
+        },
+      },
+    });
+  });
+  const bannerImage = "**/storefront-e2e-campaign.png";
+  await page.route(bannerImage, (route) =>
+    route.fulfill({ path: "buyers-frontend/public/pwa-512x512.png", contentType: "image/png" }),
+  );
+  await page.route("**/api/v1/catalog/v2?**", async (route) => {
+    const response = await route.fetch();
+    if (!response.ok()) return route.fulfill({ response });
+    const body = await response.json();
+    // Exercise the preview with an offer fixture on a real seeded product.
+    const products = body.products as Array<{ price: number; oldPrice?: number }>;
+    if (products.length) products[0].oldPrice = Number(products[0].price) + 20;
+    await route.fulfill({ response, json: body });
+  });
+  await page.setViewportSize({ width: 390, height: 840 });
+  await browserSignIn(page, BUYER_URL, "buyer@e2e.example.com");
+  const campaign = page.getByRole("region", { name: copy.specialPromotion });
+  const offers = page.getByRole("region", { name: copy.specialOffers, exact: true });
+  await expect(campaign).toHaveCount(1);
+  await expect(campaign.locator("img")).toBeVisible();
+  await expect(
+    offers.getByRole("button", { name: new RegExp(`^${copy.catalogViewOfferProduct}:`) }).first(),
+  ).toBeVisible();
+  expect(catalogueReads).toBe(1);
+  await expect
+    .poll(() => impressions.filter((event) => event === "promo_impression"))
+    .toHaveLength(1);
+  await page.screenshot({ path: testInfo.outputPath("catalog-campaign-active.png") });
+  const preview = offers
+    .getByRole("button", { name: new RegExp(`^${copy.catalogViewOfferProduct}:`) })
+    .first();
+  await preview.click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(preview).toBeFocused();
+  await campaign.getByRole("link", { name: new RegExp(copy.shopNow) }).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get("offers")).toBe("1");
+  await expect(campaign).toHaveCount(0);
+  await expect(offers).toHaveCount(0);
+  await page.goBack();
+  await expect(campaign).toBeVisible();
+
+  await page.unroute(bannerImage);
+  await page.route(bannerImage, (route) => route.fulfill({ status: 404 }));
+  await page.reload();
+  const hero = page.getByRole("heading", { name: new RegExp(copy.stockBusiness) });
+  await expect(hero).toBeVisible();
+  await expect(campaign).toHaveCount(0);
+  await expect(page.getByRole("button", { name: copy.deliveryPolicy, exact: true })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("catalog-campaign-image-missing.png") });
+  bannerActive = false;
+  await page.reload();
+  await expect(hero).toBeVisible();
+  await expect(campaign).toHaveCount(0);
+  expect(impressions.filter((event) => event === "promo_impression")).toHaveLength(1);
+  await page.screenshot({ path: testInfo.outputPath("catalog-campaign-disabled.png") });
+});

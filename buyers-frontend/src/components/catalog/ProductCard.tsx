@@ -9,7 +9,8 @@ import {
   sellingUnitLabel,
   cn,
 } from "@alphatrade/shared";
-import { Heart, Plus, Minus, Check, PackageSearch } from "lucide-react";
+import { Heart, Plus, Minus, Check } from "lucide-react";
+import { CatalogProductImage } from "./CatalogProductImage";
 import {
   canPurchaseProduct,
   getMaximumValidQuantity,
@@ -72,24 +73,12 @@ function ProductCardComponent({
   const [quantity, setQuantity] = useState<number>(minQty);
   const [typedQty, setTypedQty] = useState<string>(String(minQty));
   const [justAdded, setJustAdded] = useState(false);
-  const [imageFailed, setImageFailed] = useState(false);
-  const imgSrc = product.images?.[0] ?? product.image ?? "";
-  const webpSources = (product.imageSources ?? [])
-    .filter((source) => source.type === "image/webp")
-    .sort((left, right) => left.width - right.width);
-  const avifSources = (product.imageSources ?? [])
-    .filter((source) => source.type === "image/avif")
-    .sort((left, right) => left.width - right.width);
 
   useEffect(() => {
     const next = inCartQty > 0 ? inCartQty : minQty;
     setQuantity(next);
     setTypedQty(String(next));
   }, [inCartQty, minQty]);
-
-  useEffect(() => {
-    setImageFailed(false);
-  }, [imgSrc]);
 
   useEffect(() => {
     if (!justAdded) return;
@@ -187,60 +176,10 @@ function ProductCardComponent({
           className="size-full cursor-pointer focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand focus-visible:ring-inset"
           aria-label={`${t("viewDetails")}: ${displayName}`}
         >
-          {imgSrc ? (
-            <>
-              <picture className="block size-full">
-                {avifSources.length > 0 && (
-                  <source
-                    type="image/avif"
-                    srcSet={avifSources
-                      .map((source) => `${source.url} ${source.width}w`)
-                      .join(", ")}
-                    sizes="(min-width: 1536px) 260px, (min-width: 1280px) 300px, (min-width: 640px) 45vw, (min-width: 360px) 46vw, 92vw"
-                  />
-                )}
-                {webpSources.length > 0 && (
-                  <source
-                    type="image/webp"
-                    srcSet={webpSources
-                      .map((source) => `${source.url} ${source.width}w`)
-                      .join(", ")}
-                    sizes="(min-width: 1536px) 260px, (min-width: 1280px) 300px, (min-width: 640px) 45vw, (min-width: 360px) 46vw, 92vw"
-                  />
-                )}
-                <img
-                  src={imgSrc}
-                  alt=""
-                  width={640}
-                  height={480}
-                  loading="lazy"
-                  decoding="async"
-                  onError={() => setImageFailed(true)}
-                  className={cn(
-                    "w-full h-full object-contain object-center p-2 sm:p-3",
-                    imageFailed && "hidden",
-                  )}
-                />
-              </picture>
-              {imageFailed && (
-                <span
-                  className="absolute inset-0 flex size-full flex-col items-center justify-center gap-2 bg-slate-100 text-slate-400"
-                  aria-hidden="true"
-                >
-                  <PackageSearch className="size-9" strokeWidth={1.5} />
-                  <span className="text-xs font-semibold">{t("imageUnavailable")}</span>
-                </span>
-              )}
-            </>
-          ) : (
-            <span
-              className="flex size-full flex-col items-center justify-center gap-2 bg-slate-100 text-slate-400"
-              aria-hidden="true"
-            >
-              <PackageSearch className="size-9" strokeWidth={1.5} />
-              <span className="text-xs font-semibold">{t("imageUnavailable")}</span>
-            </span>
-          )}
+          <CatalogProductImage
+            product={product}
+            sizes="(min-width: 1280px) 285px, (min-width: 768px) 31vw, (min-width: 360px) 47vw, 92vw"
+          />
         </button>
 
         {/* One controlled merchandising badge; discount takes precedence. */}
@@ -306,7 +245,7 @@ function ProductCardComponent({
           <button
             type="button"
             onClick={() => onProductClick(product)}
-            className="line-clamp-2 min-h-10 text-left font-display font-bold text-sm [overflow-wrap:anywhere] leading-snug text-slate-900 hover:text-brand-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+            className="line-clamp-2 min-h-11 text-left font-display font-bold text-sm [overflow-wrap:anywhere] leading-snug text-slate-900 hover:text-brand-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
           >
             {displayName}
           </button>
@@ -331,10 +270,10 @@ function ProductCardComponent({
           {/* Price Block */}
           <div>
             <div className="flex items-baseline gap-1.5 flex-wrap">
-              <b className="font-display font-extrabold text-base sm:text-lg text-slate-900 tabular-nums">
+              <b className="font-display font-extrabold text-lg text-slate-900 tabular-nums [overflow-wrap:anywhere]">
                 {formatCurrency(product.price)}
               </b>
-              <span className="text-xs text-slate-500 font-semibold">
+              <span className="text-xs text-ink-muted font-semibold [overflow-wrap:anywhere]">
                 /{" "}
                 {sellingUnitLabel(
                   product.priceUnit,
@@ -346,16 +285,9 @@ function ProductCardComponent({
               </span>
             </div>
 
-            {product.quantityPricingAvailable && (
-              <p className="mt-1 text-xs text-slate-600">
-                {t("quantityPricingAvailableFor", {
-                  quantity: formatNumber(product.pricedForQuantity ?? product.min),
-                })}
-              </p>
-            )}
             {hasDiscount && product.oldPrice != null && (
               <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 mt-0.5 text-xs">
-                <del className="text-slate-400 line-through">
+                <del className="text-ink-muted line-through [overflow-wrap:anywhere]">
                   {formatCurrency(product.oldPrice)}
                 </del>
                 <span className="sr-only">
@@ -364,6 +296,13 @@ function ProductCardComponent({
                   })}
                 </span>
               </div>
+            )}
+            {product.quantityPricingAvailable && (
+              <p className="mt-1 text-xs text-slate-600">
+                {t("quantityPricingAvailableFor", {
+                  quantity: formatNumber(product.pricedForQuantity ?? product.min),
+                })}
+              </p>
             )}
           </div>
 
@@ -436,14 +375,18 @@ function ProductCardComponent({
               disabled={cartLocked || !canPurchase}
               onClick={handleAdd}
               aria-label={t("addToCart")}
+              aria-description={
+                isOutOfStock ? t("outOfStock") : cartLocked ? t("submitting") : undefined
+              }
               className={cn(
                 "w-full min-h-[44px] px-2 sm:px-4 py-2 text-xs sm:text-sm font-display font-bold tracking-tight text-white rounded-xl select-none",
                 "inline-flex items-center justify-center gap-2 transition-[background-color,color,box-shadow,transform] duration-200 cursor-pointer shadow-xs active:scale-[0.98]",
                 "focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand focus-visible:ring-offset-2",
                 justAdded
                   ? "bg-emerald-600 hover:bg-emerald-700"
-                  : "bg-brand hover:bg-brand-dark active:bg-brand-dark",
-                isOutOfStock && "bg-slate-200 text-slate-400 cursor-not-allowed shadow-none",
+                  : "bg-brand-btn hover:bg-brand-btn-hover active:bg-brand-dark",
+                (isOutOfStock || cartLocked) &&
+                  "bg-slate-200 text-ink-muted cursor-not-allowed shadow-none",
               )}
             >
               {justAdded ? (
@@ -453,6 +396,8 @@ function ProductCardComponent({
                 </>
               ) : isOutOfStock ? (
                 <span>{t("outOfStock")}</span>
+              ) : cartLocked ? (
+                <span>{t("submitting")}</span>
               ) : (
                 <>
                   <Plus className="size-4 shrink-0" aria-hidden="true" />

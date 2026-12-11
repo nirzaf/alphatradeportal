@@ -16,7 +16,7 @@ export function CatalogSearch({
   return (
     <form
       role="search"
-      className="flex min-w-0 items-center overflow-hidden rounded-lg border border-border bg-surface focus-within:border-brand"
+      className="flex min-w-0 items-center overflow-hidden rounded-lg border border-ink-muted bg-surface focus-within:border-brand"
       onSubmit={(event) => {
         event.preventDefault();
         onSubmit?.();
@@ -53,7 +53,7 @@ export function CatalogSearch({
       <button
         type="submit"
         aria-label={t("search")}
-        className="grid size-11 shrink-0 place-items-center bg-brand text-white hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-white"
+        className="grid size-11 shrink-0 place-items-center bg-brand-btn text-white hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-white"
       >
         <Search size={18} aria-hidden="true" />
       </button>

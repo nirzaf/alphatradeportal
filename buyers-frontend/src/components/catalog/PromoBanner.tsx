@@ -63,7 +63,7 @@ export function PromoBanner({
     );
     observer.observe(node);
     return () => observer.disconnect();
-  }, [campaignType, ready]);
+  }, [campaignType, imageUrl, ready]);
 
   if (!hasImage || imageUrl === failedImage) {
     return fallback ?? null;
@@ -91,7 +91,7 @@ export function PromoBanner({
         >
           <ContentWrapper
             {...linkProps}
-            onClick={recordClick}
+            onClick={linkUrl ? recordClick : undefined}
             className="block focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand"
           >
             <img
@@ -106,7 +106,10 @@ export function PromoBanner({
               className="aspect-[8/3] w-full bg-surface-subtle object-contain lg:h-[274px]"
             />
             <div className="flex min-h-11 flex-wrap items-center justify-between gap-2 px-3 py-2">
-              <h1 className="font-display text-2xl font-bold lg:text-[34px]">{effectiveTitle}</h1>
+              <div className="min-w-0 [overflow-wrap:anywhere]">
+                <h1 className="font-display text-2xl font-bold lg:text-[34px]">{effectiveTitle}</h1>
+                {subtitle && <p className="text-sm text-ink-muted">{subtitle}</p>}
+              </div>
               {linkUrl && (
                 <span className="inline-flex items-center gap-2 font-semibold text-brand-dark">
                   {effectiveCta}

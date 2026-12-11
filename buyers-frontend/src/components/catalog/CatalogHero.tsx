@@ -1,13 +1,18 @@
 import React from "react";
 import { useLanguage } from "@alphatrade/shared";
-import { PackageCheck } from "lucide-react";
+import { PackageCheck, Truck } from "lucide-react";
 
 export interface CatalogHeroProps {
   totalCount: number | null;
   onSupplierAssurance: () => void;
+  onDeliveryPolicy?: () => void;
 }
 
-export function CatalogHero({ totalCount, onSupplierAssurance }: CatalogHeroProps) {
+export function CatalogHero({
+  totalCount,
+  onSupplierAssurance,
+  onDeliveryPolicy,
+}: CatalogHeroProps) {
   const { t, formatNumber } = useLanguage();
 
   return (
@@ -45,7 +50,7 @@ export function CatalogHero({ totalCount, onSupplierAssurance }: CatalogHeroProp
             </div>
           </div>
 
-          <div>
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={onSupplierAssurance}
@@ -54,6 +59,16 @@ export function CatalogHero({ totalCount, onSupplierAssurance }: CatalogHeroProp
               <PackageCheck size={16} aria-hidden="true" />
               <span>{t("verifiedSuppliers")}</span>
             </button>
+            {onDeliveryPolicy && (
+              <button
+                type="button"
+                onClick={onDeliveryPolicy}
+                className="inline-flex min-h-11 items-center gap-2 rounded-lg px-3 text-xs font-bold text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white"
+              >
+                <Truck size={16} aria-hidden="true" />
+                {t("deliveryPolicy")}
+              </button>
+            )}
           </div>
         </div>
       </div>

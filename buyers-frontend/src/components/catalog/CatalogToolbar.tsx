@@ -63,9 +63,6 @@ export function CatalogToolbar({
   return (
     <div className="mb-3 flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-surface p-3 sm:gap-3 md:grid md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
       <div className="flex min-w-0 flex-col items-start gap-1 sm:block">
-        <span className="hidden sm:inline text-[11px] font-extrabold uppercase tracking-wider text-brand">
-          {t("tradeCatalog")}
-        </span>
         <Heading
           id="catalog-results-heading"
           ref={resultsHeadingRef}
@@ -98,7 +95,7 @@ export function CatalogToolbar({
                 type="button"
                 aria-pressed={selected}
                 onClick={() => onSelectCategory(value)}
-                className={`min-h-11 shrink-0 rounded-full border px-3 sm:px-3.5 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${selected ? "border-brand bg-brand text-white" : "border-border bg-white text-slate-700 hover:border-brand/40 hover:bg-brand-soft"}`}
+                className={`min-h-11 shrink-0 rounded-full border px-3 sm:px-3.5 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${selected ? "border-brand bg-brand-btn text-white" : "border-border bg-white text-slate-700 hover:border-brand/40 hover:bg-brand-soft"}`}
               >
                 {value === "All products"
                   ? t("allProducts")

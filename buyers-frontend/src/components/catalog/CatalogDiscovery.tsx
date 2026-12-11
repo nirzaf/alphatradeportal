@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, LayoutGrid, PackageSearch } from "lucide-react";
+import { useRef } from "react";
+import { ChevronLeft, ChevronRight, LayoutGrid } from "lucide-react";
 import {
   categoryPathLabel,
   resolveLocalizedProductField,
@@ -8,13 +8,12 @@ import {
   type CategoryHierarchyNode,
   type Product,
 } from "@alphatrade/shared";
+import { CatalogProductImage } from "./CatalogProductImage";
 import { sortCategoriesByProductCount } from "./categoryOrdering";
 
 function OfferPreview({ product, onOpen }: { product: Product; onOpen: () => void }) {
   const { t, language, formatNumber, formatCurrency } = useLanguage();
   const name = resolveLocalizedProductField(product.localized, language, "name", product.name);
-  const image = product.images?.[0] || product.image;
-  const [failedImage, setFailedImage] = useState<string | undefined>();
   return (
     <li className="min-w-0">
       <button
@@ -24,26 +23,18 @@ function OfferPreview({ product, onOpen }: { product: Product; onOpen: () => voi
         className="flex h-full w-full flex-col overflow-hidden rounded-lg border border-border text-left hover:border-brand focus-visible:outline-2 focus-visible:outline-brand"
       >
         <span className="grid aspect-square w-full place-items-center bg-surface-subtle">
-          {image && image !== failedImage ? (
-            <img
-              src={image}
-              alt=""
-              width="160"
-              height="160"
-              loading="lazy"
-              decoding="async"
-              className="size-full min-h-0 object-contain p-2"
-              onError={() => setFailedImage(image)}
-            />
-          ) : (
-            <PackageSearch className="text-ink-muted" aria-hidden="true" />
-          )}
+          <CatalogProductImage
+            product={product}
+            sizes="(min-width: 1024px) 190px, (min-width: 768px) 31vw, 46vw"
+          />
         </span>
         <span className="grid w-full gap-1 p-2">
           <span className="line-clamp-2 min-h-10 text-sm font-semibold [overflow-wrap:anywhere]">
             {name}
           </span>
-          <span className="text-lg font-bold text-brand-dark">{formatCurrency(product.price)}</span>
+          <span className="text-lg font-bold text-brand-dark tabular-nums [overflow-wrap:anywhere]">
+            {formatCurrency(product.price)}
+          </span>
           <span className="text-xs text-ink-muted [overflow-wrap:anywhere]">
             {sellingUnitLabel(
               product.priceUnit,

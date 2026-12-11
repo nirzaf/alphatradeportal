@@ -175,7 +175,7 @@ export default function Header({
         <div
           className={
             catalogSearch
-              ? "mx-auto flex max-w-[1236px] flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-1.5 md:px-4 lg:px-6"
+              ? "mx-auto flex max-w-[1236px] flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-1.5 md:px-4 md:py-0.5 lg:px-6"
               : "hidden items-center justify-between px-4 py-2 sm:flex"
           }
         >
@@ -213,6 +213,7 @@ export default function Header({
               </span>
             )}
           </span>
+          {catalogSearch && renderWorkflowNavigation()}
         </div>
       </div>
 
@@ -226,7 +227,7 @@ export default function Header({
       >
         {catalogSearch ? (
           <div className="mx-auto max-w-[1236px] px-3 py-2 md:px-4 lg:px-6">
-            <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-1 gap-y-2 lg:grid-cols-[auto_minmax(0,1fr)_auto_auto] lg:gap-x-4">
+            <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-1 gap-y-2 md:min-h-12 md:grid-cols-[auto_minmax(0,1fr)_auto_auto] md:gap-x-4">
               {renderHeaderContent()}
             </div>
           </div>
@@ -237,6 +238,74 @@ export default function Header({
       <NotificationIntentPrompt user={user} surface="buyer" onContinue={onNotificationNavigate} />
     </>
   );
+
+  function renderWorkflowNavigation() {
+    return (
+      <nav
+        aria-label={t("portalNavigation")}
+        className={
+          catalogSearch ? "hidden items-center gap-1 md:flex" : "hidden md:flex items-center gap-1"
+        }
+      >
+        <Link
+          to={destination("catalog")}
+          className={
+            catalogSearch
+              ? "inline-flex min-h-8 items-center gap-1.5 rounded px-2 text-xs font-bold text-white hover:bg-slate-700 focus-visible:outline-2 focus-visible:outline-white"
+              : `inline-flex min-h-11 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition-colors hover:bg-slate-100 hover:text-slate-900 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${view === "catalog" ? "bg-brand-soft text-brand-dark" : "text-slate-700"}`
+          }
+          aria-label={t("catalog")}
+          aria-current={view === "catalog" ? "page" : undefined}
+        >
+          <Store size={15} aria-hidden="true" />
+          <span>{t("catalog")}</span>
+        </Link>
+        <Link
+          to={destination("buyer", "orders")}
+          className={
+            catalogSearch
+              ? "inline-flex min-h-8 items-center gap-1.5 rounded px-2 text-xs font-bold text-white hover:bg-slate-700 focus-visible:outline-2 focus-visible:outline-white"
+              : `inline-flex min-h-11 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition-colors hover:bg-brand hover:text-white cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${view === "buyer" && buyerSection === "orders" ? "bg-brand-soft text-brand-dark" : "text-slate-700"}`
+          }
+          aria-label={t("myOrders")}
+          aria-current={view === "buyer" && buyerSection === "orders" ? "page" : undefined}
+        >
+          <ShoppingBag size={15} aria-hidden="true" />
+          <span>{t("myOrders")}</span>
+        </Link>
+        {onPromotionPrivacy && (
+          <Tooltip label={t("promotionPrivacyNav")}>
+            <button
+              type="button"
+              aria-label={t("promotionPrivacyTitle")}
+              aria-describedby={promotionPending ? "buyer-promotion-pending-desktop" : undefined}
+              aria-haspopup="dialog"
+              onClick={onPromotionPrivacy}
+              className={
+                catalogSearch
+                  ? "relative inline-flex min-h-8 min-w-8 items-center justify-center gap-2 rounded px-2 text-xs font-bold text-white hover:bg-slate-700 focus-visible:outline-2 focus-visible:outline-white"
+                  : "relative inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-xl px-3 text-xs font-bold text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+              }
+            >
+              <ShieldCheck size={16} aria-hidden="true" />
+              <span className="hidden xl:inline">{t("promotionPrivacyNav")}</span>
+              {promotionPending && (
+                <>
+                  <span
+                    className="absolute top-1 right-1 size-2 rounded-full bg-brand"
+                    aria-hidden="true"
+                  />
+                  <span id="buyer-promotion-pending-desktop" className="sr-only">
+                    {t("promotionPending")}
+                  </span>
+                </>
+              )}
+            </button>
+          </Tooltip>
+        )}
+      </nav>
+    );
+  }
 
   function renderHeaderContent() {
     return (
@@ -256,69 +325,17 @@ export default function Header({
 
         {/* Primary Buyer Workflow Navigation */}
         {catalogSearch && (
-          <div className="col-span-3 col-start-1 row-start-2 min-w-0 lg:col-span-1 lg:col-start-2 lg:row-start-1">
+          <div className="col-span-3 col-start-1 row-start-2 min-w-0 md:col-span-1 md:col-start-2 md:row-start-1">
             {catalogSearch}
           </div>
         )}
-        <nav
-          aria-label={t("portalNavigation")}
-          className={
-            catalogSearch
-              ? "col-span-full hidden items-center gap-1 md:flex lg:col-start-2 lg:row-start-2"
-              : "hidden md:flex items-center gap-1"
-          }
-        >
-          <Link
-            to={destination("catalog")}
-            className={`inline-flex min-h-11 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition-colors hover:bg-slate-100 hover:text-slate-900 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${view === "catalog" ? "bg-brand-soft text-brand-dark" : "text-slate-700"}`}
-            aria-label={t("catalog")}
-            aria-current={view === "catalog" ? "page" : undefined}
-          >
-            <Store size={15} aria-hidden="true" />
-            <span>{t("catalog")}</span>
-          </Link>
-          <Link
-            to={destination("buyer", "orders")}
-            className={`inline-flex min-h-11 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition-colors hover:bg-brand hover:text-white cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${view === "buyer" && buyerSection === "orders" ? "bg-brand-soft text-brand-dark" : "text-slate-700"}`}
-            aria-label={t("myOrders")}
-            aria-current={view === "buyer" && buyerSection === "orders" ? "page" : undefined}
-          >
-            <ShoppingBag size={15} aria-hidden="true" />
-            <span>{t("myOrders")}</span>
-          </Link>
-          {onPromotionPrivacy && (
-            <Tooltip label={t("promotionPrivacyNav")}>
-              <button
-                type="button"
-                aria-label={t("promotionPrivacyTitle")}
-                aria-describedby={promotionPending ? "buyer-promotion-pending-desktop" : undefined}
-                aria-haspopup="dialog"
-                onClick={onPromotionPrivacy}
-                className="relative inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-xl px-3 text-xs font-bold text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-              >
-                <ShieldCheck size={16} aria-hidden="true" />
-                <span className="hidden xl:inline">{t("promotionPrivacyNav")}</span>
-                {promotionPending && (
-                  <>
-                    <span
-                      className="absolute top-1 right-1 size-2 rounded-full bg-brand"
-                      aria-hidden="true"
-                    />
-                    <span id="buyer-promotion-pending-desktop" className="sr-only">
-                      {t("promotionPending")}
-                    </span>
-                  </>
-                )}
-              </button>
-            </Tooltip>
-          )}
-        </nav>
+        {!catalogSearch && renderWorkflowNavigation()}
 
         {/* Actions & Navigation */}
         <nav
           className={
             catalogSearch
-              ? "col-start-2 row-start-1 flex items-center gap-1 lg:col-start-3 lg:gap-2"
+              ? "col-start-2 row-start-1 flex items-center gap-1 md:col-start-3 lg:gap-2"
               : "flex items-center gap-1.5 sm:gap-3"
           }
         >
@@ -351,6 +368,7 @@ export default function Header({
               ref={accountMenuTriggerRef}
               className="relative flex items-center gap-1 sm:gap-2.5 p-1 sm:p-1.5 pl-1 sm:pl-2 pr-1.5 sm:pr-3 min-h-11 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-[background-color,border-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
               type="button"
+              aria-label={catalogSearch ? t("accountMenu") : undefined}
               aria-expanded={accountMenuOpen}
               aria-haspopup="menu"
               onClick={() => setAccountMenuOpen((open) => !open)}
@@ -536,10 +554,11 @@ export default function Header({
           {/* Cart Button */}
           <button
             type="button"
-            className="relative flex items-center min-h-11 gap-2.5 px-3 sm:px-3.5 py-2 bg-brand hover:bg-brand-dark active:bg-brand-dark text-white rounded-xl shadow-xs transition-[background-color,box-shadow,transform] cursor-pointer select-none focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand focus-visible:ring-offset-2"
+            className={`relative flex items-center min-h-11 gap-2.5 px-3 sm:px-3.5 py-2 text-white rounded-xl shadow-xs transition-[background-color,box-shadow,transform] cursor-pointer select-none focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand focus-visible:ring-offset-2 ${catalogSearch ? "min-w-11 bg-brand-btn hover:bg-brand-btn-hover active:bg-brand-btn-hover" : "bg-brand hover:bg-brand-dark active:bg-brand-dark"}`}
             onClick={() => setCartOpen(true)}
             aria-haspopup="dialog"
             aria-label={t("shoppingCart")}
+            aria-describedby={catalogSearch ? "catalog-cart-summary" : undefined}
           >
             <ShoppingCart size={19} aria-hidden="true" />
             <span className="hidden sm:flex flex-col text-left leading-tight">
@@ -559,18 +578,25 @@ export default function Header({
                 {productCount}
               </span>
             )}
-            <span className="sr-only" aria-live="polite" aria-atomic="true">
+            <span
+              id={catalogSearch ? "catalog-cart-summary" : undefined}
+              className="sr-only"
+              aria-live="polite"
+              aria-atomic="true"
+            >
               {t("cartItemsSummary", {
                 products: formatNumber(productCount),
                 units: formatNumber(cartCount),
               })}
+              {catalogSearch &&
+                ` · ${t("cartSubtotalSummary", { amount: formatCurrency(cartTotal) })}`}
             </span>
           </button>
         </nav>
 
         {/* Language Switcher */}
         {catalogSearch ? (
-          <div className="col-start-3 row-start-1 lg:col-start-4">
+          <div className="col-start-3 row-start-1 md:col-start-4">
             <LanguageSwitcher compact />
           </div>
         ) : (
