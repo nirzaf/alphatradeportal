@@ -60,6 +60,9 @@ HISTORICAL_UNITS = {'alphatrade-hotfix-backup-20261019.service',
                     'alphatrade-hotfix-checkpoint-20261019.service'}
 HOST_WRITER_REFERENCES = ('/opt/ckc', '/etc/ckc', '/var/lib/ckc', 'alphatrade',
                           'neon-mirror', 'rustfs', 'database_url', 'auth_database_url')
+POST_SCHEMA_RECREATED_WRITERS = frozenset({
+    'app', 'auth-service', 'worker', 'worker-media', 'worker-maintenance',
+})
 HOST_UNIT_PROPERTIES = (
     'FragmentPath', 'DropInPaths', 'ExecCondition', 'ExecStartPre', 'ExecStart',
     'ExecStartPost', 'ExecReload', 'ExecStop', 'ExecStopPost', 'Environment',
@@ -1670,6 +1673,7 @@ def prepare_activation_resume(plan, result, stage):
             isinstance(previous_state.get('containers'), list) and
             previous_state['containers'],
             'original activation snapshot is incomplete')
+    resume_post_schema = plan.get('resume_post_schema') is True
 
     deployed = protected(APP / '.deployed-commit')
     require(deployed.read_text().strip() == profile_pre_change_sha,
@@ -1678,10 +1682,34 @@ def prepare_activation_resume(plan, result, stage):
     current = {row['Id']: row for row in rows}
     prior_services = {row.get('id'): row.get('service')
                       for row in previous_state['containers']}
-    require(None not in prior_services and len(prior_services) == len(previous_state['containers']) and
-            {identifier: row['Config']['Labels']['com.docker.compose.service']
-             for identifier, row in current.items()} == prior_services,
-            'container inventory differs from the original activation snapshot')
+    current_services = {}
+    for row in rows:
+        service = row['Config']['Labels']['com.docker.compose.service']
+        require(service not in current_services,
+                'duplicate service in current activation inventory')
+        current_services[service] = row
+    prior_service_names = list(prior_services.values())
+    require(None not in prior_services and
+            len(prior_services) == len(previous_state['containers']) and
+            len(set(prior_service_names)) == len(prior_service_names),
+            'original activation snapshot has an invalid service inventory')
+    current_identity_matches = {
+        identifier: row['Config']['Labels']['com.docker.compose.service']
+        for identifier, row in current.items()
+    } == prior_services
+    if not current_identity_matches:
+        require(resume_post_schema and
+                set(current_services) == set(prior_service_names),
+                'container inventory differs from the original activation snapshot')
+        original_ids = {row['service']: row['id']
+                        for row in previous_state['containers']}
+        recreated_services = {
+            service for service, row in current_services.items()
+            if original_ids.get(service) != row['Id']
+        }
+        require(recreated_services and
+                recreated_services <= POST_SCHEMA_RECREATED_WRITERS,
+                'post-schema resume found an unreviewed container identity change')
     db = next((row for row in rows
                if row['Config']['Labels']['com.docker.compose.service'] == 'db'), None)
     require(db is not None and db['Id'] == previous_state['db'] and
@@ -1689,7 +1717,6 @@ def prepare_activation_resume(plan, result, stage):
             'resume requires the original running database container')
     schema = sql(db['Id'], 'SELECT version_num FROM alembic_version')
     listener = sql(db['Id'], 'SHOW listen_addresses')
-    resume_post_schema = plan.get('resume_post_schema') is True
     require(not resume_post_schema or plan.get('version') == 5,
             'post-schema continuation is valid only for profile 5')
     permitted_resume_schemas = (
@@ -1703,8 +1730,59 @@ def prepare_activation_resume(plan, result, stage):
     if resume_post_schema:
         require(applications_stopped and listener == 'localhost',
                 'post-schema resume requires the existing maintenance and loopback writer fence')
+        require(all(
+            row['Id'] == db['Id'] or (
+                row.get('State', {}).get('Running') is False and
+                row.get('HostConfig', {}).get('RestartPolicy', {}).get('Name') == 'no' and
+                row.get('HostConfig', {}).get('RestartPolicy', {}).get(
+                    'MaximumRetryCount', 0) == 0
+            )
+            for row in rows
+        ), 'post-schema resume found a running or restartable container')
         verify_503()
-        collect_fence()
+        fence_report = collect_fence()
+        if not current_identity_matches:
+            service_rows = {
+                service: {
+                    'container_id': row['Id'],
+                    'running': row.get('State', {}).get('Running', False),
+                    'restart_policy': row.get('HostConfig', {}).get('RestartPolicy', {}),
+                }
+                for service, row in current_services.items()
+            }
+            review = {
+                'action': 'post_schema_fenced_writer_container_recreation_review',
+                'plan_sha256': result['plan_sha256'],
+                'original_plan_sha256': marker['plan_sha256'],
+                'candidate_sha': plan['approved_candidate_sha'],
+                'database_container_id': db['Id'],
+                'database_schema': schema,
+                'database_listener': listener,
+                'original_snapshot_sha256': canonical(previous_state),
+                'service_inventory': service_rows,
+                'recreated_writer_services': sorted(
+                    service for service, row in current_services.items()
+                    if original_ids.get(service) != row['Id']
+                ),
+                'all_application_containers_stopped': True,
+                'restart_policies_disabled': True,
+                'maintenance_503_verified': True,
+                'writer_fence_verified': {
+                    'project': fence_report['project'],
+                    'faults': fence_report['faults'],
+                    'foreign_database_clients': fence_report['foreign_database_clients'],
+                    'running_non_database_containers': fence_report[
+                        'running_non_database_containers'],
+                },
+            }
+            review_path = stage / 'post-schema-container-recreation-review.json'
+            review_bytes = (json.dumps(review, sort_keys=True, separators=(',', ':')) +
+                            '\n').encode()
+            if review_path.exists() or review_path.is_symlink():
+                require(read_protected(review_path) == review,
+                        'post-schema container recreation review changed')
+            else:
+                write_private_file_once(review_path, review_bytes)
     elif applications_stopped and listener == 'localhost':
         # The ordinary continuation starts from an already-established fence.
         verify_503()

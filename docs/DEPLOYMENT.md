@@ -1189,18 +1189,25 @@ and writer fencing before migration.
 
 The `resume_post_schema` mode is narrower: it is accepted only by profile 5's
 guarded `resume` command, with the database already at 077, the original
-deployment marker and container identities intact, all application containers
-stopped, the PostgreSQL listener restricted to loopback, and public maintenance
-returning 503. It rejects an exposed or running old application instead of
-trying to fence an incompatible 076 binary. Under the locks it verifies 077,
-records the activation-only decision, skips the main Alembic migration, runs
-only the exact candidate's auth migration, and starts only the exact
-Release-Gate-qualified candidate. It does not downgrade, restore, stamp, or
-rerun migration 077. Any state that fails these checks remains fenced for root
-review. A replacement candidate must descend from the candidate in the
-preserved pending marker and must pass the same exact candidate verification,
-image, fresh target-schema Recovery Point, and isolated 076-to-077 rehearsal
-checks.
+deployment marker and service inventory intact, the same database container,
+all application containers stopped, the PostgreSQL listener restricted to
+loopback, and public maintenance returning 503. Normally, every container ID
+must still match the original activation snapshot. A narrowly scoped exception
+allows only recreated `app`, `auth-service`, `worker`, `worker-media`, or
+`worker-maintenance` containers when their service set is unchanged, every
+non-database container is stopped with restart disabled, and the same database
+identity, schema, 503 response, and fresh exclusive writer-fence check pass.
+The root operator records this exact inventory and fence evidence before it
+rebinds the marker. Other identity changes, service-set changes, restartable
+containers, or a changed database remain blocked for root review. It rejects
+an exposed or running old application instead of trying to fence an
+incompatible 076 binary. Under the locks it verifies 077, records the
+activation-only decision, skips the main Alembic migration, runs only the exact
+candidate's auth migration, and starts only the exact Release-Gate-qualified
+candidate. It does not downgrade, restore, stamp, or rerun migration 077. A
+replacement candidate must descend from the candidate in the preserved pending
+marker and must pass the same exact candidate verification, image, fresh
+target-schema Recovery Point, and isolated 076-to-077 rehearsal checks.
 Resume preserves the original runtime snapshot and archives the superseded
 marker before binding the new plan; it never clears a pending marker or starts
 application services during preflight. Do not terminate a lock-holding failed

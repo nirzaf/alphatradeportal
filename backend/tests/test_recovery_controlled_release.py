@@ -2236,6 +2236,7 @@ def test_refence_host_jobs_rechecks_snapshot_without_host_unit_inventory(
 
 
 def make_resume_fixture(operator, tmp_path, monkeypatch, failure=None, *, post_schema=False):
+    container_drift = isinstance(failure, str) and failure.startswith("container_drift")
     root = tmp_path / "recovery"
     root.mkdir()
     operator.ROOT = root
@@ -2280,6 +2281,15 @@ def make_resume_fixture(operator, tmp_path, monkeypatch, failure=None, *, post_s
             "restart_policy": app_restart,
         },
     ]
+    if failure == "container_drift_nonwriter":
+        containers.append(
+            {
+                "id": "grafana-old-id",
+                "service": "grafana",
+                "running": True,
+                "restart_policy": {"Name": "always", "MaximumRetryCount": 0},
+            }
+        )
     previous_state = {
         "db": "db-id",
         "listener": {
@@ -2322,18 +2332,42 @@ def make_resume_fixture(operator, tmp_path, monkeypatch, failure=None, *, post_s
             },
         },
         {
-            "Id": "app-id",
-            "Config": {"Labels": {"com.docker.compose.service": "app"}},
-            "State": {"Running": failure in {"running_writer", "restored", "restart_policy"}},
+            "Id": ("replacement-app-id" if container_drift else "app-id"),
+            "Config": {
+                "Labels": {
+                    "com.docker.compose.service": (
+                        "worker" if failure == "container_drift_service_set" else "app"
+                    )
+                }
+            },
+            "State": {
+                "Running": failure
+                in {
+                    "running_writer",
+                    "restored",
+                    "restart_policy",
+                    "container_drift_running",
+                }
+            },
             "HostConfig": {
                 "RestartPolicy": (
                     {"Name": "no", "MaximumRetryCount": 0}
                     if failure == "restart_policy"
+                    or ((container_drift or post_schema) and failure != "container_drift_restart")
                     else app_restart
                 )
             },
         },
     ]
+    if failure == "container_drift_nonwriter":
+        rows.append(
+            {
+                "Id": "replacement-grafana-id",
+                "Config": {"Labels": {"com.docker.compose.service": "grafana"}},
+                "State": {"Running": False},
+                "HostConfig": {"RestartPolicy": {"Name": "no", "MaximumRetryCount": 0}},
+            }
+        )
     monkeypatch.setattr(operator, "protected", lambda path, **kwargs: path)
     monkeypatch.setattr(operator, "inventory", lambda: rows)
     monkeypatch.setattr(
@@ -2368,7 +2402,16 @@ def make_resume_fixture(operator, tmp_path, monkeypatch, failure=None, *, post_s
         )
     else:
         monkeypatch.setattr(operator, "verify_503", lambda: None)
-    monkeypatch.setattr(operator, "collect_fence", lambda: {})
+    monkeypatch.setattr(
+        operator,
+        "collect_fence",
+        lambda: {
+            "project": "ckc",
+            "faults": [],
+            "foreign_database_clients": 0,
+            "running_non_database_containers": 0,
+        },
+    )
     return plan, result, new_stage, previous_state, old_marker_bytes, rows
 
 
@@ -2418,6 +2461,60 @@ def test_post_schema_resume_rebinds_only_from_existing_077_fence(operator, monke
     assert rebound["candidate_sha"] == plan["approved_candidate_sha"]
     assert rebound["target_schema"] == "077_facebook_publication_history"
     assert rebound["resumed_from"]["candidate_sha"] == "b" * 40
+
+
+def test_post_schema_resume_rebinds_recreated_stopped_writer_with_fence_evidence(
+    operator, monkeypatch, tmp_path
+):
+    plan, result, stage, prior_state, old_marker, _rows = make_resume_fixture(
+        operator,
+        tmp_path,
+        monkeypatch,
+        "container_drift",
+        post_schema=True,
+    )
+
+    state_path = operator.prepare_activation_resume(plan, result, stage)
+
+    assert json.loads(state_path.read_text()) == prior_state
+    assert (stage / "superseded-activation-pending.json").read_bytes() == old_marker
+    review = json.loads((stage / "post-schema-container-recreation-review.json").read_text())
+    assert review["action"] == "post_schema_fenced_writer_container_recreation_review"
+    assert review["recreated_writer_services"] == ["app"]
+    assert review["database_container_id"] == "db-id"
+    assert review["database_schema"] == "077_facebook_publication_history"
+    assert review["maintenance_503_verified"] is True
+    assert review["writer_fence_verified"]["foreign_database_clients"] == 0
+    assert review["service_inventory"]["app"]["container_id"] == "replacement-app-id"
+    assert (
+        json.loads(operator.PENDING_MARKER.read_text())["candidate_sha"]
+        == plan["approved_candidate_sha"]
+    )
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        "container_drift_running",
+        "container_drift_restart",
+        "container_drift_nonwriter",
+        "container_drift_service_set",
+    ],
+)
+def test_post_schema_resume_rejects_unsafe_container_inventory_drift(
+    operator, monkeypatch, tmp_path, failure
+):
+    plan, result, stage, _prior_state, old_marker, _rows = make_resume_fixture(
+        operator, tmp_path, monkeypatch, failure, post_schema=True
+    )
+
+    with pytest.raises(ValueError):
+        operator.prepare_activation_resume(plan, result, stage)
+
+    assert operator.PENDING_MARKER.read_bytes() == old_marker
+    assert not (stage / "runtime-state.json").exists()
+    assert not (stage / "superseded-activation-pending.json").exists()
+    assert not (stage / "post-schema-container-recreation-review.json").exists()
 
 
 @pytest.mark.parametrize("failure", ["schema", "listener", "running_writer"])
