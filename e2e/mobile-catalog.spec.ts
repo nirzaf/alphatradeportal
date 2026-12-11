@@ -170,6 +170,10 @@ test("@regression storefront search and category discovery keep focus and URL st
   await page.getByRole("button", { name: copy.clearSearch, exact: true }).click();
   await expect(search).toBeFocused();
   await expect(discovery).toBeVisible();
+  await page.goto(`${BUYER_URL}/?q=storefront-no-result-7T8G&offers=1`);
+  await expect(page.getByRole("heading", { name: copy.catalogNoOffersMatch })).toBeVisible();
+  await page.getByRole("button", { name: copy.clearFilters, exact: true }).click();
+  await expect(discovery).toBeVisible();
   await discovery.getByRole("button", { name: copy.allCategories, exact: true }).click();
   await expect(page.getByRole("searchbox", { name: copy.searchCategories })).toBeFocused();
   await discovery.getByRole("button", { name: "GENERAL HOUSEHOLDS", exact: true }).click();

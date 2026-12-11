@@ -983,7 +983,7 @@ function CatalogViewContent({
             ) : (
               <EmptyState
                 icon={<Search size={28} />}
-                title={t("noProducts")}
+                title={t(filters.specialOffersOnly ? "catalogNoOffersMatch" : "noProducts")}
                 description={t("tryAnother")}
                 action={
                   <Button variant="secondary" onClick={clearFilters}>
