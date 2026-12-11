@@ -189,6 +189,36 @@ describe("buyer catalog and cart", () => {
     expect(screen.getAllByRole("button", { name: "All products" }).length).toBeGreaterThan(0);
   });
 
+  it("opens category filters and selects a root category from the discovery tiles", async () => {
+    const categoryHierarchy = [
+      { id: 10, name: "Rice", parentId: null, depth: 1, ancestorIds: [], path: ["Rice"] },
+      {
+        id: 11,
+        name: "Basmati",
+        parentId: 10,
+        depth: 2,
+        ancestorIds: [10],
+        path: ["Rice", "Basmati"],
+      },
+    ];
+    mockedGetCatalogPage.mockResolvedValue(catalogResponse(products));
+    renderCatalog({ categoryHierarchy });
+
+    const discovery = screen.getByRole("region", { name: "Categories" });
+    expect(within(discovery).queryByRole("button", { name: "Basmati" })).toBeNull();
+    fireEvent.click(within(discovery).getByRole("button", { name: "All categories" }));
+    const filters = await screen.findByRole("dialog");
+    expect(within(filters).getByRole("button", { name: "Expand or collapse Rice" })).toBeTruthy();
+    fireEvent.keyDown(filters, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    fireEvent.click(within(discovery).getByRole("button", { name: "Rice" }));
+    await waitFor(() =>
+      expect(new URLSearchParams(window.location.search).get("category")).toBe("Rice"),
+    );
+    expect(screen.queryByRole("region", { name: "Categories" })).toBeNull();
+  });
+
   it("keeps category navigation counts and ordering stable while a category result is pending", async () => {
     let resolveCategory!: (value: Awaited<ReturnType<typeof getCatalogPage>>) => void;
     let resolveStockFilter!: (value: Awaited<ReturnType<typeof getCatalogPage>>) => void;
@@ -327,9 +357,11 @@ describe("buyer catalog and cart", () => {
     const search = screen.getByRole("searchbox", { name: /Search products/ });
     fireEvent.change(search, { target: { value: "rice" } });
     fireEvent.click(screen.getByRole("button", { name: /Clear search/ }));
+    fireEvent.submit(screen.getByRole("search"));
 
     expect(setSearchQuery).toHaveBeenNthCalledWith(1, "rice");
     expect(setSearchQuery).toHaveBeenNthCalledWith(2, "");
+    expect(document.activeElement?.id).toBe("catalog-results-heading");
   });
 
   it("[NAV-BUYER-007] filters, sorts, favorites, and adds catalog products", async () => {

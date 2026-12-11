@@ -93,14 +93,17 @@ vi.mock("@/components/layout/Header", () => ({
     onPromotionPrivacy,
     onFeedback,
     setView,
+    catalogSearch,
   }: {
     onOpenBuyerSection: (section: "orders") => void;
     onNotificationNavigate: (destination: { kind: "order"; orderNumber: string }) => void;
     onPromotionPrivacy?: () => void;
     onFeedback?: () => void;
     setView: (view: "catalog") => void;
+    catalogSearch?: React.ReactNode;
   }) => (
     <>
+      {catalogSearch}
       <button type="button" onClick={() => onOpenBuyerSection("orders")}>
         Open orders
       </button>
@@ -189,6 +192,9 @@ vi.mock("@/components/catalog/CatalogView", () => {
         >
           Open product
         </button>
+        <h1 id="catalog-results-heading" tabIndex={-1}>
+          Catalogue results
+        </h1>
         <input
           aria-label="Search products"
           value={searchQuery}
@@ -759,8 +765,14 @@ describe("Buyer app workflow navigation", () => {
     expect(screen.getByTestId("buyer-view")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Open catalog" }));
 
-    const search = await screen.findByRole("textbox", { name: "Search products" });
+    const search = await screen.findByRole("searchbox", { name: "searchProducts" });
     fireEvent.change(search, { target: { value: "tea" } });
+    const heading = screen.getByRole("heading", { name: "Catalogue results" });
+    const scrollIntoView = vi.fn();
+    Object.defineProperty(heading, "scrollIntoView", { value: scrollIntoView });
+    fireEvent.submit(screen.getByRole("search"));
+    expect(document.activeElement).toBe(heading);
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: "start" });
 
     await waitFor(() => {
       expect(window.location.search).toContain("q=tea");
