@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useId, useState } from "react";
 import type { Product, CategoryHierarchyNode } from "@alphatrade/shared";
 import {
   IconButton,
@@ -69,6 +69,8 @@ function ProductCardComponent({
   const stockState = getStockState(product);
   const isOutOfStock = stockState === "out_of_stock";
   const canPurchase = canPurchaseProduct(product);
+  const purchaseBlockReason = isOutOfStock ? t("outOfStock") : cartLocked ? t("submitting") : null;
+  const purchaseBlockReasonId = useId();
 
   const [quantity, setQuantity] = useState<number>(minQty);
   const [typedQty, setTypedQty] = useState<string>(String(minQty));
@@ -375,9 +377,7 @@ function ProductCardComponent({
               disabled={cartLocked || !canPurchase}
               onClick={handleAdd}
               aria-label={t("addToCart")}
-              aria-description={
-                isOutOfStock ? t("outOfStock") : cartLocked ? t("submitting") : undefined
-              }
+              aria-describedby={purchaseBlockReason ? purchaseBlockReasonId : undefined}
               className={cn(
                 "w-full min-h-[44px] px-2 sm:px-4 py-2 text-xs sm:text-sm font-display font-bold tracking-tight text-white rounded-xl select-none",
                 "inline-flex items-center justify-center gap-2 transition-[background-color,color,box-shadow,transform] duration-200 cursor-pointer shadow-xs active:scale-[0.98]",
@@ -385,19 +385,16 @@ function ProductCardComponent({
                 justAdded
                   ? "bg-emerald-600 hover:bg-emerald-700"
                   : "bg-brand-btn hover:bg-brand-btn-hover active:bg-brand-dark",
-                (isOutOfStock || cartLocked) &&
-                  "bg-slate-200 text-ink-muted cursor-not-allowed shadow-none",
+                purchaseBlockReason && "bg-slate-200 text-ink-muted cursor-not-allowed shadow-none",
               )}
             >
-              {justAdded ? (
+              {purchaseBlockReason ? (
+                <span id={purchaseBlockReasonId}>{purchaseBlockReason}</span>
+              ) : justAdded ? (
                 <>
                   <Check className="size-4 shrink-0" aria-hidden="true" />
                   <span>{t("added")}</span>
                 </>
-              ) : isOutOfStock ? (
-                <span>{t("outOfStock")}</span>
-              ) : cartLocked ? (
-                <span>{t("submitting")}</span>
               ) : (
                 <>
                   <Plus className="size-4 shrink-0" aria-hidden="true" />

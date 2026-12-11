@@ -132,6 +132,19 @@ describe("catalog purchase presentation", () => {
     expect(source?.getAttribute("srcset")).toContain("/tea-320.webp 320w");
     expect(source?.getAttribute("sizes")).toContain("92vw");
   });
+
+  it("explains the checkout lock without allowing changes from a product card", () => {
+    const onAddToCart = vi.fn();
+    renderCard({ cartLocked: true, onAddToCart });
+    const add = screen.getByRole("button", { name: "Add to cart", description: "Submitting…" });
+    expect((add as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("textbox") as HTMLInputElement).disabled).toBe(true);
+    expect(
+      (screen.getByRole("button", { name: "Increase Bulk tea" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    fireEvent.click(add);
+    expect(onAddToCart).not.toHaveBeenCalled();
+  });
 });
 
 describe("product detail purchase flow", () => {
