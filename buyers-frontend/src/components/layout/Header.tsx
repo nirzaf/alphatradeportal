@@ -243,7 +243,11 @@ export default function Header({
       <>
         {/* Brand Logo */}
         <Link
-          className="shrink-0 flex items-center"
+          className={
+            catalogSearch
+              ? "col-start-1 row-start-1 flex size-11 items-center"
+              : "shrink-0 flex items-center"
+          }
           to={destination("catalog")}
           aria-label="ALPHA TRADE CENTRE"
         >
@@ -252,7 +256,7 @@ export default function Header({
 
         {/* Primary Buyer Workflow Navigation */}
         {catalogSearch && (
-          <div className="col-span-3 row-start-2 min-w-0 lg:col-span-1 lg:row-start-1">
+          <div className="col-span-3 col-start-1 row-start-2 min-w-0 lg:col-span-1 lg:col-start-2 lg:row-start-1">
             {catalogSearch}
           </div>
         )}
@@ -314,7 +318,7 @@ export default function Header({
         <nav
           className={
             catalogSearch
-              ? "flex items-center gap-1 lg:gap-2"
+              ? "col-start-2 row-start-1 flex items-center gap-1 lg:col-start-3 lg:gap-2"
               : "flex items-center gap-1.5 sm:gap-3"
           }
         >
@@ -565,7 +569,13 @@ export default function Header({
         </nav>
 
         {/* Language Switcher */}
-        <LanguageSwitcher compact />
+        {catalogSearch ? (
+          <div className="col-start-3 row-start-1 lg:col-start-4">
+            <LanguageSwitcher compact />
+          </div>
+        ) : (
+          <LanguageSwitcher compact />
+        )}
 
         {/* Notification Flyout Menu */}
         {notificationsOpen && (
