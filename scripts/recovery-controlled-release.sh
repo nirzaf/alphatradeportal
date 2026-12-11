@@ -100,7 +100,10 @@ validate requires the full measured forward-only rehearsal.
 resume continues a prior activation only from either its exact fenced state
 (public maintenance, app containers stopped and loopback DB) or the exact original
 pre-fence container/restart-policy/listener snapshot at the reviewed pre-schema.
-In the latter case, it re-establishes the fence under both locks before migration.
+For profile 5, an explicit resume_post_schema plan may continue only from the
+already-fenced target schema, with all application containers stopped; it verifies
+077 and never reruns the main migration. In the pre-schema case, the locked path
+re-establishes the fence before migration.
 It preserves the prior marker before binding the exact new reviewed plan; it never
 clears a pending activation. Saved host-unit definitions are checked and retained.
 The schema-074 profile requires complete isolated evidence and a protected
@@ -113,7 +116,8 @@ after maintenance starts retains the lock and maintenance until operator review.
 Activation requirements and sequence:
 1. Authenticate root-owned rehearsal outputs against plan-contract.json, exact
    archive SHAs, image IDs, Recovery Point metadata for the profile's deployed
-   source/schema (058 for profiles 1-4; exact 076 release for profile 5), and
+   source/schema (058 for profiles 1-4; exact 076 release plus schema 076 for a
+   new profile-5 activation, or schema 077 for an explicit activation-only resume), and
    measured forward migration, compatible fallback, 503, writer fence, security
    and data-preservation cases. Restore is untested and never executed here.
 2. Take exclusive release/deployment/maintenance locks and revalidate identities.
@@ -1633,15 +1637,23 @@ def prepare_activation_resume(plan, result, stage):
             'resume requires the original running database container')
     schema = sql(db['Id'], 'SELECT version_num FROM alembic_version')
     listener = sql(db['Id'], 'SHOW listen_addresses')
-    permitted_resume_schemas = {plan['pre_schema']}
-    if plan.get('version') == 5:
-        permitted_resume_schemas.add(plan['target_schema'])
+    resume_post_schema = plan.get('resume_post_schema') is True
+    require(not resume_post_schema or plan.get('version') == 5,
+            'post-schema continuation is valid only for profile 5')
+    permitted_resume_schemas = (
+        {plan['target_schema']} if resume_post_schema else {plan['pre_schema']}
+    )
     require(schema in permitted_resume_schemas,
             'resume schema is outside this release profile')
     applications_stopped = all(
         not row.get('State', {}).get('Running', False)
         for row in rows if row['Id'] != db['Id'])
-    if applications_stopped and listener == 'localhost':
+    if resume_post_schema:
+        require(applications_stopped and listener == 'localhost',
+                'post-schema resume requires the existing maintenance and loopback writer fence')
+        verify_503()
+        collect_fence()
+    elif applications_stopped and listener == 'localhost':
         # The ordinary continuation starts from an already-established fence.
         verify_503()
         collect_fence()
@@ -2626,11 +2638,18 @@ def fence(plan, stage, result, resume=False, *, operation_kind='schema_migration
     db = next(row for row in rows if row['Config']['Labels']['com.docker.compose.service'] == 'db')
     listener = listener_configuration(db['Id'])
     observed_schema = sql(db['Id'], 'SELECT version_num FROM alembic_version')
-    permitted_schemas = {plan['pre_schema']}
-    if resume and plan.get('version') == 5:
-        permitted_schemas.add(plan['target_schema'])
+    resume_post_schema = resume and plan.get('version') == 5 and plan.get('resume_post_schema') is True
+    permitted_schemas = {plan['target_schema']} if resume_post_schema else {plan['pre_schema']}
     require(observed_schema in permitted_schemas,
             'database no longer at a reviewed 076-to-077 resume boundary')
+    if resume_post_schema:
+        applications_stopped = all(
+            not row.get('State', {}).get('Running', False)
+            for row in rows if row['Id'] != db['Id'])
+        require(applications_stopped and sql(db['Id'], 'SHOW listen_addresses') == 'localhost',
+                'post-schema fence requires stopped applications and loopback-only PostgreSQL')
+        verify_503()
+        collect_fence()
     ids = {row['Id'] for row in rows}
     networks = {network for row in rows for network in row['NetworkSettings']['Networks']}
     for network in networks:
@@ -2687,7 +2706,8 @@ def fence(plan, stage, result, resume=False, *, operation_kind='schema_migration
     drain_owned_clients(db['Id'], rows)
     report = collect_fence()
     restrict_listener(db['Id'])
-    require(sql(db['Id'], 'SELECT version_num FROM alembic_version') == plan['pre_schema'],
+    expected_fenced_schema = plan['target_schema'] if resume_post_schema else plan['pre_schema']
+    require(sql(db['Id'], 'SELECT version_num FROM alembic_version') == expected_fenced_schema,
             'schema changed while fenced')
     verify_503()
     (ROOT / 'fence-observed.json').write_text(json.dumps({'report': report, 'host_jobs': jobs,
@@ -2979,6 +2999,29 @@ def activate(plan, stage, prepared, db, result):
         refence()
         raise
 
+def verify_post_schema_resume(plan, result, db, stage):
+    """Continue activation at 077 without re-running an already committed migration."""
+    require(plan.get('version') == 5 and plan.get('resume_post_schema') is True,
+            'activation-only resume requires an explicit schema-077 continuation plan')
+    observed_schema = sql(db, 'SELECT version_num FROM alembic_version')
+    require(observed_schema == plan['target_schema'],
+            'activation-only resume requires the committed target schema')
+    record = {
+        'action': 'verify_existing_target_schema_without_rerunning_main_migration',
+        'candidate_sha': plan['approved_candidate_sha'],
+        'migration_head': observed_schema,
+        'plan_sha256': result['plan_sha256'],
+        'recovery_point_id': plan['recovery_point']['id'],
+    }
+    path = stage / 'post-schema-resume.json'
+    content = (json.dumps(record, sort_keys=True, separators=(',', ':')) + '\n').encode()
+    if path.exists() or path.is_symlink():
+        require(read_protected(path) == record,
+                'existing post-schema continuation evidence conflicts with this plan')
+    else:
+        write_private_file_once(path, content)
+    return record
+
 def activate_steps(plan, stage, prepared, db, result):
     candidate = plan['approved_candidate_sha']
     source = stage / 'candidate' / candidate
@@ -2993,6 +3036,8 @@ def activate_steps(plan, stage, prepared, db, result):
                         if plan.get('version') == 4 else None)
     if plan.get('version') == 4:
         migrate_074_revisions(plan, result, source, override, prepared, db, stage, product_identity)
+    elif plan.get('version') == 5 and plan.get('resume_post_schema') is True:
+        verify_post_schema_resume(plan, result, db, stage)
     else:
         isolated_migration(source, override, prepared, db, 'migrate')
     require(sql(db, 'SELECT version_num FROM alembic_version') == plan['target_schema'],
@@ -3153,10 +3198,12 @@ def evidence(require_receipt=True):
             'deployed identity changed; prepare a new plan')
     rp = plan['recovery_point']
     metadata = load_json(Path('/var/lib/ckc-backup/recovery-points') / (rp['id'] + '.json'), module)
+    expected_recovery_schema = (plan['target_schema'] if plan.get('resume_post_schema') is True
+                                else plan['pre_schema'])
     require(metadata.get('schemaVersion') == 2 and metadata.get('status') == 'verified' and
             metadata.get('evidenceScope') == 'release_checkpoint' and
             metadata.get('applicationReleaseSha') == expected_pre_change_sha and
-            metadata.get('database', {}).get('migrationHead') == plan['pre_schema'] and
+            metadata.get('database', {}).get('migrationHead') == expected_recovery_schema and
             metadata.get('database', {}).get('checksum') == rp['database_checksum'] and
             metadata.get('media', {}).get('manifestChecksum') == rp['media_manifest_checksum'],
             'Recovery Point metadata identity mismatch')
@@ -3493,6 +3540,9 @@ def main():
                 bootstrap_build()
                 return 0
             plan, result = evidence(require_receipt=args.phase != 'prepare')
+            if args.phase in {'activate', 'resume'} and plan.get('resume_post_schema') is True:
+                require(args.phase == 'resume',
+                        'post-schema continuation must use the guarded resume phase')
             if args.phase == 'validate':
                 print(json.dumps(result, sort_keys=True))
             elif args.phase == 'prepare':

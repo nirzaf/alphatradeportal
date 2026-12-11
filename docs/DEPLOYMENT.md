@@ -1123,15 +1123,26 @@ rehearsal; these checks do not create a recovery profile for schema 072 or 073.
 #### Profile 5: schema 076 to 077
 
 Migration `077_facebook_publication_history` is high-risk and incompatible
-with the previous application after the schema change. Profile 5 is bound to
-the currently deployed 076 source and requires an exact-source Release Gate,
-the reviewed root operator/rehearsal hashes, and a fresh schema-2
-`release_checkpoint` for the deployed release and migration head. The point
+with the previous application after the schema change. A new profile-5
+activation is bound to the currently deployed 076 source and requires an
+exact-source Release Gate, the reviewed root operator/rehearsal hashes, and a
+fresh schema-2 `release_checkpoint` for that release at schema 076. The point
 must include the PostgreSQL archive and media manifest plus passing, ordered
 backup and media-reference verification with matching manifest identity. A
 routine backup or Neon mirror is not a substitute for this Recovery Point; the
 Neon publisher is fenced and remains paused until its DDL is separately
 reviewed.
+
+If a prior activation already committed 077 but failed before the candidate
+release became healthy, do not relabel or reuse a 076 point as fresh. Preserve
+the original 076 Recovery Point as historical pre-change evidence, and create a
+new verified checkpoint of the current database and media at schema 077. The
+plan must explicitly set `resume_post_schema: true`; its Recovery Point remains
+bound to the unchanged deployed 076 application SHA but its database migration
+head is 077. This point protects the data that exists after the committed
+migration and does not make the old application compatible with schema 077.
+The isolated rehearsal still starts from synthetic schema 076 and verifies the
+forward migration independently.
 
 The isolated `scripts/recovery-forward-runtime-076-to-077.py` rehearsal starts
 from 076 using the plan-bound immutable migration image, backfills synthetic
@@ -1155,17 +1166,28 @@ post-migration compatible binary. The post-activation release Recovery Point
 and standard health/worker checks remain required after activation.
 
 The `resume` phase is a controlled continuation for a failed activation and
-reacquires both deployment locks. It requires the unchanged deployed SHA,
-original container identities, and database at the reviewed pre-change schema.
-It accepts either an already established fence (loopback listener, stopped
+reacquires both deployment locks. For a pre-schema retry it requires the
+unchanged deployed SHA, original container identities, and database at schema 076. It accepts either an already established fence (loopback listener, stopped
 application containers, public HTTP 503, and a fresh writer observation) or an
 exact restoration of the saved pre-fence state (container running states and
 restart policies plus the full original database listener configuration). For
 that exact restored state, the locked activation path re-establishes maintenance
-and writer fencing before migration. Any state that matches neither case is
-rejected before the pending marker is rebound. A replacement candidate must
-descend from the candidate in the preserved pending marker and must pass the
-same exact candidate verification, image, Recovery Point, and rehearsal checks as a new activation.
+and writer fencing before migration.
+
+The `resume_post_schema` mode is narrower: it is accepted only by profile 5's
+guarded `resume` command, with the database already at 077, the original
+deployment marker and container identities intact, all application containers
+stopped, the PostgreSQL listener restricted to loopback, and public maintenance
+returning 503. It rejects an exposed or running old application instead of
+trying to fence an incompatible 076 binary. Under the locks it verifies 077,
+records the activation-only decision, skips the main Alembic migration, runs
+only the exact candidate's auth migration, and starts only the exact
+Release-Gate-qualified candidate. It does not downgrade, restore, stamp, or
+rerun migration 077. Any state that fails these checks remains fenced for root
+review. A replacement candidate must descend from the candidate in the
+preserved pending marker and must pass the same exact candidate verification,
+image, fresh target-schema Recovery Point, and isolated 076-to-077 rehearsal
+checks.
 Resume preserves the original runtime snapshot and archives the superseded
 marker before binding the new plan; it never clears a pending marker or starts
 application services during preflight. Do not terminate a lock-holding failed

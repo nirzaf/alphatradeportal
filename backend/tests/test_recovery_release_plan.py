@@ -156,6 +156,13 @@ def schema_077_plan(base):
     return result
 
 
+def schema_077_post_schema_resume_plan(base):
+    result = schema_077_plan(base)
+    result["resume_post_schema"] = True
+    result["recovery_point"]["migration_head"] = result["target_schema"]
+    return result
+
+
 def evidence_077(plan):
     profile = policy.plan_profile(5)
     observations = {
@@ -879,6 +886,35 @@ def test_schema_077_profile_requires_a_release_checkpoint_and_exact_candidate(pl
     result = policy.validate_evidence(schema_077, receipt, artifacts, now=NOW)
     assert result["activation_authorized"] is False
     assert result["evidence_status"] == "validated_isolated_outputs"
+
+
+def test_schema_077_post_schema_resume_uses_target_checkpoint_and_never_authorizes_activation(plan):
+    resume_plan = schema_077_post_schema_resume_plan(plan)
+
+    prepared = policy.prepare_validation(resume_plan, now=NOW)
+    receipt, artifacts = evidence_077(resume_plan)
+    result = policy.validate_evidence(resume_plan, receipt, artifacts, now=NOW)
+
+    assert prepared["resume_mode"] == "verify_existing_077_without_rerunning_main_migration"
+    assert prepared["review_action"] == "RECOVERY_CONTROLLED_RELEASE_077_POST_SCHEMA_RESUME"
+    assert (
+        prepared["profile_status"]
+        == "isolated_077_receipt_and_activation_only_resume_review_required"
+    )
+    assert result["activation_authorized"] is False
+    assert result["evidence_status"] == "validated_isolated_outputs"
+
+
+@pytest.mark.parametrize("mutation", ["pre_schema_checkpoint", "non_boolean_mode"])
+def test_schema_077_post_schema_resume_rejects_ambiguous_or_stale_checkpoint(plan, mutation):
+    resume_plan = schema_077_post_schema_resume_plan(plan)
+    if mutation == "pre_schema_checkpoint":
+        resume_plan["recovery_point"]["migration_head"] = policy.plan_profile(5)["pre_schema"]
+    else:
+        resume_plan["resume_post_schema"] = 1
+
+    with pytest.raises(policy.PlanError):
+        policy.validate_plan(resume_plan, now=NOW)
 
 
 @pytest.mark.parametrize(

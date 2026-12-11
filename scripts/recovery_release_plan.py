@@ -608,8 +608,21 @@ def validate_plan(plan: Any, *, now: datetime | None = None) -> dict[str, Any]:
     }
     if type(plan) is dict and type(plan.get("version")) is int and plan["version"] == 4:
         plan_fields.add("resume_from")
+    if (
+        type(plan) is dict
+        and type(plan.get("version")) is int
+        and plan["version"] == 5
+        and "resume_post_schema" in plan
+    ):
+        plan_fields.add("resume_post_schema")
     p = fields(plan, plan_fields, "plan")
     profile = plan_profile(p["version"])
+    resume_post_schema = p.get("resume_post_schema", False)
+    require(
+        type(resume_post_schema) is bool
+        and (not resume_post_schema or p["version"] == 5),
+        "post-schema continuation is valid only as an explicit schema-077 resume",
+    )
     require(
         p["recovery_mode"] == "forward_only_no_database_restore",
         "unsupported recovery mode",
@@ -726,10 +739,13 @@ def validate_plan(plan: Any, *, now: datetime | None = None) -> dict[str, Any]:
         "unverified/unavailable recovery archive",
     )
     fresh(rp["created_at"], now)
+    expected_recovery_schema = (
+        profile["target_schema"] if resume_post_schema else profile["pre_schema"]
+    )
     require(
         rp["application_release_sha"] == p["pre_change_sha"]
-        and rp["migration_head"] == profile["pre_schema"],
-        "recovery point deployed identity mismatch",
+        and rp["migration_head"] == expected_recovery_schema,
+        "recovery point deployed identity or resume schema mismatch",
     )
     for name in ("database_checksum", "media_manifest_checksum"):
         token(rp[name], r"[0-9a-f]{64}", name)
@@ -2251,11 +2267,26 @@ def prepare_validation(plan: Any, *, now: datetime | None = None) -> dict[str, A
             future_restore_procedure="unqualified",
         )
     if plan["version"] == 5:
+        resume_post_schema = plan.get("resume_post_schema", False)
         result.update(
-            profile_status="isolated_077_receipt_and_root_review_required",
+            profile_status=(
+                "isolated_077_receipt_and_activation_only_resume_review_required"
+                if resume_post_schema
+                else "isolated_077_receipt_and_root_review_required"
+            ),
             fallback_qualified=False,
             post_schema_recovery=(
                 "exact_candidate_only; if candidate health fails, retain maintenance and all writer fences"
+            ),
+            resume_mode=(
+                "verify_existing_077_without_rerunning_main_migration"
+                if resume_post_schema
+                else "forward_migration_from_076"
+            ),
+            review_action=(
+                "RECOVERY_CONTROLLED_RELEASE_077_POST_SCHEMA_RESUME"
+                if resume_post_schema
+                else profile["review_action"]
             ),
             required_live_activation_gates=list(
                 profile["required_live_activation_gates"]
