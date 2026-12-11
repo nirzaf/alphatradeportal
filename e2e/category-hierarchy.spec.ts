@@ -226,7 +226,7 @@ test("@regression three-level category creation and Buyer deep-link navigation",
     await expectCategoryLabelContained(desktopSidebar, names[0]);
     await expectCategoryLabelContained(desktopSidebar, names[1]);
     await expectCategoryLabelContained(desktopSidebar, names[3]);
-    const categoryHeading = buyer.locator("h2").filter({ hasText: names[3] }).last();
+    const categoryHeading = buyer.getByRole("heading", { level: 1, name: new RegExp(names[3]) });
     await expect(categoryHeading).toBeVisible();
     await expectNoHorizontalPageOverflow(buyer);
 
@@ -264,7 +264,7 @@ test("@regression three-level category creation and Buyer deep-link navigation",
 
     await buyer.goto(`${BUYER_URL}/?category=${encodeURIComponent(names[3])}`);
     await expect(buyer.getByText(productName, { exact: true })).toHaveCount(1);
-    await expect(buyer.locator("h2").filter({ hasText: names[3] }).last()).toBeVisible();
+    await expect(categoryHeading).toBeVisible();
     await expectNoHorizontalPageOverflow(buyer);
   } finally {
     await context.close();
