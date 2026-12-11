@@ -1742,6 +1742,23 @@ def prepare_activation_resume(plan, result, stage):
         verify_503()
         fence_report = collect_fence()
         if not current_identity_matches:
+            original_plan_sha = marker['plan_sha256']
+            if same_attempt and 'resumed_from' in marker:
+                # A retry sees the rebound marker. Keep the review tied to the
+                # marker it originally superseded and verify the archive.
+                origin = marker['resumed_from']
+                archived = read_protected(stage / 'superseded-activation-pending.json')
+                require(type(origin) is dict and origin == {
+                            'plan_sha256': archived.get('plan_sha256'),
+                            'candidate_sha': archived.get('candidate_sha'),
+                        } and
+                        archived.get('status') == 'activation_in_progress' and
+                        archived.get('pre_change_sha') == profile_pre_change_sha and
+                        archived.get('target_schema') == plan['target_schema'] and
+                        re.fullmatch(r'[0-9a-f]{64}', origin.get('plan_sha256') or '') is not None and
+                        re.fullmatch(r'[0-9a-f]{40}', origin.get('candidate_sha') or '') is not None,
+                        'superseded activation marker does not match the resume origin')
+                original_plan_sha = origin['plan_sha256']
             service_rows = {
                 service: {
                     'container_id': row['Id'],
@@ -1753,7 +1770,7 @@ def prepare_activation_resume(plan, result, stage):
             review = {
                 'action': 'post_schema_fenced_writer_container_recreation_review',
                 'plan_sha256': result['plan_sha256'],
-                'original_plan_sha256': marker['plan_sha256'],
+                'original_plan_sha256': original_plan_sha,
                 'candidate_sha': plan['approved_candidate_sha'],
                 'database_container_id': db['Id'],
                 'database_schema': schema,
@@ -3770,6 +3787,11 @@ def main():
                 # An unfenceable command-line override must reject before the
                 # failure-maintenance block, which deliberately stops writers.
                 preflight_listener()
+                if plan.get('version') == 5:
+                    # Detect a conflicting host unit before entering the path
+                    # that records a pending activation and can retain 503.
+                    # fence_host_jobs still checks the inventory under the locks.
+                    observe_host_jobs()
                 resume = args.phase == 'resume'
                 if resume:
                     prepare_activation_resume(plan, result, stage)

@@ -1214,6 +1214,26 @@ application services during preflight. Do not terminate a lock-holding failed
 operator or edit its marker by hand. If any precondition differs, retain
 maintenance and stop for root review.
 
+A retry with the same plan validates the archived superseded marker before
+reusing the container recreation review. The operator still checks the live
+inventory and fence again. If the plan or Recovery Point has expired, prepare
+fresh evidence through the documented procedure.
+
+Complete the exact-image build, isolated rehearsal, and host-unit inventory
+review before the planned maintenance window. Run manually supervised release
+or resume commands in a durable root shell with a protected log. An ad hoc
+AlphaTrade systemd unit can itself block the host-unit inventory check. Run
+the post-activation checkpoint with customer traffic open and monitor the
+public storefront and readiness endpoint through completion.
+
+For a recovery tooling release, Production CD retains the running application
+when the candidate only changes the standalone operator and its narrowly
+allowlisted tests, runbook or CD plumbing. Under the deployment lock, CD
+requires the live release to match the candidate's parent. After qualification,
+install the reviewed operator separately into the root-owned recovery tooling
+directory. The application SHA and the installed operator's source SHA are
+separate records.
+
 For a replacement plan, resume also verifies and carries the protected saved
 host-unit definitions referenced by the original runtime snapshot. Missing,
 modified or conflicting backups stop the continuation before marker rebinding.

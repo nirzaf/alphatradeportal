@@ -2492,6 +2492,39 @@ def test_post_schema_resume_rebinds_recreated_stopped_writer_with_fence_evidence
     )
 
 
+def test_post_schema_resume_retry_keeps_original_review_binding(operator, monkeypatch, tmp_path):
+    plan, result, stage, _, _, rows = make_resume_fixture(
+        operator, tmp_path, monkeypatch, "container_drift", post_schema=True
+    )
+    operator.prepare_activation_resume(plan, result, stage)
+    review_path = stage / "post-schema-container-recreation-review.json"
+    reviewed = review_path.read_bytes()
+    marker = operator.PENDING_MARKER.read_bytes()
+
+    assert operator.prepare_activation_resume(plan, result, stage) == stage / "runtime-state.json"
+    assert review_path.read_bytes() == reviewed
+    assert operator.PENDING_MARKER.read_bytes() == marker
+
+    app = next(row for row in rows if row["Id"] == "replacement-app-id")
+    app["Id"] = "different-app-id"
+    with pytest.raises(ValueError, match="container recreation review changed"):
+        operator.prepare_activation_resume(plan, result, stage)
+
+
+def test_post_schema_resume_retry_rejects_changed_origin(operator, monkeypatch, tmp_path):
+    plan, result, stage, _, _, _ = make_resume_fixture(
+        operator, tmp_path, monkeypatch, "container_drift", post_schema=True
+    )
+    operator.prepare_activation_resume(plan, result, stage)
+    archive = stage / "superseded-activation-pending.json"
+    changed = json.loads(archive.read_text())
+    changed["plan_sha256"] = "f" * 64
+    archive.write_text(json.dumps(changed))
+
+    with pytest.raises(ValueError, match="superseded activation marker does not match"):
+        operator.prepare_activation_resume(plan, result, stage)
+
+
 @pytest.mark.parametrize(
     "failure",
     [
@@ -2999,6 +3032,33 @@ def test_shared_lock_is_held_during_validation_and_failed_maintenance(
     with pytest.raises(RuntimeError, match="test ends hold"):
         operator.main()
     assert observations == ["validation", "fence", "failed-maintenance"]
+
+
+def test_077_host_inventory_failure_stops_before_activation_mutations(
+    operator, monkeypatch, tmp_path
+):
+    operator.ROOT = tmp_path
+    operator.LOCK = tmp_path / "shared-deploy.lock"
+    operator.PENDING_MARKER = tmp_path / "activation-pending.json"
+    monkeypatch.setattr(operator.os, "geteuid", lambda: 0)
+    monkeypatch.setattr(operator, "protected", lambda path, **kwargs: path)
+    monkeypatch.setattr(operator.sys, "argv", [str(SCRIPT), "activate"])
+    monkeypatch.setattr(operator, "evidence", lambda **kwargs: ({"version": 5}, {}))
+    monkeypatch.setattr(operator, "activation_gate", lambda *args: (tmp_path, {}))
+    monkeypatch.setattr(operator, "preflight_listener", lambda: None)
+
+    def unreviewed_host_unit():
+        raise ValueError("unreviewed or active AlphaTrade host unit")
+
+    monkeypatch.setattr(operator, "observe_host_jobs", unreviewed_host_unit)
+    for name in ("fence", "refence", "hold_maintenance"):
+        monkeypatch.setattr(operator, name, lambda *args, **kwargs: pytest.fail("fence touched"))
+
+    with pytest.raises(ValueError, match="unreviewed or active AlphaTrade host unit"):
+        operator.main()
+    assert not operator.PENDING_MARKER.exists()
+    with operator.LOCK.open("a") as contender:
+        operator.fcntl.flock(contender, operator.fcntl.LOCK_EX | operator.fcntl.LOCK_NB)
 
 
 @pytest.fixture
