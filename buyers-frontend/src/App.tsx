@@ -26,6 +26,7 @@ import {
   saveProduct,
 } from "@/api/buyerFeatures";
 import Header from "@/components/layout/Header";
+import { CatalogSearch } from "@/components/catalog/CatalogSearch";
 
 import MobileTabBar from "@/components/layout/MobileTabBar";
 import type { TrackingOrder } from "@/components/common/TrackingDrawer";
@@ -680,6 +681,19 @@ export function AppContent() {
           onNotificationNavigate={handleNotificationNavigate}
           businessContent={businessContent}
           view={view}
+          catalogSearch={
+            view === "catalog" ? (
+              <CatalogSearch
+                value={searchQuery}
+                onChange={setSearchQuery}
+                onSubmit={() => {
+                  const heading = document.getElementById("catalog-results-heading");
+                  heading?.focus();
+                  heading?.scrollIntoView({ block: "start" });
+                }}
+              />
+            ) : undefined
+          }
         />
 
         <main
@@ -703,6 +717,7 @@ export function AppContent() {
                 categoryHierarchy={portalData?.categoryHierarchy}
                 searchQuery={searchQuery}
                 setSearchQuery={setSearchQuery}
+                searchInMasthead
                 onCatalogProductsLoaded={appendCatalogProducts}
                 onProductClick={openProduct}
                 favoriteIds={visibleFavoriteIds}

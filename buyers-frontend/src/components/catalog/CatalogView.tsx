@@ -24,6 +24,7 @@ import { ProductCard } from "./ProductCard";
 import { CatalogSidebar } from "./CatalogSidebar";
 import { CatalogHero } from "./CatalogHero";
 import { CatalogToolbar } from "./CatalogToolbar";
+import { CatalogCategories, CatalogOffers } from "./CatalogDiscovery";
 import { PromoBanner } from "./PromoBanner";
 import { trackCatalogEvent } from "@/analytics/catalogAnalytics";
 import {
@@ -39,6 +40,7 @@ type Props = {
   onDeliveryPolicy: () => void;
   onSupplierAssurance: () => void;
   searchQuery: string;
+  searchInMasthead?: boolean;
   setSearchQuery: (query: string) => void;
   onCatalogProductsLoaded?: (items: Product[]) => void;
   businessContent?: BusinessContent;
@@ -111,6 +113,7 @@ function CatalogViewContent({
   onDeliveryPolicy,
   onSupplierAssurance,
   searchQuery,
+  searchInMasthead,
   setSearchQuery,
   onCatalogProductsLoaded,
   businessContent = DEFAULT_BUSINESS_CONTENT,
@@ -625,6 +628,21 @@ function CatalogViewContent({
   overviewParams.delete("buyerSection");
   overviewParams.delete("buyerOrder");
   overviewParams.delete("product");
+  const cleanEntry =
+    filters.category === DEFAULT_CATEGORY &&
+    filters.sort === "Featured" &&
+    !filters.inStockOnly &&
+    !filters.specialOffersOnly &&
+    !searchQuery.trim() &&
+    !searchDebounced.trim() &&
+    requestedPage === 1;
+  const banner = businessContent.promoBannerUrl || businessContent.promo_banner_url;
+  const previewOffers =
+    cleanEntry && !catalogQuery.accessDenied && !catalogQuery.isError
+      ? items.filter(hasProductDiscount).slice(0, 6)
+      : [];
+  const gridClass =
+    "productGrid grid auto-rows-fr grid-cols-1 min-[360px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-2 md:gap-3 lg:gap-4 w-full";
 
   function renderPagination(announce: boolean) {
     const start = formatNumber((visiblePage - 1) * PAGE_SIZE + 1);
@@ -638,7 +656,7 @@ function CatalogViewContent({
       >
         <p
           aria-live={announce ? "polite" : undefined}
-          className="min-w-0 whitespace-nowrap text-xs text-slate-600 sm:text-sm"
+          className="min-w-0 text-xs text-slate-600 [overflow-wrap:anywhere] sm:text-sm"
         >
           {totalCount === null
             ? t("paginationShowingUnknown", { start, end })
@@ -676,45 +694,87 @@ function CatalogViewContent({
   }
 
   return (
-    <div className="mx-auto w-full max-w-[1440px] px-3 sm:px-6 lg:px-8 pb-20">
+    <div className="mx-auto w-full max-w-[1236px] px-3 pb-6 pt-3 md:px-4 lg:px-6">
       {/* Breadcrumbs */}
-      <nav
-        aria-label={t("breadcrumbs")}
-        className="hidden sm:block py-3 mb-1 font-medium select-none"
-      >
-        <ol className="flex items-center gap-1.5 text-xs text-slate-500">
-          <li>
-            <Link
-              to={{ search: overviewParams.toString() }}
-              className="inline-flex min-h-11 items-center rounded-md px-1 hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-            >
-              {t("overview")}
-            </Link>
-          </li>
-          <li aria-hidden="true">
-            <ChevronRight size={13} />
-          </li>
-          <li aria-current="page">
-            <b className="text-slate-800 font-bold">{t("tradeCatalog")}</b>
-          </li>
-        </ol>
-      </nav>
+      {!cleanEntry && (
+        <nav
+          aria-label={t("breadcrumbs")}
+          className="hidden sm:block py-3 mb-1 font-medium select-none"
+        >
+          <ol className="flex items-center gap-1.5 text-xs text-slate-500">
+            <li>
+              <Link
+                to={{ search: overviewParams.toString() }}
+                className="inline-flex min-h-11 items-center rounded-md px-1 hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+              >
+                {t("overview")}
+              </Link>
+            </li>
+            <li aria-hidden="true">
+              <ChevronRight size={13} />
+            </li>
+            <li aria-current="page">
+              <b className="text-slate-800 font-bold">{t("tradeCatalog")}</b>
+            </li>
+          </ol>
+        </nav>
+      )}
 
-      {/* Hero Header */}
-      <CatalogHero totalCount={totalCount} onSupplierAssurance={onSupplierAssurance} />
-
-      {/* Promotional Hero Banner — only shown when admin has enabled it */}
-      {Boolean(businessContent?.promo_banner_active) &&
-        Boolean(businessContent?.promoBannerUrl || businessContent?.promo_banner_url) && (
-          <PromoBanner
-            imageUrl={(businessContent?.promoBannerUrl || businessContent?.promo_banner_url)!}
-            linkUrl={businessContent?.promo_banner_link_url || undefined}
-            campaignType={businessContent?.campaign_type}
+      {cleanEntry && (
+        <div className="mb-4 grid gap-4 lg:mb-6 lg:gap-6">
+          {businessContent.promo_banner_active && banner?.trim() ? (
+            <PromoBanner
+              imageUrl={banner}
+              linkUrl={businessContent.promo_banner_link_url || undefined}
+              campaignType={businessContent.campaign_type}
+              storefront
+              fallback={
+                <CatalogHero totalCount={totalCount} onSupplierAssurance={onSupplierAssurance} />
+              }
+              companion={
+                <div className="flex flex-wrap content-center justify-center gap-2 rounded-lg border border-border bg-surface p-2 lg:p-3">
+                  <Button variant="secondary" onClick={onSupplierAssurance}>
+                    {t("verifiedSuppliers")}
+                  </Button>
+                  <Button variant="secondary" onClick={onDeliveryPolicy}>
+                    {t("deliveryPolicy")}
+                  </Button>
+                </div>
+              }
+            />
+          ) : (
+            <CatalogHero totalCount={totalCount} onSupplierAssurance={onSupplierAssurance} />
+          )}
+          <CatalogOffers
+            products={previewOffers}
+            onViewOffers={() => {
+              setSpecialOffersOnly(true);
+              resultsHeadingRef.current?.focus();
+            }}
+            onProductClick={onProductClick}
           />
-        )}
+          <CatalogCategories
+            categories={categories}
+            hierarchy={categoryHierarchy}
+            counts={categoryCounts}
+            onSelect={(value) => {
+              setCategory(value);
+              requestAnimationFrame(() => resultsHeadingRef.current?.focus());
+            }}
+            onOpenFilters={() => {
+              const control = document.getElementById("catalog-desktop-filters");
+              if (control?.offsetWidth) {
+                const toggle = control.querySelector("button");
+                if (filtersCollapsed) toggle?.click();
+                toggle?.focus();
+              } else setMobileFilters(true);
+            }}
+          />
+        </div>
+      )}
 
       {/* Main Two-Column Layout */}
-      <section className="grid grid-cols-1 lg:grid-cols-[auto_minmax(0,1fr)] items-start gap-6 w-full">
+      <section className="grid grid-cols-1 lg:grid-cols-[auto_minmax(0,1fr)] items-start gap-4 w-full">
         {/* Sidebar */}
         <CatalogSidebar
           categories={categories}
@@ -759,6 +819,8 @@ function CatalogViewContent({
             itemsCount={displayedItems.length}
             resultsHeadingRef={resultsHeadingRef}
             searchQuery={searchQuery}
+            searchInMasthead={searchInMasthead}
+            merchandising={cleanEntry}
             onSearchChange={setSearchQuery}
             sort={filters.sort}
             onSortChange={setSort}
@@ -798,18 +860,14 @@ function CatalogViewContent({
 
           {/* Skeletons on Initial Load */}
           {loading && displayedItems.length === 0 ? (
-            <div
-              className="productGrid grid auto-rows-fr grid-cols-1 min-[360px]:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-2 sm:gap-4 w-full"
-              aria-busy="true"
-              aria-label={t("loadingPortal")}
-            >
+            <div className={gridClass} aria-busy="true" aria-label={t("loadingPortal")}>
               {Array.from({ length: 8 }).map((_, index) => (
                 <div
                   key={index}
-                  className="buyerProductSkeleton bg-surface rounded-2xl border border-border p-2 sm:p-4 flex flex-col gap-3 min-h-[360px] sm:min-h-[420px]"
+                  className="buyerProductSkeleton bg-surface rounded-lg border border-border flex flex-col gap-3 pb-3"
                 >
-                  <div className="w-full h-32 sm:h-48 bg-slate-100 rounded-xl animate-pulse" />
-                  <div className="w-20 h-3 bg-slate-100 rounded-md animate-pulse" />
+                  <div className="w-full aspect-square bg-surface-subtle motion-safe:animate-pulse" />
+                  <div className="mx-2 w-20 h-3 bg-surface-subtle motion-safe:animate-pulse" />
                   <div className="w-full max-w-44 h-5 bg-slate-100 rounded-md animate-pulse" />
                   <div className="w-28 h-3 bg-slate-100 rounded-md animate-pulse" />
                   <div className="w-32 h-6 bg-slate-100 rounded-full animate-pulse mt-1" />
@@ -857,7 +915,7 @@ function CatalogViewContent({
 
           {/* Product Grid */}
           {!loading && displayedItems.length > 0 ? (
-            <div className="scroll-mt-6 productGrid grid auto-rows-fr grid-cols-1 min-[360px]:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-2 sm:gap-4 w-full">
+            <div className={gridClass}>
               {displayedItems.map((product) => (
                 <div
                   key={product.id}

@@ -1046,6 +1046,8 @@ export const si = {
   availability: "ලබාගත හැකි බව",
   inStock: "තොගයේ ඇත",
   availableToOrder: "ඇණවුම් කිරීමට ලබාගත හැක",
+  catalogViewOfferProduct: "දීමනාව බලන්න",
+  catalogViewOffers: "දීමනා බලන්න",
   specialOffers: "විශේෂ දීමනා",
   freeDelivery: "දිවයින පුරා නොමිලේ බෙදාහැරීම",
   overAmount: "{amount} ඉක්මවන ඇණවුම් සඳහා",

@@ -173,14 +173,14 @@ function ProductCardComponent({
   return (
     <article
       className={cn(
-        "productCard group flex h-full flex-col w-full min-w-0 bg-surface rounded-2xl border border-border overflow-hidden",
-        "transition-[border-color,box-shadow,transform,background-color] duration-200 hover:border-slate-300 hover:shadow-card-hover hover:-translate-y-0.5",
+        "productCard group flex h-full flex-col w-full min-w-0 bg-surface rounded-lg border border-border overflow-hidden",
+        "hover:border-slate-400",
         "focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand focus-visible:ring-offset-2",
         isOutOfStock && "bg-slate-50/70",
       )}
     >
       {/* Product Image Box */}
-      <div className="relative w-full h-32 sm:h-52 bg-slate-100 overflow-hidden shrink-0">
+      <div className="relative w-full aspect-square bg-surface-subtle overflow-hidden shrink-0">
         <button
           type="button"
           onClick={() => onProductClick(product)}
@@ -217,7 +217,7 @@ function ProductCardComponent({
                   decoding="async"
                   onError={() => setImageFailed(true)}
                   className={cn(
-                    "w-full h-full object-contain object-center p-2 sm:p-4 transition-transform duration-300 group-hover:scale-[1.02]",
+                    "w-full h-full object-contain object-center p-2 sm:p-3",
                     imageFailed && "hidden",
                   )}
                 />
@@ -292,8 +292,8 @@ function ProductCardComponent({
       </div>
 
       {/* Product Info */}
-      <div className="flex flex-col flex-1 p-2 sm:p-4 min-w-0">
-        <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-1 truncate">
+      <div className="flex flex-col flex-1 px-1.5 py-2 md:p-3 min-w-0">
+        <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-1 [overflow-wrap:anywhere]">
           {categoryPathLabel(
             product.category,
             language,
@@ -306,14 +306,16 @@ function ProductCardComponent({
           <button
             type="button"
             onClick={() => onProductClick(product)}
-            className="line-clamp-2 text-left font-display font-bold text-sm sm:text-base leading-snug text-slate-900 hover:text-brand-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+            className="line-clamp-2 min-h-10 text-left font-display font-bold text-sm [overflow-wrap:anywhere] leading-snug text-slate-900 hover:text-brand-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
           >
             {displayName}
           </button>
         </h3>
 
         {hasDisplayPack && (
-          <p className="text-xs text-slate-500 mb-2 sm:mb-3 truncate">{displayPack}</p>
+          <p className="text-xs text-slate-500 mb-2 sm:mb-3 [overflow-wrap:anywhere]">
+            {displayPack}
+          </p>
         )}
 
         {/* Stock Status Pill */}
@@ -356,7 +358,7 @@ function ProductCardComponent({
                 <del className="text-slate-400 line-through">
                   {formatCurrency(product.oldPrice)}
                 </del>
-                <span className="bg-red-50 text-red-700 font-bold text-[11px] px-1.5 py-0.5 rounded-sm">
+                <span className="sr-only">
                   {t("saveAmount", {
                     amount: formatCurrency(getProductSavings(product)),
                   })}
@@ -371,7 +373,7 @@ function ProductCardComponent({
           </span>
 
           {/* Quantity Controls Row */}
-          <div className="flex items-center justify-between gap-2 mt-0.5">
+          <div className="grid min-w-0 gap-1 mt-0.5 xl:flex xl:flex-wrap xl:justify-between">
             <span className="hidden sm:inline text-xs font-bold text-slate-700 font-sans">
               {t("quantityLabel")}
             </span>

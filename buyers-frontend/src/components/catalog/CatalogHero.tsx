@@ -11,7 +11,7 @@ export function CatalogHero({ totalCount, onSupplierAssurance }: CatalogHeroProp
   const { t, formatNumber } = useLanguage();
 
   return (
-    <section className="hidden sm:block relative overflow-hidden rounded-2xl bg-gradient-to-br from-brand-black via-brand-dark to-brand text-white px-5 py-4 sm:px-6 mb-4 shadow-md">
+    <section className="relative overflow-hidden rounded-lg bg-gradient-to-br from-brand-black via-brand-dark to-brand text-white px-4 py-3 sm:px-6 lg:min-h-[154px]">
       {/* Background Decorative Rings */}
       <div
         className="absolute -right-20 -top-28 size-80 rounded-full border border-white/10 pointer-events-none"
@@ -27,7 +27,7 @@ export function CatalogHero({ totalCount, onSupplierAssurance }: CatalogHeroProp
           <span className="text-[11px] font-extrabold uppercase tracking-widest text-red-200">
             {t("wholesaleMarketplace")}
           </span>
-          <h1 className="font-display font-extrabold text-xl sm:text-2xl text-white tracking-tight mt-1 text-balance">
+          <h1 className="font-display font-extrabold text-2xl lg:text-[34px] text-white tracking-tight mt-1 text-balance">
             {t("stockBusiness")} <em className="not-italic text-red-200">{t("growConfidence")}</em>
           </h1>
         </div>

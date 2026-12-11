@@ -1126,6 +1126,8 @@ export const ta = {
   availability: "கிடைக்கும் தன்மை",
   inStock: "கையிருப்பில் உள்ளது",
   availableToOrder: "ஆர்டர் செய்யக் கிடைக்கிறது",
+  catalogViewOfferProduct: "சலுகையைப் பார்க்கவும்",
+  catalogViewOffers: "சலுகைகளைப் பார்க்கவும்",
   specialOffers: "சிறப்பு சலுகைகள்",
   freeDelivery: "நாடளாவிய இலவச விநியோகம்",
   overAmount: "{amount}க்கு மேற்பட்ட ஆர்டர்களுக்கு",

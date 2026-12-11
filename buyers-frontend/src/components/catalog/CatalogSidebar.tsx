@@ -489,9 +489,10 @@ export function CatalogSidebar({
       )}
 
       <aside
+        id="catalog-desktop-filters"
         className={cn(
-          "catalog-sidebar-panel hidden min-w-0 rounded-2xl border border-border bg-surface transition-[transform,box-shadow] duration-200 overscroll-contain lg:flex lg:flex-col lg:p-4",
-          collapsed ? "lg:w-16 lg:p-2" : "lg:w-[230px] xl:w-[250px] 2xl:w-[260px]",
+          "catalog-sidebar-panel hidden min-w-0 rounded-lg border border-border bg-surface overscroll-contain lg:flex lg:flex-col lg:p-3",
+          collapsed ? "lg:w-16 lg:p-2" : "lg:w-[216px]",
         )}
         aria-label={t("categories")}
       >

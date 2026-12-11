@@ -36,25 +36,32 @@ for (const language of ["en", "ta", "si"] as const) {
       await page.setViewportSize({ width, height: 740 });
       await page.evaluate(() => window.scrollTo(0, 0));
       await expect(
-        page.getByRole("heading", {
-          name: new RegExp(copy.stockBusiness.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),
-        }),
-      ).toBeHidden();
+        page.getByRole("searchbox", { name: copy.searchProducts, exact: true }),
+      ).toBeVisible();
+      await expect(page.locator("main h1")).toHaveCount(1);
       const cards = page.locator(".productCard");
       const first = await cards.first().boundingBox();
       expect(first).not.toBeNull();
-      expect(first!.y, `products start in the initial viewport at ${width}px`).toBeLessThan(360);
+      expect(first!.y, `results follow merchandising at ${width}px`).toBeGreaterThan(0);
       const second = await cards.nth(1).boundingBox();
       expect(second).not.toBeNull();
       if (width >= 360) expect(Math.abs(first!.y - second!.y)).toBeLessThan(1);
       else expect(second!.y).toBeGreaterThan(first!.y);
-      expect(
-        await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
-      ).toBeLessThanOrEqual(1);
+      const overflow = await page.evaluate(() => ({
+        width: document.documentElement.scrollWidth - innerWidth,
+        elements: [...document.querySelectorAll<HTMLElement>("body *")]
+          .filter((element) => element.getBoundingClientRect().right > innerWidth + 1)
+          .filter((element) => !element.closest(".overflow-x-auto"))
+          .map((element) => `${element.tagName} ${element.getAttribute("class")}`)
+          .slice(0, 12),
+      }));
+      expect(overflow.width, `${width}px: ${overflow.elements.join(", ")}`).toBeLessThanOrEqual(1);
       const filters = await page
         .getByRole("button", { name: copy.openFilters, exact: true })
         .boundingBox();
-      const sort = await page.getByLabel(copy.sortBy, { exact: true }).boundingBox();
+      const sort = await page
+        .getByRole("combobox", { name: copy.sortBy, exact: true })
+        .boundingBox();
       expect(Math.abs(filters!.y - sort!.y)).toBeLessThan(2);
       for (const control of [
         cards.first().getByRole("textbox"),
@@ -85,6 +92,19 @@ for (const language of ["en", "ta", "si"] as const) {
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toBeHidden();
 
+    for (const width of [768, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 1000 });
+      await page.evaluate(() => window.scrollTo(0, 0));
+      const tracks = await page
+        .locator(".productGrid")
+        .evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(" ").length);
+      expect(tracks).toBe(width >= 1280 ? 4 : 3);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+      ).toBeLessThanOrEqual(1);
+      if (language === "en")
+        await page.screenshot({ path: testInfo.outputPath(`catalog-${width}.png`) });
+    }
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.evaluate(() => window.scrollTo(0, 0));
     await expect(page.getByText(copy.stockBusiness, { exact: false }).first()).toBeVisible();
@@ -93,7 +113,7 @@ for (const language of ["en", "ta", "si"] as const) {
       .first()
       .getByRole("button", { name: new RegExp(copy.viewDetails) })
       .boundingBox();
-    expect(image!.height).toBe(208);
+    expect(Math.abs(image!.height - image!.width)).toBeLessThanOrEqual(2);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
     ).toBeLessThanOrEqual(1);

@@ -626,6 +626,25 @@ describe("buyer UI release coverage", () => {
     );
   });
 
+  it("uses the wholesale fallback when the storefront campaign image fails", () => {
+    render(
+      <LanguageProvider>
+        <PromoBanner
+          storefront
+          imageUrl="/promotion.webp"
+          fallback={<h1>Wholesale introduction</h1>}
+        />
+      </LanguageProvider>,
+    );
+    const campaign = screen.getByRole("region", { name: "Special Promotion" });
+    const image = campaign.querySelector("img");
+    if (!image) throw new Error("Expected campaign artwork");
+    fireEvent.error(image);
+    expect(screen.getByRole("heading", { name: "Wholesale introduction" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Special Promotion" })).toBeNull();
+    cleanup();
+  });
+
   it("renders safe promotional banner states and the admin redirect sign-out action", () => {
     const onCtaClick = vi.fn();
     const { rerender } = render(

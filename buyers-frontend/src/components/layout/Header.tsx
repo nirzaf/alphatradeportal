@@ -49,6 +49,7 @@ type Props = {
   onNotificationNavigate?: (destination: NotificationDestination) => void;
   businessContent: BusinessContent;
   view?: "catalog" | "buyer";
+  catalogSearch?: React.ReactNode;
 };
 
 export default function Header({
@@ -62,6 +63,7 @@ export default function Header({
   onNotificationNavigate = () => undefined,
   businessContent,
   view = "catalog",
+  catalogSearch,
 }: Props) {
   const { cartCount, productCount, cartTotal } = useCart();
   const { t, formatCurrency, formatNumber } = useLanguage();
@@ -169,30 +171,76 @@ export default function Header({
   return (
     <>
       {/* Top Announcement Bar */}
-      <div className="bg-slate-900 text-slate-200 text-xs px-4 py-2 hidden sm:flex items-center justify-between border-b border-slate-800">
-        <span className="flex items-center gap-2 font-medium" aria-live="polite">
-          <Sparkles size={13} className="text-amber-400 shrink-0" aria-hidden="true" />
-          <span>
-            {t("announcementMessage", {
-              amount: formatCurrency(businessContent.delivery_free_threshold),
-            })}
-          </span>
-        </span>
-        <span className="hidden sm:flex items-center gap-1.5 text-slate-200 text-xs font-medium">
-          <Headphones size={14} className="shrink-0 text-slate-300" aria-hidden="true" />
-          {businessContent.support_mobile_enabled && (
+      <div className="border-b border-slate-800 bg-slate-900 text-xs text-slate-200">
+        <div
+          className={
+            catalogSearch
+              ? "mx-auto flex max-w-[1236px] flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-1.5 md:px-4 lg:px-6"
+              : "hidden items-center justify-between px-4 py-2 sm:flex"
+          }
+        >
+          <span className="flex items-center gap-2 font-medium" aria-live="polite">
+            <Sparkles size={13} className="text-amber-400 shrink-0" aria-hidden="true" />
             <span>
-              {t("needHelp")}{" "}
-              <strong className="font-bold text-white tracking-wide">
-                {businessContent.support_mobile_number}
-              </strong>
+              {t("announcementMessage", {
+                amount: formatCurrency(businessContent.delivery_free_threshold),
+              })}
             </span>
-          )}
-        </span>
+          </span>
+          <span
+            className={
+              catalogSearch
+                ? "flex items-center gap-1.5 font-medium"
+                : "hidden items-center gap-1.5 font-medium sm:flex"
+            }
+          >
+            <Headphones size={14} className="shrink-0 text-slate-300" aria-hidden="true" />
+            {businessContent.support_mobile_enabled && (
+              <span>
+                {t("needHelp")}{" "}
+                {catalogSearch ? (
+                  <a
+                    className="font-bold text-white underline underline-offset-2 focus-visible:outline-white"
+                    href={`tel:${businessContent.support_mobile_number.replace(/[^+0-9]/g, "")}`}
+                  >
+                    {businessContent.support_mobile_number}
+                  </a>
+                ) : (
+                  <strong className="font-bold text-white tracking-wide">
+                    {businessContent.support_mobile_number}
+                  </strong>
+                )}
+              </span>
+            )}
+          </span>
+        </div>
       </div>
 
       {/* Main App Header */}
-      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 sm:px-6 lg:px-8 py-1.5 sm:py-3 flex items-center justify-between gap-2 sm:gap-4">
+      <header
+        className={
+          catalogSearch
+            ? "relative z-40 border-b border-border bg-surface"
+            : "sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 sm:px-6 lg:px-8 py-1.5 sm:py-3 flex items-center justify-between gap-2 sm:gap-4"
+        }
+      >
+        {catalogSearch ? (
+          <div className="mx-auto max-w-[1236px] px-3 py-2 md:px-4 lg:px-6">
+            <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-1 gap-y-2 lg:grid-cols-[auto_minmax(0,1fr)_auto_auto] lg:gap-x-4">
+              {renderHeaderContent()}
+            </div>
+          </div>
+        ) : (
+          renderHeaderContent()
+        )}
+      </header>
+      <NotificationIntentPrompt user={user} surface="buyer" onContinue={onNotificationNavigate} />
+    </>
+  );
+
+  function renderHeaderContent() {
+    return (
+      <>
         {/* Brand Logo */}
         <Link
           className="shrink-0 flex items-center"
@@ -203,7 +251,19 @@ export default function Header({
         </Link>
 
         {/* Primary Buyer Workflow Navigation */}
-        <nav aria-label={t("portalNavigation")} className="hidden md:flex items-center gap-1">
+        {catalogSearch && (
+          <div className="col-span-3 row-start-2 min-w-0 lg:col-span-1 lg:row-start-1">
+            {catalogSearch}
+          </div>
+        )}
+        <nav
+          aria-label={t("portalNavigation")}
+          className={
+            catalogSearch
+              ? "col-span-full hidden items-center gap-1 md:flex lg:col-start-2 lg:row-start-2"
+              : "hidden md:flex items-center gap-1"
+          }
+        >
           <Link
             to={destination("catalog")}
             className={`inline-flex min-h-11 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition-colors hover:bg-slate-100 hover:text-slate-900 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${view === "catalog" ? "bg-brand-soft text-brand-dark" : "text-slate-700"}`}
@@ -251,7 +311,13 @@ export default function Header({
         </nav>
 
         {/* Actions & Navigation */}
-        <nav className="flex items-center gap-1.5 sm:gap-3">
+        <nav
+          className={
+            catalogSearch
+              ? "flex items-center gap-1 lg:gap-2"
+              : "flex items-center gap-1.5 sm:gap-3"
+          }
+        >
           {/* Notifications */}
           <Tooltip label={t("notifications")}>
             <button
@@ -513,8 +579,7 @@ export default function Header({
             />
           </Suspense>
         )}
-      </header>
-      <NotificationIntentPrompt user={user} surface="buyer" onContinue={onNotificationNavigate} />
-    </>
-  );
+      </>
+    );
+  }
 }

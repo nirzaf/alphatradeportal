@@ -32,6 +32,14 @@ vi.mock("@alphatrade/shared/api", async () => {
   };
 });
 
+function getCatalogProductName(name: string) {
+  return screen.getByRole("heading", { level: 3, name });
+}
+
+function findCatalogProductName(name: string) {
+  return screen.findByRole("heading", { level: 3, name });
+}
+
 const mockedGetCatalogPage = vi.mocked(getCatalogPage);
 
 beforeEach(() => {
@@ -159,6 +167,19 @@ describe("buyer catalog and cart", () => {
   const getNextPageButton = () => screen.getAllByRole("button", { name: /^Next$/i })[0]!;
   const getPreviousPageButton = () => screen.getAllByRole("button", { name: /^Previous$/i })[0]!;
 
+  it("uses the loaded page for offer previews and switches to compact browse when viewing offers", async () => {
+    mockedGetCatalogPage.mockResolvedValue(catalogResponse(products));
+    renderCatalog();
+    const offers = await screen.findByRole("region", { name: "Special offers" });
+    expect(within(offers).getByRole("button", { name: "View offer: Ceylon Tea" })).toBeTruthy();
+    expect(within(offers).queryByRole("button", { name: "Add to cart" })).toBeNull();
+    expect(mockedGetCatalogPage).toHaveBeenCalledTimes(1);
+    fireEvent.click(within(offers).getByRole("button", { name: "View offers" }));
+    expect(new URLSearchParams(window.location.search).get("offers")).toBe("1");
+    expect(screen.queryByRole("region", { name: "Special offers" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Categories" })).toBeNull();
+  });
+
   it("shows the exact product total in the heading without duplicating it on All products chips", async () => {
     mockedGetCatalogPage.mockResolvedValueOnce(catalogResponse(products));
     renderCatalog();
@@ -200,7 +221,7 @@ describe("buyer catalog and cart", () => {
       );
 
     renderCatalog();
-    await screen.findByText("Ceylon Tea");
+    await findCatalogProductName("Ceylon Tea");
 
     const categoryNavigation = screen.getByRole("navigation", { name: "Categories" });
     const labels = () =>
@@ -273,7 +294,7 @@ describe("buyer catalog and cart", () => {
       .mockResolvedValueOnce(retryResult);
 
     renderCatalog();
-    await screen.findByText("Ceylon Tea");
+    await findCatalogProductName("Ceylon Tea");
     const categoryNavigation = screen.getByRole("navigation", { name: "Categories" });
     fireEvent.click(within(categoryNavigation).getByRole("button", { name: /Rice/ }));
 
@@ -360,10 +381,10 @@ describe("buyer catalog and cart", () => {
       }),
       expect.any(AbortSignal),
     );
-    await screen.findByText("Ceylon Tea");
+    await findCatalogProductName("Ceylon Tea");
+    fireEvent.click(screen.getByRole("button", { name: "Supplier assurance" }));
     fireEvent.change(screen.getByLabelText("Sort by"), { target: { value: "Price: high to low" } });
     fireEvent.click((await screen.findAllByRole("button", { name: /Beverages 1/ }))[0]);
-    fireEvent.click(screen.getByRole("button", { name: "Supplier assurance" }));
     fireEvent.click(screen.getByRole("button", { name: /View delivery policy/i }));
     expect(screen.getAllByRole("button", { name: /Beverages/ }).length).toBeGreaterThan(0);
 
@@ -412,11 +433,16 @@ describe("buyer catalog and cart", () => {
       { wrapper: Providers },
     );
 
-    await screen.findByText("Ceylon Tea");
+    await findCatalogProductName("Ceylon Tea");
     await waitFor(() => expect(mockedGetCatalogPage).toHaveBeenCalled());
     await new Promise((resolve) => window.setTimeout(resolve, 0));
     const initialCallCount = mockedGetCatalogPage.mock.calls.length;
-    fireEvent.click(screen.getByRole("button", { name: /View details: Ceylon Tea/i }));
+    fireEvent.click(
+      within(document.querySelector<HTMLElement>(".productGrid") ?? document.body).getByRole(
+        "button",
+        { name: /View details: Ceylon Tea/i },
+      ),
+    );
 
     await waitFor(() => expect(window.location.search).toContain("product=1"));
     expect(mockedGetCatalogPage).toHaveBeenCalledTimes(initialCallCount);
@@ -508,7 +534,7 @@ describe("buyer catalog and cart", () => {
     expect(await screen.findByText("Basmati Rice")).toBeTruthy();
     expect(screen.queryByText("Ceylon Tea")).toBeNull();
     fireEvent.click(getPreviousPageButton());
-    expect(await screen.findByText("Ceylon Tea")).toBeTruthy();
+    expect(await findCatalogProductName("Ceylon Tea")).toBeTruthy();
     expect(screen.queryByText("Basmati Rice")).toBeNull();
     expect(mockedGetCatalogPage).toHaveBeenCalledTimes(2);
   });
@@ -518,7 +544,7 @@ describe("buyer catalog and cart", () => {
     mockedGetCatalogPage.mockResolvedValue(catalogResponse([products[0]]));
 
     renderCatalog();
-    await screen.findByText("Ceylon Tea");
+    await findCatalogProductName("Ceylon Tea");
 
     await waitFor(() => {
       const params = new URLSearchParams(window.location.search);
@@ -551,10 +577,10 @@ describe("buyer catalog and cart", () => {
       .mockRejectedValueOnce(new Error("Network unavailable"))
       .mockResolvedValueOnce(catalogResponse([products[1]]));
     renderCatalog();
-    await screen.findByText("Ceylon Tea");
+    await findCatalogProductName("Ceylon Tea");
     fireEvent.click(getNextPageButton());
     await screen.findByText(/Unable to load/i);
-    expect(screen.getByText("Ceylon Tea")).toBeTruthy();
+    expect(getCatalogProductName("Ceylon Tea")).toBeTruthy();
     expect(new URLSearchParams(window.location.search).get("catalogPage")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("Basmati Rice")).toBeTruthy();
@@ -566,7 +592,7 @@ describe("buyer catalog and cart", () => {
       .mockResolvedValueOnce(catalogResponse([products[1]]))
       .mockResolvedValue(catalogResponse(products));
     renderCatalog();
-    await screen.findByText("Ceylon Tea");
+    await findCatalogProductName("Ceylon Tea");
     fireEvent.click(getNextPageButton());
     await screen.findByText("Basmati Rice");
     expect(new URLSearchParams(window.location.search).get("catalogPage")).toBe("2");
@@ -649,7 +675,7 @@ describe("buyer catalog and cart", () => {
     mockedGetCatalogPage.mockResolvedValue(catalogResponse(products));
     renderCatalog();
 
-    await screen.findByText("Ceylon Tea");
+    await findCatalogProductName("Ceylon Tea");
     const grid = document.querySelector<HTMLElement>(".productGrid");
     expect(grid).toBeTruthy();
     expect(grid?.className).toContain("auto-rows-fr");
@@ -666,7 +692,7 @@ describe("buyer catalog and cart", () => {
 
     // Switch to Favourites tab
     fireEvent.click(screen.getAllByRole("button", { name: /Favourites/i })[0]);
-    expect(await screen.findByText("Ceylon Tea")).toBeTruthy();
+    expect(await findCatalogProductName("Ceylon Tea")).toBeTruthy();
     expect(screen.queryByText("Basmati Rice")).toBeNull();
 
     fireEvent.click(screen.getAllByRole("button", { name: /^Add to cart$/i })[0]);
@@ -716,7 +742,7 @@ describe("buyer catalog and cart", () => {
       favoriteProductsError: true,
       favoriteProductsRefetch: refetch,
     });
-    expect(screen.getByText("Ceylon Tea")).toBeTruthy();
+    expect(getCatalogProductName("Ceylon Tea")).toBeTruthy();
     expect(screen.getByRole("alert").textContent).toMatch(/Unable to load catalog products/);
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(refetch).toHaveBeenCalledOnce();
@@ -749,7 +775,7 @@ describe("buyer catalog and cart", () => {
       favoriteProducts: favouriteProducts,
       searchQuery: "tea",
     });
-    expect(await screen.findByText("Ceylon Tea")).toBeTruthy();
+    expect(await findCatalogProductName("Ceylon Tea")).toBeTruthy();
     expect(screen.queryByText("Tea unavailable")).toBeNull();
     expect(screen.queryByText("Tea regular price")).toBeNull();
     expect(screen.queryByText("Basmati Rice")).toBeNull();
@@ -1802,7 +1828,7 @@ describe("buyer catalog and cart", () => {
     });
 
     renderCatalog();
-    await waitFor(() => expect(screen.getByText("Ceylon Tea")).toBeTruthy());
+    await waitFor(() => expect(getCatalogProductName("Ceylon Tea")).toBeTruthy());
     expect(screen.queryByText(/Unable to load/i)).toBeNull();
   });
 
@@ -1816,7 +1842,7 @@ describe("buyer catalog and cart", () => {
     mockedGetCatalogPage.mockResolvedValueOnce(catalogResponse(products));
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
 
-    await waitFor(() => expect(screen.getByText("Ceylon Tea")).toBeTruthy());
+    await waitFor(() => expect(getCatalogProductName("Ceylon Tea")).toBeTruthy());
     expect(screen.queryByText(/Unable to load catalog products/i)).toBeNull();
   });
 });

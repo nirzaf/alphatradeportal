@@ -1108,6 +1108,8 @@ export const en = {
   availability: "Availability",
   inStock: "In stock",
   availableToOrder: "Available to order",
+  catalogViewOfferProduct: "View offer",
+  catalogViewOffers: "View offers",
   specialOffers: "Special offers",
   freeDelivery: "Free islandwide delivery",
   overAmount: "On orders over {amount}",

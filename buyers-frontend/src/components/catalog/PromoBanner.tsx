@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLanguage } from "@alphatrade/shared";
 import { ArrowRight, Sparkles } from "lucide-react";
 import { trackCatalogEvent } from "@/analytics/catalogAnalytics";
@@ -11,6 +11,9 @@ export interface PromoBannerProps {
   ctaText?: string;
   onCtaClick?: () => void;
   campaignType?: string;
+  storefront?: boolean;
+  fallback?: ReactNode;
+  companion?: ReactNode;
 }
 
 export function PromoBanner({
@@ -21,16 +24,22 @@ export function PromoBanner({
   ctaText,
   onCtaClick,
   campaignType = "unknown",
+  storefront = false,
+  fallback,
+  companion,
 }: PromoBannerProps) {
   const { t } = useLanguage();
   const bannerRef = useRef<HTMLDivElement>(null);
   const hasImage = Boolean(imageUrl && imageUrl.trim());
+  const [failedImage, setFailedImage] = useState<string>();
+  const [loadedImage, setLoadedImage] = useState<string>();
+  const ready = !storefront || loadedImage === imageUrl;
   const effectiveTitle = title || t("specialPromotion");
   const effectiveCta = ctaText || t("shopNow");
 
   useEffect(() => {
     const node = bannerRef.current;
-    if (!node || typeof IntersectionObserver === "undefined") return;
+    if (!node || !ready || typeof IntersectionObserver === "undefined") return;
     const storageKey = `atc.buyer.analytics.promo.${campaignType}`;
     let seen = false;
     try {
@@ -54,10 +63,10 @@ export function PromoBanner({
     );
     observer.observe(node);
     return () => observer.disconnect();
-  }, [campaignType]);
+  }, [campaignType, ready]);
 
-  if (!hasImage) {
-    return null;
+  if (!hasImage || imageUrl === failedImage) {
+    return fallback ?? null;
   }
 
   const recordClick = () => trackCatalogEvent("promo_clicked", { metadata: { campaignType } });
@@ -70,6 +79,47 @@ export function PromoBanner({
         rel: linkUrl.startsWith("http") ? "noopener noreferrer" : undefined,
       }
     : {};
+
+  if (storefront) {
+    return (
+      <div className="grid gap-2 lg:grid-cols-[minmax(0,1fr)_190px]">
+        <div
+          ref={bannerRef}
+          className="promoBanner min-w-0 overflow-hidden rounded-lg border border-border bg-surface"
+          role="region"
+          aria-label={effectiveTitle}
+        >
+          <ContentWrapper
+            {...linkProps}
+            onClick={recordClick}
+            className="block focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand"
+          >
+            <img
+              src={imageUrl}
+              alt=""
+              width={1600}
+              height={600}
+              fetchPriority="high"
+              decoding="async"
+              onError={() => setFailedImage(imageUrl)}
+              onLoad={() => setLoadedImage(imageUrl)}
+              className="aspect-[8/3] w-full bg-surface-subtle object-contain lg:h-[274px]"
+            />
+            <div className="flex min-h-11 flex-wrap items-center justify-between gap-2 px-3 py-2">
+              <h1 className="font-display text-2xl font-bold lg:text-[34px]">{effectiveTitle}</h1>
+              {linkUrl && (
+                <span className="inline-flex items-center gap-2 font-semibold text-brand-dark">
+                  {effectiveCta}
+                  <ArrowRight size={16} aria-hidden="true" />
+                </span>
+              )}
+            </div>
+          </ContentWrapper>
+        </div>
+        {companion}
+      </div>
+    );
+  }
 
   return (
     <div

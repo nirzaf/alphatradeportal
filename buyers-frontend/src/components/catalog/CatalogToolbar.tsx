@@ -1,7 +1,8 @@
 import React from "react";
 import type { CategoryHierarchyNode } from "@alphatrade/shared";
-import { IconButton, useLanguage, categoryPathLabel } from "@alphatrade/shared";
-import { SlidersHorizontal, ChevronDown, Search, X } from "lucide-react";
+import { useLanguage, categoryPathLabel } from "@alphatrade/shared";
+import { SlidersHorizontal, ChevronDown } from "lucide-react";
+import { CatalogSearch } from "./CatalogSearch";
 import { sortCategoriesByProductCount } from "./categoryOrdering";
 
 export interface CatalogToolbarProps {
@@ -9,6 +10,8 @@ export interface CatalogToolbarProps {
   totalCount: number | null;
   isLoading?: boolean;
   itemsCount: number;
+  searchInMasthead?: boolean;
+  merchandising?: boolean;
   searchQuery: string;
   onSearchChange: (query: string) => void;
   sort: "Featured" | "Price: low to high" | "Price: high to low";
@@ -30,6 +33,8 @@ export function CatalogToolbar({
   totalCount,
   isLoading = false,
   itemsCount,
+  searchInMasthead = false,
+  merchandising = false,
   searchQuery,
   onSearchChange,
   sort,
@@ -54,20 +59,22 @@ export function CatalogToolbar({
     language,
   );
 
+  const Heading = merchandising ? "h2" : "h1";
   return (
-    <div className="sm:sticky sm:top-[69px] z-30 -mx-2 mb-0 flex min-w-0 flex-col gap-2 rounded-2xl bg-surface-subtle/95 px-2 py-2 backdrop-blur-md sm:mb-4 sm:gap-4 sm:py-3">
+    <div className="mb-3 flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-surface p-3 sm:gap-3 md:grid md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
       <div className="flex min-w-0 flex-col items-start gap-1 sm:block">
         <span className="hidden sm:inline text-[11px] font-extrabold uppercase tracking-wider text-brand">
           {t("tradeCatalog")}
         </span>
-        <h2
+        <Heading
+          id="catalog-results-heading"
           ref={resultsHeadingRef}
           tabIndex={-1}
-          className="mt-0.5 min-w-0 max-w-full whitespace-normal break-words font-display text-xl font-extrabold tracking-tight text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:text-3xl"
+          className="mt-0.5 min-w-0 max-w-full whitespace-normal break-words font-display text-xl font-extrabold tracking-tight text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:text-2xl"
         >
           {categoryPathLabel(category, language, categoryHierarchy)}
-        </h2>
-        <p className="text-xs text-slate-500 font-medium mt-0.5">
+        </Heading>
+        <p role="status" className="text-xs text-slate-600 font-medium mt-0.5">
           {totalCount === null
             ? t(isLoading ? "loadingPortal" : "productCountUnavailable")
             : totalCount === itemsCount
@@ -78,7 +85,7 @@ export function CatalogToolbar({
 
       {onSelectCategory && (
         <div
-          className={`flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-1 ${compactCategoryVisible ? "lg:flex" : "lg:hidden"}`}
+          className={`flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-1 md:order-3 md:col-span-2 ${compactCategoryVisible ? "lg:flex" : "lg:hidden"}`}
           aria-label={t("categories")}
         >
           {["All products", "Favourites", ...sortedCategories].map((value) => {
@@ -114,37 +121,16 @@ export function CatalogToolbar({
       )}
 
       <div className="flex flex-col gap-2 sm:gap-3 sm:flex-row sm:items-center">
-        <div className="relative min-w-0 flex-1 sm:max-w-[500px]">
-          <label className="sr-only" htmlFor="catalog-search">
-            {t("searchProducts")}
-          </label>
-          <Search
-            size={18}
-            className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
-            aria-hidden="true"
-          />
-          <input
-            id="catalog-search"
-            name="catalog-search"
-            type="search"
-            value={searchQuery}
-            onChange={(event) => onSearchChange(event.target.value)}
-            placeholder={t("searchProducts")}
-            autoComplete="off"
-            spellCheck={false}
-            className="min-h-11 w-full rounded-xl border border-border bg-white py-2 pl-10 pr-11 text-sm text-slate-900 shadow-2xs outline-none transition-[border-color,box-shadow] placeholder:text-slate-400 focus:border-brand focus:ring-2 focus:ring-brand-soft"
-          />
-          {searchQuery ? (
-            <IconButton
-              className="absolute right-1.5 top-1/2 size-8 -translate-y-1/2 rounded-lg text-slate-500 hover:bg-slate-100"
-              label={t("clearSearch")}
-              icon={<X size={15} />}
-              onClick={() => onSearchChange("")}
+        {!searchInMasthead && (
+          <div className="min-w-0 flex-1">
+            <CatalogSearch
+              value={searchQuery}
+              onChange={onSearchChange}
+              onSubmit={() => resultsHeadingRef?.current?.focus()}
             />
-          ) : null}
-        </div>
-
-        <div className="flex w-full flex-row items-center gap-2 sm:gap-3 sm:w-auto sm:flex-row sm:items-center sm:justify-end">
+          </div>
+        )}
+        <div className="flex w-full flex-row items-center gap-2 sm:gap-3 md:w-auto sm:flex-row sm:items-center sm:justify-end">
           {/* Mobile Filter Button */}
           <button
             type="button"
@@ -163,7 +149,7 @@ export function CatalogToolbar({
           <div className="flex min-w-0 flex-1 items-center gap-2 sm:flex-initial">
             <label
               htmlFor="catalog-sort"
-              className="text-xs text-slate-500 font-medium whitespace-nowrap"
+              className="sr-only lg:not-sr-only lg:text-xs lg:text-slate-600 lg:font-medium lg:whitespace-nowrap"
             >
               {t("sortBy")}
             </label>
@@ -177,7 +163,7 @@ export function CatalogToolbar({
                     e.target.value as "Featured" | "Price: low to high" | "Price: high to low",
                   )
                 }
-                className="min-h-11 w-full min-w-0 pl-3 pr-8 py-1.5 text-xs font-bold text-slate-700 bg-white border border-border rounded-xl appearance-none shadow-2xs cursor-pointer focus:outline-none focus:border-brand focus:ring-2 focus:ring-brand-soft"
+                className="min-h-11 w-full min-w-0 pl-2 pr-6 sm:pl-3 sm:pr-8 py-1.5 text-xs font-bold text-slate-700 bg-white border border-border rounded-xl appearance-none shadow-2xs cursor-pointer focus:outline-none focus:border-brand focus:ring-2 focus:ring-brand-soft"
               >
                 <option value="Featured">{t("featured")}</option>
                 <option value="Price: low to high">{t("priceLowHigh")}</option>
