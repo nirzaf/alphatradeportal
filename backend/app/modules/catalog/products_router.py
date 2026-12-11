@@ -108,6 +108,7 @@ from app.modules.catalog.validation import (
     validate_selling_unit_values,
 )
 from app.platform.auth.access import require_active_user, require_catalog_manager
+from app.platform.auth.buyer_commerce_authority import BuyerCommerceAuthority
 from app.platform.auth.identity import AuthenticatedUser
 from app.platform.auth.jwt_verifier import CurrentIdentity
 from app.platform.auth.policy import require_permissions
@@ -412,7 +413,39 @@ async def list_catalog_v2(
     sort: str = "featured_rank",
     include_facets: bool | None = None,
 ) -> CatalogPageResponse:
-    pricing_context = await load_pricing_context(db, _user)
+    return await read_catalog_page(
+        db,
+        _user,
+        cursor=cursor,
+        limit=limit,
+        search=search,
+        category=category,
+        on_offer=on_offer,
+        in_stock=in_stock,
+        sort=sort,
+        include_facets=include_facets,
+    )
+
+
+async def read_catalog_page(
+    db: AsyncSession,
+    _user: AuthenticatedUser,
+    *,
+    cursor: str | None = None,
+    limit: int = 24,
+    search: str | None = None,
+    category: str | None = None,
+    on_offer: bool | None = None,
+    in_stock: bool | None = None,
+    sort: str = "featured_rank",
+    include_facets: bool | None = None,
+    authority: BuyerCommerceAuthority | None = None,
+) -> CatalogPageResponse:
+    pricing_context = (
+        await load_pricing_context(db, _user)
+        if authority is None
+        else await load_pricing_context(db, _user, authority=authority)
+    )
     as_of = datetime.now(timezone.utc)
     boundary = await next_catalog_offer_boundary(db, as_of)
     enable_inventory = bool(
@@ -850,7 +883,21 @@ async def catalog_detail(
     db: Annotated[AsyncSession, Depends(get_catalog_db, scope="function")],
     _user: Annotated[AuthenticatedUser, Depends(require_active_user)],
 ) -> dict[str, Any]:
-    pricing_context = await load_pricing_context(db, _user)
+    return await read_catalog_detail(product_id, db, _user)
+
+
+async def read_catalog_detail(
+    product_id: int,
+    db: AsyncSession,
+    _user: AuthenticatedUser,
+    *,
+    authority: BuyerCommerceAuthority | None = None,
+) -> dict[str, Any]:
+    pricing_context = (
+        await load_pricing_context(db, _user)
+        if authority is None
+        else await load_pricing_context(db, _user, authority=authority)
+    )
     as_of = datetime.now(timezone.utc)
     runtime_values = await get_runtime_values(db)
     active_category = (

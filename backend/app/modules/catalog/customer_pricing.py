@@ -55,6 +55,7 @@ from app.platform.auth.access import (
     _require_valid_super_admin_elevation,
     require_active_user,
 )
+from app.platform.auth.buyer_commerce_authority import BuyerCommerceAuthority
 from app.platform.auth.normal_session import validate_normal_session
 from app.platform.auth.policy import current_policy
 from app.platform.auth.support import validate_support_grant
@@ -365,7 +366,13 @@ def resolve_context_price(
     )
 
 
-async def load_pricing_context(db: AsyncSession, actor: Any, *, fence_held=False) -> PricingContext:
+async def load_pricing_context(
+    db: AsyncSession,
+    actor: Any,
+    *,
+    fence_held=False,
+    authority: BuyerCommerceAuthority | None = None,
+) -> PricingContext:
     """Revalidate request authority after the pricing wait, then derive its snapshot.
 
     The independent transaction gives session/grant expiry a fresh PostgreSQL clock
@@ -380,6 +387,15 @@ async def load_pricing_context(db: AsyncSession, actor: Any, *, fence_held=False
         raise HTTPException(403, detail={"code": "INSUFFICIENT_PERMISSION"})
     if not fence_held:
         await lock_pricing_context(db, shared=True)
+    if authority is not None:
+        if actor.role != "buyer" or authority.buyer.id != actor.id:
+            raise HTTPException(403, detail="INSUFFICIENT_PERMISSION")
+        try:
+            async with _authority_limiter(), _authority_session() as auth_db:
+                await authority.require_current(auth_db)
+        except SQLAlchemyError as error:
+            raise HTTPException(503, detail="AUTH_SESSION_UNAVAILABLE") from error
+        return await _load_pricing_context_snapshot(db, actor.id, "buyer")
     identity = db.info.get("request_identity")
     if not isinstance(identity, dict):
         raise HTTPException(401, detail="SESSION_REQUIRED")

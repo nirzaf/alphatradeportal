@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { BrowserRouter, useLocation, useSearchParams } from "react-router-dom";
+import { BrowserRouter, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@alphatrade/shared/auth";
 import { CartProvider } from "@/contexts/CartContext";
 import { useBusinessContent, usePortalData } from "@alphatrade/shared/api";
@@ -44,6 +44,8 @@ const AccountStatusScreen = lazy(() => import("@/components/auth/AccountStatusSc
 const AdminRedirectScreen = lazy(() => import("@/components/auth/AdminRedirectScreen"));
 const ResetPasswordScreen = lazy(() => import("@/components/auth/ResetPasswordScreen"));
 const PhoneEnrollmentScreen = lazy(() => import("@/components/auth/PhoneEnrollmentScreen"));
+const WhatsAppLinkDialog = lazy(() => import("@/components/auth/WhatsAppLinkDialog"));
+const WhatsAppSettings = lazy(() => import("@/components/auth/WhatsAppSettings"));
 const BuyerDashboard = lazy(() => import("@/components/dashboard/buyer/BuyerDashboard"));
 const CartDrawer = lazy(() => import("@/components/catalog/CartDrawer"));
 const ProductDetailDrawer = lazy(() => import("@/components/catalog/ProductDetailDrawer"));
@@ -147,6 +149,17 @@ export function AppContent() {
   const confirmedFavorites = useRef(new Set<number>());
   const { toast, showToast } = useToast();
   const location = useLocation();
+  const navigate = useNavigate();
+  const [whatsAppChallenge, setWhatsAppChallenge] = useState<string | null>(null);
+  useEffect(() => {
+    const match = /^#whatsapp-link=([A-Za-z0-9_-]{43})$/.exec(location.hash);
+    if (!match) return;
+    setWhatsAppChallenge(match[1]);
+    navigate(
+      { pathname: location.pathname, search: location.search, hash: "" },
+      { replace: true, state: location.state, preventScrollReset: true },
+    );
+  }, [location, navigate]);
   const promotionAttribution = usePromotionAttribution(
     user,
     !authLoading && authReadState === "ready",
@@ -596,7 +609,7 @@ export function AppContent() {
       >
         {searchParams.get("auth") === "register" ? (
           <LoginScreen initialMode="register" />
-        ) : searchParams.get("auth") === "login" ? (
+        ) : searchParams.get("auth") === "login" || whatsAppChallenge ? (
           <LoginScreen initialMode="login" />
         ) : (
           <PublicLandingPage />
@@ -828,8 +841,27 @@ export function AppContent() {
                 </button>
               </Dialog>
             )}
+            {whatsAppChallenge &&
+              user.role === "buyer" &&
+              !getAccessTokenClaims()?.support_session_id && (
+                <WhatsAppLinkDialog
+                  key={user.id}
+                  challenge={whatsAppChallenge}
+                  onClose={() => setWhatsAppChallenge(null)}
+                />
+              )}
             {showProfileModal && (
-              <ProfileModal user={user} onClose={() => setShowProfileModal(false)} />
+              <ProfileModal
+                user={user}
+                onClose={() => setShowProfileModal(false)}
+                channelSettings={
+                  user.role === "buyer" && !getAccessTokenClaims()?.support_session_id ? (
+                    <Suspense fallback={null}>
+                      <WhatsAppSettings key={user.id} />
+                    </Suspense>
+                  ) : undefined
+                }
+              />
             )}
             {showDeliveryPolicy && (
               <DeliveryPolicyModal

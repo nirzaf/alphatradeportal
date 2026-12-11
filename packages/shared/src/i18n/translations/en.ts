@@ -1,4 +1,68 @@
 export const en = {
+  whatsappInboxReply: "Reply to customer",
+  whatsappInboxReviewReply: "Review reply",
+  whatsappInboxQueued: "Reply queued. Reference {reference}.",
+  whatsappInboxReplyUnknown:
+    "We couldn’t confirm whether the reply was queued. Check the inbox or retry this exact reply.",
+  whatsappInboxRetryReply: "Retry the same reply",
+  whatsappInboxQueueReply: "Queue reply",
+  whatsappInboxTitle: "WhatsApp inbox",
+  whatsappInboxRelease: "Return to automated replies",
+  whatsappInboxTakeover: "Take over conversation",
+  whatsappInboxEmpty: "No conversations yet.",
+  whatsappInboxUnknownSender: "Sender unavailable",
+  whatsappInboxIncoming: "Incoming",
+  whatsappInboxOutgoing: "Outgoing",
+  whatsappInboxContentUnavailable: "Message text unavailable",
+  whatsappInboxRefresh: "We couldn’t confirm the current conversation. Refresh before acting.",
+  whatsappInboxReleaseReview:
+    "Return this conversation to automated replies? A fresh customer message starts the next interaction.",
+  whatsappInboxTakeoverReview: "Pause automated replies and assign this conversation to yourself?",
+  whatsappLinkExpiry: "Link expires {time}.",
+  whatsappAnalyticsTitle: "WhatsApp order reporting",
+  whatsappAnalyticsRange: "Period",
+  whatsappAnalyticsDays: "Last {count} days",
+  whatsappAnalyticsBuyers: "Buyers who placed WhatsApp orders: {count}",
+  whatsappOrderValue: "Order count and order value by current status. Order value is not revenue.",
+  whatsappChannelTitle: "WhatsApp",
+  whatsappChannelDisabled: "WhatsApp commerce is disabled.",
+  whatsappChannelNotConfigured: "Ask your system administrator to finish WhatsApp configuration.",
+  whatsappChannelNotVerified:
+    "Publishing permissions and webhook registration still need verification in Meta.",
+  whatsappChannelReady: "The required channel checks passed.",
+  whatsappChannelReauthorize:
+    "Ask your system administrator to renew the WhatsApp authorization in Meta.",
+  whatsappChannelPermission: "You or the Meta connection lack the required access.",
+  whatsappChannelUnavailable:
+    "We couldn’t check WhatsApp. Try again when the service is available.",
+  whatsappChannelPilot: "Only pilot recipients are eligible when the channel is enabled.",
+  whatsappNumberMatched: "The configured number belongs to the WhatsApp Business Account.",
+  whatsappLastChecked: "Last checked {time}",
+  whatsappChannelCheck: "Check connection",
+  whatsappChannelTemplates: "Approved templates",
+  whatsappChannelNoTemplates: "No approved templates were returned in this check.",
+  whatsappTemplateUtility: "Utility",
+  whatsappTemplateMarketing: "Marketing",
+  whatsappTemplateAuthentication: "Authentication",
+  whatsappSettingsTitle: "WhatsApp settings",
+  whatsappSettingsDescription:
+    "Choose which optional messages AlphaTrade can send to {number}. You can change these choices here or send STOP in WhatsApp.",
+  whatsappOrderUpdates: "Order updates",
+  whatsappMarketing: "Marketing offers",
+  whatsappUnlink: "Unlink WhatsApp",
+  whatsappUnlinkReview: "Remove this WhatsApp connection? Your orders and cart are kept.",
+  whatsappSettingsSaved: "WhatsApp preferences saved.",
+  whatsappSettingsRefresh:
+    "We could not confirm your current WhatsApp settings. Refresh to check before trying again.",
+  whatsappLinkTitle: "Link WhatsApp",
+  whatsappLinkReview:
+    "Confirm the WhatsApp number {number}. Linking does not subscribe you to order updates or offers.",
+  whatsappLinkConfirm: "Confirm link",
+  whatsappLinkSuccess: "Your WhatsApp account is linked.",
+  whatsappLinkUnavailable:
+    "This link is unavailable. Ask for a new link in WhatsApp and sign in with the matching verified number.",
+  whatsappLinkUnconfirmed:
+    "We could not confirm the link. Check your connection status or request a new link in WhatsApp.",
   securityReasonInvalid: "Enter a reason of 10 to 500 characters.",
   securityConfirmationInvalid: "Enter the confirmation exactly as shown.",
   securityValidationRejected:

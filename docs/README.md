@@ -1,7 +1,7 @@
 # Documentation handbook
 
 > **Last code audit:** 2026-10-30
-> **Backend migration head:** `077_facebook_publication_history`
+> **Backend migration head:** `078_whatsapp_commerce`
 
 This handbook is the single index for every tracked Markdown file. It says how
 much to trust each document, which document owns each subject, and what must
@@ -12,19 +12,20 @@ verify the checkout and correct the document in the same change.
 
 ## Start here
 
-| If you need…                                   | Read                                                                                                |
-| ---------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| Product overview and local setup               | [Root README](../README.md)                                                                         |
-| Commands, ownership boundaries, coding rules   | [AGENTS.md](../AGENTS.md)                                                                           |
-| What the product does and where code lives     | [Project features](./PROJECT_FEATURES.md) (canonical)                                               |
-| Account, order, inventory, invoice rules       | [Business lifecycles](./BUSINESS_LIFECYCLES.md) (canonical)                                         |
-| HTTP routes, auth, and error contracts         | [API guide](./API.md) over [`openapi.json`](./openapi.json) (generated)                             |
-| Shipping, verifying, or rolling back a release | [Deployment runbook](./DEPLOYMENT.md) (canonical)                                                   |
-| Diagnosing an incident                         | [Debugging guide](./DEBUGGING.md), then [Reliability](./RELIABILITY.md)                             |
-| Changing test gates or CI workflows            | [Test automation status](./TEST_AUTOMATION_STATUS.md), [GitHub CI/CD](./GITHUB_CI_CD_OPERATIONS.md) |
-| Super Admin cross-portal support               | [Portal access](./PORTAL_ACCESS.md)                                                                 |
-| Configure the Super Admin MCP server           | [Super Admin MCP](./SUPER_ADMIN_MCP.md)                                                             |
-| Architecture model and evidence                | [Architecture understanding](./architecture/ARCHITECTURE_UNDERSTANDING.md)                          |
+| If you need…                                    | Read                                                                                                |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Product overview and local setup                | [Root README](../README.md)                                                                         |
+| Commands, ownership boundaries, coding rules    | [AGENTS.md](../AGENTS.md)                                                                           |
+| What the product does and where code lives      | [Project features](./PROJECT_FEATURES.md) (canonical)                                               |
+| Account, order, inventory, invoice rules        | [Business lifecycles](./BUSINESS_LIFECYCLES.md) (canonical)                                         |
+| HTTP routes, auth, and error contracts          | [API guide](./API.md) over [`openapi.json`](./openapi.json) (generated)                             |
+| Shipping, verifying, or rolling back a release  | [Deployment runbook](./DEPLOYMENT.md) (canonical)                                                   |
+| WhatsApp commerce implementation and activation | [WhatsApp commerce](./WHATSAPP_COMMERCE.md)                                                         |
+| Diagnosing an incident                          | [Debugging guide](./DEBUGGING.md), then [Reliability](./RELIABILITY.md)                             |
+| Changing test gates or CI workflows             | [Test automation status](./TEST_AUTOMATION_STATUS.md), [GitHub CI/CD](./GITHUB_CI_CD_OPERATIONS.md) |
+| Super Admin cross-portal support                | [Portal access](./PORTAL_ACCESS.md)                                                                 |
+| Configure the Super Admin MCP server            | [Super Admin MCP](./SUPER_ADMIN_MCP.md)                                                             |
+| Architecture model and evidence                 | [Architecture understanding](./architecture/ARCHITECTURE_UNDERSTANDING.md)                          |
 
 ## Question routing
 

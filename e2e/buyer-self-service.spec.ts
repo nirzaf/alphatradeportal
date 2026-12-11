@@ -206,3 +206,31 @@ test("@regression two Buyer tabs preserve local edits and offer explicit draft c
     await other.close();
   }
 });
+
+test("@regression WhatsApp link is removed from the URL and requires explicit confirmation", async ({
+  page,
+}) => {
+  const challenge = "A".repeat(43);
+  let confirmed = 0;
+  await page.route("**/buyer/whatsapp/link/inspect", async (route) => {
+    expect(route.request().postDataJSON()).toEqual({ challenge });
+    await route.fulfill({ json: { linked: false, masked_number: "••••0001" } });
+  });
+  await page.route("**/buyer/whatsapp/link/confirm", async (route) => {
+    expect(route.request().postDataJSON()).toEqual({ challenge });
+    confirmed += 1;
+    await route.fulfill({ json: { linked: true } });
+  });
+
+  await page.goto(`${BUYER_URL}/#whatsapp-link=${challenge}`);
+  const dialog = page.getByRole("dialog", { name: "Link WhatsApp" });
+  await expect(dialog.getByText(/0001/)).toBeVisible();
+  await expect(page).toHaveURL((url) => url.hash === "");
+  expect(confirmed).toBe(0);
+  await dialog.getByRole("button", { name: "Confirm link" }).click();
+  await expect(dialog.getByRole("status")).toHaveText("Your WhatsApp account is linked.");
+  expect(confirmed).toBe(1);
+  await page.reload();
+  await expect(dialog).toHaveCount(0);
+  expect(confirmed).toBe(1);
+});

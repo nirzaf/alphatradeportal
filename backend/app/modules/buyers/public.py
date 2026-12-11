@@ -2,6 +2,11 @@
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.buyers.cart_service import (
+    clear_buyer_draft_cart,
+    read_draft_cart,
+    write_draft_cart,
+)
 from app.modules.buyers.dependencies import (
     CurrentBuyerModel,
     CurrentUser,
@@ -9,7 +14,7 @@ from app.modules.buyers.dependencies import (
     get_current_portal_user,
     load_user_for_auth,
 )
-from app.modules.buyers.features_router import clear_buyer_draft_cart
+from app.modules.buyers.features_schemas import DraftCartMutation
 from app.modules.buyers.lifecycle import (
     BUYER_STATUSES,
     BUYER_TRANSITIONS,
@@ -47,6 +52,9 @@ async def get_order_update_preferences(db: AsyncSession, buyer_id: int) -> tuple
 
 
 __all__ = [
+    "DraftCartMutation",
+    "read_draft_cart",
+    "write_draft_cart",
     "authorize_sales_write",
     "capture_sales_snapshot",
     "require_sales_owner",

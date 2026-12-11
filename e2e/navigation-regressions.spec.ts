@@ -934,3 +934,91 @@ test("@navigation @regression [NAV-ADMIN-008] Facebook OAuth returns to the save
   expect(completions).toBe(1);
   expect(publications).toBe(0);
 });
+
+test("@navigation @regression [NAV-ADMIN-008] WhatsApp diagnostics keep the Marketing Hub URL and require an explicit check", async ({
+  page,
+}) => {
+  await browserAdminSignIn(page, ADMIN_EMAIL);
+  await page.route("**/admin/whatsapp/connection", (route) =>
+    route.fulfill({ json: { status: "not_verified", pilot: true } }),
+  );
+  let checks = 0;
+  await page.route("**/admin/whatsapp/connection/check", (route) => {
+    expect(route.request().method()).toBe("POST");
+    checks += 1;
+    return route.fulfill({
+      json: {
+        status: "not_verified",
+        pilot: true,
+        phone_belongs_to_account: true,
+        checked_at: "2026-11-01T00:00:00Z",
+      },
+    });
+  });
+
+  await page.goto(`${ADMIN_URL}/?section=business-content`);
+  const hub = page.getByRole("navigation", { name: "Marketing Hub" });
+  await hub.getByRole("link", { name: "WhatsApp", exact: true }).click();
+  await expect(page).toHaveURL(/section=business-content&marketingTab=whatsapp/);
+  expect(checks).toBe(0);
+  const panel = page.getByRole("region", { name: "WhatsApp", exact: true });
+  await panel.getByRole("button", { name: "Check connection" }).click();
+  await expect(
+    panel.getByText("The configured number belongs to the WhatsApp Business Account."),
+  ).toBeVisible();
+  await expect(panel.getByText(/still need verification in Meta/)).toBeVisible();
+  expect(checks).toBe(1);
+  await page.goBack();
+  await expect(panel).toHaveCount(0);
+});
+
+test("@navigation @regression [NAV-ADMIN-008] WhatsApp inbox opens a conversation and confirms staff takeover", async ({
+  page,
+}) => {
+  await browserAdminSignIn(page, ADMIN_EMAIL);
+  const id = "f1179002-b8cb-4a47-b235-e7dfbf839604";
+  const item = {
+    id,
+    sender: "••••0001",
+    locale: "en",
+    last_activity_at: "2026-11-01T00:00:00Z",
+    human_mode: false,
+    assignee_id: null,
+    version: 1,
+  };
+  await page.route("**/admin/whatsapp/conversations", (route) => route.fulfill({ json: [item] }));
+  await page.route(`**/admin/whatsapp/conversations/${id}/messages`, (route) =>
+    route.fulfill({
+      json: [
+        {
+          id,
+          direction: "inbound",
+          message_type: "text",
+          status: "received",
+          created_at: item.last_activity_at,
+          content: "Synthetic customer conversation",
+        },
+      ],
+    }),
+  );
+  let takeovers = 0;
+  await page.route(`**/admin/whatsapp/conversations/${id}/mode`, (route) => {
+    expect(route.request().postDataJSON()).toEqual({ human_mode: true, expected_version: 1 });
+    takeovers++;
+    return route.fulfill({ json: { ...item, human_mode: true, version: 2 } });
+  });
+  await page.goto(`${ADMIN_URL}/?section=business-content&marketingTab=whatsapp`);
+  const inbox = page.getByRole("region", { name: "WhatsApp inbox", exact: true });
+  await inbox.getByRole("link", { name: /0001/ }).click();
+  await expect(page).toHaveURL(new RegExp(`whatsappConversationId=${id}`));
+  await expect(inbox.getByText("Synthetic customer conversation")).toBeVisible();
+  await inbox.getByRole("button", { name: "Take over conversation" }).click();
+  expect(takeovers).toBe(0);
+  await page
+    .getByRole("dialog", { name: "Take over conversation" })
+    .getByRole("button", { name: "Take over conversation" })
+    .click();
+  await expect.poll(() => takeovers).toBe(1);
+  await page.goBack();
+  await expect(inbox.getByText("Synthetic customer conversation")).toHaveCount(0);
+});

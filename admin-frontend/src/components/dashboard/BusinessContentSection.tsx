@@ -5,11 +5,13 @@ import { Megaphone, Save } from "lucide-react";
 import {
   AsyncButton,
   useLanguage,
+  useEffectiveAccess,
   queryKeys,
   type BusinessContentLocalizedKey,
   type Language,
 } from "@alphatrade/shared";
 import { RequestError } from "@alphatrade/shared/api";
+import { getAccessTokenClaims, useAuth } from "@alphatrade/shared/auth";
 import { saveBusinessContent, type BusinessContentValues } from "@/api/businessContent";
 import { useAdminBusinessContent } from "@/hooks/useAdminData";
 import {
@@ -19,6 +21,8 @@ import {
   type MarketingTab,
 } from "./adminDashboardQuery";
 import PromotionWorkflowSection from "./PromotionWorkflowSection";
+import WhatsAppConnectionPanel from "./WhatsAppConnectionPanel";
+import WhatsAppInboxPanel from "./WhatsAppInboxPanel";
 
 type Props = {
   onSaved?: () => void;
@@ -36,6 +40,7 @@ const tabLabels = {
   performance: "promotionMetricsTitle",
   connections: "facebookConnectionCentreTitle",
   templates: "marketingCaptionTemplate",
+  whatsapp: "whatsappChannelTitle",
   "website-content": "businessContent",
 } as const;
 
@@ -66,6 +71,18 @@ export default function BusinessContentSection({
   const queryClient = useQueryClient();
   const location = useLocation();
   const navigate = useNavigate();
+  const access = useEffectiveAccess();
+  const { user } = useAuth();
+  const claims = getAccessTokenClaims();
+  const whatsappAllowed =
+    access.state === "ready" &&
+    access.can("business.settings.manage") &&
+    !claims.support_session_id;
+  const whatsappScope = JSON.stringify([
+    access.principalKey,
+    access.data?.access_version,
+    claims.super_admin_elevated_until,
+  ]);
   const marketing = readAdminQuery(new URLSearchParams(location.search));
   const tab = marketing.marketingTab;
   const website = tab === "website-content";
@@ -296,7 +313,7 @@ export default function BusinessContentSection({
         </div>
       </div>
       <nav className="flex flex-wrap gap-2" aria-label={t("marketingHub")}>
-        {MARKETING_TABS.map((item) => (
+        {MARKETING_TABS.filter((item) => item !== "whatsapp" || whatsappAllowed).map((item) => (
           <Link
             key={item}
             to={tabDestination(item)}
@@ -307,6 +324,28 @@ export default function BusinessContentSection({
           </Link>
         ))}
       </nav>
+      {tab === "whatsapp" && whatsappAllowed && (
+        <>
+          <WhatsAppConnectionPanel
+            canViewAnalytics={
+              access.can("buyers.read") && access.can("orders.read") && access.can("reports.read")
+            }
+            scope={whatsappScope}
+          />
+          {access.can("buyers.read") && (
+            <WhatsAppInboxPanel
+              key={`${whatsappScope}:${marketing.whatsappConversationId ?? ""}`}
+              actorId={user?.id}
+              canManage={access.can("orders.manage")}
+              scope={whatsappScope}
+              selection={marketing.whatsappConversationId}
+              destination={(id) =>
+                `?${updateAdminQuery(location.search, { whatsappConversationId: id })}`
+              }
+            />
+          )}
+        </>
+      )}
       <PromotionWorkflowSection
         tab={tab}
         requestedProductId={marketing.marketingProductId ?? undefined}

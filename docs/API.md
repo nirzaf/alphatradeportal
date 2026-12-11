@@ -2267,3 +2267,42 @@ editor accepts `Asia/Colombo` local time and sends UTC timestamps. Cancellation
 is versioned and audited. The public business-content response exposes only
 the effective approved banner and its next transition time; its cache lifetime
 is bounded by that transition.
+
+### WhatsApp provider ingress
+
+`GET /api/v1/webhooks/whatsapp` verifies a configured Meta subscription with
+`hub.mode`, `hub.verify_token` and `hub.challenge`. The challenge response is
+plain text with `Cache-Control: no-store`. `POST /api/v1/webhooks/whatsapp`
+checks `X-Hub-Signature-256` against the raw body before parsing. The input cap
+is 1 MiB. Matched events are encrypted and deduplicated before the HTTP 200
+acknowledgement. A database failure returns 503. Requests return 404 when
+the channel configuration is disabled or incomplete.
+
+This ingress accepts provider events only. The authenticated Buyer endpoints
+`GET/DELETE /api/v1/buyer/whatsapp/link` report or revoke a link.
+`POST /api/v1/buyer/whatsapp/link/inspect` and `/link/confirm` accept a single-use
+challenge from a matching verified Buyer phone. `GET/PATCH /api/v1/buyer/whatsapp/preferences`
+read and explicitly version order-update and marketing consent. See the
+[implementation register](./WHATSAPP_COMMERCE.md).
+
+Authorized Admins can read `GET /api/v1/admin/whatsapp/connection`, check
+configured WABA membership with `POST /api/v1/admin/whatsapp/connection/check`
+and inspect up to 50 approved-template results with
+`GET /api/v1/admin/whatsapp/templates`. A membership result confirms the
+provider returned the configured number for that account. Send authorization,
+registration and subscription need independent verification. Diagnostics do
+not send messages and are unavailable to support sessions.
+
+`GET /api/v1/admin/whatsapp/analytics?days=30` accepts 1–90 days and requires
+`business.settings.manage`, `reports.read`, `orders.read` and `buyers.read`.
+It returns distinct order buyers and counts and order values by canonical
+current status. The date range uses the order creation timestamp in UTC.
+These figures represent WhatsApp order source and order value.
+
+The staff inbox reads `GET /api/v1/admin/whatsapp/conversations` and
+`GET /api/v1/admin/whatsapp/conversations/{conversation_id}/messages`, bounded
+to the latest 25 conversations and 50 messages. Both require
+`business.settings.manage` and `buyers.read`. The versioned
+`POST .../{conversation_id}/mode` and `POST .../{conversation_id}/reply`
+also require `orders.manage`. A reply receipt confirms the database queue
+operation. Accepted, delivered, read, failed, and unknown remain separate.

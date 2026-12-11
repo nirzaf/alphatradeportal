@@ -11,12 +11,13 @@ import { updateProfile, type ProfileFields } from "../../api/auth";
 import type { User } from "../../types";
 import { useAuth } from "../../contexts/AuthContext";
 import { useUpdateBlocker } from "../../pwa/useUpdateBlocker";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { otpFeedback } from "../../auth/otp-feedback";
 
 type Props = {
   user: User;
   onClose: () => void;
+  channelSettings?: ReactNode;
 };
 
 type ProfileField =
@@ -50,11 +51,11 @@ function profileFormFromUser(user: User) {
   };
 }
 
-export default function ProfileModal({ user, onClose }: Props) {
-  return <AccountProfileModal key={`${user.role}:${user.id}`} user={user} onClose={onClose} />;
+export default function ProfileModal(props: Props) {
+  return <AccountProfileModal key={`${props.user.role}:${props.user.id}`} {...props} />;
 }
 
-function AccountProfileModal({ user, onClose }: Props) {
+function AccountProfileModal({ user, onClose, channelSettings }: Props) {
   const { t, language } = useLanguage();
   const { logout, refreshUser } = useAuth();
   const [requestError, setRequestError] = useState("");
@@ -336,6 +337,7 @@ function AccountProfileModal({ user, onClose }: Props) {
           )}
         </div>
 
+        {channelSettings}
         {user.role === "buyer" && (
           <form onSubmit={saveProfile} className="mt-1" aria-busy={saving} noValidate>
             <fieldset disabled={saving} className="border-0 p-0 m-0 min-w-0">

@@ -49,6 +49,20 @@ class Settings(BaseSettings):
     facebook_app_secret: SecretStr = SecretStr("")
     facebook_oauth_redirect_uri: str = ""
     facebook_graph_api_version: str = "v26.0"
+    whatsapp_enabled: bool = False
+    whatsapp_live_enabled: bool = False
+    whatsapp_public_business_number: str = ""
+    whatsapp_waba_id: str = ""
+    whatsapp_phone_number_id: str = ""
+    whatsapp_access_token: SecretStr = SecretStr("")
+    whatsapp_app_secret: SecretStr = SecretStr("")
+    whatsapp_webhook_verify_token: SecretStr = SecretStr("")
+    whatsapp_graph_api_version: str = "v26.0"
+    whatsapp_pilot_recipients: SecretStr = SecretStr("")
+    whatsapp_flows_enabled: bool = False
+    whatsapp_flow_id: str = ""
+    whatsapp_flow_private_key_file: str = ""
+    whatsapp_marketing_enabled: bool = False
     # Outbox delivery loop: enabled by default; set to false to disable the
     # background flusher (e.g. when an external worker drains email_outbox).
     outbox_flush_enabled: bool = True
@@ -192,6 +206,65 @@ class Settings(BaseSettings):
         app_id = self.facebook_app_id.strip()
         secret = self.facebook_app_secret.get_secret_value()
         return (app_id, secret) if app_id and secret.strip() else None
+
+    @property
+    def whatsapp_configuration_issue(self) -> str | None:
+        """Return the first safe readiness failure without blocking portal startup."""
+        if not self.whatsapp_enabled:
+            return "disabled"
+        if not all(
+            re.fullmatch(r"[1-9][0-9]{0,31}", value)
+            for value in (self.whatsapp_waba_id, self.whatsapp_phone_number_id)
+        ):
+            return "invalid_provider_identity"
+        if self.whatsapp_graph_api_version != "v26.0":
+            return "unsupported_graph_version"
+        credentials = (
+            self.whatsapp_access_token.get_secret_value(),
+            self.whatsapp_app_secret.get_secret_value(),
+            self.whatsapp_webhook_verify_token.get_secret_value(),
+            self.runtime_settings_encryption_key,
+        )
+        if any(
+            not value.strip() or value.strip().lower().startswith("change-me")
+            for value in credentials
+        ):
+            return "missing_credentials"
+        if self.whatsapp_public_business_number and not re.fullmatch(
+            r"\+[1-9][0-9]{1,14}", self.whatsapp_public_business_number
+        ):
+            return "invalid_business_number"
+        raw_pilot = self.whatsapp_pilot_recipients.get_secret_value()
+        if len(raw_pilot) > 1600 or any(
+            not re.fullmatch(r"\+[1-9][0-9]{1,14}", number.strip())
+            for number in raw_pilot.split(",")
+            if raw_pilot.strip()
+        ):
+            return "invalid_pilot_recipients"
+        if self.whatsapp_flows_enabled and (
+            not re.fullmatch(r"[1-9][0-9]{0,31}", self.whatsapp_flow_id)
+            or not self.whatsapp_flow_private_key_file.startswith("/")
+        ):
+            return "missing_flow_configuration"
+        if self.environment.lower() == "production" and not re.fullmatch(
+            r"(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,63}",
+            self.base_domain,
+        ):
+            return "invalid_public_domain"
+        return None
+
+    def whatsapp_recipient_allowed(self, recipient: str) -> bool:
+        """Apply the outer activation and pilot fence; domain consent is separate."""
+        if self.whatsapp_configuration_issue is not None or not re.fullmatch(
+            r"\+[1-9][0-9]{1,14}", recipient
+        ):
+            return False
+        if self.whatsapp_live_enabled:
+            return True
+        return recipient in {
+            number.strip()
+            for number in self.whatsapp_pilot_recipients.get_secret_value().split(",")
+        }
 
     @property
     def super_admin_portal_url(self) -> str:

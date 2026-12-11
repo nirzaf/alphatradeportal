@@ -10062,6 +10062,368 @@
         "description": "**Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**"
       }
     },
+    "/api/v1/admin/whatsapp/analytics": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Read Analytics",
+        "operationId": "read_analytics_api_v1_admin_whatsapp_analytics_get",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 90,
+              "minimum": 1,
+              "default": 30,
+              "title": "Days"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelAnalytics"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
+    "/api/v1/admin/whatsapp/connection": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Read Connection",
+        "operationId": "read_connection_api_v1_admin_whatsapp_connection_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionStatus"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
+    "/api/v1/admin/whatsapp/connection/check": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Check Connection",
+        "operationId": "check_connection_api_v1_admin_whatsapp_connection_check_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionStatus"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
+    "/api/v1/admin/whatsapp/conversations": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Read Conversations",
+        "operationId": "read_conversations_api_v1_admin_whatsapp_conversations_get",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "human_mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Human Mode"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/InboxConversation"
+                  },
+                  "title": "Response Read Conversations Api V1 Admin Whatsapp Conversations Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
+    "/api/v1/admin/whatsapp/conversations/{conversation_id}/messages": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Read Messages",
+        "operationId": "read_messages_api_v1_admin_whatsapp_conversations__conversation_id__messages_get",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "conversation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Conversation Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/InboxMessage"
+                  },
+                  "title": "Response Read Messages Api V1 Admin Whatsapp Conversations  Conversation Id  Messages Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
+    "/api/v1/admin/whatsapp/conversations/{conversation_id}/mode": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Change Mode",
+        "operationId": "change_mode_api_v1_admin_whatsapp_conversations__conversation_id__mode_post",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "conversation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Conversation Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModeChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxConversation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
+    "/api/v1/admin/whatsapp/conversations/{conversation_id}/reply": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Send Staff Reply",
+        "operationId": "send_staff_reply_api_v1_admin_whatsapp_conversations__conversation_id__reply_post",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "conversation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Conversation Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffReply"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffReplyReceipt"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
+    "/api/v1/admin/whatsapp/templates": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Read Templates",
+        "operationId": "read_templates_api_v1_admin_whatsapp_templates_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateInventory"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
     "/api/v1/analytics/events": {
       "post": {
         "tags": [
@@ -10912,6 +11274,218 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/buyer/whatsapp/link": {
+      "get": {
+        "tags": [
+          "buyer-whatsapp"
+        ],
+        "summary": "Read Link",
+        "operationId": "read_link_api_v1_buyer_whatsapp_link_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkStatus"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "buyer-whatsapp"
+        ],
+        "summary": "Unlink",
+        "operationId": "unlink_api_v1_buyer_whatsapp_link_delete",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkStatus"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/buyer/whatsapp/link/confirm": {
+      "post": {
+        "tags": [
+          "buyer-whatsapp"
+        ],
+        "summary": "Confirm Link",
+        "operationId": "confirm_link_api_v1_buyer_whatsapp_link_confirm_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/buyer/whatsapp/link/inspect": {
+      "post": {
+        "tags": [
+          "buyer-whatsapp"
+        ],
+        "summary": "Inspect Link",
+        "operationId": "inspect_link_api_v1_buyer_whatsapp_link_inspect_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/buyer/whatsapp/preferences": {
+      "get": {
+        "tags": [
+          "buyer-whatsapp"
+        ],
+        "summary": "Get Preferences",
+        "operationId": "get_preferences_api_v1_buyer_whatsapp_preferences_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentRead"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "buyer-whatsapp"
+        ],
+        "summary": "Patch Preferences",
+        "operationId": "patch_preferences_api_v1_buyer_whatsapp_preferences_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsentPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
       }
     },
     "/api/v1/catalog": {
@@ -16663,6 +17237,144 @@
           }
         ]
       }
+    },
+    "/api/v1/webhooks/whatsapp": {
+      "get": {
+        "tags": [
+          "provider-webhooks"
+        ],
+        "summary": "Verify Whatsapp Webhook",
+        "operationId": "verify_whatsapp_webhook_api_v1_webhooks_whatsapp_get",
+        "parameters": [
+          {
+            "name": "hub.mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hub.Mode"
+            }
+          },
+          {
+            "name": "hub.verify_token",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hub.Verify Token"
+            }
+          },
+          {
+            "name": "hub.challenge",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hub.Challenge"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "provider-webhooks"
+        ],
+        "summary": "Receive Whatsapp Webhook",
+        "operationId": "receive_whatsapp_webhook_api_v1_webhooks_whatsapp_post",
+        "parameters": [
+          {
+            "name": "X-Hub-Signature-256",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Hub-Signature-256"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WhatsAppAcknowledgement"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -21097,6 +21809,64 @@
         ],
         "title": "ChangePlanRowOut"
       },
+      "ChannelAnalytics": {
+        "properties": {
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Since"
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Until"
+          },
+          "buyers": {
+            "type": "integer",
+            "title": "Buyers"
+          },
+          "order_statuses": {
+            "items": {
+              "$ref": "#/components/schemas/ChannelOrderAggregate"
+            },
+            "type": "array",
+            "title": "Order Statuses"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "since",
+          "until",
+          "buyers",
+          "order_statuses"
+        ],
+        "title": "ChannelAnalytics"
+      },
+      "ChannelOrderAggregate": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "orders": {
+            "type": "integer",
+            "title": "Orders"
+          },
+          "order_value": {
+            "type": "string",
+            "title": "Order Value"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status",
+          "orders",
+          "order_value"
+        ],
+        "title": "ChannelOrderAggregate"
+      },
       "ClaimAttachmentOut": {
         "properties": {
           "id": {
@@ -21504,6 +22274,106 @@
           "pageId"
         ],
         "title": "ConnectPageIn"
+      },
+      "ConnectionStatus": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "disabled",
+              "not_configured",
+              "not_verified",
+              "ready",
+              "reauthorization_required",
+              "permission_missing",
+              "provider_unavailable"
+            ],
+            "title": "Status"
+          },
+          "pilot": {
+            "type": "boolean",
+            "title": "Pilot"
+          },
+          "phone_belongs_to_account": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone Belongs To Account"
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status",
+          "pilot"
+        ],
+        "title": "ConnectionStatus"
+      },
+      "ConsentPatch": {
+        "properties": {
+          "order_updates": {
+            "type": "boolean",
+            "title": "Order Updates"
+          },
+          "marketing": {
+            "type": "boolean",
+            "title": "Marketing"
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Expected Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "order_updates",
+          "marketing",
+          "expected_version"
+        ],
+        "title": "ConsentPatch"
+      },
+      "ConsentRead": {
+        "properties": {
+          "order_updates": {
+            "type": "boolean",
+            "title": "Order Updates"
+          },
+          "marketing": {
+            "type": "boolean",
+            "title": "Marketing"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "order_updates",
+          "marketing",
+          "version"
+        ],
+        "title": "ConsentRead"
       },
       "CountCancel": {
         "properties": {
@@ -24309,6 +25179,114 @@
         ],
         "title": "ImageEnhancementUsageOut"
       },
+      "InboxConversation": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "sender": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sender"
+          },
+          "locale": {
+            "type": "string",
+            "title": "Locale"
+          },
+          "last_activity_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Activity At"
+          },
+          "human_mode": {
+            "type": "boolean",
+            "title": "Human Mode"
+          },
+          "assignee_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignee Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "sender",
+          "locale",
+          "last_activity_at",
+          "human_mode",
+          "assignee_id",
+          "version"
+        ],
+        "title": "InboxConversation"
+      },
+      "InboxMessage": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "direction": {
+            "type": "string",
+            "title": "Direction"
+          },
+          "message_type": {
+            "type": "string",
+            "title": "Message Type"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "content": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "direction",
+          "message_type",
+          "status",
+          "created_at",
+          "content"
+        ],
+        "title": "InboxMessage"
+      },
       "InventoryBalancePage": {
         "properties": {
           "rows": {
@@ -24794,6 +25772,58 @@
           "cleanup_status"
         ],
         "title": "LifecycleOut"
+      },
+      "LinkInput": {
+        "properties": {
+          "challenge": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{43}$",
+            "title": "Challenge"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "challenge"
+        ],
+        "title": "LinkInput"
+      },
+      "LinkStatus": {
+        "properties": {
+          "linked": {
+            "type": "boolean",
+            "title": "Linked"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "masked_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Masked Number"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "linked"
+        ],
+        "title": "LinkStatus"
       },
       "LocalizedLocationLabels": {
         "properties": {
@@ -25868,6 +26898,26 @@
           "items"
         ],
         "title": "MediaUploadResponse"
+      },
+      "ModeChange": {
+        "properties": {
+          "human_mode": {
+            "type": "boolean",
+            "title": "Human Mode"
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expected Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "human_mode",
+          "expected_version"
+        ],
+        "title": "ModeChange"
       },
       "MovementPage": {
         "properties": {
@@ -36322,6 +37372,54 @@
         "type": "object",
         "title": "StaffPatch"
       },
+      "StaffReply": {
+        "properties": {
+          "operation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Operation Id"
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expected Version"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Text"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "operation_id",
+          "expected_version",
+          "text"
+        ],
+        "title": "StaffReply"
+      },
+      "StaffReplyReceipt": {
+        "properties": {
+          "reference": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Reference"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reference",
+          "status"
+        ],
+        "title": "StaffReplyReceipt"
+      },
       "StageRestoreRequest": {
         "properties": {
           "reason": {
@@ -38021,6 +39119,84 @@
         ],
         "title": "TaskUpdated"
       },
+      "TemplateInventory": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "disabled",
+              "not_configured",
+              "not_verified",
+              "ready",
+              "reauthorization_required",
+              "permission_missing",
+              "provider_unavailable"
+            ],
+            "title": "Status"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TemplateMetadata"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status",
+          "items"
+        ],
+        "title": "TemplateInventory"
+      },
+      "TemplateMetadata": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "UTILITY",
+              "MARKETING",
+              "AUTHENTICATION"
+            ],
+            "title": "Category"
+          },
+          "status": {
+            "type": "string",
+            "const": "APPROVED",
+            "title": "Status",
+            "default": "APPROVED"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "language",
+          "category"
+        ],
+        "title": "TemplateMetadata"
+      },
       "TransferCreate": {
         "properties": {
           "operation_id": {
@@ -38734,6 +39910,19 @@
           "accepted"
         ],
         "title": "WebhookAcknowledgement"
+      },
+      "WhatsAppAcknowledgement": {
+        "properties": {
+          "accepted": {
+            "type": "boolean",
+            "title": "Accepted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "accepted"
+        ],
+        "title": "WhatsAppAcknowledgement"
       },
       "app__modules__catalog__products_router__ProductCreate": {
         "properties": {

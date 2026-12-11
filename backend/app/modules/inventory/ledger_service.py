@@ -29,6 +29,7 @@ from app.modules.inventory.location_service import location_query
 from app.modules.inventory.low_stock_service import record_low_stock_crossings
 from app.modules.inventory.workflow_models import InventoryCount, StockAdjustmentRequest
 from app.platform.auth.access import require_buyer_owner, require_catalog_manager
+from app.platform.auth.buyer_commerce_authority import BuyerCommerceAuthority
 from app.platform.auth.identity import AuthenticatedUser
 from app.platform.auth.normal_session import validate_normal_session
 from app.platform.auth.policy import current_policy, policy_lock, require_permissions
@@ -114,11 +115,25 @@ async def lock_inventory_operation(
     return True
 
 
-async def _authorize(db: AsyncSession, actor_id: int | None, kind: str, source: InventorySource):
+async def _authorize(
+    db: AsyncSession,
+    actor_id: int | None,
+    kind: str,
+    source: InventorySource,
+    *,
+    authority: BuyerCommerceAuthority | None = None,
+):
     identity = db.info.get("request_identity", {})
     if identity.get("support_session_id") or db.info.get("support_identity"):
         inventory_error("SUPPORT_REPORTING_ACTION_FORBIDDEN", 403)
     await policy_lock(db)
+    if authority is not None:
+        if kind != "reserve" or source.type != "order_effect":
+            inventory_error("INSUFFICIENT_PERMISSION", 403)
+        buyer = await authority.require_current(db)
+        if buyer.id != actor_id or buyer.role != "buyer":
+            inventory_error("INSUFFICIENT_PERMISSION", 403)
+        return buyer
     if actor_id is None:
         if identity or not (
             (source.type == "opening" and kind == "opening")
@@ -606,6 +621,7 @@ async def post_inventory_command(
     request_id: str | None,
     reference: str | None = None,
     canonical_operator_request: bool = False,
+    authority: BuyerCommerceAuthority | None = None,
 ) -> InventoryResult:
     """Post once inside the caller's transaction; never commit or deliver remotely.
 
@@ -627,7 +643,7 @@ async def post_inventory_command(
         inventory_error("INPUT_INVALID", 422)
     combined, changed_allocations = _combine(deltas, allocation_changes)
     _validate_kind(kind, source, combined, changed_allocations, order_id)
-    profile = await _authorize(db, actor_id, kind, source)
+    profile = await _authorize(db, actor_id, kind, source, authority=authority)
     await lock_inventory_operation(db, operation_id)
     orders, line_ids = {}, []
     buyer_scope = profile is not None and profile.role == "buyer"

@@ -71,6 +71,7 @@ export const WORKER_LOOP_DOCUMENTATION_TERMS = {
   catalog_analytics_cleanup: ["catalog-analytics-cleanup", "catalog-analytics retention"],
   feedback_artifact_cleanup: ["feedback-artifact-cleanup", "feedback-artifact cleanup"],
   stock_alert: ["stock-alert", "stock alert"],
+  whatsapp: ["WhatsApp queue"],
   task_reminder: ["task-reminder", "task reminder"],
   claim_artifact_cleanup: ["claim-artifact-cleanup"],
   idempotency_key_cleanup: ["idempotency-key-cleanup", "idempotency-key retention"],

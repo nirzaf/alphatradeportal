@@ -17,6 +17,7 @@ from app.modules.catalog.customer_pricing_schemas import PriceQuoteIn, PriceQuot
 from app.modules.catalog.hierarchy import effective_category_condition
 from app.modules.catalog.models import Product, ProductCategory
 from app.platform.auth.access import require_buyer_owner
+from app.platform.auth.buyer_commerce_authority import BuyerCommerceAuthority
 from app.platform.auth.identity import AuthenticatedUser
 from app.platform.database.database import get_db
 
@@ -30,10 +31,26 @@ async def quote_buyer_prices(
     db: Annotated[AsyncSession, Depends(get_db)],
     buyer: Annotated[AuthenticatedUser, Depends(require_buyer_owner)],
 ) -> PriceQuoteOut:
+    result = await build_buyer_quote(body, db, buyer)
+    response.headers["Cache-Control"] = "private, no-store"
+    return result
+
+
+async def build_buyer_quote(
+    body: PriceQuoteIn,
+    db: AsyncSession,
+    buyer: AuthenticatedUser,
+    *,
+    authority: BuyerCommerceAuthority | None = None,
+) -> PriceQuoteOut:
     # Checkout limits each submitted line, not the combined product quantity.
     if any(item.quantity > 100000 for item in body.items):
         raise HTTPException(422, detail={"code": "INPUT_INVALID"})
-    context = await load_pricing_context(db, buyer)
+    context = (
+        await load_pricing_context(db, buyer)
+        if authority is None
+        else await load_pricing_context(db, buyer, authority=authority)
+    )
     as_of = datetime.now(timezone.utc)
     try:
         quantities = aggregate_pricing_quantities(
@@ -103,7 +120,6 @@ async def quote_buyer_prices(
                 quantity_pricing_available=available,
             )
         )
-    response.headers["Cache-Control"] = "private, no-store"
     return PriceQuoteOut(
         items=rows,
         total=total,

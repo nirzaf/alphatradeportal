@@ -2624,6 +2624,166 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/whatsapp/analytics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Analytics
+         * @description **Requires admin role and MFA.**
+         */
+        get: operations["read_analytics_api_v1_admin_whatsapp_analytics_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/whatsapp/connection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Connection
+         * @description **Requires admin role and MFA.**
+         */
+        get: operations["read_connection_api_v1_admin_whatsapp_connection_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/whatsapp/connection/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Connection
+         * @description **Requires admin role and MFA.**
+         */
+        post: operations["check_connection_api_v1_admin_whatsapp_connection_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/whatsapp/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Conversations
+         * @description **Requires admin role and MFA.**
+         */
+        get: operations["read_conversations_api_v1_admin_whatsapp_conversations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/whatsapp/conversations/{conversation_id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Messages
+         * @description **Requires admin role and MFA.**
+         */
+        get: operations["read_messages_api_v1_admin_whatsapp_conversations__conversation_id__messages_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/whatsapp/conversations/{conversation_id}/mode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change Mode
+         * @description **Requires admin role and MFA.**
+         */
+        post: operations["change_mode_api_v1_admin_whatsapp_conversations__conversation_id__mode_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/whatsapp/conversations/{conversation_id}/reply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Staff Reply
+         * @description **Requires admin role and MFA.**
+         */
+        post: operations["send_staff_reply_api_v1_admin_whatsapp_conversations__conversation_id__reply_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/whatsapp/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Templates
+         * @description **Requires admin role and MFA.**
+         */
+        get: operations["read_templates_api_v1_admin_whatsapp_templates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/analytics/events": {
         parameters: {
             query?: never;
@@ -2914,6 +3074,76 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/buyer/whatsapp/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Link */
+        get: operations["read_link_api_v1_buyer_whatsapp_link_get"];
+        put?: never;
+        post?: never;
+        /** Unlink */
+        delete: operations["unlink_api_v1_buyer_whatsapp_link_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/buyer/whatsapp/link/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm Link */
+        post: operations["confirm_link_api_v1_buyer_whatsapp_link_confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/buyer/whatsapp/link/inspect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Inspect Link */
+        post: operations["inspect_link_api_v1_buyer_whatsapp_link_inspect_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/buyer/whatsapp/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Preferences */
+        get: operations["get_preferences_api_v1_buyer_whatsapp_preferences_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Patch Preferences */
+        patch: operations["patch_preferences_api_v1_buyer_whatsapp_preferences_patch"];
         trace?: never;
     };
     "/api/v1/catalog": {
@@ -4350,6 +4580,24 @@ export interface paths {
         put?: never;
         /** Receive Usesend Webhook */
         post: operations["receive_usesend_webhook_api_v1_webhooks_usesend_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/webhooks/whatsapp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Verify Whatsapp Webhook */
+        get: operations["verify_whatsapp_webhook_api_v1_webhooks_whatsapp_get"];
+        put?: never;
+        /** Receive Whatsapp Webhook */
+        post: operations["receive_whatsapp_webhook_api_v1_webhooks_whatsapp_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5826,6 +6074,32 @@ export interface components {
             /** Errors Json */
             errors_json: unknown[];
         };
+        /** ChannelAnalytics */
+        ChannelAnalytics: {
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            /**
+             * Until
+             * Format: date-time
+             */
+            until: string;
+            /** Buyers */
+            buyers: number;
+            /** Order Statuses */
+            order_statuses: components["schemas"]["ChannelOrderAggregate"][];
+        };
+        /** ChannelOrderAggregate */
+        ChannelOrderAggregate: {
+            /** Status */
+            status: string;
+            /** Orders */
+            orders: number;
+            /** Order Value */
+            order_value: string;
+        };
         /** ClaimAttachmentOut */
         ClaimAttachmentOut: {
             /** Id */
@@ -5969,6 +6243,38 @@ export interface components {
             handoffCode: string;
             /** Pageid */
             pageId: string;
+        };
+        /** ConnectionStatus */
+        ConnectionStatus: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "disabled" | "not_configured" | "not_verified" | "ready" | "reauthorization_required" | "permission_missing" | "provider_unavailable";
+            /** Pilot */
+            pilot: boolean;
+            /** Phone Belongs To Account */
+            phone_belongs_to_account?: boolean | null;
+            /** Checked At */
+            checked_at?: string | null;
+        };
+        /** ConsentPatch */
+        ConsentPatch: {
+            /** Order Updates */
+            order_updates: boolean;
+            /** Marketing */
+            marketing: boolean;
+            /** Expected Version */
+            expected_version: number;
+        };
+        /** ConsentRead */
+        ConsentRead: {
+            /** Order Updates */
+            order_updates: boolean;
+            /** Marketing */
+            marketing: boolean;
+            /** Version */
+            version: number;
         };
         /**
          * CountCancel
@@ -6937,6 +7243,50 @@ export interface components {
             /** Daily */
             daily: components["schemas"]["ImageEnhancementUsageDay"][];
         };
+        /** InboxConversation */
+        InboxConversation: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Sender */
+            sender: string | null;
+            /** Locale */
+            locale: string;
+            /**
+             * Last Activity At
+             * Format: date-time
+             */
+            last_activity_at: string;
+            /** Human Mode */
+            human_mode: boolean;
+            /** Assignee Id */
+            assignee_id: number | null;
+            /** Version */
+            version: number;
+        };
+        /** InboxMessage */
+        InboxMessage: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Direction */
+            direction: string;
+            /** Message Type */
+            message_type: string;
+            /** Status */
+            status: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Content */
+            content: string | null;
+        };
         /** InventoryBalancePage */
         InventoryBalancePage: {
             /** Rows */
@@ -7099,6 +7449,20 @@ export interface components {
              * @enum {string}
              */
             cleanup_status: "success" | "pending" | "not_required";
+        };
+        /** LinkInput */
+        LinkInput: {
+            /** Challenge */
+            challenge: string;
+        };
+        /** LinkStatus */
+        LinkStatus: {
+            /** Linked */
+            linked: boolean;
+            /** Expires At */
+            expires_at?: string | null;
+            /** Masked Number */
+            masked_number?: string | null;
         };
         /** LocalizedLocationLabels */
         LocalizedLocationLabels: {
@@ -7455,6 +7819,13 @@ export interface components {
             ok: boolean;
             /** Items */
             items: components["schemas"]["MediaAssetOut"][];
+        };
+        /** ModeChange */
+        ModeChange: {
+            /** Human Mode */
+            human_mode: boolean;
+            /** Expected Version */
+            expected_version: number;
         };
         /** MovementPage */
         MovementPage: {
@@ -11015,6 +11386,28 @@ export interface components {
             /** Reason */
             reason?: string | null;
         };
+        /** StaffReply */
+        StaffReply: {
+            /**
+             * Operation Id
+             * Format: uuid
+             */
+            operation_id: string;
+            /** Expected Version */
+            expected_version: number;
+            /** Text */
+            text: string;
+        };
+        /** StaffReplyReceipt */
+        StaffReplyReceipt: {
+            /**
+             * Reference
+             * Format: uuid
+             */
+            reference: string;
+            /** Status */
+            status: string;
+        };
         /** StageRestoreRequest */
         StageRestoreRequest: {
             /** Reason */
@@ -11599,6 +11992,36 @@ export interface components {
              */
             status: "updated" | "noop";
         };
+        /** TemplateInventory */
+        TemplateInventory: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "disabled" | "not_configured" | "not_verified" | "ready" | "reauthorization_required" | "permission_missing" | "provider_unavailable";
+            /** Items */
+            items: components["schemas"]["TemplateMetadata"][];
+            /** Checked At */
+            checked_at?: string | null;
+        };
+        /** TemplateMetadata */
+        TemplateMetadata: {
+            /** Name */
+            name: string;
+            /** Language */
+            language: string;
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "UTILITY" | "MARKETING" | "AUTHENTICATION";
+            /**
+             * Status
+             * @default APPROVED
+             * @constant
+             */
+            status: "APPROVED";
+        };
         /** TransferCreate */
         TransferCreate: {
             /**
@@ -11841,6 +12264,11 @@ export interface components {
              * @default false
              */
             duplicate: boolean;
+        };
+        /** WhatsAppAcknowledgement */
+        WhatsAppAcknowledgement: {
+            /** Accepted */
+            accepted: boolean;
         };
         /** ProductCreate */
         app__modules__catalog__products_router__ProductCreate: {
@@ -17251,6 +17679,229 @@ export interface operations {
             };
         };
     };
+    read_analytics_api_v1_admin_whatsapp_analytics_get: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelAnalytics"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_connection_api_v1_admin_whatsapp_connection_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionStatus"];
+                };
+            };
+        };
+    };
+    check_connection_api_v1_admin_whatsapp_connection_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionStatus"];
+                };
+            };
+        };
+    };
+    read_conversations_api_v1_admin_whatsapp_conversations_get: {
+        parameters: {
+            query?: {
+                human_mode?: boolean | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxConversation"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_messages_api_v1_admin_whatsapp_conversations__conversation_id__messages_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxMessage"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_mode_api_v1_admin_whatsapp_conversations__conversation_id__mode_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModeChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxConversation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_staff_reply_api_v1_admin_whatsapp_conversations__conversation_id__reply_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StaffReply"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffReplyReceipt"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_templates_api_v1_admin_whatsapp_templates_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateInventory"];
+                };
+            };
+        };
+    };
     ingest_catalog_events_api_v1_analytics_events_post: {
         parameters: {
             query?: never;
@@ -17836,6 +18487,165 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SavedProductIdsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_link_api_v1_buyer_whatsapp_link_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkStatus"];
+                };
+            };
+        };
+    };
+    unlink_api_v1_buyer_whatsapp_link_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkStatus"];
+                };
+            };
+        };
+    };
+    confirm_link_api_v1_buyer_whatsapp_link_confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    inspect_link_api_v1_buyer_whatsapp_link_inspect_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_preferences_api_v1_buyer_whatsapp_preferences_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsentRead"];
+                };
+            };
+        };
+    };
+    patch_preferences_api_v1_buyer_whatsapp_preferences_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConsentPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsentRead"];
                 };
             };
             /** @description Validation Error */
@@ -20674,6 +21484,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WebhookAcknowledgement"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    verify_whatsapp_webhook_api_v1_webhooks_whatsapp_get: {
+        parameters: {
+            query?: {
+                "hub.mode"?: string | null;
+                "hub.verify_token"?: string | null;
+                "hub.challenge"?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    receive_whatsapp_webhook_api_v1_webhooks_whatsapp_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Hub-Signature-256"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WhatsAppAcknowledgement"];
                 };
             };
             /** @description Validation Error */

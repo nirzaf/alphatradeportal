@@ -68,6 +68,9 @@ EXPECTED_PUBLIC_EXPORTS: dict[str, set[str]] = {
     },
     "app_updates": {"AppUpdateRequest"},
     "buyers": {
+        "read_draft_cart",
+        "write_draft_cart",
+        "DraftCartMutation",
         "BUYER_STATUSES",
         "BUYER_TRANSITIONS",
         "BuyerListResponse",
@@ -95,6 +98,9 @@ EXPECTED_PUBLIC_EXPORTS: dict[str, set[str]] = {
         "require_sales_owner",
     },
     "catalog": {
+        "quote_buyer_commerce",
+        "read_buyer_catalog",
+        "read_buyer_catalog_product",
         "lock_pricing_context",
         "lock_pricing_operation",
         "assert_pricing_operation_unused",
@@ -235,6 +241,9 @@ EXPECTED_PUBLIC_EXPORTS: dict[str, set[str]] = {
         "publish_stock_changed",
     },
     "orders": {
+        "OrderCreate",
+        "read_channel_order_tracking",
+        "submit_channel_order",
         "IdempotencyKey",
         "INVOICE_STATUSES",
         "ORDER_STATUSES",

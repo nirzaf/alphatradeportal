@@ -34,6 +34,7 @@ export type MarketingTab =
   | "performance"
   | "connections"
   | "templates"
+  | "whatsapp"
   | "website-content";
 
 export const MARKETING_TABS: readonly MarketingTab[] = [
@@ -45,6 +46,7 @@ export const MARKETING_TABS: readonly MarketingTab[] = [
   "performance",
   "connections",
   "templates",
+  "whatsapp",
   "website-content",
 ];
 
@@ -104,6 +106,10 @@ export function readAdminQuery(params = new URLSearchParams(window.location.sear
     marketingTab: MARKETING_TABS.includes(requestedMarketingTab as MarketingTab)
       ? (requestedMarketingTab as MarketingTab)
       : "overview",
+    whatsappConversationId:
+      requestedMarketingTab === "whatsapp"
+        ? canonicalUuid(params.get("whatsappConversationId"))
+        : null,
     marketingProductId: parsePositiveInteger(params.get("marketingProductId")),
     marketingRevisionId: canonicalUuid(params.get("marketingRevisionId")),
     marketingLanguage: MARKETING_LANGUAGES.includes(
@@ -256,6 +262,9 @@ export function updateAdminQuery(
     ]) {
       params.delete(key);
     }
+  }
+  if (params.get("section") !== "business-content" || params.get("marketingTab") !== "whatsapp") {
+    params.delete("whatsappConversationId");
   }
   return params.toString();
 }

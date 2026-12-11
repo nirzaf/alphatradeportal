@@ -9,7 +9,7 @@ mapping by [system model evidence](./SYSTEM_MODEL_EVIDENCE.md).
 >
 > **Last code audit:** 2026-09-03
 >
-> **Backend migration head:** `077_facebook_publication_history`
+> **Backend migration head:** `078_whatsapp_commerce`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)

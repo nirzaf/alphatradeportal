@@ -13,6 +13,7 @@ NotificationWriter = Callable[..., Awaitable[None]]
 ImageEnhancementNotifier = Callable[..., Awaitable[None]]
 _writer: NotificationWriter | None = None
 _image_enhancement_notifier: ImageEnhancementNotifier | None = None
+_order_update_notifier: NotificationWriter | None = None
 
 
 def register_notification_writer(writer: NotificationWriter) -> None:
@@ -23,6 +24,16 @@ def register_notification_writer(writer: NotificationWriter) -> None:
 def register_image_enhancement_notifier(notifier: ImageEnhancementNotifier) -> None:
     global _image_enhancement_notifier
     _image_enhancement_notifier = notifier
+
+
+def register_order_update_notifier(notifier: NotificationWriter) -> None:
+    global _order_update_notifier
+    _order_update_notifier = notifier
+
+
+async def publish_optional_order_update(db: AsyncSession, **payload: Any) -> None:
+    if _order_update_notifier is not None:
+        await _order_update_notifier(db, **payload)
 
 
 async def publish_image_enhancement_ready(db: AsyncSession, **payload: Any) -> None:

@@ -7,7 +7,7 @@ triage guide ([Debugging](./DEBUGGING.md)).
 
 > **Status:** Current implemented guarantees and known gaps
 > **Last code audit:** 2026-09-03
-> **Backend migration head:** `077_facebook_publication_history`
+> **Backend migration head:** `078_whatsapp_commerce`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Diagnosis:** [Debugging guide](./DEBUGGING.md)
 
@@ -181,7 +181,7 @@ The migration graph must have one head:
 PYTHONPATH=backend python3 scripts/migration_head.py
 ```
 
-The current repository head is `077_facebook_publication_history`; this command output does not establish the live database revision.
+The current repository head is `078_whatsapp_commerce`; this command output does not establish the live database revision.
 
 Product price-unit checks admit legacy `each`, `10pc`, `12pc`, `24pc`, `40pc`,
 `60pc` and configurable `pcs`, `card`, `case`, `box`, `bottle`, `pack`,
@@ -680,3 +680,6 @@ with an older registry/writer release. Preserve the last successful production
 source rollback target separately from database/media Recovery Point evidence,
 then verify that it can honor registry v2 before calling it usable for Group 2.
 No production action is established by the local implementation.
+
+The notification worker includes the WhatsApp queue for signed event history and
+receipt reconciliation when the channel is configured. See [WhatsApp commerce](./WHATSAPP_COMMERCE.md).

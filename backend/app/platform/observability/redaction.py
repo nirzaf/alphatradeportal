@@ -22,7 +22,7 @@ _INLINE_SECRET = re.compile(
     r"(?i)(password|passwd|token|otp|secret|authorization|cookie|api[_-]?key|smtp[_-]?password)"
     r"([\"']?\s*[:=]\s*[\"']?|%3[dD])([^\s,;&}\]\"']+)",
 )
-_OAUTH_QUERY_SECRET = re.compile(r"(?i)([?&](?:code|state)=)[^&#\s]+")
+_OAUTH_QUERY_SECRET = re.compile(r"(?i)([?&](?:code|state|hub\.verify_token)=)[^&#\s]+")
 _BEARER = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]+")
 _URL_CREDENTIAL = re.compile(
     r"(?P<scheme>[a-z][a-z0-9+.-]*://)(?P<user>[^\s:/?#]+):(?P<password>[^\s@/?#]+)@",
@@ -46,6 +46,9 @@ def _configured_secrets() -> tuple[str, ...]:
         settings.azure_mai_api_key,
         settings.runtime_settings_encryption_key,
         settings.invoice_signing_secret,
+        settings.whatsapp_access_token.get_secret_value(),
+        settings.whatsapp_app_secret.get_secret_value(),
+        settings.whatsapp_webhook_verify_token.get_secret_value(),
     )
     return tuple(value for value in values if value and len(value) >= 4)
 

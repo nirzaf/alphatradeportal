@@ -79,6 +79,10 @@ from app.modules.reporting import cockpit_router as reporting_cockpit
 from app.modules.reporting import portal_router as portal
 from app.modules.reporting import sales_router as sales_reporting
 from app.modules.tasks import router as internal_tasks
+from app.modules.whatsapp import admin_router as whatsapp_admin
+from app.modules.whatsapp import buyer_router as whatsapp_buyer
+from app.modules.whatsapp import webhook_router as whatsapp_webhooks
+from app.modules.whatsapp.public import enqueue_order_update
 from app.platform.auth.dependencies import register_user_loader
 from app.platform.auth.policy import register_policy_loader, register_security_user_locker
 from app.platform.concurrency import close_cpu_executor
@@ -94,6 +98,7 @@ from app.platform.inventory_hooks import (
 from app.platform.notification_hooks import (
     register_image_enhancement_notifier,
     register_notification_writer,
+    register_order_update_notifier,
 )
 from app.platform.observability.observability import configure_logging, log_event
 from app.platform.settings.config import settings
@@ -134,6 +139,7 @@ register_inventory_initializer(
 )
 register_selling_unit_correction_validator(assert_selling_unit_correction_safe)
 register_notification_writer(create_notification)
+register_order_update_notifier(enqueue_order_update)
 register_image_enhancement_notifier(notify_image_enhancement_ready)
 register_stock_invalidation_publisher(publish_stock_changed)
 
@@ -226,6 +232,9 @@ app.include_router(products.admin_categories_router)
 app.include_router(notifications.router)
 app.include_router(stock_alerts_router.router)
 app.include_router(provider_webhooks.router)
+app.include_router(whatsapp_webhooks.router)
+app.include_router(whatsapp_buyer.router)
+app.include_router(whatsapp_admin.router)
 app.include_router(uploads.router)
 app.include_router(media.router)
 app.include_router(super_admin.router)

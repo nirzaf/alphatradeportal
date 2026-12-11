@@ -1,0 +1,147 @@
+"""Immutable checkout review and durable canonical order receipt."""
+
+from datetime import UTC, datetime, timedelta
+from uuid import UUID, uuid4
+
+from fastapi import HTTPException
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.modules.buyers.public import read_draft_cart
+from app.modules.catalog.public import quote_buyer_commerce
+from app.modules.orders.public import Order, OrderCreate, submit_channel_order
+from app.platform.auth.policy import policy_lock
+from app.platform.settings.secrets import decrypt_secret, encrypt_secret
+
+from .authority import linked_buyer_authority
+from .models import (
+    WhatsAppBuyerLink,
+    WhatsAppCheckoutIntent,
+    WhatsAppConversation,
+    WhatsAppOrderAttribution,
+)
+
+
+async def prepare_checkout(
+    db: AsyncSession, conversation: WhatsAppConversation, verified_sender: str
+):
+    authority = await linked_buyer_authority(db, conversation, verified_sender, lock=True)
+    buyer = authority.buyer
+    cart = await read_draft_cart(db, buyer.id)
+    if not cart.items or cart.notices:
+        raise HTTPException(409, detail="WHATSAPP_CART_REVIEW_REQUIRED")
+    quote = await quote_buyer_commerce(
+        db,
+        authority,
+        [{"product_id": str(item.product_id), "quantity": item.quantity} for item in cart.items],
+    )
+    link = await db.scalar(
+        select(WhatsAppBuyerLink).where(
+            WhatsAppBuyerLink.conversation_id == conversation.id,
+            WhatsAppBuyerLink.buyer_id == buyer.id,
+            WhatsAppBuyerLink.revoked_at.is_(None),
+        )
+    )
+    if link is None:
+        raise HTTPException(404, detail="WHATSAPP_LINK_UNAVAILABLE")
+    body = OrderCreate.model_validate(
+        {
+            "items": [
+                {
+                    "product_id": int(line.product_id),
+                    "quantity": line.quantity,
+                    "expected_unit_price": line.effective_price,
+                    "expected_price_source": line.price_source,
+                    "expected_price_rule_id": line.price_rule_id,
+                    "expected_price_rule_version": line.price_rule_version,
+                    "expected_price_unit": line.price_unit,
+                    "expected_pieces_per_unit": line.pieces_per_unit,
+                    "expected_custom_unit_label": line.custom_unit_label,
+                    "expected_pricing_revision": quote.pricing_revision,
+                    "expected_inventory_unit_version": line.inventory_unit_version,
+                }
+                for line in quote.items
+            ],
+            "delivery_address": _address(buyer),
+            "billing_address": _address(buyer),
+        }
+    )
+    expires_at = min(
+        datetime.now(UTC) + timedelta(minutes=5),
+        link.expires_at,
+        quote.next_offer_boundary_at or link.expires_at,
+    )
+    intent = WhatsAppCheckoutIntent(
+        id=uuid4(),
+        link_id=link.id,
+        buyer_id=buyer.id,
+        conversation_id=conversation.id,
+        cart_version=cart.version,
+        snapshot_ciphertext=encrypt_secret(body.model_dump_json()),
+        quote_revision=str(quote.pricing_revision),
+        offer_boundary=quote.next_offer_boundary_at,
+        expires_at=expires_at,
+        idempotency_key=uuid4(),
+    )
+    db.add(intent)
+    return intent, quote
+
+
+def _address(buyer):
+    parts = [buyer.street_address, buyer.city, buyer.district, buyer.province]
+    address = ", ".join(part.strip() for part in parts if part and part.strip())
+    if not address or len(address) > 500:
+        raise HTTPException(409, detail="WHATSAPP_DELIVERY_ADDRESS_REQUIRED")
+    return address
+
+
+async def confirm_checkout(
+    db: AsyncSession,
+    conversation: WhatsAppConversation,
+    verified_sender: str,
+    intent_id: UUID,
+) -> Order:
+    await policy_lock(db)
+    authority = await linked_buyer_authority(db, conversation, verified_sender, lock=True)
+    buyer = authority.buyer
+    intent = await db.scalar(
+        select(WhatsAppCheckoutIntent)
+        .where(
+            WhatsAppCheckoutIntent.id == intent_id,
+            WhatsAppCheckoutIntent.conversation_id == conversation.id,
+            WhatsAppCheckoutIntent.buyer_id == buyer.id,
+        )
+        .with_for_update()
+    )
+    unavailable = HTTPException(404, detail="WHATSAPP_CHECKOUT_UNAVAILABLE")
+    if intent is None:
+        raise unavailable
+    link = await db.get(WhatsAppBuyerLink, intent.link_id, populate_existing=True)
+    if link is None or link.revoked_at is not None:
+        raise unavailable
+    await authority.require_current(db)
+    if intent.order_id is not None:
+        existing = await db.get(Order, intent.order_id)
+        if existing is None or existing.buyer_id != buyer.id:
+            raise unavailable
+        return existing
+    if intent.expires_at <= datetime.now(UTC) or not intent.snapshot_ciphertext:
+        raise HTTPException(409, detail="WHATSAPP_CHECKOUT_STALE")
+    body = OrderCreate.model_validate_json(decrypt_secret(intent.snapshot_ciphertext) or "")
+    receipt = await submit_channel_order(
+        db,
+        authority,
+        body,
+        idempotency_key=str(intent.idempotency_key),
+        reviewed_cart_version=intent.cart_version,
+        reviewed_until=intent.expires_at,
+    )
+    order = await db.scalar(
+        select(Order).where(Order.order_number == receipt.order_number, Order.buyer_id == buyer.id)
+    )
+    if order is None:
+        raise RuntimeError("Canonical order receipt unavailable")
+    intent.order_id = order.id
+    intent.snapshot_ciphertext = None
+    db.add(WhatsAppOrderAttribution(order_id=order.id, checkout_intent_id=intent.id))
+    return order

@@ -109,6 +109,20 @@ from app.modules.tasks.models import (
     TaskOperation,
     TaskReminderReceipt,
 )
+from app.modules.whatsapp.models import (
+    WhatsAppAction,
+    WhatsAppBuyerLink,
+    WhatsAppCampaign,
+    WhatsAppCampaignRecipient,
+    WhatsAppCheckoutIntent,
+    WhatsAppConsent,
+    WhatsAppConversation,
+    WhatsAppInboundEvent,
+    WhatsAppLinkChallenge,
+    WhatsAppMessage,
+    WhatsAppOrderAttribution,
+    WhatsAppOutbox,
+)
 from app.platform.observability.audit import AuditEvent
 from app.platform.observability.worker_heartbeat import WorkerHeartbeat
 from app.platform.storage.models import DerivedAssetCleanupJob
@@ -203,5 +217,17 @@ __all__ = [
     "TaskHistory",
     "TaskOperation",
     "User",
+    "WhatsAppAction",
+    "WhatsAppBuyerLink",
+    "WhatsAppCampaign",
+    "WhatsAppCampaignRecipient",
+    "WhatsAppCheckoutIntent",
+    "WhatsAppConsent",
+    "WhatsAppConversation",
+    "WhatsAppInboundEvent",
+    "WhatsAppLinkChallenge",
+    "WhatsAppMessage",
+    "WhatsAppOrderAttribution",
+    "WhatsAppOutbox",
     "WorkerHeartbeat",
 ]

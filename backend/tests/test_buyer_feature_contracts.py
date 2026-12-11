@@ -2,6 +2,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from app.modules.buyers import cart_service
 from app.modules.buyers import features_router as features
 from app.modules.buyers.features_schemas import (
     BuyerNotificationPreferencesPatch,
@@ -18,7 +19,7 @@ from .conftest import FakeResult
 @pytest.mark.asyncio
 async def test_draft_normalization_conflicts_clear_and_restore_notices(monkeypatch):
     monkeypatch.setattr(
-        features, "get_runtime_values", AsyncMock(return_value={"enable_inventory": True})
+        cart_service, "get_runtime_values", AsyncMock(return_value={"enable_inventory": True})
     )
     product = SimpleNamespace(
         id=1,

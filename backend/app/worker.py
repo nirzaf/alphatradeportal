@@ -30,12 +30,15 @@ from app.modules.orders.worker import (
     reservation_expiry_worker_loop,
 )
 from app.modules.tasks.worker import task_reminder_worker_loop
+from app.modules.whatsapp.public import enqueue_order_update
+from app.modules.whatsapp.worker import whatsapp_worker_loop
 from app.platform.concurrency import close_cpu_executor
 from app.platform.database.database import engine
 from app.platform.http.client import close_http_clients
 from app.platform.notification_hooks import (
     register_image_enhancement_notifier,
     register_notification_writer,
+    register_order_update_notifier,
 )
 from app.platform.observability.observability import log_event
 from app.platform.observability.worker_heartbeat import touch_worker_heartbeat
@@ -51,6 +54,7 @@ def _worker_loops():
         ("campaign_fanout", campaign_fanout_worker_loop),
         ("stock_alert", stock_alert_worker_loop),
         ("task_reminder", task_reminder_worker_loop),
+        ("whatsapp", whatsapp_worker_loop),
         ("product_image", image_enhancement_worker_loop),
         ("image_variants", image_variant_worker_loop),
         ("media", media_enhancement_worker_loop),
@@ -66,7 +70,7 @@ def _worker_loops():
     if settings.worker_group == "all":
         return loops
     groups = {
-        "notification": {"outbox", "campaign_fanout", "stock_alert", "task_reminder"},
+        "notification": {"outbox", "campaign_fanout", "stock_alert", "task_reminder", "whatsapp"},
         "media": {"product_image", "image_variants", "media", "invoice_cleanup"},
         "maintenance": {
             "product_upload",
@@ -110,6 +114,7 @@ async def main() -> None:
     """Run all background worker loops supervised under an asyncio.TaskGroup."""
     register_settings_provider(get_values)
     register_notification_writer(create_notification)
+    register_order_update_notifier(enqueue_order_update)
     # Enhancement jobs complete inside the dedicated media worker rather than
     # the FastAPI process. Register the same application-owned notifier here so
     # successful product and Media Gallery jobs create the promised in-app

@@ -85,6 +85,54 @@
     "support_forbidden": true,
     "endpoint": "app.modules.administration.facebook_publishing_router.list_facebook_pages"
   },
+  "GET /api/v1/admin/whatsapp/connection": {
+    "kind": "business_content",
+    "permissions": ["business.settings.manage"],
+    "support_forbidden": true,
+    "endpoint": "app.modules.whatsapp.admin_router.read_connection"
+  },
+  "POST /api/v1/admin/whatsapp/connection/check": {
+    "kind": "business_content",
+    "permissions": ["business.settings.manage"],
+    "support_forbidden": true,
+    "endpoint": "app.modules.whatsapp.admin_router.check_connection"
+  },
+  "GET /api/v1/admin/whatsapp/templates": {
+    "kind": "business_content",
+    "permissions": ["business.settings.manage"],
+    "support_forbidden": true,
+    "endpoint": "app.modules.whatsapp.admin_router.read_templates"
+  },
+  "GET /api/v1/admin/whatsapp/analytics": {
+    "kind": "business_content",
+    "permissions": ["business.settings.manage", "reports.read", "orders.read", "buyers.read"],
+    "support_forbidden": true,
+    "endpoint": "app.modules.whatsapp.admin_router.read_analytics"
+  },
+  "GET /api/v1/admin/whatsapp/conversations": {
+    "kind": "business_content",
+    "permissions": ["business.settings.manage", "buyers.read"],
+    "support_forbidden": true,
+    "endpoint": "app.modules.whatsapp.admin_router.read_conversations"
+  },
+  "GET /api/v1/admin/whatsapp/conversations/{conversation_id}/messages": {
+    "kind": "business_content",
+    "permissions": ["business.settings.manage", "buyers.read"],
+    "support_forbidden": true,
+    "endpoint": "app.modules.whatsapp.admin_router.read_messages"
+  },
+  "POST /api/v1/admin/whatsapp/conversations/{conversation_id}/mode": {
+    "kind": "business_content",
+    "permissions": ["business.settings.manage", "buyers.read", "orders.manage"],
+    "support_forbidden": true,
+    "endpoint": "app.modules.whatsapp.admin_router.change_mode"
+  },
+  "POST /api/v1/admin/whatsapp/conversations/{conversation_id}/reply": {
+    "kind": "business_content",
+    "permissions": ["business.settings.manage", "buyers.read", "orders.manage"],
+    "support_forbidden": true,
+    "endpoint": "app.modules.whatsapp.admin_router.send_staff_reply"
+  },
   "POST /api/v1/admin/facebook/pages/{page_id}/check": {
     "kind": "business_content",
     "permissions": ["business.settings.manage"],
@@ -566,6 +614,46 @@
     "kind": "buyer",
     "permissions": [],
     "endpoint": "app.modules.notifications.stock_alerts_router.remove_stock_alert"
+  },
+  "GET /api/v1/buyer/whatsapp/link": {
+    "kind": "buyer",
+    "permissions": [],
+    "endpoint": "app.modules.whatsapp.buyer_router.read_link"
+  },
+  "DELETE /api/v1/buyer/whatsapp/link": {
+    "kind": "buyer",
+    "permissions": [],
+    "endpoint": "app.modules.whatsapp.buyer_router.unlink"
+  },
+  "POST /api/v1/buyer/whatsapp/link/inspect": {
+    "kind": "buyer",
+    "permissions": [],
+    "endpoint": "app.modules.whatsapp.buyer_router.inspect_link"
+  },
+  "POST /api/v1/buyer/whatsapp/link/confirm": {
+    "kind": "buyer",
+    "permissions": [],
+    "endpoint": "app.modules.whatsapp.buyer_router.confirm_link"
+  },
+  "GET /api/v1/buyer/whatsapp/preferences": {
+    "kind": "buyer",
+    "permissions": [],
+    "endpoint": "app.modules.whatsapp.buyer_router.get_preferences"
+  },
+  "PATCH /api/v1/buyer/whatsapp/preferences": {
+    "kind": "buyer",
+    "permissions": [],
+    "endpoint": "app.modules.whatsapp.buyer_router.patch_preferences"
+  },
+  "GET /api/v1/webhooks/whatsapp": {
+    "kind": "public",
+    "permissions": [],
+    "endpoint": "app.modules.whatsapp.webhook_router.verify_whatsapp_webhook"
+  },
+  "POST /api/v1/webhooks/whatsapp": {
+    "kind": "public",
+    "permissions": [],
+    "endpoint": "app.modules.whatsapp.webhook_router.receive_whatsapp_webhook"
   },
   "POST /api/v1/webhooks/usesend": {
     "kind": "public",

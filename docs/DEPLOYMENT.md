@@ -7,7 +7,7 @@ and does not own workflow triggers ([GitHub CI/CD operations](./GITHUB_CI_CD_OPE
 
 > **Status:** Current production release runbook
 > **Last code audit:** 2026-11-01
-> **Backend migration head:** `077_facebook_publication_history`
+> **Backend migration head:** `078_whatsapp_commerce`
 > **Documentation map:** [Documentation handbook](./README.md)
 
 This is the canonical release, verification, and rollback procedure for ALPHA
@@ -394,7 +394,7 @@ PYTHONPATH=backend python3 scripts/migration_head.py
 bun run check:migrations
 ```
 
-The head must be `077_facebook_publication_history`, and the migration-safety command
+The head must be `078_whatsapp_commerce`, and the migration-safety command
 must return a JSON result with `"status": "passed"`. Revisions 001–045 are
 frozen by `backend/app/migrations/safety-baseline.json`; every later revision
 must carry the literal safety declaration described below.
@@ -691,7 +691,7 @@ done
 ```
 
 The migration query must return the candidate's expected revision. The current
-source migration head is `077_facebook_publication_history`; verify the exact live
+source migration head is `078_whatsapp_commerce`; verify the exact live
 revision against the release candidate and never replay an already-applied
 migration.
 

@@ -10,7 +10,7 @@ refresh or check this model lives in
 >
 > **Last code audit:** 2026-09-03 on current `main`
 >
-> **Backend migration head:** `077_facebook_publication_history`
+> **Backend migration head:** `078_whatsapp_commerce`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)
@@ -356,7 +356,7 @@ Evidence: [worker root](../../backend/app/worker.py),
 
 The detailed migration narrative in this section was last audited through
 migration 045 on 2026-09-03. The current repository source head is
-**`077_facebook_publication_history`**; this is not a claim about the live database.
+**`078_whatsapp_commerce`**; this is not a claim about the live database.
 Intervening schema and feature ownership is summarized in
 [Project Features](../PROJECT_FEATURES.md) §14 and §22. Migration 069 adds
 opt-in staff low-stock alert settings, immutable threshold-crossing episodes,

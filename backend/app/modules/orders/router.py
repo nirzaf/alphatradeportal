@@ -22,7 +22,12 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.analytics.public import best_effort_conversion
-from app.modules.buyers.public import User, capture_sales_snapshot, clear_buyer_draft_cart
+from app.modules.buyers.public import (
+    User,
+    capture_sales_snapshot,
+    clear_buyer_draft_cart,
+    read_draft_cart,
+)
 from app.modules.catalog.public import load_pricing_context, lock_pricing_context
 from app.modules.inventory.public import (
     ReservationDemand,
@@ -62,6 +67,7 @@ from app.modules.orders.schemas import (
     ReorderResponse,
 )
 from app.platform.auth.access import require_active_user, require_buyer_owner, require_role
+from app.platform.auth.buyer_commerce_authority import BuyerCommerceAuthority
 from app.platform.auth.identity import AuthenticatedUser
 from app.platform.auth.jwt_verifier import oauth2_scheme, verify_access_token
 from app.platform.auth.normal_session import validate_normal_session
@@ -70,6 +76,7 @@ from app.platform.concurrency import run_cpu_bound
 from app.platform.database.database import get_commit_before_response_db, get_db
 from app.platform.database.pagination import page_params
 from app.platform.database.search import SEARCH_MAX_LENGTH
+from app.platform.notification_hooks import publish_optional_order_update
 from app.platform.observability.audit import record_event as record_audit_event
 from app.platform.observability.observability import log_event
 from app.platform.settings.config import settings
@@ -299,6 +306,44 @@ async def create_order(
     buyer: Annotated[User, Depends(require_role("buyer"))],
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key", max_length=100)] = None,
 ) -> OrderCreateResponse:
+    return await submit_buyer_order(
+        body,
+        db,
+        buyer,
+        idempotency_key=idempotency_key,
+        request_id=request.headers.get("x-request-id"),
+        client_host=request.client.host if request.client else None,
+    )
+
+
+async def _submission_buyer(
+    db: AsyncSession, buyer: User | AuthenticatedUser, authority: BuyerCommerceAuthority | None
+) -> User | AuthenticatedUser:
+    if authority is not None:
+        if authority.buyer.id != buyer.id:
+            raise HTTPException(403, detail="INSUFFICIENT_PERMISSION")
+        return await authority.require_current(db)
+    refreshed = (await current_policy(buyer, db, refresh=True))["user"]
+    if refreshed is None:
+        raise HTTPException(403, detail="INSUFFICIENT_PERMISSION")
+    await require_active_user(refreshed)
+    await require_buyer_owner(refreshed, db.info.get("request_identity", {}))
+    await validate_normal_session(db.info.get("request_identity", {}), db)
+    return refreshed
+
+
+async def submit_buyer_order(
+    body: OrderCreate,
+    db: AsyncSession,
+    buyer: User | AuthenticatedUser,
+    *,
+    idempotency_key: str | None,
+    request_id: str | None = None,
+    client_host: str | None = None,
+    authority: BuyerCommerceAuthority | None = None,
+    reviewed_cart_version: int | None = None,
+    reviewed_until: datetime | None = None,
+) -> OrderCreateResponse:
     # Keep scalar identity values across a rollback. SQLAlchemy expires ORM
     # instances on rollback, and reading buyer.id afterwards can trigger async
     # lazy-loading outside the greenlet context during an idempotency race.
@@ -306,13 +351,7 @@ async def create_order(
     await policy_lock(db)
     # A revoked session or changed account must not replay a prior receipt after
     # waiting for the policy fence. Replay still precedes mutable price reads.
-    refreshed = (await current_policy(buyer, db, refresh=True))["user"]
-    if refreshed is None:
-        raise HTTPException(403, detail="INSUFFICIENT_PERMISSION")
-    await require_active_user(refreshed)
-    await require_buyer_owner(refreshed, db.info.get("request_identity", {}))
-    await validate_normal_session(db.info.get("request_identity", {}), db)
-    buyer = refreshed
+    buyer = await _submission_buyer(db, buyer, authority)
     if await buyer_writes_blocked(db):
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="BUYER_MAINTENANCE_MODE"
@@ -321,6 +360,8 @@ async def create_order(
 
     if idempotency_key:
         await _lock_idempotency_key(db, idempotency_key)
+        if authority is not None:
+            await authority.require_current(db)
         replay = await _lookup_idempotency(db, idempotency_key, buyer_id, request_hash)
         if replay is not None:
             return OrderCreateResponse(**replay)
@@ -336,22 +377,29 @@ async def create_order(
     # Reserve the private effect UUID before taking the buyer/order/location/
     # product locks. Sequence gaps after a rejected submission are intentional.
     inventory_order_id = (
-        await new_order_inventory_id(db, actor_id=buyer_id)
+        await new_order_inventory_id(
+            db, actor_id=buyer_id, **({"authority": authority} if authority is not None else {})
+        )
         if runtime_values["enable_inventory"]
         else None
     )
     # Idempotent old-order replay and the inventory effect UUID are already
     # resolved. Shared pricing must precede buyer/order/product domain locks.
     await lock_pricing_context(db, shared=True)
-    refreshed = (await current_policy(buyer, db, refresh=True))["user"]
-    if refreshed is None:
-        raise HTTPException(403, detail="INSUFFICIENT_PERMISSION")
-    await require_active_user(refreshed)
-    await require_buyer_owner(refreshed, db.info.get("request_identity", {}))
-    await validate_normal_session(db.info.get("request_identity", {}), db)
-    buyer = refreshed
-    pricing_context = await load_pricing_context(db, buyer, fence_held=True)
+    buyer = await _submission_buyer(db, buyer, authority)
+    pricing_context = (
+        await load_pricing_context(db, buyer, fence_held=True)
+        if authority is None
+        else await load_pricing_context(db, buyer, fence_held=True, authority=authority)
+    )
     sales_snapshot = await capture_sales_snapshot(db, buyer_id)
+    if reviewed_cart_version is not None:
+        cart = await read_draft_cart(db, buyer_id)
+        if cart.version != reviewed_cart_version or cart.notices:
+            raise HTTPException(409, detail="WHATSAPP_CART_REVIEW_REQUIRED")
+        buyer = await _submission_buyer(db, buyer, authority)
+        if reviewed_until is None or reviewed_until <= datetime.now(timezone.utc):
+            raise HTTPException(409, detail="WHATSAPP_CHECKOUT_STALE")
 
     def profile_address() -> str | None:
         parts = [
@@ -365,6 +413,8 @@ async def create_order(
 
     delivery_address = (body.delivery_address or "").strip() or profile_address()
     billing_address = (body.billing_address or "").strip() or delivery_address
+    if reviewed_cart_version is not None and delivery_address != profile_address():
+        raise HTTPException(409, detail="WHATSAPP_CHECKOUT_STALE")
     order_number = f"AT-{secrets.token_hex(5).upper()}"
     order = Order(
         order_number=order_number,
@@ -391,7 +441,7 @@ async def create_order(
         await db.flush()
     except IntegrityError as exc:
         # Handle concurrent duplicate idempotency-key requests.
-        if idempotency_key:
+        if idempotency_key and authority is None:
             await db.rollback()
             await _lock_idempotency_key(db, idempotency_key)
             replay = await _lookup_idempotency(db, idempotency_key, buyer_id, request_hash)
@@ -409,6 +459,7 @@ async def create_order(
             order_id=order.id,
             product_ids=[item.product_id for item in body.items],
             actor_id=buyer_id,
+            **({"authority": authority} if authority is not None else {}),
         )
 
     (
@@ -459,24 +510,26 @@ async def create_order(
             order_id=order.id,
             items=demands,
             actor_id=buyer_id,
-            request_id=request.headers.get("x-request-id"),
+            request_id=request_id,
             enable_inventory=True,
+            **({"authority": authority} if authority is not None else {}),
         )
         # Inventory owns the effect increment through a relational projection;
         # keep the owning Order ORM instance synchronized for later lifecycle use.
         await db.refresh(order, attribute_names=["inventory_effect_version"])
 
-    db.add(
-        OrderStatusHistory(
-            order_id=order.id,
-            from_status=None,
-            to_status="submitted",
-            actor_id=buyer.id,
-            actor_role="buyer",
-            **(await history_actor_snapshot(db, buyer.id)),
-            request_id=request.headers.get("x-request-id"),
-        )
+    history = OrderStatusHistory(
+        order_id=order.id,
+        from_status=None,
+        to_status="submitted",
+        actor_id=buyer.id,
+        actor_role="buyer",
+        **(await history_actor_snapshot(db, buyer.id)),
+        request_id=request_id,
     )
+    db.add(history)
+    if authority is None:
+        await publish_optional_order_update(db, order=order, history=history)
 
     response_payload = OrderCreateResponse(
         ok=True,
@@ -485,7 +538,6 @@ async def create_order(
         items=total_items,
         priceWarnings=[PriceWarning(**warning) for warning in price_warnings],
     )
-    request_id = request.headers.get("x-request-id")
     log_event(
         action="order.submitted",
         status=200,
@@ -514,6 +566,8 @@ async def create_order(
         try:
             await db.flush()
         except IntegrityError as exc:
+            if authority is not None:
+                raise
             # Lost a race with a concurrent submission using the same key;
             # roll back this transaction's claim and replay the winner's result.
             await db.rollback()
@@ -547,7 +601,7 @@ async def create_order(
         target_id=order_number,
         new={"total": str(total), "items": total_items},
         request_id=request_id,
-        ip_address=request.client.host if request.client else None,
+        ip_address=client_host,
     )
     await queue_email(
         db,
@@ -564,7 +618,10 @@ async def create_order(
         language=buyer.language_preference,
     )
     await _notify_admins_new_order(db, order, total_items)
-    await best_effort_conversion(db, db.info.get("request_identity", {}), "order", order.id)
+    if authority is None:
+        await best_effort_conversion(db, db.info.get("request_identity", {}), "order", order.id)
+    else:
+        await authority.require_current(db)
     log_event(
         action="email.outbox.queued",
         status=200,
@@ -587,6 +644,17 @@ async def list_orders(
     limit: int = Query(10, ge=1, le=10),
     search: Annotated[str | None, Query(max_length=SEARCH_MAX_LENGTH)] = None,
     delivered_only: Annotated[bool, Query(alias="deliveredOnly")] = False,
+) -> OrderListResponse:
+    return await _list_owned_orders(db, buyer, page, limit, search, delivered_only)
+
+
+async def _list_owned_orders(
+    db: AsyncSession,
+    buyer: User | AuthenticatedUser,
+    page: int,
+    limit: int,
+    search: str | None = None,
+    delivered_only: bool = False,
 ) -> OrderListResponse:
     offset, limit = page_params(page, limit)
     predicates = [Order.buyer_id == buyer.id]
@@ -631,12 +699,12 @@ async def list_orders(
 
 async def _get_owned_order(
     db: AsyncSession,
-    buyer: User,
+    buyer: User | AuthenticatedUser,
     order_number: str,
     *,
     for_update: bool = False,
 ) -> Order:
-    query = select(Order).where(Order.order_number == order_number)
+    query = select(Order).where(Order.order_number == order_number, Order.buyer_id == buyer.id)
     if for_update:
         query = query.with_for_update().execution_options(populate_existing=True)
     result = await db.execute(query)

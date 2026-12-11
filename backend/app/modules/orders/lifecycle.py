@@ -30,6 +30,7 @@ from app.modules.orders.activity_service import history_actor_snapshot
 from app.modules.orders.invoice_tokens import generate_invoice_token
 from app.modules.orders.models import Order, OrderItem, OrderStatusHistory
 from app.modules.orders.state_machine import validate_transition_values
+from app.platform.notification_hooks import publish_optional_order_update
 from app.platform.observability.audit import record_event as record_audit_event
 from app.platform.observability.observability import log_event
 from app.platform.settings.config import settings
@@ -344,6 +345,7 @@ async def transition_order_lifecycle(
     )
     db.add(history)
     await queue_order_status_event(db, history=history, order_reference=order.order_number)
+    await publish_optional_order_update(db, order=order, history=history)
     await record_audit_event(
         db,
         event_type="order_status_changed",

@@ -29,6 +29,7 @@ from app.modules.inventory.reservations import (
     reserve_order_inventory,
     resize_order_inventory,
 )
+from app.platform.auth.buyer_commerce_authority import BuyerCommerceAuthority
 from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -451,11 +452,17 @@ async def reserve_stock_for_items(
     actor_id: int,
     request_id: str | None,
     enable_inventory: bool,
+    authority: BuyerCommerceAuthority | None = None,
 ) -> None:
     """Persisted order/line reservation only; no counter-only submission writer."""
     if enable_inventory:
         await reserve_order_inventory(
-            db, order_id=order_id, items=items, actor_id=actor_id, request_id=request_id
+            db,
+            order_id=order_id,
+            items=items,
+            actor_id=actor_id,
+            request_id=request_id,
+            authority=authority,
         )
 
 

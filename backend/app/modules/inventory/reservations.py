@@ -25,6 +25,7 @@ from app.modules.inventory.ledger_service import (
     post_inventory_command,
 )
 from app.modules.inventory.location_models import InventoryLocation
+from app.platform.auth.buyer_commerce_authority import BuyerCommerceAuthority
 from app.platform.auth.policy import policy_lock
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import BigInteger, Boolean, Integer, String, column, select, table, text, update
@@ -96,7 +97,9 @@ def order_inventory_operation_id(order_id: int, version: int, action: str) -> UU
     return uuid5(NAMESPACE_URL, f"alphatrade:order-inventory:{order_id}:{version}:{action}")
 
 
-async def new_order_inventory_id(db: AsyncSession, *, actor_id: int) -> int:
+async def new_order_inventory_id(
+    db: AsyncSession, *, actor_id: int, authority: BuyerCommerceAuthority | None = None
+) -> int:
     """Reserve a sequence identity and its private effect fence before buyer locks.
 
     A failed checkout may leave a normal sequence gap; no order row is created here.
@@ -107,7 +110,11 @@ async def new_order_inventory_id(db: AsyncSession, *, actor_id: int) -> int:
     if type(order_id) is not int or order_id <= 0:
         inventory_error("INPUT_INVALID", 422)
     await _authorize(
-        db, actor_id, "reserve", InventorySource(type="order_effect", id=order_id, version=1)
+        db,
+        actor_id,
+        "reserve",
+        InventorySource(type="order_effect", id=order_id, version=1),
+        authority=authority,
     )
     _inventory_transaction(db)
     await lock_inventory_operation(db, order_inventory_scope_id(order_id))
@@ -117,10 +124,17 @@ async def new_order_inventory_id(db: AsyncSession, *, actor_id: int) -> int:
 
 
 async def prepare_order_reservation(
-    db: AsyncSession, *, order_id: int, product_ids: list[int], actor_id: int
+    db: AsyncSession,
+    *,
+    order_id: int,
+    product_ids: list[int],
+    actor_id: int,
+    authority: BuyerCommerceAuthority | None = None,
 ) -> None:
     """Call before product validation/locks; the new-order fence is already held."""
-    await fence_order_inventory_effects(db, [order_id], actor_id=actor_id, action="reserve")
+    await fence_order_inventory_effects(
+        db, [order_id], actor_id=actor_id, action="reserve", authority=authority
+    )
     initial = (
         (await db.execute(select(_orders).where(_orders.c.id == order_id))).mappings().one_or_none()
     )
@@ -130,7 +144,7 @@ async def prepare_order_reservation(
     if not 0 <= version < MAX_QUANTITY:
         inventory_error("VERSION_CONFLICT")
     source = InventorySource(type="order_effect", id=order_id, version=version + 1)
-    profile = await _authorize(db, actor_id, "reserve", source)
+    profile = await _authorize(db, actor_id, "reserve", source, authority=authority)
     await lock_inventory_operation(
         db, order_inventory_operation_id(order_id, version + 1, "reserve")
     )
@@ -176,6 +190,7 @@ async def reserve_order_inventory(
     items: list[ReservationDemand],
     actor_id: int,
     request_id: str | None,
+    authority: BuyerCommerceAuthority | None = None,
 ) -> None:
     _inventory_transaction(db)
     if not items or any(not isinstance(item, ReservationDemand) for item in items):
@@ -189,7 +204,7 @@ async def reserve_order_inventory(
         # Direct lifecycle callers must call this adapter before any product locks;
         # submission prepares explicitly before its pricing/quantity validation.
         await prepare_order_reservation(
-            db, order_id=order_id, product_ids=list(ids), actor_id=actor_id
+            db, order_id=order_id, product_ids=list(ids), actor_id=actor_id, authority=authority
         )
         prepared = db.info[key]
     if not isinstance(prepared, PreparedReservation) or prepared.product_ids != ids:
@@ -354,6 +369,7 @@ async def reserve_order_inventory(
         allocation_changes=allocations,
         order_id=order_id,
         request_id=request_id,
+        authority=authority,
     )
 
 
@@ -383,6 +399,7 @@ async def fence_order_inventory_effects(
     actor_id: int | None,
     action: str | None,
     skip_locked: bool = False,
+    authority: BuyerCommerceAuthority | None = None,
 ) -> list[int]:
     """Policy -> sorted per-order scopes -> effect UUIDs, all before row locks.
 
@@ -426,6 +443,7 @@ async def fence_order_inventory_effects(
             actor_id,
             "release" if action == "resize" else action,
             InventorySource(type="order_effect", id=effects[0]["id"], version=1),
+            authority=authority,
         )
         if effects
         else None
