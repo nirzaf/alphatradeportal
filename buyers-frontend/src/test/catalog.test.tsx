@@ -171,7 +171,7 @@ describe("buyer catalog and cart", () => {
     mockedGetCatalogPage.mockResolvedValue(catalogResponse(products));
     renderCatalog();
     const offers = await screen.findByRole("region", { name: "Special offers" });
-    expect(within(offers).getByRole("button", { name: "View offer: Ceylon Tea" })).toBeTruthy();
+    expect(within(offers).getByRole("button", { name: "View product: Ceylon Tea" })).toBeTruthy();
     expect(within(offers).queryByRole("button", { name: "Add to cart" })).toBeNull();
     expect(mockedGetCatalogPage).toHaveBeenCalledTimes(1);
     fireEvent.click(within(offers).getByRole("button", { name: "View offers" }));
