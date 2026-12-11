@@ -1133,6 +1133,19 @@ routine backup or Neon mirror is not a substitute for this Recovery Point; the
 Neon publisher is fenced and remains paused until its DDL is separately
 reviewed.
 
+During an active profile-5 continuation, the root build may reuse a prior
+root-owned `build-<candidate>/build.json` pre-change image set only if a stopped
+076 container's image is missing from the local Docker store. The active marker
+must bind that prior candidate, the replacement must descend from it, the
+profile and pre-change SHA/service set must match, and the prior protected
+source archive checksum must match a newly archived copy of the exact 076
+commit. Every reused immutable image ID is inspected again. Any missing,
+changed, unrelated, or unverifiable input fails closed; other recovery profiles
+never use this fallback. The old application is not started against schema 077.
+Root subprocess failures report a bounded operation label, exit code, and
+credential-redacted diagnostic without printing full arguments or environment
+values.
+
 If a prior activation already committed 077 but failed before the candidate
 release became healthy, do not relabel or reuse a 076 point as fresh. Preserve
 the original 076 Recovery Point as historical pre-change evidence, and create a

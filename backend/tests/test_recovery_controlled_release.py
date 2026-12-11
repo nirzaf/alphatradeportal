@@ -124,6 +124,7 @@ def operator(monkeypatch):
     source = SCRIPT.read_text().split("<<'PY'\n", 1)[1].rsplit("\nPY", 1)[0]
     module = types.ModuleType("operator_under_test")
     exec(compile(source, str(SCRIPT), "exec"), module.__dict__)
+    module.run_under_test = module.run
 
     def forbidden(*args, **kwargs):
         pytest.fail(f"unexpected external command: {args}")
@@ -966,6 +967,7 @@ def test_schema_068_bootstrap_build_binds_exact_compose_image_set(
         "target_schema": profile["target_schema"],
         "post_schema_fallback_sha": profile["post_schema_fallback_sha"],
         "source_images": {"pre_change": pre_images},
+        "_profile": profile,
     }
     result = {
         "plan_version": version,
@@ -989,6 +991,186 @@ def test_schema_068_bootstrap_build_binds_exact_compose_image_set(
         with pytest.raises(ValueError, match="buildable service image set"):
             operator.prepare(plan, result, bootstrap=True)
         assert build_commands == []
+
+
+def test_profile5_bootstrap_reuses_only_verified_prior_pre_change_images(
+    operator, tmp_path, monkeypatch
+):
+    from scripts.recovery_release_plan import plan_profile
+
+    profile = plan_profile(5)
+    prior_candidate = "a" * 40
+    candidate = "c" * 40
+    source_archive = b"synthetic exact b887 source archive"
+    archive_sha = hashlib.sha256(source_archive).hexdigest()
+    prior_images = {
+        service: "sha256:" + str(index) * 64
+        for index, service in enumerate(profile["image_sets"]["pre_change"], start=1)
+    }
+    build = tmp_path / ("build-" + prior_candidate)
+    pre_change = build / "pre_change"
+    pre_change.mkdir(parents=True)
+    (pre_change / (profile["pre_change_sha"] + ".tar")).write_bytes(source_archive)
+    (build / "build.json").write_text(
+        json.dumps(
+            {
+                "profile_version": 5,
+                "candidate_sha": prior_candidate,
+                "post_schema_fallback_sha": prior_candidate,
+                "sources": {
+                    "pre_change": {
+                        "sha": profile["pre_change_sha"],
+                        "archive_sha256": archive_sha,
+                        "images": prior_images,
+                    }
+                },
+            }
+        )
+    )
+    operator.ROOT = tmp_path
+    operator.PENDING_MARKER = tmp_path / "activation-pending.json"
+    (tmp_path / "activation-pending.json").write_text(
+        json.dumps(
+            {
+                "status": "activation_in_progress",
+                "candidate_sha": prior_candidate,
+                "pre_change_sha": profile["pre_change_sha"],
+                "target_schema": profile["target_schema"],
+            }
+        )
+    )
+    (tmp_path / "source.git").mkdir()
+    monkeypatch.setattr(operator, "protected", lambda path, **kwargs: path)
+    missing_observed_image = "sha256:" + "0" * 64
+    observed = {
+        "app": missing_observed_image,
+        "auth-service": missing_observed_image,
+        "nginx": missing_observed_image,
+    }
+    commands = []
+
+    def run(*args):
+        commands.append(args)
+        if args[0] == "git":
+            assert "merge-base" in args
+            return ""
+        assert args[:3] == ("docker", "image", "inspect")
+        image = args[-1]
+        if image == missing_observed_image:
+            raise subprocess.CalledProcessError(1, args, stderr="Error: No such image")
+        return image
+
+    monkeypatch.setattr(operator, "run", run)
+    selected, reused_from = operator.verified_prior_pre_change_images(
+        5, profile, candidate, observed, archive_sha
+    )
+
+    assert selected == prior_images
+    assert reused_from == prior_candidate
+    assert any("merge-base" in command for command in commands)
+    assert sum(command[-1] in prior_images.values() for command in commands) == len(prior_images)
+
+
+@pytest.mark.parametrize("failure", ["profile", "archive", "ancestry", "missing_image"])
+def test_profile5_bootstrap_rejects_unverified_prior_pre_change_images(
+    operator, tmp_path, monkeypatch, failure
+):
+    from scripts.recovery_release_plan import plan_profile
+
+    profile = plan_profile(5)
+    prior_candidate = "a" * 40
+    candidate = "c" * 40
+    source_archive = b"synthetic exact b887 source archive"
+    archive_sha = hashlib.sha256(source_archive).hexdigest()
+    prior_images = {
+        service: "sha256:" + str(index) * 64
+        for index, service in enumerate(profile["image_sets"]["pre_change"], start=1)
+    }
+    build = tmp_path / ("build-" + prior_candidate)
+    pre_change = build / "pre_change"
+    pre_change.mkdir(parents=True)
+    archive_path = pre_change / (profile["pre_change_sha"] + ".tar")
+    archive_path.write_bytes(source_archive + (b"changed" if failure == "archive" else b""))
+    (build / "build.json").write_text(
+        json.dumps(
+            {
+                "profile_version": 4 if failure == "profile" else 5,
+                "candidate_sha": prior_candidate,
+                "post_schema_fallback_sha": prior_candidate,
+                "sources": {
+                    "pre_change": {
+                        "sha": profile["pre_change_sha"],
+                        "archive_sha256": archive_sha,
+                        "images": prior_images,
+                    }
+                },
+            }
+        )
+    )
+    operator.ROOT = tmp_path
+    operator.PENDING_MARKER = tmp_path / "activation-pending.json"
+    (tmp_path / "activation-pending.json").write_text(
+        json.dumps(
+            {
+                "status": "activation_in_progress",
+                "candidate_sha": prior_candidate,
+                "pre_change_sha": profile["pre_change_sha"],
+                "target_schema": profile["target_schema"],
+            }
+        )
+    )
+    (tmp_path / "source.git").mkdir()
+    monkeypatch.setattr(operator, "protected", lambda path, **kwargs: path)
+    missing_observed_image = "sha256:" + "0" * 64
+    observed = {service: missing_observed_image for service in profile["image_sets"]["pre_change"]}
+
+    def run(*args):
+        if args[0] == "git":
+            if failure == "ancestry":
+                raise subprocess.CalledProcessError(1, args, stderr="not an ancestor")
+            return ""
+        image = args[-1]
+        if image == missing_observed_image:
+            raise subprocess.CalledProcessError(1, args, stderr="Error: No such image")
+        if failure == "missing_image" and image == next(iter(prior_images.values())):
+            raise subprocess.CalledProcessError(1, args, stderr="Error: No such image")
+        return image
+
+    monkeypatch.setattr(operator, "run", run)
+    expected_message = {
+        "profile": "prior root build does not match",
+        "archive": "source archive differs",
+    }
+    if failure in {"ancestry", "missing_image"}:
+        with pytest.raises(subprocess.CalledProcessError):
+            operator.verified_prior_pre_change_images(5, profile, candidate, observed, archive_sha)
+    else:
+        with pytest.raises(ValueError, match=expected_message[failure]):
+            operator.verified_prior_pre_change_images(5, profile, candidate, observed, archive_sha)
+
+
+def test_recovery_command_diagnostic_is_actionable_and_redacted(operator, monkeypatch):
+    details = (
+        "permission denied; TOKEN=secret-token; Authorization: Bearer secret-bearer; "
+        "postgresql://user:secret-password@db.example/recovery; connection refused"
+    )
+    monkeypatch.setattr(
+        operator.subprocess,
+        "run",
+        lambda *args, **kwargs: subprocess.CompletedProcess(args[0], 23, "", details),
+    )
+
+    with pytest.raises(subprocess.CalledProcessError) as failure:
+        operator.run_under_test("docker", "compose", "--env-file", "/opt/ckc/.env", "build")
+
+    message = str(failure.value)
+    assert "operation=docker compose build" in message
+    assert "exit_code=23" in message
+    assert "connection refused" in message
+    assert "secret-token" not in message
+    assert "secret-bearer" not in message
+    assert "secret-password" not in message
+    assert "/opt/ckc/.env" not in message
 
 
 @pytest.mark.parametrize("kind", ["symlink", "traversal", "device"])

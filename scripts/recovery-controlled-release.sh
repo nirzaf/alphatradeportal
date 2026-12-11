@@ -158,8 +158,60 @@ def protected(path, directory=False):
     return path
 
 def run(*args):
-    return subprocess.run(args, check=True, stdin=subprocess.DEVNULL,
-                          capture_output=True, text=True).stdout.strip()
+    completed = subprocess.run(args, check=False, stdin=subprocess.DEVNULL,
+                               capture_output=True, text=True)
+    if completed.returncode:
+        raise RecoveryCommandError(completed.returncode, recovery_operation(args),
+                                   completed.stderr)
+    return completed.stdout.strip()
+
+def recovery_operation(args):
+    """Return a low-risk operation label without echoing paths or arguments."""
+    if not args:
+        return 'external command'
+    executable = Path(str(args[0])).name
+    values = [str(value) for value in args[1:]]
+    if executable == 'docker' and values:
+        if values[0] == 'compose':
+            action = next((value for value in values[1:]
+                           if value in {'build', 'config', 'exec', 'images', 'logs',
+                                        'ps', 'run', 'start', 'stop', 'up', 'down'}), None)
+            return 'docker compose' + (' ' + action if action else '')
+        if values[0] in {'image', 'container', 'network', 'volume'} and len(values) > 1:
+            return 'docker ' + values[0] + ' ' + values[1]
+        return 'docker ' + values[0]
+    if executable == 'git':
+        action = next((value for value in values
+                       if value in {'archive', 'cat-file', 'diff', 'merge-base',
+                                    'rev-parse', 'show-ref', 'status'}), None)
+        return 'git' + (' ' + action if action else '')
+    if executable.startswith('python') and values and values[0].endswith('.py'):
+        return executable + ' ' + Path(values[0]).name
+    return executable
+
+def sanitize_command_diagnostic(value):
+    text = str(value or '')
+    text = re.sub(r'(?i)([a-z][a-z0-9+.-]*://)[^/@\s]+@', r'\1[REDACTED]@', text)
+    text = re.sub(r'(?i)\bBearer\s+[^\s,;]+', 'Bearer [REDACTED]', text)
+    text = re.sub(
+        r'(?i)\b([A-Z0-9_]*(?:PASSWORD|PASSWD|TOKEN|SECRET|API[_-]?KEY|DATABASE_URL|DSN)'
+        r'[A-Z0-9_]*\s*[=:]\s*)("[^"]*"|\'[^\']*\'|[^\s,;]+)',
+        r'\1[REDACTED]', text)
+    text = ''.join(char if char in '\n\t' or 32 <= ord(char) < 127 else '?' for char in text)
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    return ' | '.join(lines[-8:])[-1200:] or 'no diagnostic output'
+
+class RecoveryCommandError(subprocess.CalledProcessError):
+    """Subprocess failure with bounded, credential-redacted operator diagnostics."""
+
+    def __init__(self, returncode, operation, stderr):
+        self.operation = operation
+        super().__init__(returncode, operation,
+                         stderr=sanitize_command_diagnostic(stderr))
+
+    def __str__(self):
+        return (f'recovery operation failed: operation={self.operation}; '
+                f'exit_code={self.returncode}; detail={self.stderr}')
 
 def verify_candidate_migration_image(plan, prepared):
     """Inspect the exact plan-bound migration image without database access."""
@@ -3285,6 +3337,79 @@ def archive(sha, destination):
         stream.extractall(source, filter='data')
     return source, hashlib.sha256(target.read_bytes()).hexdigest()
 
+def verified_prior_pre_change_images(profile_version, profile, candidate_sha,
+                                     observed_images, current_archive_sha256):
+    """Reuse only an exact, protected profile-5 pre-change build when a stopped
+    container's immutable image has been removed from the local Docker store.
+    """
+    required_services = set(profile['image_sets']['pre_change'])
+    require(set(observed_images) == required_services,
+            'pre-change image service set differs from reviewed profile')
+    unavailable = False
+    for service, image in observed_images.items():
+        require(type(image) is str and re.fullmatch('sha256:[0-9a-f]{64}', image),
+                'invalid pre-change immutable image identity')
+        try:
+            actual = run('docker', 'image', 'inspect', '--format', '{{.Id}}', image)
+        except subprocess.CalledProcessError as exc:
+            if (exc.returncode == 1 and
+                    'no such image' in str(getattr(exc, 'stderr', '')).lower()):
+                unavailable = True
+                break
+            raise
+        require(actual == image, 'pre-change image identity mismatch')
+    if not unavailable:
+        return observed_images, None
+
+    require(profile_version == 5,
+            'missing pre-change image cannot use a prior build outside profile 5')
+    marker = read_protected(PENDING_MARKER)
+    require(type(marker) is dict, 'active recovery marker is invalid')
+    prior_candidate_sha = marker.get('candidate_sha')
+    require(marker.get('status') == 'activation_in_progress' and
+            marker.get('pre_change_sha') == profile.get('pre_change_sha') and
+            marker.get('target_schema') == profile.get('target_schema') and
+            type(prior_candidate_sha) is str and
+            re.fullmatch('[0-9a-f]{40}', prior_candidate_sha) is not None and
+            prior_candidate_sha != candidate_sha,
+            'active recovery marker cannot authorize prior pre-change images')
+    repository = protected(ROOT / 'source.git', directory=True)
+    run('git', '--git-dir=' + str(repository), 'merge-base', '--is-ancestor',
+        prior_candidate_sha, candidate_sha)
+
+    prior_build = protected(ROOT / ('build-' + prior_candidate_sha), directory=True)
+    prior_manifest = read_protected(prior_build / 'build.json')
+    require(type(prior_manifest) is dict and
+            prior_manifest.get('profile_version') == 5 and
+            prior_manifest.get('candidate_sha') == prior_candidate_sha and
+            prior_manifest.get('post_schema_fallback_sha') == prior_candidate_sha,
+            'prior root build does not match the active profile-5 marker')
+    sources = prior_manifest.get('sources')
+    prior_source = sources.get('pre_change') if type(sources) is dict else None
+    expected_pre_sha = profile.get('pre_change_sha')
+    require(type(prior_source) is dict and
+            prior_source.get('sha') == expected_pre_sha and
+            type(prior_source.get('archive_sha256')) is str and
+            re.fullmatch('[0-9a-f]{64}', prior_source['archive_sha256']) is not None and
+            type(prior_source.get('images')) is dict and
+            set(prior_source['images']) == required_services,
+            'prior root build has no exact pre-change image set')
+    archive_path = protected(
+        prior_build / 'pre_change' / (expected_pre_sha + '.tar'))
+    with archive_path.open('rb') as stream:
+        prior_archive_sha256 = hashlib.file_digest(stream, 'sha256').hexdigest()
+    require(prior_archive_sha256 == prior_source['archive_sha256'] and
+            prior_archive_sha256 == current_archive_sha256,
+            'prior root build source archive differs from the current pre-change source')
+
+    prior_images = prior_source['images']
+    for service, image in prior_images.items():
+        require(type(image) is str and re.fullmatch('sha256:[0-9a-f]{64}', image),
+                'prior root build contains an invalid pre-change image identity')
+        require(run('docker', 'image', 'inspect', '--format', '{{.Id}}', image) == image,
+                'verified prior pre-change image is unavailable')
+    return prior_images, prior_candidate_sha
+
 def inventory_validate_source(manifest, stage):
     """Compare the staged archive and extracted source to the exact Git commit."""
     sha = manifest['deployed_sha']
@@ -3401,11 +3526,25 @@ def prepare(plan, result, bootstrap=False):
     pre.mkdir(mode=0o700)
     pre_sha = plan['pre_change_sha']
     _, checksum = archive(pre_sha, pre)
-    for expected in plan['source_images']['pre_change'].values():
+    pre_change_images = plan['source_images']['pre_change']
+    reused_from_candidate = None
+    if bootstrap and plan['version'] == 5:
+        profile = plan.get('_profile')
+        require(type(profile) is dict, 'profile-5 bootstrap profile missing')
+        pre_change_images, reused_from_candidate = verified_prior_pre_change_images(
+            plan['version'], profile,
+            plan['approved_candidate_sha'], pre_change_images, checksum)
+        plan['source_images']['pre_change'] = pre_change_images
+    for expected in pre_change_images.values():
         require(run('docker', 'image', 'inspect', '--format', '{{.Id}}', expected) == expected,
                 'pre-change immutable image missing')
     records['pre_change'] = {'sha': pre_sha, 'archive_sha256': checksum,
-                             'images': plan['source_images']['pre_change']}
+                             'images': pre_change_images}
+    if reused_from_candidate:
+        records['pre_change']['reused_from_build_candidate_sha'] = reused_from_candidate
+        print(json.dumps({'status': 'pre_change_images_reused',
+                          'source_build_candidate_sha': reused_from_candidate,
+                          'source_sha': pre_sha}, sort_keys=True), file=sys.stderr)
     for role in ('candidate', 'post_schema_fallback'):
         sha = (plan['approved_candidate_sha'] if role == 'candidate'
                else plan['post_schema_fallback_sha'])
@@ -3489,6 +3628,7 @@ def bootstrap_build():
                                      if request['profile_version'] == 5
                                      else profile['post_schema_fallback_sha']),
         'source_images': {'pre_change': observed},
+        '_profile': profile,
     }
     result = {
         'plan_version': request['profile_version'],
@@ -3579,6 +3719,7 @@ if __name__ == '__main__':
     except (ValueError, OSError, subprocess.SubprocessError) as exc:
         # Never expose command output, rendered Compose secrets, or provider data.
         print('Recovery-controlled release blocked: ' +
-              (str(exc) if isinstance(exc, ValueError) else type(exc).__name__), file=sys.stderr)
+              (str(exc) if isinstance(exc, (ValueError, RecoveryCommandError))
+               else type(exc).__name__), file=sys.stderr)
         sys.exit(1)
 PY
