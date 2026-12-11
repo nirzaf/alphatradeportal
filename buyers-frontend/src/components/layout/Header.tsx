@@ -213,6 +213,17 @@ export default function Header({
               </span>
             )}
           </span>
+          {catalogSearch &&
+            /^\+[1-9][0-9]{1,14}$/.test(businessContent.whatsapp_contact_number ?? "") && (
+              <a
+                className="inline-flex min-h-11 items-center underline"
+                href={`https://wa.me/${businessContent.whatsapp_contact_number?.slice(1)}?text=${encodeURIComponent(t("whatsappChatGreeting"))}`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {t("whatsappChannelTitle")}
+              </a>
+            )}
           {catalogSearch && renderWorkflowNavigation()}
         </div>
       </div>

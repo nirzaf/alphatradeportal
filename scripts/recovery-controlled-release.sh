@@ -96,6 +96,8 @@ INVENTORY_QUALIFICATION_SCENARIOS = (
 )
 INVENTORY_OPENING_TOOL = APP / 'scripts/initialize_inventory_ledger.py'
 STEPS = '''Operator phases: build, prepare, validate, activate, resume.
+Profile 6 (077 to 079 via 078) is a local rehearsal only. There is no
+qualified root build, activation, 078 continuation, or post-schema resume.
 build reads input/build-request.json (action BUILD_IMMUTABLE_RELEASE_INPUTS,
 profile_version and approved_candidate_sha); emits build-SHA/build.json before any plan or rehearsal.
 prepare binds the reviewed plan to these exact IDs without rebuilding.
@@ -3317,6 +3319,7 @@ def evidence(require_receipt=True):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     plan = load_json(ROOT / 'input/plan.json', module)
+    require(plan.get('version') != 6, '079 is local rehearsal only; root activation and resume are unqualified')
     result = module.prepare_validation(plan)
     require(plan.get('recovery_mode') == 'forward_only_no_database_restore',
             'root plan must explicitly select forward-only without database restore')

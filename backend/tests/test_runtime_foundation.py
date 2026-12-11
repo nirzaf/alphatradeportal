@@ -991,6 +991,17 @@ def test_signed_invoice_tokens_are_redacted_before_logs_leave_the_host():
     assert '"&token=[redacted]"' in decode
 
 
+def test_subscription_proof_is_excluded_from_proxy_referrers_and_shipped_error_lines():
+    nginx = (REPOSITORY_ROOT / "nginx" / "nginx.conf").read_text(encoding="utf-8")
+    vector = (REPOSITORY_ROOT / "observability" / "vector" / "vector.toml").read_text(
+        encoding="utf-8"
+    )
+    assert r'"~*[?&]hub\.(verify_token|challenge)=" "[redacted]";' in nginx
+    before_decode = vector.partition("parse_json(raw_message)")[0]
+    assert '"hub.verify_token=[redacted]"' in before_decode
+    assert '"hub.challenge=[redacted]"' in before_decode
+
+
 def test_production_postgres_18_profile_enables_safe_vps_optimizations():
     production = (REPOSITORY_ROOT / "docker-compose.prod.yml").read_text(encoding="utf-8")
 

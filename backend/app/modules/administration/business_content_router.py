@@ -9,10 +9,12 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 from fastapi.responses import JSONResponse, Response
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.administration.campaigns import (
+    campaign_audience_query,
     count_audience,
     create_campaign_job,
     get_campaign_job,
@@ -51,10 +53,26 @@ from app.modules.administration.runtime_settings import (
     get_values,
     invalidate_settings_cache,
 )
+from app.modules.whatsapp.public import (
+    CampaignCommit,
+    campaign_audience,
+    campaign_detail,
+    cancel_campaign,
+    create_review,
+    existing_campaign,
+    list_campaigns,
+    lock_campaign_operation,
+    persist_campaign,
+    public_contact_number,
+    review_expires_at,
+)
 from app.platform.auth.access import Admin, CatalogManager
-from app.platform.auth.policy import current_policy, require_permissions
+from app.platform.auth.jwt_verifier import CurrentIdentity
+from app.platform.auth.normal_session import recheck_normal_session
+from app.platform.auth.policy import current_policy, policy_lock, require_permissions
 from app.platform.database.database import get_commit_before_response_db, get_db
 from app.platform.observability.audit import record_event as record_audit_event
+from app.platform.settings.config import settings as whatsapp_settings
 
 router = APIRouter(prefix="/api/v1", tags=["business-content"])
 
@@ -103,6 +121,7 @@ async def get_public_business_content(
     content["promo_banner_next_change_at"] = (
         next_change_at.isoformat() if next_change_at is not None else None
     )
+    content["whatsapp_contact_number"] = public_contact_number(whatsapp_settings)
     payload = {"content": content}
     encoded = json.dumps(
         payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
@@ -425,3 +444,183 @@ async def get_promo_broadcast_job(
     if job is None:
         raise HTTPException(status_code=404, detail="CAMPAIGN_JOB_NOT_FOUND")
     return serialize_campaign(job)
+
+
+class WhatsAppCampaignPreviewIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    operation_id: UUID
+    revision_id: UUID
+
+
+class WhatsAppCampaignPreviewOut(BaseModel):
+    preview: str
+    expires_at: datetime
+    recipient_count: int
+    revision_id: UUID
+    content_hash: str
+    destination_url: str
+    captions: dict[str, str]
+    templates: dict[str, str]
+
+
+class WhatsAppCampaignOut(BaseModel):
+    id: UUID
+    revision_id: UUID
+    status: str
+    recipient_counts: dict[str, int]
+
+
+CampaignReadDb = Annotated[AsyncSession, Depends(get_db)]
+CampaignWriteDb = Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")]
+
+
+async def _authorize_whatsapp_campaign(admin, identity, db):
+    if identity.get("support_session_id"):
+        raise HTTPException(403, detail="INSUFFICIENT_PERMISSION")
+    await policy_lock(db)
+    await recheck_normal_session(identity, db)
+    await require_permissions(admin, db, "business.settings.manage", "buyers.read")
+
+
+def _campaign_output(row, counts=None):
+    return WhatsAppCampaignOut(
+        id=row.id, revision_id=row.revision_id, status=row.status, recipient_counts=counts or {}
+    )
+
+
+@router.post("/admin/whatsapp/campaigns/preview", response_model=WhatsAppCampaignPreviewOut)
+async def preview_whatsapp_campaign(
+    body: WhatsAppCampaignPreviewIn,
+    admin: Admin,
+    identity: CurrentIdentity,
+    db: CampaignReadDb,
+    response: Response,
+):
+    await _authorize_whatsapp_campaign(admin, identity, db)
+    revision = await approved_promotion_revision(db, str(body.revision_id))
+    criteria = revision.audience_criteria
+    members, templates = await campaign_audience(
+        db, whatsapp_settings, campaign_audience_query(criteria), lock=False
+    )
+    reviewed_at = datetime.now(timezone.utc)
+    preview = create_review(
+        whatsapp_settings,
+        actor_id=admin.id,
+        session_id=identity["session_id"],
+        operation_id=body.operation_id,
+        revision_id=body.revision_id,
+        content_hash=revision.content_hash,
+        criteria=criteria,
+        templates={locale: item.model_dump(mode="json") for locale, item in templates.items()},
+        members=members,
+        now=reviewed_at,
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return WhatsAppCampaignPreviewOut(
+        preview=preview,
+        expires_at=review_expires_at(reviewed_at),
+        recipient_count=len(members),
+        revision_id=body.revision_id,
+        content_hash=revision.content_hash,
+        destination_url=revision.destination_url,
+        captions={locale: revision.captions_json[locale] for locale in templates},
+        templates={locale: item.name for locale, item in templates.items()},
+    )
+
+
+@router.post("/admin/whatsapp/campaigns", response_model=WhatsAppCampaignOut)
+async def commit_whatsapp_campaign(
+    body: CampaignCommit,
+    admin: Admin,
+    identity: CurrentIdentity,
+    db: CampaignWriteDb,
+    response: Response,
+):
+    await _authorize_whatsapp_campaign(admin, identity, db)
+    await lock_campaign_operation(db, body.operation_id)
+    await _authorize_whatsapp_campaign(admin, identity, db)
+    current = await existing_campaign(db, whatsapp_settings, admin.id, body)
+    response.headers["Cache-Control"] = "no-store"
+    if current is not None:
+        row, counts = await campaign_detail(db, current.id)
+        return _campaign_output(row, counts)
+    revision = await approved_promotion_revision(db, str(body.revision_id), lock=True)
+    criteria = revision.audience_criteria
+    members, templates = await campaign_audience(
+        db, whatsapp_settings, campaign_audience_query(criteria), lock=True
+    )
+    await _authorize_whatsapp_campaign(admin, identity, db)
+    row = await persist_campaign(
+        db,
+        whatsapp_settings,
+        actor_id=admin.id,
+        session_id=identity["session_id"],
+        body=body,
+        content_hash=revision.content_hash,
+        criteria=criteria,
+        templates=templates,
+        members=members,
+    )
+    await record_audit_event(
+        db,
+        event_type="whatsapp_campaign_queued",
+        actor_id=admin.id,
+        target_type="whatsapp_campaign",
+        target_id=str(row.id),
+        new={"recipient_count": len(members)},
+    )
+    return _campaign_output(row, {"queued": len(members)})
+
+
+@router.get("/admin/whatsapp/campaigns", response_model=list[WhatsAppCampaignOut])
+async def read_whatsapp_campaigns(
+    admin: Admin,
+    identity: CurrentIdentity,
+    db: CampaignReadDb,
+    response: Response,
+    offset: Annotated[int, Query(ge=0, le=5000)] = 0,
+    limit: Annotated[int, Query(ge=1, le=50)] = 25,
+):
+    await _authorize_whatsapp_campaign(admin, identity, db)
+    response.headers["Cache-Control"] = "no-store"
+    return [_campaign_output(row) for row in await list_campaigns(db, offset=offset, limit=limit)]
+
+
+@router.get("/admin/whatsapp/campaigns/{campaign_id}", response_model=WhatsAppCampaignOut)
+async def read_whatsapp_campaign(
+    campaign_id: UUID,
+    admin: Admin,
+    identity: CurrentIdentity,
+    db: CampaignReadDb,
+    response: Response,
+):
+    await _authorize_whatsapp_campaign(admin, identity, db)
+    response.headers["Cache-Control"] = "no-store"
+    row, counts = await campaign_detail(db, campaign_id)
+    return _campaign_output(row, counts)
+
+
+@router.post("/admin/whatsapp/campaigns/{campaign_id}/cancel", response_model=WhatsAppCampaignOut)
+async def cancel_whatsapp_campaign(
+    campaign_id: UUID,
+    admin: Admin,
+    identity: CurrentIdentity,
+    db: CampaignWriteDb,
+    response: Response,
+):
+    await _authorize_whatsapp_campaign(admin, identity, db)
+    await lock_campaign_operation(db, campaign_id)
+    await _authorize_whatsapp_campaign(admin, identity, db)
+    row = await cancel_campaign(db, campaign_id)
+    await _authorize_whatsapp_campaign(admin, identity, db)
+    await record_audit_event(
+        db,
+        event_type="whatsapp_campaign_cancelled",
+        actor_id=admin.id,
+        target_type="whatsapp_campaign",
+        target_id=str(row.id),
+    )
+    response.headers["Cache-Control"] = "no-store"
+    _, counts = await campaign_detail(db, campaign_id)
+    return _campaign_output(row, counts)

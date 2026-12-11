@@ -133,6 +133,35 @@ def operator(monkeypatch):
     return module
 
 
+@pytest.mark.parametrize("require_receipt", [False, True])
+def test_079_root_operator_stops_before_prepare_receipt_or_host_evidence(
+    operator, monkeypatch, require_receipt
+):
+    monkeypatch.setattr(operator, "TOOL", POLICY)
+    monkeypatch.setattr(operator, "protected", lambda path: path)
+
+    def local_input(path, _module):
+        assert path.name == "plan.json"
+        return {"version": 6, "resume_post_schema": True}
+
+    monkeypatch.setattr(operator, "load_json", local_input)
+    with pytest.raises(ValueError, match="local rehearsal only"):
+        operator.evidence(require_receipt=require_receipt)
+
+
+def test_079_bootstrap_and_trusted_runner_are_not_enabled(operator, monkeypatch):
+    request = {
+        "action": "BUILD_IMMUTABLE_RELEASE_INPUTS",
+        "profile_version": 6,
+        "approved_candidate_sha": "c" * 40,
+    }
+    monkeypatch.setattr(operator, "read_protected", lambda path: request)
+    with pytest.raises(ValueError, match="build request required"):
+        operator.bootstrap_build()
+    with pytest.raises(ValueError, match="unsupported recovery runner profile"):
+        operator.verify_runner_provenance(6, {}, SCRIPT.parent)
+
+
 def test_schema_077_rehearsal_uses_authoritative_alembic_current_output():
     spec = importlib.util.spec_from_file_location("recovery_runtime_077", RUNTIME_077)
     assert spec is not None and spec.loader is not None

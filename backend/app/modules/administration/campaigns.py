@@ -178,6 +178,10 @@ def _audience_predicates(criteria: dict[str, Any]) -> list[Any]:
     return predicates
 
 
+def campaign_audience_query(criteria: dict[str, Any]):
+    return select(User.id).where(*_audience_predicates(criteria))
+
+
 async def snapshot_audience(db, criteria: dict[str, Any]) -> list[int]:
     return list(
         (

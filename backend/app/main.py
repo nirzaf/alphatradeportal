@@ -81,6 +81,7 @@ from app.modules.reporting import sales_router as sales_reporting
 from app.modules.tasks import router as internal_tasks
 from app.modules.whatsapp import admin_router as whatsapp_admin
 from app.modules.whatsapp import buyer_router as whatsapp_buyer
+from app.modules.whatsapp import flow_router as whatsapp_flows
 from app.modules.whatsapp import webhook_router as whatsapp_webhooks
 from app.modules.whatsapp.public import enqueue_order_update
 from app.platform.auth.dependencies import register_user_loader
@@ -233,6 +234,7 @@ app.include_router(notifications.router)
 app.include_router(stock_alerts_router.router)
 app.include_router(provider_webhooks.router)
 app.include_router(whatsapp_webhooks.router)
+app.include_router(whatsapp_flows.router)
 app.include_router(whatsapp_buyer.router)
 app.include_router(whatsapp_admin.router)
 app.include_router(uploads.router)

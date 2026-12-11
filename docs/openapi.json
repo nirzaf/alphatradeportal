@@ -10113,6 +10113,263 @@
         "description": "**Requires admin role and MFA.**"
       }
     },
+    "/api/v1/admin/whatsapp/campaigns": {
+      "post": {
+        "tags": [
+          "business-content"
+        ],
+        "summary": "Commit Whatsapp Campaign",
+        "operationId": "commit_whatsapp_campaign_api_v1_admin_whatsapp_campaigns_post",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CampaignCommit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WhatsAppCampaignOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Requires admin role and MFA.**"
+      },
+      "get": {
+        "tags": [
+          "business-content"
+        ],
+        "summary": "Read Whatsapp Campaigns",
+        "operationId": "read_whatsapp_campaigns_api_v1_admin_whatsapp_campaigns_get",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 5000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 25,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WhatsAppCampaignOut"
+                  },
+                  "title": "Response Read Whatsapp Campaigns Api V1 Admin Whatsapp Campaigns Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
+    "/api/v1/admin/whatsapp/campaigns/preview": {
+      "post": {
+        "tags": [
+          "business-content"
+        ],
+        "summary": "Preview Whatsapp Campaign",
+        "operationId": "preview_whatsapp_campaign_api_v1_admin_whatsapp_campaigns_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WhatsAppCampaignPreviewIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WhatsAppCampaignPreviewOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
+    "/api/v1/admin/whatsapp/campaigns/{campaign_id}": {
+      "get": {
+        "tags": [
+          "business-content"
+        ],
+        "summary": "Read Whatsapp Campaign",
+        "operationId": "read_whatsapp_campaign_api_v1_admin_whatsapp_campaigns__campaign_id__get",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Campaign Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WhatsAppCampaignOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
+    "/api/v1/admin/whatsapp/campaigns/{campaign_id}/cancel": {
+      "post": {
+        "tags": [
+          "business-content"
+        ],
+        "summary": "Cancel Whatsapp Campaign",
+        "operationId": "cancel_whatsapp_campaign_api_v1_admin_whatsapp_campaigns__campaign_id__cancel_post",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Campaign Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WhatsAppCampaignOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
     "/api/v1/admin/whatsapp/connection": {
       "get": {
         "tags": [
@@ -10195,6 +10452,66 @@
               ],
               "title": "Human Mode"
             }
+          },
+          {
+            "name": "paged",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Paged"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 25,
+              "minimum": 1,
+              "default": 25,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1024
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "assignment",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "mine",
+                    "unassigned"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Assignment"
+            }
           }
         ],
         "responses": {
@@ -10203,11 +10520,77 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/InboxConversation"
-                  },
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/InboxConversation"
+                      }
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConversationPage"
+                    }
+                  ],
                   "title": "Response Read Conversations Api V1 Admin Whatsapp Conversations Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
+    "/api/v1/admin/whatsapp/conversations/{conversation_id}/assign": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Assign Conversation",
+        "operationId": "assign_conversation_api_v1_admin_whatsapp_conversations__conversation_id__assign_post",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "conversation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Conversation Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffAssignment"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxConversation"
                 }
               }
             }
@@ -10248,6 +10631,46 @@
               "format": "uuid",
               "title": "Conversation Id"
             }
+          },
+          {
+            "name": "paged",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Paged"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1024
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
           }
         ],
         "responses": {
@@ -10256,10 +10679,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/InboxMessage"
-                  },
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/InboxMessage"
+                      }
+                    },
+                    {
+                      "$ref": "#/components/schemas/MessagePage"
+                    }
+                  ],
                   "title": "Response Read Messages Api V1 Admin Whatsapp Conversations  Conversation Id  Messages Get"
                 }
               }
@@ -10411,6 +10841,53 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/TemplateInventory"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
+    "/api/v1/admin/whatsapp/test-message": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Queue Pilot Message",
+        "operationId": "queue_pilot_message_api_v1_admin_whatsapp_test_message_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PilotRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PilotReceipt"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -17375,6 +17852,60 @@
           }
         ]
       }
+    },
+    "/api/v1/webhooks/whatsapp/flows": {
+      "post": {
+        "tags": [
+          "provider-webhooks"
+        ],
+        "summary": "Exchange Checkout Flow",
+        "operationId": "exchange_checkout_flow_api_v1_webhooks_whatsapp_flows_post",
+        "parameters": [
+          {
+            "name": "X-Hub-Signature-256",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Hub-Signature-256"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -20874,6 +21405,41 @@
         "type": "object",
         "title": "CampaignAudienceRequest"
       },
+      "CampaignCommit": {
+        "properties": {
+          "operation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Operation Id"
+          },
+          "revision_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Revision Id"
+          },
+          "preview": {
+            "type": "string",
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Preview"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 10,
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "operation_id",
+          "revision_id",
+          "preview",
+          "reason"
+        ],
+        "title": "CampaignCommit"
+      },
       "CandidatesOut": {
         "properties": {
           "pages": {
@@ -21831,6 +22397,25 @@
             },
             "type": "array",
             "title": "Order Statuses"
+          },
+          "active_linked_buyers": {
+            "type": "integer",
+            "title": "Active Linked Buyers"
+          },
+          "order_updates_opt_ins": {
+            "type": "integer",
+            "title": "Order Updates Opt Ins"
+          },
+          "marketing_opt_ins": {
+            "type": "integer",
+            "title": "Marketing Opt Ins"
+          },
+          "campaign_recipients": {
+            "type": "integer",
+            "title": "Campaign Recipients"
+          },
+          "messages": {
+            "$ref": "#/components/schemas/DeliveryCounts"
           }
         },
         "additionalProperties": false,
@@ -21839,7 +22424,12 @@
           "since",
           "until",
           "buyers",
-          "order_statuses"
+          "order_statuses",
+          "active_linked_buyers",
+          "order_updates_opt_ins",
+          "marketing_opt_ins",
+          "campaign_recipients",
+          "messages"
         ],
         "title": "ChannelAnalytics"
       },
@@ -22275,6 +22865,49 @@
         ],
         "title": "ConnectPageIn"
       },
+      "ConnectionCheck": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "passed",
+              "failed",
+              "unknown",
+              "not_applicable"
+            ],
+            "title": "Status"
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
+          },
+          "next_action": {
+            "type": "string",
+            "title": "Next Action"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "status",
+          "checked_at",
+          "next_action"
+        ],
+        "title": "ConnectionCheck"
+      },
       "ConnectionStatus": {
         "properties": {
           "status": {
@@ -22293,6 +22926,30 @@
           "pilot": {
             "type": "boolean",
             "title": "Pilot"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/ConnectionCheck"
+            },
+            "type": "array",
+            "title": "Checks"
+          },
+          "pilot_options": {
+            "items": {
+              "$ref": "#/components/schemas/PilotOption"
+            },
+            "type": "array",
+            "title": "Pilot Options"
+          },
+          "last_test": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PilotReceipt"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "phone_belongs_to_account": {
             "anyOf": [
@@ -22374,6 +23031,35 @@
           "version"
         ],
         "title": "ConsentRead"
+      },
+      "ConversationPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InboxConversation"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "ConversationPage"
       },
       "CountCancel": {
         "properties": {
@@ -23417,6 +24103,58 @@
           "values"
         ],
         "title": "DatabaseRecordOut"
+      },
+      "DeliveryCounts": {
+        "properties": {
+          "queued": {
+            "type": "integer",
+            "title": "Queued",
+            "default": 0
+          },
+          "claimed": {
+            "type": "integer",
+            "title": "Claimed",
+            "default": 0
+          },
+          "sending": {
+            "type": "integer",
+            "title": "Sending",
+            "default": 0
+          },
+          "accepted": {
+            "type": "integer",
+            "title": "Accepted",
+            "default": 0
+          },
+          "delivered": {
+            "type": "integer",
+            "title": "Delivered",
+            "default": 0
+          },
+          "read": {
+            "type": "integer",
+            "title": "Read",
+            "default": 0
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed",
+            "default": 0
+          },
+          "cancelled": {
+            "type": "integer",
+            "title": "Cancelled",
+            "default": 0
+          },
+          "unknown": {
+            "type": "integer",
+            "title": "Unknown",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "DeliveryCounts"
       },
       "DeliveryQueue": {
         "properties": {
@@ -25224,6 +25962,29 @@
           "version": {
             "type": "integer",
             "title": "Version"
+          },
+          "service_window_expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Window Expires At"
+          },
+          "linked_buyer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linked Buyer"
           }
         },
         "additionalProperties": false,
@@ -25273,6 +26034,29 @@
               }
             ],
             "title": "Content"
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
           }
         },
         "additionalProperties": false,
@@ -26898,6 +27682,35 @@
           "items"
         ],
         "title": "MediaUploadResponse"
+      },
+      "MessagePage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InboxMessage"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "MessagePage"
       },
       "ModeChange": {
         "properties": {
@@ -29458,6 +30271,104 @@
           "action"
         ],
         "title": "PickCreate"
+      },
+      "PilotOption": {
+        "properties": {
+          "recipient_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Recipient Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "template_name": {
+            "type": "string",
+            "title": "Template Name"
+          },
+          "mapping_version": {
+            "type": "integer",
+            "title": "Mapping Version"
+          },
+          "review_id": {
+            "type": "string",
+            "title": "Review Id"
+          },
+          "body": {
+            "type": "string",
+            "title": "Body"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "recipient_id",
+          "label",
+          "language",
+          "template_name",
+          "mapping_version",
+          "review_id",
+          "body"
+        ],
+        "title": "PilotOption"
+      },
+      "PilotReceipt": {
+        "properties": {
+          "reference": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Reference"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reference",
+          "status"
+        ],
+        "title": "PilotReceipt"
+      },
+      "PilotRequest": {
+        "properties": {
+          "operation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Operation Id"
+          },
+          "recipient_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Recipient Id"
+          },
+          "review_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Review Id"
+          },
+          "expected_mapping_version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expected Mapping Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "operation_id",
+          "recipient_id",
+          "review_id",
+          "expected_mapping_version"
+        ],
+        "title": "PilotRequest"
       },
       "PlanActionCounts": {
         "properties": {
@@ -37153,6 +38064,40 @@
         ],
         "title": "SpendingSummary"
       },
+      "StaffAssignment": {
+        "properties": {
+          "operation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Operation Id"
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expected Version"
+          },
+          "staff_id": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Staff Id"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 10,
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "operation_id",
+          "expected_version",
+          "staff_id",
+          "reason"
+        ],
+        "title": "StaffAssignment"
+      },
       "StaffCreate": {
         "properties": {
           "name": {
@@ -39923,6 +40868,116 @@
           "accepted"
         ],
         "title": "WhatsAppAcknowledgement"
+      },
+      "WhatsAppCampaignOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "revision_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Revision Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "recipient_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Recipient Counts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "revision_id",
+          "status",
+          "recipient_counts"
+        ],
+        "title": "WhatsAppCampaignOut"
+      },
+      "WhatsAppCampaignPreviewIn": {
+        "properties": {
+          "operation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Operation Id"
+          },
+          "revision_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Revision Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "operation_id",
+          "revision_id"
+        ],
+        "title": "WhatsAppCampaignPreviewIn"
+      },
+      "WhatsAppCampaignPreviewOut": {
+        "properties": {
+          "preview": {
+            "type": "string",
+            "title": "Preview"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          },
+          "recipient_count": {
+            "type": "integer",
+            "title": "Recipient Count"
+          },
+          "revision_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Revision Id"
+          },
+          "content_hash": {
+            "type": "string",
+            "title": "Content Hash"
+          },
+          "destination_url": {
+            "type": "string",
+            "title": "Destination Url"
+          },
+          "captions": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Captions"
+          },
+          "templates": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Templates"
+          }
+        },
+        "type": "object",
+        "required": [
+          "preview",
+          "expires_at",
+          "recipient_count",
+          "revision_id",
+          "content_hash",
+          "destination_url",
+          "captions",
+          "templates"
+        ],
+        "title": "WhatsAppCampaignPreviewOut"
       },
       "app__modules__catalog__products_router__ProductCreate": {
         "properties": {

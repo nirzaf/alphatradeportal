@@ -21,6 +21,8 @@ POST_SCHEMA_FALLBACK = "7748c2a2cb2333406a9d5c1a7a099024b0e9e6eb"
 # A prospective source for review; hosted Gate and fallback qualification remain open.
 POST_SCHEMA_074_REVIEW_SOURCE = "a52da3484f8b981711f2b26009f67c8c7d42cf32"
 PRE_CHANGE_076_SHA = "b88792924f767f7dc2c75943393f4e24ff72a251"
+# Reviewed 077 *source fixture*, not a statement about the current host.
+PRE_CHANGE_077_SHA = "22c69f44f0cf54a7e1503d929410282e7c3442ad"
 
 # Version 3 is tied to an exact post-schema fallback ancestor. Every changed
 # source path between that fallback and its candidate must be reviewed here.
@@ -106,6 +108,11 @@ MIGRATION_CHAIN_058_TO_074 = MIGRATION_CHAIN_058_TO_069 + (
 MIGRATION_CHAIN_076_TO_077 = (
     "076_coordinated_pwa_updates",
     "077_facebook_publication_history",
+)
+MIGRATION_CHAIN_077_TO_079 = (
+    "077_facebook_publication_history",
+    "078_whatsapp_commerce",
+    "079_whatsapp_completion",
 )
 
 # Run inside the plan-bound image, without a database connection. Alembic itself
@@ -394,6 +401,25 @@ PLAN_PROFILES[5] = {
         "failed_candidate_keeps_all_writers_fenced",
     ),
 }
+# Draft local profile. No authorizing runner, compatible prior writer or root
+# operator phase is registered. Adding a version to this table is not enough
+# to make its observations acceptable as activation evidence.
+PLAN_PROFILES[6] = {
+    "name": "schema-077-to-079",
+    "runner": "local-wc027-worktree-review-v1",
+    "pre_change_sha": PRE_CHANGE_077_SHA,
+    "pre_schema": MIGRATION_CHAIN_077_TO_079[0],
+    "target_schema": MIGRATION_CHAIN_077_TO_079[-1],
+    "migration_chain": MIGRATION_CHAIN_077_TO_079,
+    "post_schema_fallback_sha": None,
+    "incompatible_revisions": MIGRATION_CHAIN_077_TO_079[1:],
+    "registry_version": 4,
+    "rollback_policy": "forward_only_candidate_or_keep_fenced_preserve_data",
+    "review_action": "LOCAL_REHEARSAL_ONLY_077_TO_079",
+    "image_sets": PLAN_PROFILES[5]["image_sets"],
+    "writer_services": PLAN_PROFILES[5]["writer_services"],
+    "compatible_source_diff_allowlist": (),
+}
 INCOMPATIBLE_REVISIONS = PLAN_PROFILES[1]["incompatible_revisions"]
 PROJECT = "ckc"
 OPTIONAL_WRITERS = frozenset({"migrate", "auth-migrate", "rustfs-init"})
@@ -425,6 +451,13 @@ DATA_PRESERVATION_CHECK = "data_preservation"
 def checks_for_version(version: Any) -> frozenset[str]:
     """Keep legacy receipts stable while requiring row proofs for schema 069."""
     profile = plan_profile(version)
+    if version == 6:
+        return CHECKS | {
+            DATA_PRESERVATION_CHECK,
+            "service_startup",
+            "resume",
+            "service_restoration",
+        }
     if version == 4:
         return CHECKS | {
             DATA_PRESERVATION_CHECK,
@@ -627,11 +660,15 @@ def validate_plan(plan: Any, *, now: datetime | None = None) -> dict[str, Any]:
         p["recovery_mode"] == "forward_only_no_database_restore",
         "unsupported recovery mode",
     )
-    forward_only_authorizations = {
-        "APPROVE AND RELEASE"
-        if p["version"] == 5
-        else "no need to restore from backups, just fix the issues occurs during release and release it"
-    }
+    forward_only_authorizations = (
+        {"LOCAL REHEARSAL ONLY"}
+        if p["version"] == 6
+        else {
+            "APPROVE AND RELEASE"
+            if p["version"] == 5
+            else "no need to restore from backups, just fix the issues occurs during release and release it"
+        }
+    )
     require(
         p["forward_only_authorization"] in forward_only_authorizations,
         "missing exact forward-only user authorization",
@@ -639,7 +676,7 @@ def validate_plan(plan: Any, *, now: datetime | None = None) -> dict[str, Any]:
     fresh(p["created_at"], now)
     for name in ("approved_candidate_sha", "pre_change_sha"):
         token(p[name], r"[0-9a-f]{40}", name)
-    if p["version"] == 5:
+    if p["version"] in (5, 6):
         token(
             p["post_schema_fallback_sha"],
             r"[0-9a-f]{40}",
@@ -647,7 +684,7 @@ def validate_plan(plan: Any, *, now: datetime | None = None) -> dict[str, Any]:
         )
         require(
             p["post_schema_fallback_sha"] == p["approved_candidate_sha"],
-            "077 recovery must use the exact candidate or keep maintenance; an older source is forbidden",
+            "recovery must use the exact candidate or keep maintenance; an older source is forbidden",
         )
     else:
         token(p["post_schema_fallback_sha"], r"[0-9a-f]{40}", "post_schema fallback")
@@ -657,7 +694,7 @@ def validate_plan(plan: Any, *, now: datetime | None = None) -> dict[str, Any]:
         "schema boundary mismatch",
     )
     require(
-        p["version"] == 5
+        p["version"] in (5, 6)
         or p["post_schema_fallback_sha"] == profile["post_schema_fallback_sha"],
         "unapproved post-schema fallback",
     )
@@ -703,10 +740,10 @@ def validate_plan(plan: Any, *, now: datetime | None = None) -> dict[str, Any]:
         fields(image_set, expected_services, role + " image set")
         for value in image_set.values():
             token(value, r"sha256:[0-9a-f]{64}", "immutable image digest")
-    if p["version"] == 5:
+    if p["version"] in (5, 6):
         require(
             images["candidate"] == images["post_schema_fallback"],
-            "077 recovery images must bind only the exact candidate source",
+            "recovery images must bind only the exact candidate source",
         )
     recovery_point_fields = {
         "id",
@@ -718,7 +755,7 @@ def validate_plan(plan: Any, *, now: datetime | None = None) -> dict[str, Any]:
         "media_manifest_checksum",
         "archive_available",
     }
-    if p["version"] == 5:
+    if p["version"] in (5, 6):
         recovery_point_fields |= {
             "evidence_scope",
             "schema_version",
@@ -749,7 +786,7 @@ def validate_plan(plan: Any, *, now: datetime | None = None) -> dict[str, Any]:
     )
     for name in ("database_checksum", "media_manifest_checksum"):
         token(rp[name], r"[0-9a-f]{64}", name)
-    if p["version"] == 5:
+    if p["version"] in (5, 6):
         require(
             rp["evidence_scope"] == "release_checkpoint"
             and rp["schema_version"] == 2
@@ -757,7 +794,7 @@ def validate_plan(plan: Any, *, now: datetime | None = None) -> dict[str, Any]:
             and rp["verification_status"] == "success"
             and rp["verification_mode"] == "size"
             and rp["media_references_status"] == "success",
-            "077 requires a fresh release-specific database/media checkpoint with passing integrity reports",
+            "requires a fresh release-specific database/media checkpoint with passing integrity reports",
         )
         for name in (
             "metadata_sha256",
@@ -775,6 +812,21 @@ def validate_plan(plan: Any, *, now: datetime | None = None) -> dict[str, Any]:
             require(
                 completed_at <= fresh(rp["created_at"], now),
                 "release Recovery Point component predates an invalid checkpoint",
+            )
+    if p["version"] == 6:
+        require(
+            p["approved_candidate_sha"] != p["pre_change_sha"]
+            and rp["media_manifest_checksum"] == rp["verification_manifest_sha256"],
+            "079 candidate or media verification lineage mismatch",
+        )
+        for name, minutes in (
+            ("created_at", 90),
+            ("database_completed_at", 90),
+            ("media_completed_at", 30),
+        ):
+            require(
+                now - fresh(rp[name], now) <= timedelta(minutes=minutes),
+                "stale 079 checkpoint component",
             )
     job = fields(
         p["validation_job"],
@@ -1028,6 +1080,10 @@ def validate_evidence(
     """
     now = now or datetime.now(timezone.utc)
     result = validate_plan(plan, now=now)
+    require(
+        plan["version"] != 6,
+        "local 079 observations are not qualified release evidence",
+    )
     profile = plan_profile(plan["version"])
     digest(receipt)
     r = fields(
@@ -2293,6 +2349,13 @@ def prepare_validation(plan: Any, *, now: datetime | None = None) -> dict[str, A
             ),
             live_activation_gates_verified=False,
             database_restore="not_authorized_or_performed",
+        )
+    if plan["version"] == 6:
+        result.update(
+            profile_status="local_rehearsal_only_no_activation_or_resume",
+            fallback_qualified=False,
+            live_activation_gates_verified=False,
+            database_restore="not_authorized",
         )
     return result
 

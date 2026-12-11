@@ -28,6 +28,8 @@ from app.modules.catalog.customer_pricing_models import (
     PricingRevision,
 )
 from app.modules.catalog.customer_pricing_schemas import (
+    PriceQuoteIn,
+    PriceQuoteOut,
     PriceRuleCreate,
     PriceRuleCreated,
     PriceRuleOut,
@@ -68,7 +70,11 @@ from app.modules.catalog.validation import (
 
 __all__ = [
     "quote_buyer_commerce",
+    "PriceQuoteIn",
+    "PriceQuoteOut",
     "read_buyer_catalog",
+    "read_buyer_categories",
+    "buyer_product_names",
     "read_buyer_catalog_product",
     "lock_pricing_context",
     "lock_pricing_operation",
@@ -125,20 +131,31 @@ __all__ = [
 ]
 
 
-async def quote_buyer_commerce(db, authority, items):
+async def quote_buyer_commerce(db, authority, body: PriceQuoteIn) -> PriceQuoteOut:
     from .buyer_commerce import quote_buyer_commerce as quote
-    from .customer_pricing_schemas import PriceQuoteIn
 
-    return await quote(db, authority, PriceQuoteIn(items=items))
+    return await quote(db, authority, body)
 
 
-async def read_buyer_catalog(db, authority, *, search=None):
+async def read_buyer_catalog(db, authority, *, search=None, category=None, cursor=None):
     from .buyer_commerce import read_buyer_catalog as read
 
-    return await read(db, authority, search=search)
+    return await read(db, authority, search=search, category=category, cursor=cursor)
 
 
 async def read_buyer_catalog_product(db, authority, product_id):
     from .buyer_commerce import read_buyer_catalog_product as read
 
     return await read(db, authority, product_id)
+
+
+async def read_buyer_categories(db, authority, *, parent_id=None, after=0):
+    from .buyer_commerce import read_buyer_categories as read
+
+    return await read(db, authority, parent_id=parent_id, after=after)
+
+
+async def buyer_product_names(db, authority, ids, locale):
+    from .buyer_commerce import buyer_product_names as read
+
+    return await read(db, authority, ids, locale)

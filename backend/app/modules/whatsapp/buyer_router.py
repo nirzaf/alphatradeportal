@@ -6,7 +6,6 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import Field, StringConstraints
 from sqlalchemy import func, select
-from sqlalchemy import update as sqlalchemy_update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.auth.access import require_buyer_owner
@@ -19,8 +18,18 @@ from app.platform.database.database import get_commit_before_response_db, get_db
 from app.platform.settings.config import settings
 from app.platform.settings.secrets import decrypt_secret
 
-from .authority import inspect_or_link, sender_digest, verified_buyer_phone
-from .models import WhatsAppBuyerLink, WhatsAppConsent, WhatsAppOutbox
+from .authority import (
+    cancel_optional,
+    consent_enabled,
+    consent_rows,
+    inspect_or_link,
+    linked_buyer_authority,
+    lock_owner_conversations,
+    revoke_link,
+    sender_digest,
+    verified_buyer_phone,
+)
+from .models import WhatsAppBuyerLink, WhatsAppConsent, WhatsAppConversation
 from .schemas import Payload
 
 router = APIRouter(prefix="/api/v1/buyer/whatsapp", tags=["buyer-whatsapp"])
@@ -63,12 +72,16 @@ async def read_link(
 ) -> LinkStatus:
     phone, _ = await verified_buyer_phone(db, buyer, identity, lock=False)
     result = await db.scalar(
-        select(WhatsAppBuyerLink).where(
+        select(WhatsAppBuyerLink)
+        .join(WhatsAppConversation, WhatsAppConversation.id == WhatsAppBuyerLink.conversation_id)
+        .where(
             WhatsAppBuyerLink.buyer_id == buyer.id,
             WhatsAppBuyerLink.auth_subject == identity["sub"],
             WhatsAppBuyerLink.sender_digest == sender_digest(phone, config=settings),
             WhatsAppBuyerLink.revoked_at.is_(None),
-            WhatsAppBuyerLink.expires_at > datetime.now(UTC),
+            WhatsAppBuyerLink.expires_at > func.clock_timestamp(),
+            WhatsAppConversation.phone_number_id == settings.whatsapp_phone_number_id,
+            WhatsAppConversation.sender_digest == WhatsAppBuyerLink.sender_digest,
         )
     )
     response.headers["Cache-Control"] = "no-store"
@@ -85,33 +98,21 @@ async def unlink(
     buyer: Buyer, identity: CurrentIdentity, db: WriteDb, response: Response
 ) -> LinkStatus:
     await policy_lock(db)
+    await recheck_normal_session(identity, db)
+    conversations = await lock_owner_conversations(db, buyer.id)
     await lock_normal_session(identity, db)
     link = await db.scalar(
         select(WhatsAppBuyerLink)
         .where(WhatsAppBuyerLink.buyer_id == buyer.id, WhatsAppBuyerLink.revoked_at.is_(None))
         .with_for_update()
+        .execution_options(populate_existing=True)
     )
     await recheck_normal_session(identity, db)
     if link is not None:
-        link.revoked_at = datetime.now(UTC)
-        link.version += 1
-        link.session_ciphertext = None
-        await db.execute(
-            sqlalchemy_update(WhatsAppOutbox)
-            .where(
-                WhatsAppOutbox.link_id == link.id,
-                WhatsAppOutbox.status.in_(("queued", "claimed")),
-            )
-            .values(status="cancelled", payload_ciphertext=None)
-        )
-        db.add(
-            AuthAuditLog(
-                auth_user_id=identity["sub"],
-                portal_user_id=buyer.id,
-                event_type="whatsapp_unlinked",
-                outcome="success",
-            )
-        )
+        if link.auth_subject != identity["sub"]:
+            raise HTTPException(404, detail="WHATSAPP_LINK_UNAVAILABLE")
+        await revoke_link(db, conversations[link.conversation_id], link)
+        await recheck_normal_session(identity, db)
     response.headers["Cache-Control"] = "no-store"
     return LinkStatus(linked=False)
 
@@ -135,6 +136,12 @@ async def _preferences(
     response: Response,
     update: ConsentPatch | None = None,
 ) -> ConsentRead:
+    # STOP/dispatch/relink serialize on this conversation before link, consent,
+    # outbox, and campaign recipient rows. Also locks absence of a consent row.
+    if update is not None:
+        await policy_lock(db)
+        await recheck_normal_session(identity, db)
+        await lock_owner_conversations(db, buyer.id)
     phone, _ = await verified_buyer_phone(db, buyer, identity, lock=update is not None)
     digest = sender_digest(phone, config=settings)
     query = select(WhatsAppBuyerLink).where(
@@ -144,30 +151,36 @@ async def _preferences(
         WhatsAppBuyerLink.revoked_at.is_(None),
         WhatsAppBuyerLink.expires_at > func.clock_timestamp(),
     )
+    query = query.execution_options(populate_existing=True)
     link = await db.scalar(query.with_for_update() if update else query)
-    await recheck_normal_session(identity, db)
     if (
         link is None
         or link.expires_at <= datetime.now(UTC)
         or decrypt_secret(link.session_ciphertext) != identity["session_id"]
     ):
         raise HTTPException(404, detail="WHATSAPP_LINK_UNAVAILABLE")
-    rows = (
-        await db.scalars(
-            select(WhatsAppConsent).where(
-                WhatsAppConsent.buyer_id == buyer.id,
-                WhatsAppConsent.sender_digest == digest,
-            )
-        )
-    ).all()
-    by_purpose = {row.purpose: row for row in rows}
-    version = max((row.version for row in rows), default=0)
+    by_purpose = await consent_rows(db, buyer.id, digest, lock=update is not None)
+    await recheck_normal_session(identity, db)
+    conversation = await db.get(WhatsAppConversation, link.conversation_id)
+    if conversation is None:
+        raise HTTPException(404, detail="WHATSAPP_LINK_UNAVAILABLE")
+    grant = await linked_buyer_authority(
+        db, conversation, phone, lock=False, expected_link_id=link.id
+    )
+    if grant.buyer.id != buyer.id or link.expires_at <= datetime.now(UTC):
+        raise HTTPException(404, detail="WHATSAPP_LINK_UNAVAILABLE")
+    version = max((row.version for row in by_purpose.values()), default=0)
     if update is not None:
         if version != update.expected_version:
             raise HTTPException(409, detail="WA_CONSENT_VERSION_CONFLICT")
         now = datetime.now(UTC)
-        version += 1
-        for purpose in ("order_updates", "marketing"):
+        changes = {
+            purpose
+            for purpose in ("order_updates", "marketing")
+            if consent_enabled(by_purpose.get(purpose)) != getattr(update, purpose)
+        }
+        version += int(bool(changes))
+        for purpose in sorted(changes):
             selected = bool(getattr(update, purpose))
             row = by_purpose.get(purpose)
             if row is None:
@@ -181,31 +194,26 @@ async def _preferences(
                 row.granted_at, row.revoked_at = now, None
             else:
                 row.revoked_at = now
-                await db.execute(
-                    sqlalchemy_update(WhatsAppOutbox)
-                    .where(
-                        WhatsAppOutbox.link_id == link.id,
-                        WhatsAppOutbox.purpose == purpose,
-                        WhatsAppOutbox.status.in_(("queued", "claimed")),
-                    )
-                    .values(status="cancelled", payload_ciphertext=None)
-                )
-        db.add(
-            AuthAuditLog(
-                auth_user_id=identity["sub"],
-                portal_user_id=buyer.id,
-                event_type="whatsapp_preferences_changed",
-                outcome="success",
+        if changes:
+            await cancel_optional(
+                db, buyer.id, digest, {p for p in changes if not getattr(update, p)}
             )
-        )
-
-    def enabled(purpose: str) -> bool:
-        row = by_purpose.get(purpose)
-        return bool(row and row.granted_at is not None and row.revoked_at is None)
+            await grant.require_current(db)
+            await recheck_normal_session(identity, db)
+            db.add(
+                AuthAuditLog(
+                    auth_user_id=identity["sub"],
+                    portal_user_id=buyer.id,
+                    event_type="whatsapp_preferences_changed",
+                    outcome="success",
+                )
+            )
 
     response.headers["Cache-Control"] = "no-store"
     return ConsentRead(
-        order_updates=enabled("order_updates"), marketing=enabled("marketing"), version=version
+        order_updates=consent_enabled(by_purpose.get("order_updates")),
+        marketing=consent_enabled(by_purpose.get("marketing")),
+        version=version,
     )
 
 

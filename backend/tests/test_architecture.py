@@ -20,6 +20,7 @@ EXPECTED_MODULE_DEPENDENCIES: dict[str, set[str]] = {
         "notifications",
         "orders",
         "reporting",
+        "whatsapp",
     },
     "app_updates": {"notifications"},
     "buyers": {"analytics", "notifications", "catalog"},
@@ -31,6 +32,7 @@ EXPECTED_MODULE_DEPENDENCIES: dict[str, set[str]] = {
     "reporting": {"buyers", "catalog", "notifications", "orders"},
     "feedback": {"buyers", "notifications"},
     "tasks": {"buyers", "catalog", "inventory", "orders"},
+    "whatsapp": {"buyers", "catalog", "orders"},
 }
 
 # Canonical public-facade contracts. Any symbol a feature module exposes to
@@ -39,6 +41,21 @@ EXPECTED_MODULE_DEPENDENCIES: dict[str, set[str]] = {
 # (section "ORM exports intentionally retained and why").
 EXPECTED_PUBLIC_EXPORTS: dict[str, set[str]] = {
     "analytics": {"best_effort_conversion"},
+    "whatsapp": {
+        "CampaignCommit",
+        "campaign_audience",
+        "campaign_detail",
+        "cancel_campaign",
+        "existing_campaign",
+        "list_campaigns",
+        "lock_campaign_operation",
+        "persist_campaign",
+        "create_review",
+        "review_expires_at",
+        "enqueue_order_update",
+        "public_contact_number",
+        "review_membership",
+    },
     "tasks": set(),
     "administration": {
         "load_effective_access",
@@ -69,6 +86,7 @@ EXPECTED_PUBLIC_EXPORTS: dict[str, set[str]] = {
     "app_updates": {"AppUpdateRequest"},
     "buyers": {
         "read_draft_cart",
+        "preview_draft_quantity",
         "write_draft_cart",
         "DraftCartMutation",
         "BUYER_STATUSES",
@@ -99,7 +117,11 @@ EXPECTED_PUBLIC_EXPORTS: dict[str, set[str]] = {
     },
     "catalog": {
         "quote_buyer_commerce",
+        "PriceQuoteIn",
+        "PriceQuoteOut",
         "read_buyer_catalog",
+        "buyer_product_names",
+        "read_buyer_categories",
         "read_buyer_catalog_product",
         "lock_pricing_context",
         "lock_pricing_operation",
@@ -243,6 +265,7 @@ EXPECTED_PUBLIC_EXPORTS: dict[str, set[str]] = {
     "orders": {
         "OrderCreate",
         "read_channel_order_tracking",
+        "read_channel_order_page",
         "submit_channel_order",
         "IdempotencyKey",
         "INVOICE_STATUSES",
@@ -573,6 +596,7 @@ def test_feature_dependencies_match_expected_dag():
         "reporting",
         "feedback",
         "tasks",
+        "whatsapp",
     }
     actual_dag = {mod: actual_dependencies.get(mod, set()) for mod in all_modules}
     assert actual_dag == EXPECTED_MODULE_DEPENDENCIES, (

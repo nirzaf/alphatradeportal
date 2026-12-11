@@ -7,7 +7,7 @@ triage guide ([Debugging](./DEBUGGING.md)).
 
 > **Status:** Current implemented guarantees and known gaps
 > **Last code audit:** 2026-09-03
-> **Backend migration head:** `078_whatsapp_commerce`
+> **Backend migration head:** `079_whatsapp_completion`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Diagnosis:** [Debugging guide](./DEBUGGING.md)
 
@@ -181,7 +181,7 @@ The migration graph must have one head:
 PYTHONPATH=backend python3 scripts/migration_head.py
 ```
 
-The current repository head is `078_whatsapp_commerce`; this command output does not establish the live database revision.
+The current repository head is `079_whatsapp_completion`; this command output does not establish the live database revision.
 
 Product price-unit checks admit legacy `each`, `10pc`, `12pc`, `24pc`, `40pc`,
 `60pc` and configurable `pcs`, `card`, `case`, `box`, `bottle`, `pack`,
@@ -681,5 +681,33 @@ source rollback target separately from database/media Recovery Point evidence,
 then verify that it can honor registry v2 before calling it usable for Group 2.
 No production action is established by the local implementation.
 
-The notification worker includes the WhatsApp queue for signed event history and
-receipt reconciliation when the channel is configured. See [WhatsApp commerce](./WHATSAPP_COMMERCE.md).
+The notification worker's existing WhatsApp queue loop runs a local retention sweep, then
+processes up to 25 signed events and 25 eligible outbound jobs when configured,
+and sleeps five seconds between cycles. Sending and ingress can remain disabled
+while retention runs on the completion schema. Processing claims expire after
+120 seconds; an event has at most five attempts. An early authenticated status
+waits 5, 15, 45, then 120 seconds for an exact number, sender and provider-message
+ID match, for at most five minutes from receipt. New sends include only the
+random attempt UUID as `biz_opaque_callback_data`. Meta's [status reference](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/messages/status/)
+documents this echo on signed callbacks: matching the exact committed attempt,
+number and sender can establish a previously missing provider-message ID. A
+conflicting ID is not overwritten. Unmatched callbacks never send or infer
+delivery by timing. A send attempt commits before the single external
+request. An abandoned attempt is `unknown`, not retryable. A confirmed throttle
+with a valid Retry-After defers _new_ sends for that number; it does not replay
+the failed job. Checks before handoff cannot recall a request already in flight.
+
+Each local cleanup category processes at most 25 deterministically ordered rows
+per pass, skipping locked work. Expired/revoked link session secrets and expired,
+revoked or consumed action context are cleared. Challenge hashes are removed ten
+minutes after expiry. Completed, rejected, expired or unlinked checkout snapshots
+are erased, not the intent, operation key, order or attribution. Expired unsent
+payloads are cancelled; an active claim is left for its holder or lease expiry.
+Raw event work expires at seven days (earlier on completion); event keys and
+encrypted display text expire at 30 days. Message and provider receipt IDs remain.
+After 30 days of inactivity the worker removes the encrypted sender address when
+there is no active link, assigned/human investigation, outstanding or uncertain
+delivery, retained text, or checkout snapshot. It keeps the keyed sender digest;
+only a newly verified inbound message restores the address. Do not delete order,
+stock, audit or receipt evidence to erase transport content. Older source must
+remain channel-disabled after rollback. See [WhatsApp commerce](./WHATSAPP_COMMERCE.md).

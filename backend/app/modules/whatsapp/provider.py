@@ -6,6 +6,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Literal
 from urllib.parse import urlsplit
+from uuid import UUID
 
 import httpx
 
@@ -140,51 +141,136 @@ class WhatsAppProviderClient:
         self.settings = settings
         self._test_client = test_client
 
+    async def flow_evidence(self) -> tuple[dict, dict]:
+        """Only the configured Flow and phone's registered public key; no preview URL."""
+        s = self.settings
+        if (
+            not s.whatsapp_flow_configuration_valid
+            or s.whatsapp_configuration_issue is not None
+            or (s.environment.lower() == "test" and self._test_client is None)
+        ):
+            return {}, {}
+        http = self._test_client or await get_http_client(
+            "meta-whatsapp", timeout=httpx.Timeout(10.0, connect=4.0)
+        )
+        paths = [
+            (
+                s.whatsapp_flow_id,
+                {
+                    "fields": "id,status,validation_errors,json_version,data_api_version,endpoint_uri,whatsapp_business_account,"
+                    + f"health_status.phone_number({s.whatsapp_phone_number_id})"
+                },
+            ),
+            (s.whatsapp_phone_number_id + "/whatsapp_business_encryption", {}),
+        ]
+        results = []
+        try:
+            async with asyncio.timeout(12):
+                for path, params in paths:
+                    async with http.stream(
+                        "GET",
+                        f"{_GRAPH_ORIGIN}/{s.whatsapp_graph_api_version}/{path}",
+                        params=params,
+                        headers={
+                            "Authorization": f"Bearer {s.whatsapp_access_token.get_secret_value()}"
+                        },
+                        follow_redirects=False,
+                    ) as response:
+                        if not response.is_success:
+                            return {}, {}
+                        results.append(await _read_response(response))
+            return results[0], results[1]
+        except (httpx.HTTPError, TimeoutError, ValueError):
+            return {}, {}
+
     async def account_metadata(
         self, collection: Literal["phone_numbers", "message_templates"]
     ) -> tuple[MetadataStatus, list]:
         settings = self.settings
         if settings.whatsapp_configuration_issue is not None:
             return "not_configured", []
-        fields = "id" if collection == "phone_numbers" else "name,language,category,status"
+        if settings.environment.lower() == "test" and self._test_client is None:
+            return "provider_unavailable", []
+        if collection not in ("phone_numbers", "message_templates"):
+            raise ValueError("Unsupported WhatsApp metadata collection")
+        fields = (
+            "id,display_phone_number"
+            if collection == "phone_numbers"
+            else "name,language,category,status,parameter_format,components"
+        )
         client = self._test_client or await get_http_client(
             "meta-whatsapp", timeout=httpx.Timeout(15.0, connect=5.0)
         )
         url = f"{_GRAPH_ORIGIN}/{settings.whatsapp_graph_api_version}/{settings.whatsapp_waba_id}/{collection}"
         try:
-            async with (
-                asyncio.timeout(15),
-                client.stream(
-                    "GET",
-                    url,
-                    params={"fields": fields, "limit": 50},
-                    headers={
-                        "Authorization": f"Bearer {settings.whatsapp_access_token.get_secret_value()}"
-                    },
-                    follow_redirects=False,
-                ) as response,
-            ):
-                payload = await _read_response(response)
-                error = payload.get("error")
-                code = error.get("code") if isinstance(error, dict) else None
-                if response.status_code == 401 or code == 190:
-                    return "reauthorization_required", []
-                if response.status_code == 403 or code in (10, 200):
-                    return "permission_missing", []
-                records = payload.get("data")
-                if response.is_success and isinstance(records, list) and len(records) <= 50:
-                    return "not_verified", records
+            async with asyncio.timeout(15):
+                params = {"fields": fields, "limit": "50"}
+                items: list = []
+                cursors: set[str] = set()
+                for _ in range(4):
+                    async with client.stream(
+                        "GET",
+                        url,
+                        params=params,
+                        headers={
+                            "Authorization": f"Bearer {settings.whatsapp_access_token.get_secret_value()}"
+                        },
+                        follow_redirects=False,
+                    ) as response:
+                        payload = await _read_response(response)
+                        error = payload.get("error")
+                        code = error.get("code") if isinstance(error, dict) else None
+                        if response.status_code == 401 or code == 190:
+                            return "reauthorization_required", []
+                        if response.status_code == 403 or code in (10, 200):
+                            return "permission_missing", []
+                        records = payload.get("data")
+                        if (
+                            not response.is_success
+                            or error
+                            or not isinstance(records, list)
+                            or len(records) > 50
+                        ):
+                            break
+                        items.extend(records)
+                        paging = payload.get("paging", {})
+                        if not isinstance(paging, dict):
+                            break
+                        if not paging.get("next"):
+                            return "not_verified", items
+                        # A partial result is not proof of absence. The next URL may
+                        # contain a credential; never request, persist or log it.
+                        curs = paging.get("cursors")
+                        after = curs.get("after") if isinstance(curs, dict) else None
+                        if (
+                            not isinstance(after, str)
+                            or not re.fullmatch(r"[A-Za-z0-9_+/=-]{1,512}", after)
+                            or after in cursors
+                        ):
+                            break
+                        cursors.add(after)
+                        params["after"] = after
         except (httpx.HTTPError, TimeoutError):
             pass
         return "provider_unavailable", []
 
-    async def send(self, recipient: str, message: OutboundMessage) -> SendResult:
+    async def send(
+        self, recipient: str, message: OutboundMessage, *, attempt_id: UUID | None = None
+    ) -> SendResult:
         settings = self.settings
         if not settings.whatsapp_recipient_allowed(recipient):
             return SendResult("confirmed_rejection", error="recipient_not_authorized")
+        if settings.environment.lower() == "test" and self._test_client is None:
+            return SendResult("confirmed_rejection", error="test_transport_required")
         body = _payload(message, settings)
         if body is None:
             return SendResult("confirmed_rejection", error="invalid_message")
+        if attempt_id is not None:
+            if not isinstance(attempt_id, UUID) or attempt_id.version != 4:
+                return SendResult("confirmed_rejection", error="invalid_message")
+            # Meta echoes this value on signed status callbacks. No phone, order,
+            # capability or personal information; it is NOT a POST retry key.
+            body["biz_opaque_callback_data"] = str(attempt_id)
         client = self._test_client or await get_http_client(
             "meta-whatsapp", timeout=httpx.Timeout(15.0, connect=5.0)
         )

@@ -17,6 +17,7 @@ export function resolveLocalizedText(
 }
 
 export type BusinessContent = {
+  whatsapp_contact_number?: string | null;
   delivery_enabled: boolean;
   free_delivery_enabled: boolean;
   pickup_enabled: boolean;

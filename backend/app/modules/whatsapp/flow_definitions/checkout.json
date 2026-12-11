@@ -1,0 +1,237 @@
+{
+  "version": "7.3",
+  "data_api_version": "4.0",
+  "routing_model": {
+    "CART": ["OPTIONS"],
+    "OPTIONS": ["SUMMARY"],
+    "SUMMARY": []
+  },
+  "screens": [
+    {
+      "id": "CART",
+      "title": "${data.title}",
+      "data": {
+        "title": {
+          "type": "string",
+          "__example__": "Review"
+        },
+        "next": {
+          "type": "string",
+          "__example__": "Next"
+        },
+        "lines": {
+          "type": "string",
+          "__example__": "Cart"
+        }
+      },
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "TextBody",
+            "text": "${data.lines}"
+          },
+          {
+            "type": "Footer",
+            "label": "${data.next}",
+            "on-click-action": {
+              "name": "data_exchange",
+              "payload": {}
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "OPTIONS",
+      "title": "${data.title}",
+      "data": {
+        "title": {
+          "type": "string",
+          "__example__": "Review"
+        },
+        "next": {
+          "type": "string",
+          "__example__": "Next"
+        },
+        "product": {
+          "type": "string",
+          "__example__": "Product"
+        },
+        "quantity": {
+          "type": "string",
+          "__example__": "Quantity"
+        },
+        "delivery_address": {
+          "type": "string",
+          "__example__": "Delivery Address"
+        },
+        "billing_address": {
+          "type": "string",
+          "__example__": "Billing Address"
+        },
+        "po_reference": {
+          "type": "string",
+          "__example__": "Po Reference"
+        },
+        "payment_terms": {
+          "type": "string",
+          "__example__": "Payment Terms"
+        },
+        "requested_delivery_date": {
+          "type": "string",
+          "__example__": "Requested Delivery Date"
+        },
+        "notes": {
+          "type": "string",
+          "__example__": "Notes"
+        },
+        "products": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "1",
+              "title": "Product"
+            }
+          ]
+        }
+      },
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "Form",
+            "name": "details",
+            "children": [
+              {
+                "type": "Dropdown",
+                "name": "product",
+                "label": "${data.product}",
+                "data-source": "${data.products}",
+                "required": false
+              },
+              {
+                "type": "TextInput",
+                "name": "quantity",
+                "label": "${data.quantity}",
+                "input-type": "number",
+                "max-chars": 6,
+                "required": false
+              },
+              {
+                "type": "TextArea",
+                "name": "delivery_address",
+                "label": "${data.delivery_address}",
+                "required": false,
+                "max-length": 500
+              },
+              {
+                "type": "TextArea",
+                "name": "billing_address",
+                "label": "${data.billing_address}",
+                "required": false,
+                "max-length": 500
+              },
+              {
+                "type": "TextInput",
+                "name": "po_reference",
+                "label": "${data.po_reference}",
+                "input-type": "text",
+                "max-chars": 80,
+                "required": false
+              },
+              {
+                "type": "TextInput",
+                "name": "payment_terms",
+                "label": "${data.payment_terms}",
+                "input-type": "text",
+                "max-chars": 80,
+                "required": false
+              },
+              {
+                "type": "TextInput",
+                "name": "requested_delivery_date",
+                "label": "${data.requested_delivery_date}",
+                "input-type": "text",
+                "max-chars": 10,
+                "required": false
+              },
+              {
+                "type": "TextArea",
+                "name": "notes",
+                "label": "${data.notes}",
+                "required": false,
+                "max-length": 1000
+              },
+              {
+                "type": "Footer",
+                "label": "${data.next}",
+                "on-click-action": {
+                  "name": "data_exchange",
+                  "payload": {
+                    "product": "${form.product}",
+                    "quantity": "${form.quantity}",
+                    "delivery_address": "${form.delivery_address}",
+                    "billing_address": "${form.billing_address}",
+                    "po_reference": "${form.po_reference}",
+                    "payment_terms": "${form.payment_terms}",
+                    "requested_delivery_date": "${form.requested_delivery_date}",
+                    "notes": "${form.notes}"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "SUMMARY",
+      "title": "${data.title}",
+      "data": {
+        "title": {
+          "type": "string",
+          "__example__": "Review"
+        },
+        "next": {
+          "type": "string",
+          "__example__": "Next"
+        },
+        "lines": {
+          "type": "string",
+          "__example__": "Review"
+        }
+      },
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "TextBody",
+            "text": "${data.lines}"
+          },
+          {
+            "type": "Footer",
+            "label": "${data.next}",
+            "on-click-action": {
+              "name": "data_exchange",
+              "payload": {}
+            }
+          }
+        ]
+      },
+      "terminal": true,
+      "success": true
+    }
+  ]
+}

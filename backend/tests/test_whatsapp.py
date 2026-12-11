@@ -30,6 +30,26 @@ def test_whatsapp_defaults_and_incomplete_config_keep_portal_available():
     assert not enabled.whatsapp_recipient_allowed("+94770000001")
 
 
+@pytest.mark.asyncio
+async def test_test_environment_never_opens_real_graph_transport(monkeypatch, whatsapp_settings):
+    from app.modules.whatsapp import provider
+    from app.modules.whatsapp.schemas import TextMessage
+
+    async def network_forbidden(*args, **kwargs):
+        pytest.fail("a test attempted to obtain the real provider HTTP transport")
+
+    monkeypatch.setattr(provider, "get_http_client", network_forbidden)
+    client = provider.WhatsAppProviderClient(
+        whatsapp_settings.model_copy(
+            update={"environment": "test", "whatsapp_pilot_recipients": SecretStr("+94770000001")}
+        )
+    )
+    assert await client.account_metadata("message_templates") == ("provider_unavailable", [])
+    assert (
+        await client.send("+94770000001", TextMessage(body="synthetic"))
+    ).error == "test_transport_required"
+
+
 def test_pilot_requires_exact_explicit_recipients(whatsapp_settings):
     assert whatsapp_settings.whatsapp_configuration_issue is None
     assert not whatsapp_settings.whatsapp_recipient_allowed("+94770000001")
@@ -39,7 +59,9 @@ def test_pilot_requires_exact_explicit_recipients(whatsapp_settings):
     assert settings.whatsapp_recipient_allowed("+94770000002")
     assert not settings.whatsapp_recipient_allowed("+94770000003")
     live = settings.model_copy(update={"whatsapp_live_enabled": True})
-    assert live.whatsapp_recipient_allowed("+94770000003")
+    assert live.whatsapp_configuration_issue == "live_authorization_unverified"
+    assert not live.whatsapp_recipient_allowed("+94770000003")
+    assert not live.whatsapp_recipient_allowed("+94770000002")
     assert not live.whatsapp_recipient_allowed("94770000003")
 
 
@@ -201,14 +223,18 @@ def test_signed_webhook_batches_scope_and_deduplication(whatsapp_settings):
 
 
 def test_webhook_verify_token_is_removed_from_access_log_target(monkeypatch):
-    from app.platform.observability.redaction import redact_text
+    from app.platform.observability.redaction import redact_sensitive, redact_text
     from app.platform.settings.config import settings
 
     monkeypatch.setattr(settings, "whatsapp_app_secret", SecretStr("sentinel-app-secret"))
     original = "/api/v1/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=signed%20value&hub.challenge=1"
     redacted = redact_text(original)
     assert "signed%20value" not in redacted
-    assert "hub.challenge=1" in redacted
+    assert "hub.challenge=[redacted]" in redacted
+    assert redact_sensitive({"headers": {"X-Hub-Signature-256": "sentinel"}}) == {
+        "headers": {"X-Hub-Signature-256": "[redacted]"}
+    }
+    assert "sentinel" not in redact_text('"X-Hub-Signature-256": "sha256=sentinel"')
     assert "sentinel-app-secret" not in redact_text("failure sentinel-app-secret")
 
 
@@ -219,9 +245,10 @@ def test_webhook_verify_token_is_removed_from_access_log_target(monkeypatch):
         (
             200,
             {"data": [{"id": "901"}], "paging": {"next": "https://other.invalid"}},
-            "not_verified",
-            1,
+            "provider_unavailable",
+            0,
         ),
+        (200, {"data": [{"id": "901"}]}, "not_verified", 1),
         (200, {"data": {}}, "provider_unavailable", 0),
         (401, {}, "reauthorization_required", 0),
         (403, {}, "permission_missing", 0),
@@ -237,7 +264,9 @@ async def test_read_only_account_diagnostics(whatsapp_settings, code, payload, e
         assert request.method == "GET"
         assert request.url.host == "graph.facebook.com"
         assert request.url.path.endswith("/phone_numbers")
-        assert request.url.params == httpx.QueryParams({"fields": "id", "limit": 50})
+        assert request.url.params == httpx.QueryParams(
+            {"fields": "id,display_phone_number", "limit": 50}
+        )
         assert request.headers["Authorization"] == "Bearer test-access"
         return httpx.Response(code, json=payload, headers={"Location": "https://other.invalid/"})
 
@@ -282,77 +311,75 @@ async def test_subscription_requires_exact_bounded_proof(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("state", "value", "action_state", "cart_state", "expected"),
+    "case",
     [
-        ("idle", "Hello", None, None, None),
-        ("products", "search " + "x" * 81, None, None, None),
-        ("quantity", "100001", None, None, "Enter the quantity as a whole number."),
-        ("quantity", "000", None, None, "Enter the quantity as a whole number."),
-        ("quantity", "2", None, None, "Could not change"),
-        ("quantity", "2", "missing_target", None, "Could not change"),
-        ("quantity", "2", "current", "stale", "Could not change"),
-        ("quantity", "2", "current", "notices", "Could not change"),
-        ("quantity", "2", "current", "full", "Could not change"),
-        ("quantity", "2", "current", "rejected", "Could not change"),
-        ("quantity", "2", "current", "valid", "Cart updated"),
+        "too_large",
+        "leading_zero",
+        "outside_prompt",
+        "missing_action",
+        "missing_context",
+        "stale",
+        "notices",
+        "full",
+        "quantity_rejected",
+        "valid",
     ],
 )
-async def test_cart_command_requires_current_reviewed_quantity_context(
-    monkeypatch, state, value, action_state, cart_state, expected
-):
-    from contextlib import nullcontext
+async def test_cart_command_requires_current_reviewed_quantity_context(monkeypatch, case):
+    from datetime import UTC, datetime, timedelta
     from types import SimpleNamespace
-    from unittest.mock import AsyncMock
+    from unittest.mock import AsyncMock, Mock
 
-    from app.modules.whatsapp import conversation
+    from app.modules.whatsapp import cart_chat
+    from app.modules.whatsapp.actions import ResolvedAction
     from fastapi import HTTPException
 
-    action = (
-        SimpleNamespace(
-            target_id=None if action_state == "missing_target" else "101:7", consumed_at=None
-        )
-        if action_state is not None
-        else None
+    context = {} if case == "missing_context" else {"product_id": 101, "cart_version": 8}
+    action = ResolvedAction(
+        SimpleNamespace(consumed_at=None, expires_at=datetime.now(UTC) + timedelta(minutes=5)),
+        context,
+        False,
     )
-    db = SimpleNamespace(scalar=AsyncMock(return_value=action), begin_nested=nullcontext)
-    thread = SimpleNamespace(id=1, state=state, locale="en", version=3)
-    grant = SimpleNamespace(buyer=SimpleNamespace(id=1))
-    items = (
-        [SimpleNamespace(product_id=index, quantity=1) for index in range(1, 101)]
-        if cart_state == "full"
-        else []
+    resolve = AsyncMock(
+        side_effect=HTTPException(409) if case == "missing_action" else None, return_value=action
     )
     cart = SimpleNamespace(
-        version=6 if cart_state == "stale" else 7,
-        notices=["changed"] if cart_state == "notices" else [],
-        items=items,
+        version=7 if case == "stale" else 8,
+        notices=[True] if case == "notices" else [],
+        items=[SimpleNamespace(product_id=i, quantity=1) for i in range(1, 101)]
+        if case == "full"
+        else [],
     )
-    quote = AsyncMock(side_effect=HTTPException(409) if cart_state == "rejected" else None)
-    write = AsyncMock()
-    monkeypatch.setattr(conversation, "linked_buyer_authority", AsyncMock(return_value=grant))
-    monkeypatch.setattr(conversation, "read_draft_cart", AsyncMock(return_value=cart))
-    monkeypatch.setattr(conversation, "quote_buyer_commerce", quote)
-    monkeypatch.setattr(conversation, "write_draft_cart", write)
-    response = await conversation.catalog_reply(
-        db, thread, {"type": "text", "value": value, "sender": "+94770000001"}
+    grant = SimpleNamespace(buyer=SimpleNamespace(id=1))
+    chat = SimpleNamespace(
+        db=object(),
+        thread=SimpleNamespace(state="menu" if case == "outside_prompt" else "quantity"),
+        sender="+94770000001",
+        t=lambda key: key,
+        say=Mock(),
+        grant=AsyncMock(return_value=grant),
     )
-    if expected is None:
-        assert response is None
+    write = AsyncMock(side_effect=HTTPException(422) if case == "quantity_rejected" else None)
+    chat.thread.locale = "en"
+    monkeypatch.setattr(cart_chat, "preview_draft_quantity", AsyncMock(return_value=2))
+    monkeypatch.setattr(cart_chat, "lock_pricing_context", AsyncMock())
+    monkeypatch.setattr(cart_chat, "buyer_product_names", AsyncMock(return_value={101: "test"}))
+    monkeypatch.setattr(cart_chat, "resolve_pending_action", resolve)
+    monkeypatch.setattr(cart_chat, "read_draft_cart", AsyncMock(return_value=cart))
+    monkeypatch.setattr(cart_chat, "cart_view", AsyncMock())
+    monkeypatch.setattr(cart_chat, "write_items", write)
+    value = {"leading_zero": "000", "too_large": "100001"}.get(case, "2")
+    call = cart_chat.cart_command(chat, None, {}, {"type": "text"}, value)
+    if case in {"missing_action", "missing_context", "full", "quantity_rejected"}:
+        with pytest.raises(HTTPException):
+            await call
     else:
-        assert response[0].body.startswith(expected)
-    if cart_state == "valid":
-        assert thread.state == "cart"
-        assert thread.version == 4
-        assert action.consumed_at is not None
-        write.assert_awaited_once()
-        mutation = write.await_args.args[2]
-        assert mutation.expected_version == 7
-        assert [(item.product_id, item.quantity) for item in mutation.items] == [(101, 2)]
+        await call
+    if case in {"valid", "quantity_rejected"}:
+        write.assert_awaited_once_with(chat, grant, 8, {101: 2})
     else:
-        assert thread.state == state
-        assert thread.version == 3
-        assert action is None or action.consumed_at is None
         write.assert_not_awaited()
+    assert (action.row.consumed_at is not None) == (case == "valid")
 
 
 @pytest.mark.asyncio
@@ -388,7 +415,7 @@ async def test_dispatch_fails_closed_and_records_uncertain_send(
     from unittest.mock import AsyncMock
     from uuid import uuid4
 
-    from app.modules.whatsapp import dispatch
+    from app.modules.whatsapp import authority, dispatch
     from app.modules.whatsapp.models import WhatsAppBuyerLink, WhatsAppConversation, WhatsAppOutbox
     from app.modules.whatsapp.provider import SendResult
 
@@ -398,6 +425,9 @@ async def test_dispatch_fails_closed_and_records_uncertain_send(
     monkeypatch.setattr(dispatch, "settings", settings)
     monkeypatch.setattr(dispatch, "policy_lock", AsyncMock())
     monkeypatch.setattr(dispatch, "decrypt_secret", lambda ciphertext: ciphertext)
+    monkeypatch.setattr(authority, "settings", settings)
+    monkeypatch.setattr(authority, "decrypt_secret", lambda ciphertext: ciphertext)
+    monkeypatch.setattr(authority, "policy_lock", AsyncMock())
     now = datetime.now(UTC)
     thread = SimpleNamespace(
         id=uuid4(),
@@ -405,6 +435,7 @@ async def test_dispatch_fails_closed_and_records_uncertain_send(
         if condition == "different_number"
         else settings.whatsapp_phone_number_id,
         sender_ciphertext="+94770000002" if condition == "unverified_recipient" else "+94770000001",
+        sender_digest=authority.sender_digest("+94770000001", config=settings),
         human_mode=condition in ("handed_over", "no_assignee"),
         last_inbound_at=(
             None
@@ -432,9 +463,21 @@ async def test_dispatch_fails_closed_and_records_uncertain_send(
         else '{"kind":"text","body":"Test"}',
         payload_kind="list" if condition == "wrong_kind" else "text",
         provider_message_id=None,
+        payload_digest=None,
+        error_code=None,
     )
     db = SimpleNamespace(
-        scalar=AsyncMock(return_value=None if condition == "empty" else row),
+        # Unlocked peek, then fresh cooldown + exact claim; provider metadata
+        # is never read while a business transaction is open.
+        scalar=AsyncMock(
+            side_effect=[
+                False,
+                None if condition == "empty" else row,
+                False,
+                row,
+                SimpleNamespace(id=uuid4()),
+            ]
+        ),
         refresh=AsyncMock(),
         get=AsyncMock(
             side_effect=lambda model, *args, **kwargs: {
@@ -443,7 +486,7 @@ async def test_dispatch_fails_closed_and_records_uncertain_send(
                 WhatsAppOutbox: row,
             }[model]
         ),
-        execute=AsyncMock(),
+        execute=AsyncMock(return_value=SimpleNamespace(scalar_one=lambda: now)),
     )
     committed = False
 
@@ -456,8 +499,8 @@ async def test_dispatch_fails_closed_and_records_uncertain_send(
     db.begin = transaction
     monkeypatch.setattr(dispatch, "async_session", lambda: nullcontext(db))
 
-    async def send(recipient, payload):
-        assert committed and row.status == "sending" and row.send_attempt_id is not None
+    async def send(recipient, payload, *, attempt_id):
+        assert committed and row.status == "sending" and attempt_id == row.send_attempt_id
         assert recipient == "+94770000001"
         assert payload.body == "Test"
         if condition == "transport_error":
@@ -472,12 +515,12 @@ async def test_dispatch_fails_closed_and_records_uncertain_send(
         assert row.status == outcome
     if condition in {"accepted", "rejected", "transport_error"}:
         provider.send.assert_awaited_once()
-        db.execute.assert_awaited_once()
+        assert row.attempts == 1 and row.lease_token is None and row.lease_expires_at is None
         assert row.payload_ciphertext is None
         assert row.provider_message_id == ("wamid.test" if condition == "accepted" else None)
     else:
         provider.send.assert_not_awaited()
-        db.execute.assert_not_awaited()
+        assert row.send_attempt_id is None
 
 
 @pytest.mark.asyncio
@@ -610,3 +653,100 @@ async def test_checkout_replays_only_the_current_buyers_receipt(monkeypatch, cas
             else "WHATSAPP_CHECKOUT_UNAVAILABLE"
         )
     submit.assert_not_awaited()
+
+
+def test_public_contact_is_hidden_without_live_authorization(monkeypatch, whatsapp_settings):
+    from datetime import UTC, datetime
+    from time import monotonic
+
+    from app.modules.whatsapp import qualification
+
+    pilot = whatsapp_settings.model_copy(update={"whatsapp_public_business_number": "+94770000001"})
+    live = pilot.model_copy(update={"whatsapp_live_enabled": True})
+    monkeypatch.setattr(
+        qualification,
+        "_last",
+        qualification.Evidence(
+            qualification.evidence_scope(live),
+            monotonic() + 30,
+            datetime.now(UTC),
+            "not_verified",
+            True,
+            None,
+            "+94770000001",
+        ),
+    )
+    assert qualification.public_contact_number(pilot) is None
+    assert qualification.public_contact_number(live) is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("locale", ["en", "ta", "si"])
+@pytest.mark.parametrize(
+    "case", ["owned", "missing", "denied", "invalid", "paged", "empty", "unrelated"]
+)
+async def test_tracking_keeps_localized_navigation_and_ownership(
+    monkeypatch, whatsapp_settings, locale, case
+):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from app.modules.whatsapp import tracking_chat
+    from app.modules.whatsapp.messages import text
+    from fastapi import HTTPException
+
+    grant = object()
+    chat = SimpleNamespace(
+        thread=SimpleNamespace(locale=locale, state="menu"),
+        config=whatsapp_settings,
+        grant=AsyncMock(return_value=grant),
+        move=AsyncMock(),
+        choices=AsyncMock(side_effect=lambda body, options: (body, options)),
+        t=lambda key: text(locale, key),
+        options=lambda *keys: [(key, text(locale, key), {}) for key in keys],
+        db=object(),
+    )
+    number = "AT-0123456789"
+    rows = [(number, "delivered", "2026-12-11")]
+    tracking = AsyncMock(return_value=rows)
+    if case == "missing":
+        tracking.side_effect = HTTPException(404, "Order not found")
+    if case == "denied":
+        tracking.side_effect = HTTPException(403, "Denied")
+    orders = AsyncMock(return_value=(rows, 3) if case == "paged" else ([], None))
+    monkeypatch.setattr(tracking_chat, "read_channel_order_tracking", tracking)
+    monkeypatch.setattr(tracking_chat, "read_channel_order_page", orders)
+    inbound = {"type": "text"}
+    command, context, value = {
+        "paged": ("orders", {"page": 2}, ""),
+        "empty": ("orders", {}, ""),
+        "unrelated": (None, {}, "Hello"),
+        "invalid": ("order_detail", {"order_number": "wrong"}, ""),
+    }.get(case, (None, {}, f"track {number}"))
+    if case == "denied":
+        with pytest.raises(HTTPException) as denied:
+            await tracking_chat.tracking_command(chat, command, context, inbound, value)
+        assert denied.value.status_code == 403
+        chat.choices.assert_not_awaited()
+        return
+    result = await tracking_chat.tracking_command(chat, command, context, inbound, value)
+    if case == "unrelated":
+        assert result is None
+        chat.grant.assert_not_awaited()
+        return
+    assert result is not None
+    chat.move.assert_awaited_once_with("order_lookup")
+    body, options = result
+    assert (number in body) is (case in {"owned", "paged"})
+    if case == "paged":
+        orders.assert_awaited_once_with(chat.db, grant, 2)
+        assert options[-2:] == [
+            ("orders", text(locale, "back"), {"page": 1}),
+            ("orders", text(locale, "next"), {"page": 3}),
+        ]
+    elif case == "empty":
+        assert options == chat.options("menu")
+    elif case in {"owned", "missing"}:
+        tracking.assert_awaited_once_with(chat.db, grant, number)
+    else:
+        tracking.assert_not_awaited()

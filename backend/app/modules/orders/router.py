@@ -343,6 +343,7 @@ async def submit_buyer_order(
     authority: BuyerCommerceAuthority | None = None,
     reviewed_cart_version: int | None = None,
     reviewed_until: datetime | None = None,
+    reviewed_profile_address: str | None = None,
 ) -> OrderCreateResponse:
     # Keep scalar identity values across a rollback. SQLAlchemy expires ORM
     # instances on rollback, and reading buyer.id afterwards can trigger async
@@ -395,7 +396,9 @@ async def submit_buyer_order(
     sales_snapshot = await capture_sales_snapshot(db, buyer_id)
     if reviewed_cart_version is not None:
         cart = await read_draft_cart(db, buyer_id)
-        if cart.version != reviewed_cart_version or cart.notices:
+        reviewed_lines = sorted((item.product_id, item.quantity) for item in body.items)
+        actual_lines = sorted((item.product_id, item.quantity) for item in cart.items)
+        if cart.version != reviewed_cart_version or cart.notices or actual_lines != reviewed_lines:
             raise HTTPException(409, detail="WHATSAPP_CART_REVIEW_REQUIRED")
         buyer = await _submission_buyer(db, buyer, authority)
         if reviewed_until is None or reviewed_until <= datetime.now(timezone.utc):
@@ -413,8 +416,20 @@ async def submit_buyer_order(
 
     delivery_address = (body.delivery_address or "").strip() or profile_address()
     billing_address = (body.billing_address or "").strip() or delivery_address
-    if reviewed_cart_version is not None and delivery_address != profile_address():
-        raise HTTPException(409, detail="WHATSAPP_CHECKOUT_STALE")
+    if reviewed_cart_version is not None and reviewed_profile_address is not None:
+        # capture_sales_snapshot holds the canonical Buyer row lock. The grant's
+        # immutable Buyer view may predate a competing address edit; read the row
+        # after acquiring the lock rather than comparing to that earlier object.
+        fields = (
+            await db.execute(
+                select(User.street_address, User.city, User.district, User.province).where(
+                    User.id == buyer_id
+                )
+            )
+        ).one()
+        current_address = ", ".join(part.strip() for part in fields if part and part.strip())
+        if current_address != reviewed_profile_address:
+            raise HTTPException(409, detail="WHATSAPP_CHECKOUT_STALE")
     order_number = f"AT-{secrets.token_hex(5).upper()}"
     order = Order(
         order_number=order_number,
@@ -622,6 +637,8 @@ async def submit_buyer_order(
         await best_effort_conversion(db, db.info.get("request_identity", {}), "order", order.id)
     else:
         await authority.require_current(db)
+        if reviewed_until is not None and reviewed_until <= datetime.now(timezone.utc):
+            raise HTTPException(409, detail="WHATSAPP_CHECKOUT_STALE")
     log_event(
         action="email.outbox.queued",
         status=200,

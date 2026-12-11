@@ -37,6 +37,17 @@ elif [ "${TEST_INTEGRATION_COVERAGE:-}" = true ]; then
       integration_reports+=("$artifact_dir/backend-integration-$shard.xml")
     done
   fi
+  integration_data=()
+  for report in "${integration_reports[@]}"; do
+    test -s "$report.coverage"
+    integration_data+=("$report.coverage")
+  done
+  # Coverage.py merges executed arcs, unlike Cobertura summaries. Map the
+  # container paths to the same source tree measured by the unit run.
+  coverage_merge_config="$(mktemp)"
+  trap 'rm -f "$coverage_merge_config"' EXIT
+  printf '[paths]\nbackend =\n    %s/backend/app\n    /code/app\n' "$repo_dir" > "$coverage_merge_config"
+  python3 -m coverage combine --append --keep --rcfile="$coverage_merge_config" "${integration_data[@]}"
 fi
 python3 -m coverage report --show-missing --fail-under=55
 python3 -m coverage xml -o backend/coverage.xml

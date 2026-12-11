@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.buyers.cart_service import (
     clear_buyer_draft_cart,
+    preview_draft_quantity,
     read_draft_cart,
     write_draft_cart,
 )
@@ -54,6 +55,7 @@ async def get_order_update_preferences(db: AsyncSession, buyer_id: int) -> tuple
 __all__ = [
     "DraftCartMutation",
     "read_draft_cart",
+    "preview_draft_quantity",
     "write_draft_cart",
     "authorize_sales_write",
     "capture_sales_snapshot",

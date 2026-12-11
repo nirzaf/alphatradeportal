@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { translations } from "../packages/shared/src/i18n/translations";
 import { browserSignIn, BUYER_URL } from "./helpers";
 
 test.beforeEach(async ({ page }) => {
@@ -207,30 +208,41 @@ test("@regression two Buyer tabs preserve local edits and offer explicit draft c
   }
 });
 
-test("@regression WhatsApp link is removed from the URL and requires explicit confirmation", async ({
-  page,
-}) => {
-  const challenge = "A".repeat(43);
-  let confirmed = 0;
-  await page.route("**/buyer/whatsapp/link/inspect", async (route) => {
-    expect(route.request().postDataJSON()).toEqual({ challenge });
-    await route.fulfill({ json: { linked: false, masked_number: "••••0001" } });
-  });
-  await page.route("**/buyer/whatsapp/link/confirm", async (route) => {
-    expect(route.request().postDataJSON()).toEqual({ challenge });
-    confirmed += 1;
-    await route.fulfill({ json: { linked: true } });
-  });
+for (const language of ["en", "ta", "si"] as const) {
+  test(`@regression ${language} WhatsApp link is removed from the URL and requires explicit confirmation`, async ({
+    page,
+  }) => {
+    const copy = translations[language];
+    await page.route(/\/api\/v1\/users\/me(?:\/profile)?$/, async (route) => {
+      const response = await route.fetch();
+      const profile = await response.json();
+      await route.fulfill({ response, json: { ...profile, language_preference: language } });
+    });
+    await page.getByRole("combobox", { name: /^Language:/ }).selectOption(language);
+    await expect(page.locator("html")).toHaveAttribute("lang", `${language}-LK`);
+    const challenge = "A".repeat(43);
+    let confirmed = 0;
+    await page.route("**/buyer/whatsapp/link/inspect", async (route) => {
+      expect(route.request().postDataJSON()).toEqual({ challenge });
+      await route.fulfill({ json: { linked: false, masked_number: "••••0001" } });
+    });
+    await page.route("**/buyer/whatsapp/link/confirm", async (route) => {
+      expect(route.request().postDataJSON()).toEqual({ challenge });
+      confirmed += 1;
+      await route.fulfill({ json: { linked: true } });
+    });
 
-  await page.goto(`${BUYER_URL}/#whatsapp-link=${challenge}`);
-  const dialog = page.getByRole("dialog", { name: "Link WhatsApp" });
-  await expect(dialog.getByText(/0001/)).toBeVisible();
-  await expect(page).toHaveURL((url) => url.hash === "");
-  expect(confirmed).toBe(0);
-  await dialog.getByRole("button", { name: "Confirm link" }).click();
-  await expect(dialog.getByRole("status")).toHaveText("Your WhatsApp account is linked.");
-  expect(confirmed).toBe(1);
-  await page.reload();
-  await expect(dialog).toHaveCount(0);
-  expect(confirmed).toBe(1);
-});
+    await page.goto(`${BUYER_URL}/#whatsapp-link=${challenge}`);
+    const dialog = page.getByRole("dialog", { name: copy.whatsappLinkTitle });
+    await expect(dialog.getByText(/0001/)).toBeVisible();
+    await expect(page).toHaveURL((url) => url.hash === "");
+    expect(confirmed).toBe(0);
+    await dialog.getByRole("button", { name: copy.whatsappLinkConfirm }).click();
+    await expect(dialog.getByRole("status")).toHaveText(copy.whatsappLinkSuccess);
+    expect(confirmed).toBe(1);
+    await page.reload();
+    await expect(dialog).toHaveCount(0);
+    expect(confirmed).toBe(1);
+    await page.unrouteAll({ behavior: "wait" });
+  });
+}

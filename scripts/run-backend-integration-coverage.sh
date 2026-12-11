@@ -68,12 +68,13 @@ if [ "$shard_count" = 1 ]; then
   container_name="$project_name-backend-coverage"
   container_names+=("$container_name")
   "${compose[@]}" run -T --no-deps --name "$container_name" test-integration \
-    python -m pytest -m integration \
+    env COVERAGE_FILE=/tmp/backend-integration.coverage python -m pytest -m integration \
       --cov=app \
       --cov-branch \
       --cov-report=xml:/tmp/backend-integration-coverage.xml \
       --junitxml=/tmp/backend-integration-junit.xml \
       backend/tests/integration
+  docker cp "$container_name:/tmp/backend-integration.coverage" "$report_path.coverage"
   docker cp "$container_name:/tmp/backend-integration-coverage.xml" "$report_path"
   docker cp "$container_name:/tmp/backend-integration-junit.xml" "${junit_paths[0]}"
 else
@@ -133,12 +134,13 @@ else
         -e "DATABASE_URL=$database_url" \
         -e "TEST_DATABASE_URL=$database_url" \
         test-integration \
-        python -m pytest -m integration \
+        env COVERAGE_FILE="$report_in_container.coverage" python -m pytest -m integration \
           --cov=app \
           --cov-branch \
           "--cov-report=xml:$report_in_container" \
           "--junitxml=$junit_in_container" \
           "${selected_files[@]}"
+      docker cp "$container_name:$report_in_container.coverage" "${report_paths[$((shard - 1))]}.coverage"
       docker cp "$container_name:$report_in_container" "${report_paths[$((shard - 1))]}"
       docker cp "$container_name:$junit_in_container" "${junit_paths[$((shard - 1))]}"
     ) > "$artifact_dir/backend-integration-$shard.log" 2>&1 &

@@ -16,11 +16,13 @@ import { saveBusinessContent, type BusinessContentValues } from "@/api/businessC
 import { useAdminBusinessContent } from "@/hooks/useAdminData";
 import {
   MARKETING_TABS,
+  WHATSAPP_VIEWS,
   readAdminQuery,
   updateAdminQuery,
   type MarketingTab,
 } from "./adminDashboardQuery";
 import PromotionWorkflowSection from "./PromotionWorkflowSection";
+import WhatsAppCampaignPanel from "./WhatsAppCampaignPanel";
 import WhatsAppConnectionPanel from "./WhatsAppConnectionPanel";
 import WhatsAppInboxPanel from "./WhatsAppInboxPanel";
 
@@ -103,6 +105,7 @@ export default function BusinessContentSection({
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const [reasonInvalid, setReasonInvalid] = useState(false);
+  const [whatsappDirty, setWhatsAppDirty] = useState(false);
   const [promotionDirty, setPromotionDirty] = useState(false);
   const [savedQuickRevision, setSavedQuickRevision] = useState<string | null>(null);
   const reasonErrorId = useId();
@@ -116,8 +119,8 @@ export default function BusinessContentSection({
   );
 
   useEffect(() => {
-    onDirtyChange?.(dirty || promotionDirty);
-  }, [dirty, onDirtyChange, promotionDirty]);
+    onDirtyChange?.(dirty || promotionDirty || whatsappDirty);
+  }, [dirty, onDirtyChange, promotionDirty, whatsappDirty]);
 
   useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
@@ -137,14 +140,14 @@ export default function BusinessContentSection({
   ]);
 
   useEffect(() => {
-    if (!dirty && !promotionDirty) return;
+    if (!dirty && !promotionDirty && !whatsappDirty) return;
     const warnBeforeUnload = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = "";
     };
     window.addEventListener("beforeunload", warnBeforeUnload);
     return () => window.removeEventListener("beforeunload", warnBeforeUnload);
-  }, [dirty, promotionDirty]);
+  }, [dirty, promotionDirty, whatsappDirty]);
 
   useEffect(() => {
     if (website && contentQuery.data) {
@@ -324,28 +327,95 @@ export default function BusinessContentSection({
           </Link>
         ))}
       </nav>
-      {tab === "whatsapp" && whatsappAllowed && (
-        <>
-          <WhatsAppConnectionPanel
-            canViewAnalytics={
-              access.can("buyers.read") && access.can("orders.read") && access.can("reports.read")
-            }
-            scope={whatsappScope}
-          />
-          {access.can("buyers.read") && (
-            <WhatsAppInboxPanel
-              key={`${whatsappScope}:${marketing.whatsappConversationId ?? ""}`}
-              actorId={user?.id}
-              canManage={access.can("orders.manage")}
-              scope={whatsappScope}
-              selection={marketing.whatsappConversationId}
-              destination={(id) =>
-                `?${updateAdminQuery(location.search, { whatsappConversationId: id })}`
-              }
-            />
-          )}
-        </>
-      )}
+      {tab === "whatsapp" &&
+        whatsappAllowed &&
+        (() => {
+          const view = marketing.whatsappView;
+          const canReadBuyers = access.can("buyers.read");
+          const canViewAnalytics =
+            canReadBuyers && access.can("orders.read") && access.can("reports.read");
+          const labels = {
+            overview: "overview",
+            connection: "whatsappChannelCheck",
+            inbox: "whatsappInboxTitle",
+            templates: "whatsappChannelTemplates",
+            campaigns: "whatsappCampaigns",
+            analytics: "whatsappAnalyticsTitle",
+          } as const;
+          const allowedViews = WHATSAPP_VIEWS.filter((item) =>
+            item === "analytics"
+              ? canViewAnalytics
+              : !["inbox", "campaigns"].includes(item) || canReadBuyers,
+          );
+          const destination = (updates: Parameters<typeof updateAdminQuery>[1]) =>
+            `?${updateAdminQuery(location.search, updates)}`;
+          return (
+            <>
+              <nav className="flex flex-wrap gap-2" aria-label={t("whatsappChannelTitle")}>
+                {allowedViews.map((item) => (
+                  <Link
+                    key={item}
+                    to={destination({ whatsappView: item })}
+                    aria-current={item === view ? "page" : undefined}
+                    className="btn-secondary inline-flex min-h-11 items-center aria-[current=page]:bg-brand-soft"
+                  >
+                    {t(labels[item])}
+                  </Link>
+                ))}
+              </nav>
+              {(view === "overview" ||
+                view === "connection" ||
+                view === "templates" ||
+                (view === "analytics" && canViewAnalytics)) && (
+                <WhatsAppConnectionPanel
+                  key={whatsappScope}
+                  canViewAnalytics={canViewAnalytics}
+                  scope={whatsappScope}
+                  view={view}
+                />
+              )}
+              {view === "campaigns" && canReadBuyers && (
+                <WhatsAppCampaignPanel
+                  key={whatsappScope}
+                  scope={whatsappScope}
+                  page={marketing.whatsappCampaignPage}
+                  selected={marketing.whatsappCampaignId ?? ""}
+                  onPageChange={(page) =>
+                    navigate(
+                      destination({ whatsappCampaignPage: page, whatsappCampaignId: undefined }),
+                    )
+                  }
+                  onSelectionChange={(id) => navigate(destination({ whatsappCampaignId: id }))}
+                />
+              )}
+              {(view === "overview" || view === "inbox") && canReadBuyers && (
+                <WhatsAppInboxPanel
+                  key={`${whatsappScope}:${marketing.whatsappConversationId ?? ""}`}
+                  actorId={user?.id}
+                  canManage={access.can("orders.manage")}
+                  canRecoverAssignment={access.can("staff.manage")}
+                  scope={whatsappScope}
+                  selection={marketing.whatsappConversationId}
+                  onDirtyChange={setWhatsAppDirty}
+                  assignment={marketing.whatsappAssignment}
+                  onAssignmentChange={
+                    view === "inbox"
+                      ? (assignment) =>
+                          navigate(
+                            destination({
+                              whatsappAssignment: assignment,
+                              whatsappConversationId: undefined,
+                            }),
+                          )
+                      : undefined
+                  }
+                  destination={(id) => destination({ whatsappConversationId: id })}
+                />
+              )}
+              {!allowedViews.includes(view) && <p role="alert">{t("whatsappChannelPermission")}</p>}
+            </>
+          );
+        })()}
       <PromotionWorkflowSection
         tab={tab}
         requestedProductId={marketing.marketingProductId ?? undefined}

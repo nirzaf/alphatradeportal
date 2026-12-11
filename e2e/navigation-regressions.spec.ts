@@ -942,6 +942,18 @@ test("@navigation @regression [NAV-ADMIN-008] WhatsApp diagnostics keep the Mark
   await page.route("**/admin/whatsapp/connection", (route) =>
     route.fulfill({ json: { status: "not_verified", pilot: true } }),
   );
+  let pilotAttempts = 0;
+  let firstCommand: unknown;
+  await page.route("**/admin/whatsapp/test-message", (route) => {
+    const command: unknown = route.request().postDataJSON();
+    pilotAttempts += 1;
+    if (pilotAttempts === 1) {
+      firstCommand = command;
+      return route.abort();
+    }
+    expect(command).toEqual(firstCommand);
+    return route.fulfill({ json: { reference: "pilot-reference", status: "queued" } });
+  });
   let checks = 0;
   await page.route("**/admin/whatsapp/connection/check", (route) => {
     expect(route.request().method()).toBe("POST");
@@ -950,6 +962,17 @@ test("@navigation @regression [NAV-ADMIN-008] WhatsApp diagnostics keep the Mark
       json: {
         status: "not_verified",
         pilot: true,
+        pilot_options: [
+          {
+            recipient_id: "f1179002-b8cb-4a47-b235-e7dfbf839604",
+            label: "••••0001",
+            language: "en",
+            template_name: "pilot",
+            mapping_version: 1,
+            review_id: "a".repeat(64),
+            body: "Synthetic pilot message",
+          },
+        ],
         phone_belongs_to_account: true,
         checked_at: "2026-11-01T00:00:00Z",
       },
@@ -968,6 +991,14 @@ test("@navigation @regression [NAV-ADMIN-008] WhatsApp diagnostics keep the Mark
   ).toBeVisible();
   await expect(panel.getByText(/still need verification in Meta/)).toBeVisible();
   expect(checks).toBe(1);
+  await panel.getByRole("button", { name: /Review test message for/ }).click();
+  const review = page.getByRole("dialog", { name: /Review test message for/ });
+  await expect(review.getByText("Synthetic pilot message")).toBeVisible();
+  expect(pilotAttempts).toBe(0);
+  await review.getByRole("button", { name: "Queue test message" }).click();
+  await review.getByRole("button", { name: "Retry the same test request" }).click();
+  await expect(panel.getByText("Test message queued. Reference pilot-reference.")).toBeVisible();
+  expect(pilotAttempts).toBe(2);
   await page.goBack();
   await expect(panel).toHaveCount(0);
 });
@@ -986,19 +1017,29 @@ test("@navigation @regression [NAV-ADMIN-008] WhatsApp inbox opens a conversatio
     assignee_id: null,
     version: 1,
   };
-  await page.route("**/admin/whatsapp/conversations", (route) => route.fulfill({ json: [item] }));
-  await page.route(`**/admin/whatsapp/conversations/${id}/messages`, (route) =>
+  await page.route("**/admin/whatsapp/conversations?*", (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    expect(query.get("paged")).toBe("true");
+    const next = query.get("cursor") === "next-conversation";
+    return route.fulfill({
+      json: { items: next ? [item] : [], next_cursor: next ? null : "next-conversation" },
+    });
+  });
+  await page.route(`**/admin/whatsapp/conversations/${id}/messages?*`, (route) =>
     route.fulfill({
-      json: [
-        {
-          id,
-          direction: "inbound",
-          message_type: "text",
-          status: "received",
-          created_at: item.last_activity_at,
-          content: "Synthetic customer conversation",
-        },
-      ],
+      json: {
+        items: [
+          {
+            id,
+            direction: "inbound",
+            message_type: "text",
+            status: "received",
+            created_at: item.last_activity_at,
+            content: "Synthetic customer conversation",
+          },
+        ],
+        next_cursor: null,
+      },
     }),
   );
   let takeovers = 0;
@@ -1008,6 +1049,7 @@ test("@navigation @regression [NAV-ADMIN-008] WhatsApp inbox opens a conversatio
     return route.fulfill({ json: { ...item, human_mode: true, version: 2 } });
   });
   await page.goto(`${ADMIN_URL}/?section=business-content&marketingTab=whatsapp`);
+  await page.getByRole("button", { name: "Next", exact: true }).click();
   const inbox = page.getByRole("region", { name: "WhatsApp inbox", exact: true });
   await inbox.getByRole("link", { name: /0001/ }).click();
   await expect(page).toHaveURL(new RegExp(`whatsappConversationId=${id}`));
@@ -1019,6 +1061,37 @@ test("@navigation @regression [NAV-ADMIN-008] WhatsApp inbox opens a conversatio
     .getByRole("button", { name: "Take over conversation" })
     .click();
   await expect.poll(() => takeovers).toBe(1);
+  await expect(page.getByRole("dialog", { name: "Take over conversation" })).toBeHidden();
   await page.goBack();
+  await expect(page).not.toHaveURL(/whatsappConversationId=/);
   await expect(inbox.getByText("Synthetic customer conversation")).toHaveCount(0);
+});
+
+test("@navigation @regression [NAV-ADMIN-008] WhatsApp campaign links restore history selection", async ({
+  page,
+}) => {
+  await browserAdminSignIn(page, ADMIN_EMAIL);
+  const id = "00000000-0000-4000-8000-000000000001";
+  const campaign = { id, revision_id: id, status: "completed", recipient_counts: { delivered: 1 } };
+  await page.route("**/admin/whatsapp/campaigns?*", (route) => route.fulfill({ json: [campaign] }));
+  await page.route(`**/admin/whatsapp/campaigns/${id}`, (route) =>
+    route.fulfill({ json: campaign }),
+  );
+  await page.route("**/admin/whatsapp/templates", (route) =>
+    route.fulfill({ json: { status: "not_verified", items: [] } }),
+  );
+  await page.goto(
+    `${ADMIN_URL}/?section=business-content&marketingTab=whatsapp&whatsappView=campaigns`,
+  );
+  await page.getByRole("button", { name: new RegExp(id) }).click();
+  await expect(page).toHaveURL(new RegExp(`whatsappCampaignId=${id}`));
+  await expect(page.getByText("Delivered", { exact: true })).toBeVisible();
+  await page
+    .getByRole("navigation", { name: "WhatsApp", exact: true })
+    .getByRole("link", { name: "Approved templates" })
+    .click();
+  await expect(page).toHaveURL(/whatsappView=templates$/);
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`whatsappCampaignId=${id}`));
+  await expect(page.getByText("Delivered", { exact: true })).toBeVisible();
 });

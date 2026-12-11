@@ -303,7 +303,7 @@ export async function latestPasswordResetLink(
   throw new Error(`No password reset link arrived for ${recipient}`);
 }
 
-function testDatabaseSql(statement: string): string {
+export function testDatabaseSql(statement: string): string {
   const localDatabaseUrl = process.env.TEST_DATABASE_PSQL_URL;
   if (localDatabaseUrl) {
     return execFileSync("psql", [localDatabaseUrl, "-Atc", statement], {

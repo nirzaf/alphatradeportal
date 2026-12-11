@@ -5,6 +5,16 @@ record is the [October 2026 verification log](./testing/VERIFICATION_LOG_2026-10
 where checkpoints are repeated here, their scope and dates remain unchanged. They
 do not establish the status of the current candidate or production release.
 
+## Backend coverage aggregation
+
+When the coverage command provisions disposable PostgreSQL through Docker,
+each integration shard exports measured execution arcs alongside its XML
+and JUnit reports. The host maps container source paths to the checkout and
+combines those arcs with unit-test data before applying the same 55% line
+and 45% branch floors. The 80% changed-line check still uses the backend,
+integration, frontend and auth reports. A missing integration data file
+fails the coverage command.
+
 ## CI performance candidate local measurements — 2026-12-07
 
 These are pre-push local measurements based on `main` at

@@ -7,7 +7,7 @@ and does not own workflow triggers ([GitHub CI/CD operations](./GITHUB_CI_CD_OPE
 
 > **Status:** Current production release runbook
 > **Last code audit:** 2026-11-01
-> **Backend migration head:** `078_whatsapp_commerce`
+> **Backend migration head:** `079_whatsapp_completion`
 > **Documentation map:** [Documentation handbook](./README.md)
 
 This is the canonical release, verification, and rollback procedure for ALPHA
@@ -394,10 +394,17 @@ PYTHONPATH=backend python3 scripts/migration_head.py
 bun run check:migrations
 ```
 
-The head must be `078_whatsapp_commerce`, and the migration-safety command
+The head must be `079_whatsapp_completion`, and the migration-safety command
 must return a JSON result with `"status": "passed"`. Revisions 001–045 are
 frozen by `backend/app/migrations/safety-baseline.json`; every later revision
 must carry the literal safety declaration described below.
+
+Revision 079 retains all 078 WhatsApp evidence and adds nullable review fields.
+Like 078 it is high-risk and requires a verified Recovery Point and controlled
+release. Application fallback keeps the advanced database and disables the
+channel, including its workers: 078 writers cannot enforce link-instance,
+payload-identity or campaign-review bindings. Do not rewind the schema, infer
+missing consent or review, or enable delivery on the fallback source.
 
 - Confirm production environment validation still passes without printing the
   file:
@@ -691,7 +698,7 @@ done
 ```
 
 The migration query must return the candidate's expected revision. The current
-source migration head is `078_whatsapp_commerce`; verify the exact live
+source migration head is `079_whatsapp_completion`; verify the exact live
 revision against the release candidate and never replay an already-applied
 migration.
 
@@ -1146,6 +1153,29 @@ directory, entrypoint and migration command. The 068/069 rehearsal runners
 check their candidate application and migration images against the same profile.
 Changing these scripts changes their reviewed hashes and requires a fresh
 rehearsal; these checks do not create a recovery profile for schema 072 or 073.
+
+#### Profile 6: local rehearsal from schema 077 through 079
+
+Profile 6 binds the reviewed schema chain from `077_facebook_publication_history`
+through `078_whatsapp_commerce` to `079_whatsapp_completion`. It is limited
+to local verification. The profile declares no post-schema fallback image, and
+the operator script retains the high-risk production activation guard.
+
+Run the rehearsal with the repository Python environment and PostgreSQL 18
+client/server tools on the command path:
+
+```bash
+python3 scripts/recovery-forward-runtime-077-to-079.py
+```
+
+The runner creates a disposable socket-only PostgreSQL cluster, restores a
+synthetic archive and separate media fixture, then checks preserved receipts,
+the exact schema chain and candidate readiness. Record the emitted evidence
+with the candidate revision. Before any separately authorized production
+release, establish the live schema and qualified source/image identity, obtain
+a fresh release-specific Recovery Point, and qualify the host resume and
+forward recovery paths. Keep the channel disabled until those checks and
+the independent Meta prerequisites pass.
 
 #### Profile 5: schema 076 to 077
 

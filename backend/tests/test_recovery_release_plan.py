@@ -163,6 +163,101 @@ def schema_077_post_schema_resume_plan(base):
     return result
 
 
+@pytest.fixture
+def local_079_plan(plan):
+    result = schema_077_plan(plan)
+    profile = policy.plan_profile(6)
+    fresh = "2026-10-29T11:55:00Z"
+    result.update(
+        version=6,
+        pre_schema=profile["pre_schema"],
+        target_schema=profile["target_schema"],
+        forward_only_authorization="LOCAL REHEARSAL ONLY",
+        pre_change_sha=profile["pre_change_sha"],
+        created_at=fresh,
+    )
+    result["rollback"]["pre_schema_fallback_sha"] = profile["pre_change_sha"]
+    result["recovery_point"].update(
+        created_at=fresh,
+        database_completed_at=fresh,
+        media_completed_at=fresh,
+        migration_head=profile["pre_schema"],
+        application_release_sha=profile["pre_change_sha"],
+        media_manifest_checksum=result["recovery_point"]["verification_manifest_sha256"],
+    )
+    result["validation_job"]["completed_at"] = fresh
+    return result
+
+
+def test_079_exact_source_plan_is_non_operational_even_with_matched_claims(local_079_plan):
+    prepared = policy.prepare_validation(local_079_plan, now=NOW)
+    assert prepared["migration_chain"] == [
+        "077_facebook_publication_history",
+        "078_whatsapp_commerce",
+        "079_whatsapp_completion",
+    ]
+    assert prepared["profile_status"] == "local_rehearsal_only_no_activation_or_resume"
+    assert not any(
+        prepared[key]
+        for key in ("activation_authorized", "fallback_qualified", "live_activation_gates_verified")
+    )
+    receipt, artifacts = evidence_077(local_079_plan)
+    receipt.update(runner=prepared["runner"], plan_sha256=prepared["plan_sha256"])
+    with pytest.raises(policy.PlanError, match="not qualified release evidence"):
+        policy.validate_evidence(local_079_plan, receipt, artifacts, now=NOW)
+    prior_hash = prepared["plan_sha256"]
+    local_079_plan["recovery_point"]["database_checksum"] = "7" * 64
+    assert policy.prepare_validation(local_079_plan, now=NOW)["plan_sha256"] != prior_hash
+
+
+@pytest.mark.parametrize(
+    ("keys", "value"),
+    [
+        (("pre_schema",), "078_whatsapp_commerce"),
+        (("target_schema",), "078_whatsapp_commerce"),
+        (("pre_change_sha",), "3" * 40),
+        (("post_schema_fallback_sha",), "2" * 40),
+        (("source_images", "post_schema_fallback", "worker"), "sha256:" + "9" * 64),
+        (("forward_only_authorization",), "APPROVE AND RELEASE"),
+        (("resume_post_schema",), True),
+        (("recovery_point", "media_manifest_checksum"), "1" * 64),
+        (("recovery_point", "migration_head"), "079_whatsapp_completion"),
+        (("recovery_point", "application_release_sha"), "3" * 40),
+        (("recovery_point", "archive_available"), False),
+        (("recovery_point", "media_completed_at"), "2026-10-29T11:29:59Z"),
+        (("recovery_point", "database_completed_at"), "2026-10-29T10:29:59Z"),
+        (("validation_job", "recovery_point_id"), "RP-20261029-115500"),
+    ],
+)
+def test_079_preparation_rejects_stale_wrong_or_resumed_boundary(local_079_plan, keys, value):
+    target = local_079_plan
+    for key in keys[:-1]:
+        target = target[key]
+    target[keys[-1]] = value
+    with pytest.raises(policy.PlanError):
+        policy.prepare_validation(local_079_plan, now=NOW)
+
+
+@pytest.mark.parametrize(
+    "chain",
+    [
+        ["077_facebook_publication_history", "079_whatsapp_completion"],
+        ["078_whatsapp_commerce", "079_whatsapp_completion"],
+        [
+            "077_facebook_publication_history",
+            "078_whatsapp_commerce",
+            "079_whatsapp_completion",
+            "080_other",
+        ],
+    ],
+)
+def test_079_migration_graph_must_include_only_reviewed_chain(local_079_plan, chain):
+    with pytest.raises(policy.PlanError, match="chain mismatch"):
+        policy.validate_migration_image_graph(
+            local_079_plan, json.dumps({"head": chain[-1], "chain": chain})
+        )
+
+
 def evidence_077(plan):
     profile = policy.plan_profile(5)
     observations = {

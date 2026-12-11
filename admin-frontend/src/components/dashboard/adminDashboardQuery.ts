@@ -25,6 +25,16 @@ const ADMIN_SECTIONS: readonly AdminSection[] = [
   "inventory",
 ];
 
+export const WHATSAPP_VIEWS = [
+  "overview",
+  "connection",
+  "inbox",
+  "templates",
+  "campaigns",
+  "analytics",
+] as const;
+export type WhatsAppView = (typeof WHATSAPP_VIEWS)[number];
+
 export type MarketingTab =
   | "overview"
   | "quick-publish"
@@ -95,6 +105,13 @@ export function readAdminQuery(params = new URLSearchParams(window.location.sear
   const requestedSection = params.get("section");
   const requestedActivity = params.get("catalogActivity");
   const requestedMarketingTab = params.get("marketingTab");
+  const requestedWhatsAppView = params.get("whatsappView") as WhatsAppView;
+  const whatsappActive =
+    requestedSection === "business-content" && requestedMarketingTab === "whatsapp";
+  const whatsappView =
+    whatsappActive && WHATSAPP_VIEWS.includes(requestedWhatsAppView)
+      ? requestedWhatsAppView
+      : "overview";
   const marketingFrom = parseMarketingTimestamp(params.get("marketingHistoryFrom"));
   const marketingTo = parseMarketingTimestamp(params.get("marketingHistoryTo"));
   const validMarketingRange = !marketingFrom || !marketingTo || marketingFrom < marketingTo;
@@ -106,8 +123,24 @@ export function readAdminQuery(params = new URLSearchParams(window.location.sear
     marketingTab: MARKETING_TABS.includes(requestedMarketingTab as MarketingTab)
       ? (requestedMarketingTab as MarketingTab)
       : "overview",
+    whatsappView,
+    whatsappCampaignPage:
+      whatsappActive && whatsappView === "campaigns"
+        ? Math.min(parsePage(params.get("whatsappCampaignPage")), 201)
+        : 1,
+    whatsappCampaignId:
+      whatsappActive && whatsappView === "campaigns"
+        ? canonicalUuid(params.get("whatsappCampaignId"))
+        : null,
+    whatsappAssignment:
+      whatsappActive &&
+      whatsappView === "inbox" &&
+      (params.get("whatsappAssignment") === "mine" ||
+        params.get("whatsappAssignment") === "unassigned")
+        ? (params.get("whatsappAssignment") as "mine" | "unassigned")
+        : undefined,
     whatsappConversationId:
-      requestedMarketingTab === "whatsapp"
+      whatsappActive && (whatsappView === "overview" || whatsappView === "inbox")
         ? canonicalUuid(params.get("whatsappConversationId"))
         : null,
     marketingProductId: parsePositiveInteger(params.get("marketingProductId")),
@@ -240,6 +273,8 @@ export function updateAdminQuery(
       (key === "catalogActivity" && value === "active") ||
       (key === "catalogView" && value === "products") ||
       (key === "inventoryTab" && value === "locations") ||
+      (key === "whatsappCampaignPage" && value === 1) ||
+      (key === "whatsappView" && value === "overview") ||
       (key === "marketingTab" && value === "overview") ||
       (key === "marketingLanguage" && value === "en");
     if (empty) params.delete(key);
@@ -264,7 +299,18 @@ export function updateAdminQuery(
     }
   }
   if (params.get("section") !== "business-content" || params.get("marketingTab") !== "whatsapp") {
+    params.delete("whatsappView");
     params.delete("whatsappConversationId");
+  }
+  const view = params.get("whatsappView");
+  if (view && !WHATSAPP_VIEWS.includes(view as WhatsAppView)) params.delete("whatsappView");
+  if (params.has("whatsappView") && view !== "inbox" && view !== "overview") {
+    params.delete("whatsappConversationId");
+  }
+  if (params.get("whatsappView") !== "inbox") params.delete("whatsappAssignment");
+  if (params.get("whatsappView") !== "campaigns") {
+    params.delete("whatsappCampaignPage");
+    params.delete("whatsappCampaignId");
   }
   return params.toString();
 }

@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
+from app.modules.whatsapp.authority import sender_digest
 from app.platform.database.database import engine
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
@@ -66,7 +67,7 @@ async def test_signed_webhook_commits_before_ack_and_deduplicates(api_client, mo
     import hmac
     import json
 
-    from app.modules.whatsapp import webhook_router, worker
+    from app.modules.whatsapp import authority, webhook_router, worker
     from app.platform.settings.config import settings
     from pydantic import SecretStr
 
@@ -84,6 +85,7 @@ async def test_signed_webhook_commits_before_ack_and_deduplicates(api_client, mo
             "runtime_settings_encryption_key": "test-wa-encryption-key",
         }
     )
+    monkeypatch.setattr(authority, "settings", active)
     monkeypatch.setattr(webhook_router, "settings", active)
     monkeypatch.setattr(worker, "settings", active)
     monkeypatch.setattr(settings, "runtime_settings_encryption_key", "test-wa-encryption-key")
@@ -151,7 +153,18 @@ async def test_signed_webhook_commits_before_ack_and_deduplicates(api_client, mo
     claimed = await asyncio.gather(worker.process_whatsapp_batch(), worker.process_whatsapp_batch())
     assert sum(claimed) == 1
     async with engine.connect() as db:
-        assert await db.scalar(text("SELECT count(*) FROM whatsapp_messages")) == 1
+        assert (
+            await db.scalar(
+                text("SELECT count(*) FROM whatsapp_messages WHERE direction='inbound'")
+            )
+            == 1
+        )
+        assert (
+            await db.scalar(
+                text("SELECT count(*) FROM whatsapp_outbox WHERE purpose='public_menu'")
+            )
+            == 1
+        )
         assert (
             await db.scalar(
                 text(
@@ -243,7 +256,11 @@ async def test_service_dispatch_commits_attempt_and_never_replays_timeout(monkey
                 "(id, phone_number_id, sender_digest, sender_ciphertext, last_inbound_at) "
                 "VALUES (:id, '901', :digest, :sender, now())"
             ),
-            {"id": conversation, "digest": "c" * 64, "sender": encrypt_secret("+94770000001")},
+            {
+                "id": conversation,
+                "digest": sender_digest("+94770000001", config=active),
+                "sender": encrypt_secret("+94770000001"),
+            },
         )
         await db.execute(
             text(
@@ -517,6 +534,99 @@ async def test_channel_confirm_has_one_canonical_order_and_reservation(
         assert str(quote.total) == "200.00"
         assert await db.scalar(text("SELECT count(*) FROM orders")) == 0
 
+    if not signed_chat:
+        # The checkout transaction must observe a committed website edit after
+        # waiting for the same Buyer row that serializes DraftCart writes.
+        from app.modules.buyers.public import DraftCartMutation, write_draft_cart
+        from fastapi import HTTPException
+
+        async def attempt_after_wait(waiter_pid):
+            async with async_session.begin() as db:
+                waiter_pid.set_result(await db.scalar(text("SELECT pg_backend_pid()")))
+                ctx = await db.get(WhatsAppConversation, conversation)
+                return await checkout.confirm_checkout(db, ctx, phone, intent_id)
+
+        async def wait_for_blocker(holder, task, waiter_pid):
+            pid = await waiter_pid
+            async with asyncio.timeout(5):
+                while not await holder.scalar(
+                    text("SELECT pg_backend_pid()=ANY(pg_blocking_pids(:pid))"), {"pid": pid}
+                ):
+                    assert not task.done()
+                    await asyncio.sleep(0.01)
+
+        async with async_session.begin() as holder:
+            await write_draft_cart(
+                holder,
+                buyer,
+                DraftCartMutation.model_validate(
+                    {"expectedVersion": 1, "items": [{"productId": product, "quantity": 3}]}
+                ),
+            )
+            waiter_pid = asyncio.get_running_loop().create_future()
+            task = asyncio.create_task(attempt_after_wait(waiter_pid))
+            await wait_for_blocker(holder, task, waiter_pid)
+        with pytest.raises(HTTPException, match="WHATSAPP_CART_REVIEW_REQUIRED"):
+            await task
+        async with async_session.begin() as db:
+            assert await db.scalar(text("SELECT count(*) FROM orders")) == 0
+            await write_draft_cart(
+                db,
+                buyer,
+                DraftCartMutation.model_validate(
+                    {"expectedVersion": 2, "items": [{"productId": product, "quantity": 2}]}
+                ),
+            )
+            ctx = await db.get(WhatsAppConversation, conversation)
+            current, _ = await checkout.prepare_checkout(db, ctx, phone)
+            intent_id = current.id
+        async with async_session.begin() as holder:
+            await holder.execute(
+                text("UPDATE portal_users SET street_address='New Street' WHERE id=:buyer"),
+                {"buyer": buyer},
+            )
+            waiter_pid = asyncio.get_running_loop().create_future()
+            task = asyncio.create_task(attempt_after_wait(waiter_pid))
+            await wait_for_blocker(holder, task, waiter_pid)
+        with pytest.raises(HTTPException, match="WHATSAPP_CHECKOUT_STALE"):
+            await task
+        async with async_session.begin() as db:
+            assert (
+                await db.scalar(
+                    text("SELECT count(*) FROM inventory_commands WHERE kind='reserve'")
+                )
+                == 0
+            )
+            assert await db.scalar(text("SELECT count(*) FROM order_status_history")) == 0
+            ctx = await db.get(WhatsAppConversation, conversation)
+            # Old unconfirmed bodies are not promoted to versioned review evidence.
+            await db.execute(
+                text("UPDATE whatsapp_checkout_intents SET snapshot_ciphertext=:old WHERE id=:id"),
+                {"id": intent_id, "old": encrypt_secret('{"items":[]}')},
+            )
+            with pytest.raises(HTTPException, match="WHATSAPP_CHECKOUT_STALE"):
+                await checkout.confirm_checkout(db, ctx, phone, intent_id)
+            details = checkout.CheckoutDetails(
+                delivery_address="Warehouse A",
+                billing_address="Office B",
+                po_reference="PO 123",
+                payment_terms="As agreed",
+                notes="Call on arrival",
+            )
+            current, _ = await checkout.prepare_checkout(db, ctx, phone, details=details)
+            intent_id = current.id
+            reviewed = checkout.reviewed_order(current)
+            assert (
+                reviewed.delivery_address == "Warehouse A"
+                and reviewed.billing_address == "Office B"
+            )
+            assert current.snapshot_ciphertext and "Warehouse A" not in current.snapshot_ciphertext
+        async with engine.begin() as db:
+            await db.execute(
+                text("UPDATE portal_users SET street_address='Newer Street' WHERE id=:buyer"),
+                {"buyer": buyer},
+            )
+
     async def confirm():
         async with async_session() as db, db.begin():
             ctx = await db.get(WhatsAppConversation, conversation)
@@ -611,9 +721,48 @@ async def test_channel_confirm_has_one_canonical_order_and_reservation(
         )
         assert all(result.status_code == 200 for result in results)
         assert await worker.process_whatsapp_batch() == 2
+        async with engine.connect() as db:
+            assert (
+                await db.scalar(
+                    text("SELECT count(*) FROM whatsapp_outbox WHERE purpose='checkout_receipt'")
+                )
+                == 1
+            )
     else:
         one, two = await asyncio.gather(confirm(), confirm())
         assert one == two and one[1] == "submitted"
+        async with engine.begin() as db:
+            record = (
+                await db.execute(
+                    text(
+                        "SELECT delivery_address,billing_address,po_reference,payment_terms,notes FROM orders WHERE id=:id"
+                    ),
+                    {"id": one[0]},
+                )
+            ).one()
+            assert tuple(record) == (
+                "Warehouse A",
+                "Office B",
+                "PO 123",
+                "As agreed",
+                "Call on arrival",
+            )
+            await db.execute(
+                text("DELETE FROM idempotency_keys WHERE buyer_id=:buyer"), {"buyer": buyer}
+            )
+            await db.execute(
+                text("UPDATE whatsapp_checkout_intents SET expires_at=now() WHERE id=:id"),
+                {"id": intent_id},
+            )
+            assert (
+                await db.scalar(
+                    text("SELECT snapshot_ciphertext FROM whatsapp_checkout_intents WHERE id=:id"),
+                    {"id": intent_id},
+                )
+                is None
+            )
+        await worker._retire_expired_rows()
+        assert await confirm() == one
     async with engine.connect() as db:
         assert await db.scalar(text("SELECT count(*) FROM orders")) == 1
         assert await db.scalar(text("SELECT count(*) FROM whatsapp_order_attributions")) == 1
@@ -675,7 +824,9 @@ async def test_channel_confirm_has_one_canonical_order_and_reservation(
             )
             await db.execute(text("UPDATE whatsapp_consents SET revoked_at=now()"))
             await db.execute(
-                text("UPDATE whatsapp_outbox SET status='cancelled' WHERE purpose='service'")
+                text(
+                    "UPDATE whatsapp_outbox SET status='cancelled' WHERE purpose IN ('service','checkout_receipt')"
+                )
             )
         import httpx
         from app.modules.whatsapp.provider import WhatsAppProviderClient
@@ -746,8 +897,87 @@ async def test_admin_diagnostics_disabled_denies_buyer_and_avoids_provider(api_c
 
 
 @pytest.mark.asyncio
+async def test_inbox_keyset_ties_filters_principal_and_message_scope(api_client, monkeypatch):
+    import time
+
+    from app.modules.whatsapp import admin_router
+    from app.platform.auth import jwt_verifier
+    from app.platform.settings.config import settings
+
+    monkeypatch.setattr(settings, "runtime_settings_encryption_key", "private-fixture-key")
+    monkeypatch.setattr(
+        admin_router, "settings", settings.model_copy(update={"whatsapp_phone_number_id": "901"})
+    )
+    original = jwt_verifier.verify_access_token
+
+    async def verify(token):
+        return {**(await original(token)), "exp": int(time.time()) + 600}
+
+    monkeypatch.setattr(jwt_verifier, "verify_access_token", verify)
+    ids = sorted(uuid4() for _ in range(5))
+    stamps = sorted(uuid4() for _ in range(3))
+    async with engine.begin() as db:
+        for i, thread in enumerate(ids):
+            await db.execute(
+                text(
+                    "INSERT INTO whatsapp_conversations (id, phone_number_id,sender_digest,human_mode,last_activity_at) VALUES (:id,:phone,:digest,:human,now())"
+                ),
+                {
+                    "id": thread,
+                    "phone": "902" if i == 4 else "901",
+                    "digest": uuid4().hex,
+                    "human": i != 3,
+                },
+            )
+        for stamp in stamps:
+            await db.execute(
+                text(
+                    "INSERT INTO whatsapp_messages(id,conversation_id,phone_number_id,direction,message_type,status,created_at) VALUES (:id,:conversation,'901','inbound','action','received',now())"
+                ),
+                {"id": stamp, "conversation": ids[2]},
+            )
+    path = "/api/v1/admin/whatsapp/conversations"
+    headers = {"Authorization": "Bearer admin-token"}
+    params = {"paged": "true", "limit": 2, "assignment": "unassigned", "human_mode": "true"}
+
+    async def page(route, query):
+        return await api_client.get(route, params=query, headers=headers)
+
+    result = await page(path, params)
+    assert result.status_code == 200 and result.headers["cache-control"] == "no-store"
+    first = result.json()
+    assert [r["id"] for r in first["items"]] == [str(ids[2]), str(ids[1])]
+    more = {**params, "cursor": first["next_cursor"]}
+    second = (await page(path, more)).json()
+    assert [r["id"] for r in second["items"]] == [str(ids[0])] and second["next_cursor"] is None
+    for change in (
+        {"human_mode": "false"},
+        {"assignment": "mine"},
+        {"limit": 1},
+        {"cursor": "invalid"},
+        {"paged": "false"},
+    ):
+        assert (await page(path, {**more, **change})).status_code == 422
+    assert (
+        await api_client.get(path, params=more, headers={"Authorization": "Bearer buyer-token"})
+    ).status_code == 403
+    assert len((await page(path, {})).json()) == 4
+    assert (await page(path, {"limit": 26})).status_code == 422
+    messages = f"{path}/{ids[2]}/messages"
+    options = {"paged": "true", "limit": 2}
+    m = (await page(messages, options)).json()
+    assert [r["id"] for r in m["items"]] == [str(stamps[2]), str(stamps[1])]
+    assert all(r["content"] is None for r in m["items"])
+    options["cursor"] = m["next_cursor"]
+    assert (await page(messages, options)).json()["items"][0]["id"] == str(stamps[0])
+    assert (await page(f"{path}/{ids[0]}/messages", options)).status_code == 422
+    assert (await page(f"{path}/{ids[4]}/messages", {})).status_code == 404
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("initially_human", [False, True])
 async def test_staff_takeover_cancels_pending_bot_action_and_requires_version(
-    api_client, monkeypatch
+    api_client, monkeypatch, initially_human
 ):
     import time
 
@@ -783,9 +1013,14 @@ async def test_staff_takeover_cancels_pending_bot_action_and_requires_version(
     async with engine.begin() as db:
         await db.execute(
             text(
-                "INSERT INTO whatsapp_conversations (id,phone_number_id,sender_digest,sender_ciphertext,last_inbound_at) VALUES (:id,'901',:digest,:sender,now())"
+                "INSERT INTO whatsapp_conversations (id,phone_number_id,sender_digest,sender_ciphertext,last_inbound_at,human_mode) VALUES (:id,'901',:digest,:sender,now(),:human)"
             ),
-            {"id": conversation, "digest": "a" * 64, "sender": encrypt_secret("+94770000001")},
+            {
+                "id": conversation,
+                "digest": sender_digest("+94770000001", config=active),
+                "sender": encrypt_secret("+94770000001"),
+                "human": initially_human,
+            },
         )
         await db.execute(
             text(
@@ -812,6 +1047,11 @@ async def test_staff_takeover_cancels_pending_bot_action_and_requires_version(
     assert (await api_client.get(path + "/messages", headers=buyer_headers)).status_code == 403
     read = await api_client.get("/api/v1/admin/whatsapp/conversations", headers=headers)
     assert read.status_code == 200 and read.json()[0]["sender"] == "••••0001"
+    if initially_human:
+        unassigned_release = await api_client.post(
+            path + "/mode", headers=headers, json={"human_mode": False, "expected_version": 1}
+        )
+        assert unassigned_release.status_code == 409
     result = await api_client.post(
         path + "/mode", headers=headers, json={"human_mode": True, "expected_version": 1}
     )
@@ -824,10 +1064,16 @@ async def test_staff_takeover_cancels_pending_bot_action_and_requires_version(
     assert stale.status_code == 409
     async with engine.connect() as db:
         assert await db.scalar(text("SELECT status FROM whatsapp_outbox")) == "cancelled"
+        assert await db.scalar(text("SELECT status FROM whatsapp_messages")) == "cancelled"
         assert await db.scalar(text("SELECT consumed_at FROM whatsapp_actions")) is not None
     payload = {"operation_id": str(uuid4()), "expected_version": 2, "text": "Synthetic reply"}
     queued = await api_client.post(path + "/reply", headers=headers, json=payload)
     assert queued.status_code == 200, queued.text
+    # Exact retries remain distinguishable once authorized display text expires.
+    async with engine.begin() as db:
+        await db.execute(
+            text("UPDATE whatsapp_messages SET content_ciphertext=NULL WHERE direction='outbound'")
+        )
     replay = await api_client.post(path + "/reply", headers=headers, json=payload)
     assert replay.json() == queued.json()
     conflict = await api_client.post(
@@ -852,4 +1098,61 @@ async def test_staff_takeover_cancels_pending_bot_action_and_requires_version(
         assert await dispatch.dispatch_service_replies(test_provider=provider) == 0
     messages = await api_client.get(path + "/messages", headers=headers)
     assert messages.status_code == 200
-    assert len(messages.json()) == 1 and messages.json()[0]["status"] == "accepted"
+    assert sorted(item["status"] for item in messages.json()) == ["accepted", "cancelled"]
+    async with engine.begin() as db:
+        peer = await db.scalar(
+            text("""
+            INSERT INTO portal_users (business_name,contact_name,email,role,status,access_role_id)
+            SELECT 'Fixture peer','Peer','peer@example.test','admin','active',access_role_id
+            FROM portal_users WHERE auth_user_id='integration-admin'
+            RETURNING id
+        """)
+        )
+    transfer = {
+        "operation_id": str(uuid4()),
+        "expected_version": 2,
+        "staff_id": peer,
+        "reason": "Transfer fixture conversation to eligible peer",
+    }
+    for invalid in (
+        {"staff_id": 999999999},
+        {"expected_version": 1},
+    ):
+        rejected = await api_client.post(
+            path + "/assign", headers=headers, json={**transfer, **invalid}
+        )
+        assert rejected.status_code == 409
+    rejected = await api_client.post(path + "/assign", headers=buyer_headers, json=transfer)
+    assert rejected.status_code == 403
+    async with engine.begin() as db:
+        await db.execute(
+            text("UPDATE portal_users SET status='suspended' WHERE id=:id"), {"id": peer}
+        )
+    rejected = await api_client.post(path + "/assign", headers=headers, json=transfer)
+    assert rejected.status_code == 409
+    async with engine.begin() as db:
+        assert (
+            await db.scalar(
+                text(
+                    "SELECT count(*) FROM audit_events WHERE event_type='whatsapp_conversation_assigned'"
+                )
+            )
+            == 0
+        )
+        await db.execute(text("UPDATE portal_users SET status='active' WHERE id=:id"), {"id": peer})
+    result = await api_client.post(path + "/assign", headers=headers, json=transfer)
+    assert result.status_code == 200, result.text
+    assert result.json()["assignee_id"] == peer
+    assert result.json()["version"] == 3
+    replay = await api_client.post(path + "/assign", headers=headers, json=transfer)
+    assert replay.json() == result.json()
+    mismatch = await api_client.post(
+        path + "/assign", headers=headers, json={**transfer, "reason": "Different fixture reason"}
+    )
+    assert mismatch.status_code == 409
+    former_owner = await api_client.post(
+        path + "/reply",
+        headers=headers,
+        json={**payload, "operation_id": str(uuid4()), "expected_version": 3},
+    )
+    assert former_owner.status_code == 403

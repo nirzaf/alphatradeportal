@@ -157,14 +157,20 @@ class WhatsAppAction(Base):
             "conversation_version > 0 AND (link_version IS NULL OR link_version > 0)",
             name="ck_wa_action_versions",
         ),
+        CheckConstraint("link_id IS NULL OR link_version IS NOT NULL", name="link_binding"),
+        CheckConstraint(
+            "octet_length(context_ciphertext) BETWEEN 1 AND 16384", name="context_size"
+        ),
     )
 
     action_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
     conversation_id: Mapped[UUID] = mapped_column(ForeignKey(_CONVERSATION))
+    link_id: Mapped[UUID | None] = mapped_column(ForeignKey(_LINK))
     link_version: Mapped[int | None]
     conversation_version: Mapped[int]
     purpose: Mapped[str] = mapped_column(String(32))
     target_id: Mapped[str | None] = mapped_column(String(64))
+    context_ciphertext: Mapped[str | None] = mapped_column(Text)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     result_id: Mapped[UUID | None]
@@ -196,6 +202,23 @@ class WhatsAppCheckoutIntent(Base):
 
 class WhatsAppCampaign(Base):
     __tablename__ = "whatsapp_campaigns"
+    __table_args__ = (
+        CheckConstraint("status IN ('queued','processing','completed','cancelled')", name="state"),
+        CheckConstraint("octet_length(review_ciphertext) BETWEEN 1 AND 65536", name="review_size"),
+        CheckConstraint(
+            "cancelled_at IS NULL OR "
+            "(isfinite(cancelled_at) AND cancelled_at >= created_at AND status = 'cancelled')",
+            name="cancellation",
+        ),
+        Index(
+            "ix_wa_campaign_work",
+            "created_at",
+            "id",
+            postgresql_where=text(
+                "review_ciphertext IS NOT NULL AND status IN ('queued','processing')"
+            ),
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
     revision_id: Mapped[str] = mapped_column(ForeignKey("promotion_revisions.id"))
@@ -204,6 +227,8 @@ class WhatsAppCampaign(Base):
     template_locale: Mapped[str] = mapped_column(String(16))
     operator_id: Mapped[int] = mapped_column(BigInteger, ForeignKey(_BUYER))
     preview_digest: Mapped[str] = mapped_column(String(64))
+    review_ciphertext: Mapped[str | None] = mapped_column(Text)
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     status: Mapped[str] = mapped_column(String(24))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -216,6 +241,13 @@ class WhatsAppOutbox(Base):
             name="ck_wa_outbox_status",
         ),
         CheckConstraint("attempts BETWEEN 0 AND 5", name="ck_wa_outbox_attempts"),
+        CheckConstraint("payload_digest ~ '^[0-9a-f]{64}$'", name="digest_format"),
+        Index(
+            "ix_wa_outbox_cooldown",
+            "phone_number_id",
+            "due_at",
+            postgresql_where=text("status='failed' AND error_code='rate_limited'"),
+        ),
         Index(
             "ix_wa_outbox_due",
             "due_at",
@@ -235,6 +267,7 @@ class WhatsAppOutbox(Base):
     purpose: Mapped[str] = mapped_column(String(24))
     payload_kind: Mapped[str] = mapped_column(String(24))
     payload_ciphertext: Mapped[str | None] = mapped_column(Text)
+    payload_digest: Mapped[str | None] = mapped_column(String(64))
     due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     lease_token: Mapped[UUID | None]
@@ -289,11 +322,20 @@ class WhatsAppCampaignRecipient(Base):
     __table_args__ = (
         Index("ix_wa_campaign_recipient_state", "campaign_id", "status", "buyer_id"),
         CheckConstraint("link_version > 0", name="ck_wa_campaign_recipient_version"),
+        CheckConstraint("consent_version > 0", name="consent_version"),
+        CheckConstraint("locale IN ('en','ta','si')", name="locale"),
+        CheckConstraint("(locale IS NULL) = (consent_version IS NULL)", name="review_binding"),
+        CheckConstraint(
+            "status IN ('queued','enqueued','accepted','delivered','read','failed','unknown','cancelled')",
+            name="state",
+        ),
     )
 
     campaign_id: Mapped[UUID] = mapped_column(ForeignKey("whatsapp_campaigns.id"), primary_key=True)
     buyer_id: Mapped[int] = mapped_column(BigInteger, ForeignKey(_BUYER), primary_key=True)
     link_id: Mapped[UUID] = mapped_column(ForeignKey(_LINK))
     link_version: Mapped[int]
+    consent_version: Mapped[int | None]
+    locale: Mapped[str | None] = mapped_column(String(2))
     outbox_id: Mapped[UUID | None] = mapped_column(ForeignKey("whatsapp_outbox.id"), unique=True)
     status: Mapped[str] = mapped_column(String(16), server_default="queued")

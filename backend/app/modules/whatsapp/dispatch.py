@@ -1,40 +1,201 @@
 """Durable dispatch for service replies and opted-in order updates."""
 
 import asyncio
-from datetime import UTC, datetime, timedelta
+import hashlib
+import hmac
+import re
+from datetime import timedelta
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException
 from pydantic import TypeAdapter, ValidationError
-from sqlalchemy import or_, select, update
+from sqlalchemy import func, or_, select, text
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.buyers.public import User
-from app.platform.auth.policy import policy_lock, require_permissions
+from app.platform.auth.policy import policy_lock
 from app.platform.database.database import async_session
 from app.platform.settings.config import settings
 from app.platform.settings.secrets import decrypt_secret
 
-from .authority import linked_buyer_authority
-from .models import WhatsAppBuyerLink, WhatsAppConversation, WhatsAppMessage, WhatsAppOutbox
+from .actions import resolve_action
+from .authority import linked_buyer_authority, sender_digest
+from .campaigns import render_campaign_delivery
+from .flows import validate_flow_launch
+from .messages import text as message_text
+from .messages import validate_public_reply
+from .models import WhatsAppConversation, WhatsAppLinkChallenge, WhatsAppOutbox
 from .order_updates import render_order_update
+from .persistence import payload_digest
+from .pilot import render_pilot
 from .provider import SendResult, WhatsAppProviderClient
-from .schemas import ButtonsMessage, ListMessage, TextMessage
+from .qualification import refresh_evidence
+from .receipts import finish_outbox, project_receipt
+from .schemas import (
+    ButtonsMessage,
+    FlowMessage,
+    ImageMessage,
+    ListMessage,
+    TemplateMessage,
+    TextMessage,
+)
+from .staff_dispatch import read_staff_reply
+from .templates import template_inventory
 
-_ServicePayload = TypeAdapter(TextMessage | ButtonsMessage | ListMessage)
+_ServicePayload = TypeAdapter(
+    TextMessage | ButtonsMessage | ListMessage | ImageMessage | FlowMessage
+)
 _WINDOW = timedelta(hours=24)
 _LEASE = timedelta(seconds=120)
 
 
+async def _check_prompt(db, row, conversation, recipient, payload):
+    if isinstance(payload, ButtonsMessage):
+        tokens = [button.id for button in payload.buttons]
+    elif isinstance(payload, ListMessage):
+        tokens = [item.id for item in payload.rows]
+    else:
+        tokens = []
+    for token in tokens:
+        action = await resolve_action(db, conversation, recipient, token)
+        if action.replay or (action.row.link_id is not None and action.row.link_id != row.link_id):
+            raise HTTPException(403)
+    if isinstance(payload, TextMessage) and "#whatsapp-link=" in payload.body:
+        match = re.search(r"#whatsapp-link=([A-Za-z0-9_-]{43})\Z", payload.body)
+        if not match or not await db.scalar(
+            select(WhatsAppLinkChallenge.challenge_hash).where(
+                WhatsAppLinkChallenge.challenge_hash
+                == hashlib.sha256(match[1].encode()).hexdigest(),
+                WhatsAppLinkChallenge.conversation_id == conversation.id,
+                WhatsAppLinkChallenge.consumed_at.is_(None),
+                WhatsAppLinkChallenge.expires_at > func.clock_timestamp(),
+            )
+        ):
+            raise HTTPException(403)
+
+
+async def _authorized_payload(db: AsyncSession, row, conversation, recipient, *, inventory=None):
+    if not hmac.compare_digest(
+        conversation.sender_digest, sender_digest(recipient, config=settings)
+    ):
+        raise HTTPException(403)
+    if row.purpose != "opt_out_ack" and conversation.human_mode != (
+        row.purpose in {"staff", "handover_ack"}
+    ):
+        raise HTTPException(403)
+    grant = None
+    if row.link_id is not None:
+        grant = await linked_buyer_authority(
+            db, conversation, recipient, lock=True, expected_link_id=row.link_id
+        )
+    if row.purpose == "pilot_test":
+        if grant is None or row.payload_kind != "template":
+            raise HTTPException(403)
+        payload = await render_pilot(db, row, inventory)
+    elif row.purpose == "marketing":
+        if grant is None or row.payload_kind != "template":
+            raise HTTPException(403)
+        payload = await render_campaign_delivery(db, row, conversation, recipient, inventory)
+    elif row.purpose == "order_updates":
+        if grant is None or row.payload_kind not in (
+            "order_event",
+            "order_preflight",
+            "order_template",
+        ):
+            raise HTTPException(403)
+        preflight = row.payload_kind == "order_preflight"
+        payload = await render_order_update(db, row, conversation, grant, inventory=inventory)
+        if payload is None:
+            if preflight and row.payload_kind == "order_template":
+                await grant.require_current(db)
+                return None  # approval-bound work, claimed in a separate transaction
+            raise HTTPException(403)
+    else:
+        raw = decrypt_secret(row.payload_ciphertext) or ""
+        if row.purpose == "staff":
+            if conversation.assignee_id is None:
+                raise HTTPException(403)
+            payload = await read_staff_reply(db, conversation, raw)
+        elif row.purpose == "checkout_receipt":
+            if grant is None or row.payload_digest is None:
+                raise HTTPException(403)
+            payload = TextMessage.model_validate_json(raw)
+        elif row.purpose == "public_menu":
+            payload = _ServicePayload.validate_json(raw)
+            if row.link_id is not None or not validate_public_reply(
+                conversation, payload, settings
+            ):
+                raise HTTPException(403)
+            await _check_prompt(db, row, conversation, recipient, payload)
+        elif row.purpose == "handover_ack":
+            payload = TextMessage.model_validate_json(raw)
+            if row.link_id is not None or payload.body != message_text(
+                conversation.locale, "handover_ack"
+            ):
+                raise HTTPException(403)
+        elif row.purpose == "opt_out_ack":
+            if row.link_id is not None:
+                raise HTTPException(403)
+            payload = TextMessage.model_validate_json(raw)
+        else:
+            payload = _ServicePayload.validate_json(raw)
+            if isinstance(payload, ImageMessage) and grant is None:
+                raise HTTPException(403)
+            if isinstance(payload, FlowMessage) and (
+                grant is None
+                or not await validate_flow_launch(db, conversation, recipient, payload)
+            ):
+                raise HTTPException(403)
+            await _check_prompt(db, row, conversation, recipient, payload)
+        if payload.kind != row.payload_kind or (
+            row.payload_digest is not None
+            and not hmac.compare_digest(
+                row.payload_digest, payload_digest(payload, config=settings)
+            )
+        ):
+            raise ValueError("stored payload identity mismatch")
+    if grant is not None:
+        await grant.require_current(db)
+    return payload
+
+
 async def _dispatch_one(provider: WhatsAppProviderClient) -> bool:
+    if settings.whatsapp_configuration_issue is not None:
+        return False
     async with async_session() as db, db.begin():
-        now = datetime.now(UTC)
         await policy_lock(db)
-        row = await db.scalar(
+        now = (await db.execute(select(func.clock_timestamp()))).scalar_one()
+        cooling = (
+            select(WhatsAppOutbox.id)
+            .where(
+                WhatsAppOutbox.phone_number_id == settings.whatsapp_phone_number_id,
+                # Literal fixed predicate matches the partial index even on a
+                # PostgreSQL generic plan. The number and clock stay bound.
+                text("status='failed' AND error_code='rate_limited'"),
+                WhatsAppOutbox.due_at > now,
+            )
+            .exists()
+        )
+        if await db.scalar(select(cooling)):
+            return False
+        # Peek without holding any transaction over read-only provider I/O.
+        statement = (
             select(WhatsAppOutbox)
             .join(WhatsAppConversation, WhatsAppConversation.id == WhatsAppOutbox.conversation_id)
             .where(
                 WhatsAppOutbox.phone_number_id == settings.whatsapp_phone_number_id,
-                WhatsAppOutbox.purpose.in_(("service", "staff", "order_updates")),
+                WhatsAppOutbox.purpose.in_(
+                    (
+                        "service",
+                        "staff",
+                        "order_updates",
+                        "pilot_test",
+                        "marketing",
+                        "opt_out_ack",
+                        "handover_ack",
+                        "public_menu",
+                        "checkout_receipt",
+                    )
+                ),
                 or_(
                     WhatsAppOutbox.status == "queued",
                     (WhatsAppOutbox.status == "claimed") & (WhatsAppOutbox.lease_expires_at <= now),
@@ -44,7 +205,28 @@ async def _dispatch_one(provider: WhatsAppProviderClient) -> bool:
             )
             .order_by(WhatsAppOutbox.due_at, WhatsAppOutbox.id)
             .limit(1)
-            .with_for_update(of=WhatsAppConversation, skip_locked=True)
+        )
+        candidate = await db.scalar(statement)
+        if candidate is None:
+            return False
+        candidate_id, kind, purpose = candidate.id, candidate.payload_kind, candidate.purpose
+    inventory = None
+    test_provider = provider if settings.environment.lower() == "test" else None
+    if purpose in ("pilot_test", "marketing") or (
+        purpose == "order_updates" and kind in ("order_preflight", "order_template")
+    ):
+        inventory = await template_inventory(settings, test_provider=test_provider, fresh=True)
+    if purpose == "pilot_test" or kind == "flow":
+        await refresh_evidence(settings, test_provider=test_provider)
+    async with async_session() as db, db.begin():
+        await policy_lock(db)
+        now = (await db.execute(select(func.clock_timestamp()))).scalar_one()
+        if await db.scalar(select(cooling)):
+            return False
+        row = await db.scalar(
+            statement.where(WhatsAppOutbox.id == candidate_id).with_for_update(
+                of=WhatsAppConversation, skip_locked=True
+            )
         )
         if row is None:
             return False
@@ -53,61 +235,51 @@ async def _dispatch_one(provider: WhatsAppProviderClient) -> bool:
             return True
         conversation = await db.get(WhatsAppConversation, row.conversation_id)
         recipient = decrypt_secret(conversation.sender_ciphertext) if conversation else None
-        now = datetime.now(UTC)
+        window_required = not (
+            purpose in ("pilot_test", "marketing")
+            or purpose == "order_updates"
+            and kind in ("order_preflight", "order_template")
+        )
         if (
             conversation is None
             or conversation.phone_number_id != row.phone_number_id
-            or conversation.human_mode != (row.purpose == "staff")
-            or conversation.last_inbound_at is None
-            or conversation.last_inbound_at + _WINDOW <= now
+            or (
+                window_required
+                and (
+                    conversation.last_inbound_at is None
+                    or conversation.last_inbound_at + _WINDOW <= now
+                )
+            )
             or row.expires_at <= now
             or row.attempts >= 5
             or not settings.whatsapp_recipient_allowed(recipient or "")
             or recipient is None
         ):
-            row.status = "cancelled"
-            row.error_code = "service_window_or_access"
-            row.payload_ciphertext = None
+            await finish_outbox(db, row, "cancelled", "service_window_or_access")
             return True
         try:
-            if row.purpose == "staff":
-                assignee = (
-                    await db.get(User, conversation.assignee_id)
-                    if conversation.assignee_id
-                    else None
+            payload = await _authorized_payload(
+                db, row, conversation, recipient, inventory=inventory
+            )
+            if payload is None:
+                return True
+            now = (await db.execute(select(func.clock_timestamp()))).scalar_one()
+            if row.expires_at <= now or (
+                not isinstance(payload, TemplateMessage)
+                and (
+                    not conversation.last_inbound_at
+                    or conversation.last_inbound_at + _WINDOW <= now
                 )
-                if assignee is None or assignee.status != "active":
-                    raise HTTPException(403)
-                await require_permissions(
-                    assignee, db, "business.settings.manage", "buyers.read", "orders.manage"
-                )
-            grant = None
-            if row.link_id is not None:
-                link = await db.get(WhatsAppBuyerLink, row.link_id)
-                if link is None or link.conversation_id != conversation.id or link.revoked_at:
-                    raise HTTPException(404)
-                grant = await linked_buyer_authority(db, conversation, recipient, lock=False)
-            if row.purpose == "order_updates":
-                if grant is None or row.payload_kind != "order_event":
-                    raise HTTPException(403)
-                payload = await render_order_update(db, row, conversation, grant)
-                if payload is None:
-                    raise HTTPException(403)
-            else:
-                payload = _ServicePayload.validate_json(
-                    decrypt_secret(row.payload_ciphertext) or ""
-                )
-                if payload.kind != row.payload_kind:
-                    raise ValueError("stored payload kind mismatch")
-        except HTTPException:
-            row.status = "cancelled"
-            row.error_code = "service_window_or_access"
-            row.payload_ciphertext = None
+            ):
+                raise HTTPException(403)
+        except HTTPException as exc:
+            if exc.detail == "WA_TEMPLATE_UNAVAILABLE":
+                await finish_outbox(db, row, "failed", "WA_TEMPLATE_UNAVAILABLE")
+                return True
+            await finish_outbox(db, row, "cancelled", "service_window_or_access")
             return True
         except (ValidationError, ValueError):
-            row.status = "failed"
-            row.error_code = "invalid_message"
-            row.payload_ciphertext = None
+            await finish_outbox(db, row, "failed", "invalid_message")
             return True
 
         row.status = "sending"
@@ -117,11 +289,20 @@ async def _dispatch_one(provider: WhatsAppProviderClient) -> bool:
         row.lease_token = attempt
         row.lease_expires_at = now + _LEASE
         row_id = row.id
+        number = row.phone_number_id
+        await project_receipt(db, row)
 
     # The sending record is committed before any provider call. An interruption
     # leaves it fenced for terminal unknown recovery, never eligible for retry.
     try:
-        result = await provider.send(recipient, payload)
+        if (
+            settings.whatsapp_phone_number_id != number
+            or not settings.whatsapp_recipient_allowed(recipient)
+            or (purpose == "marketing" and not settings.whatsapp_marketing_enabled)
+        ):
+            result = SendResult("confirmed_rejection", error="recipient_not_authorized")
+        else:
+            result = await provider.send(recipient, payload, attempt_id=attempt)
     except asyncio.CancelledError:
         # The expiry sweep can finish this attempt even after process death.
         raise
@@ -134,32 +315,27 @@ async def _dispatch_one(provider: WhatsAppProviderClient) -> bool:
 async def _finalize(row_id: UUID, attempt: UUID, result: SendResult) -> None:
     async with async_session() as db, db.begin():
         row = await db.get(WhatsAppOutbox, row_id, with_for_update=True)
-        if (
-            row is None
-            or row.send_attempt_id != attempt
-            or row.status not in ("sending", "unknown")
-        ):
+        if row is None or row.send_attempt_id != attempt:
             return
-        row.lease_token = None
-        row.lease_expires_at = None
-        row.payload_ciphertext = None
-        row.error_code = result.error
-        if result.status == "accepted" and result.message_id:
-            row.status = "accepted"
+        if row.status not in {"sending", "unknown"}:
+            # A verified delivered/read/failed receipt is newer evidence than a
+            # late POST response. Don't reset projections or retry cooldowns.
+            return
+        if (
+            result.status == "accepted"
+            and result.message_id
+            and (row.provider_message_id is None or row.provider_message_id == result.message_id)
+        ):
             row.provider_message_id = result.message_id
-        elif result.status == "confirmed_rejection" and row.status == "sending":
-            row.status = "failed"
+            await finish_outbox(db, row, "accepted", None)
+        elif result.status == "confirmed_rejection":
+            seconds = result.retry_after_seconds
+            if result.error == "rate_limited" and type(seconds) is int and 1 <= seconds <= 3600:
+                now = (await db.execute(select(func.clock_timestamp()))).scalar_one()
+                row.due_at = now + timedelta(seconds=seconds)
+            await finish_outbox(db, row, "failed", result.error)
         else:
-            row.status = "unknown"
-        await db.execute(
-            update(WhatsAppMessage)
-            .where(WhatsAppMessage.outbox_id == row.id)
-            .values(
-                status=row.status,
-                provider_message_id=row.provider_message_id,
-                error_code=row.error_code,
-            )
-        )
+            await finish_outbox(db, row, "unknown", result.error or "dispatch_unconfirmed")
 
 
 async def dispatch_service_replies(*, test_provider: WhatsAppProviderClient | None = None) -> int:

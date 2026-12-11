@@ -24,6 +24,7 @@ from app.modules.orders.state_machine import ORDER_STATUSES
 __all__ = [
     "OrderCreate",
     "read_channel_order_tracking",
+    "read_channel_order_page",
     "submit_channel_order",
     "SalesPerformanceAdjustment",
     "IdempotencyKey",
@@ -46,7 +47,14 @@ __all__ = [
 
 
 async def submit_channel_order(
-    db, authority, body, *, idempotency_key, reviewed_cart_version, reviewed_until
+    db,
+    authority,
+    body,
+    *,
+    idempotency_key,
+    reviewed_cart_version,
+    reviewed_until,
+    reviewed_profile_address,
 ):
     from .router import submit_buyer_order
 
@@ -58,15 +66,30 @@ async def submit_channel_order(
         authority=authority,
         reviewed_cart_version=reviewed_cart_version,
         reviewed_until=reviewed_until,
+        reviewed_profile_address=reviewed_profile_address,
     )
 
 
-async def read_channel_order_tracking(db, authority, order_number=None):
-    from .router import _get_owned_order, _list_owned_orders
+async def read_channel_order_page(db, authority, page=1):
+    from fastapi import HTTPException
 
-    await authority.recheck(db)
+    from .router import _list_owned_orders
+
+    if not 1 <= page <= 1000000:
+        raise HTTPException(409, "WA_ACTION_STALE")
+    await authority.require_current(db)
+    result = await _list_owned_orders(db, authority.buyer, page, 8)
+    await authority.require_current(db)
+    return [(order.id, order.status, order.date) for order in result.orders], result.nextPage
+
+
+async def read_channel_order_tracking(db, authority, order_number=None):
+    from .router import _get_owned_order
+
     if order_number is None:
-        recent = await _list_owned_orders(db, authority.buyer, 1, 8)
-        return [(order.id, order.status, order.date) for order in recent.orders]
+        rows, _ = await read_channel_order_page(db, authority)
+        return rows
+    await authority.require_current(db)
     order = await _get_owned_order(db, authority.buyer, order_number)
+    await authority.require_current(db)
     return [(order.order_number, order.status, order.created_at.strftime("%d %b %Y"))]

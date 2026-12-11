@@ -122,3 +122,38 @@ describe("Admin dashboard deep-link state", () => {
     ).toBe("section=tasks&taskId=17");
   });
 });
+
+it("[NAV-ADMIN-008] owns WhatsApp campaign selection and pagination in the URL", () => {
+  const id = "00000000-0000-4000-8000-000000000001";
+  const base = "section=business-content&marketingTab=whatsapp";
+  const campaign = updateAdminQuery(base, {
+    whatsappView: "campaigns",
+    whatsappCampaignPage: 300,
+    whatsappCampaignId: id,
+  });
+  expect(readAdminQuery(new URLSearchParams(campaign))).toMatchObject({
+    whatsappView: "campaigns",
+    whatsappCampaignPage: 201,
+    whatsappCampaignId: id,
+  });
+  expect(updateAdminQuery(campaign, { whatsappView: "inbox", whatsappConversationId: id })).toBe(
+    `${base}&whatsappView=inbox&whatsappConversationId=${id}`,
+  );
+  expect(updateAdminQuery(campaign, { section: "catalog" })).toBe("section=catalog");
+  expect(readAdminQuery(new URLSearchParams(`${base}&whatsappView=invalid`)).whatsappView).toBe(
+    "overview",
+  );
+});
+
+it("[NAV-ADMIN-008] keeps assignment filters only in the WhatsApp inbox", () => {
+  const base = "section=business-content&marketingTab=whatsapp&whatsappView=inbox";
+  expect(
+    readAdminQuery(new URLSearchParams(`${base}&whatsappAssignment=mine`)).whatsappAssignment,
+  ).toBe("mine");
+  expect(
+    readAdminQuery(new URLSearchParams(`${base}&whatsappAssignment=anyone`)).whatsappAssignment,
+  ).toBeUndefined();
+  expect(
+    updateAdminQuery(`${base}&whatsappAssignment=unassigned`, { whatsappView: "templates" }),
+  ).not.toContain("whatsappAssignment");
+});

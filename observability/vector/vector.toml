@@ -16,6 +16,9 @@ raw_message = to_string!(.message)
 raw_message = replace(raw_message, r'/invoices/[^/\s"?#\\]+', "/invoices/[redacted]")
 raw_message = replace(raw_message, r'\?token=[^&\s"#\\]+', "?token=[redacted]")
 raw_message = replace(raw_message, r'&token=[^&\s"#\\]+', "&token=[redacted]")
+# Proxy errors can contain the complete subscription handshake request target.
+raw_message = replace(raw_message, r'(?i)hub\.verify_token=[^&\s"#\\]+', "hub.verify_token=[redacted]")
+raw_message = replace(raw_message, r'(?i)hub\.challenge=[^&\s"#\\]+', "hub.challenge=[redacted]")
 .message = raw_message
 parsed_message, parse_error = parse_json(raw_message)
 if parse_error == null && (is_object(parsed_message) || is_array(parsed_message)) {

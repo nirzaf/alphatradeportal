@@ -2293,11 +2293,32 @@ provider returned the configured number for that account. Send authorization,
 registration and subscription need independent verification. Diagnostics do
 not send messages and are unavailable to support sessions.
 
+Admin WhatsApp campaigns require `business.settings.manage` and `buyers.read`
+in a current normal session. `POST /api/v1/admin/whatsapp/campaigns/preview`
+returns the approved revision, localized captions and template names, exact
+recipient count, and a review token with its UTC `expires_at`. To queue, send
+that token, revision and operation ID with an audit reason to
+`POST /api/v1/admin/whatsapp/campaigns`. An exact replay reads the existing
+receipt. For an unconfirmed response, check the campaign by operation ID
+before retrying the exact command. Campaign cancellation stops unsent work.
+Already started attempts continue to reconcile through the outbox.
+
 `GET /api/v1/admin/whatsapp/analytics?days=30` accepts 1–90 days and requires
 `business.settings.manage`, `reports.read`, `orders.read` and `buyers.read`.
 It returns distinct order buyers and counts and order values by canonical
 current status. The date range uses the order creation timestamp in UTC.
-These figures represent WhatsApp order source and order value.
+These figures represent WhatsApp order source and order value, not payments or
+campaign conversions. All counts are scoped to the configured business number.
+`active_linked_buyers` counts active Buyer profiles with unrevoked, unexpired
+link records (not proof of a current session or send eligibility). The two
+`*_opt_ins` fields count distinct buyers with those links and a current grant
+for that sender and purpose. These three counts are current snapshots, not
+events within the selected period. `campaign_recipients` counts distinct buyers
+in campaign snapshots created in the period, including cancelled campaigns.
+`messages` counts each outbound job once by its current authoritative status.
+The message window uses its outbound display record's creation time, falling
+back to the stored due time for legacy jobs without a display record. All
+periods include `since` and exclude `until`.
 
 The staff inbox reads `GET /api/v1/admin/whatsapp/conversations` and
 `GET /api/v1/admin/whatsapp/conversations/{conversation_id}/messages`, bounded

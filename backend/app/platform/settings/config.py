@@ -63,6 +63,7 @@ class Settings(BaseSettings):
     whatsapp_flow_id: str = ""
     whatsapp_flow_private_key_file: str = ""
     whatsapp_marketing_enabled: bool = False
+    whatsapp_template_mappings: SecretStr = SecretStr("")
     # Outbox delivery loop: enabled by default; set to false to disable the
     # background flusher (e.g. when an external worker drains email_outbox).
     outbox_flush_enabled: bool = True
@@ -208,6 +209,14 @@ class Settings(BaseSettings):
         return (app_id, secret) if app_id and secret.strip() else None
 
     @property
+    def whatsapp_flow_configuration_valid(self) -> bool:
+        return bool(
+            self.whatsapp_flows_enabled
+            and re.fullmatch(r"[1-9][0-9]{0,31}", self.whatsapp_flow_id)
+            and self.whatsapp_flow_private_key_file.startswith("/")
+        )
+
+    @property
     def whatsapp_configuration_issue(self) -> str | None:
         """Return the first safe readiness failure without blocking portal startup."""
         if not self.whatsapp_enabled:
@@ -241,9 +250,12 @@ class Settings(BaseSettings):
             if raw_pilot.strip()
         ):
             return "invalid_pilot_recipients"
-        if self.whatsapp_flows_enabled and (
-            not re.fullmatch(r"[1-9][0-9]{0,31}", self.whatsapp_flow_id)
-            or not self.whatsapp_flow_private_key_file.startswith("/")
+        # Invalid optional Flow configuration disables that feature, not chat.
+        # A proposed global activation must still reject all incomplete flags.
+        if (
+            self.whatsapp_live_enabled
+            and self.whatsapp_flows_enabled
+            and not self.whatsapp_flow_configuration_valid
         ):
             return "missing_flow_configuration"
         if self.environment.lower() == "production" and not re.fullmatch(
@@ -251,6 +263,11 @@ class Settings(BaseSettings):
             self.base_domain,
         ):
             return "invalid_public_domain"
+        # This candidate has no release-bound live authorization evidence. A
+        # deployment flag is a request, not proof of consent/owner approval;
+        # deny the whole live configuration rather than falling back to pilot.
+        if self.whatsapp_live_enabled:
+            return "live_authorization_unverified"
         return None
 
     def whatsapp_recipient_allowed(self, recipient: str) -> bool:
@@ -259,8 +276,6 @@ class Settings(BaseSettings):
             r"\+[1-9][0-9]{1,14}", recipient
         ):
             return False
-        if self.whatsapp_live_enabled:
-            return True
         return recipient in {
             number.strip()
             for number in self.whatsapp_pilot_recipients.get_secret_value().split(",")

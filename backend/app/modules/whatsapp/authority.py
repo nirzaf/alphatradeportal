@@ -5,10 +5,10 @@ import hmac
 import re
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from fastapi import HTTPException
-from sqlalchemy import or_, select, text
+from sqlalchemy import func, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.auth.admin_client import AuthAuditLog
@@ -19,7 +19,17 @@ from app.platform.auth.policy import policy_lock
 from app.platform.settings.config import Settings, settings
 from app.platform.settings.secrets import decrypt_secret, encrypt_secret
 
-from .models import WhatsAppBuyerLink, WhatsAppConversation, WhatsAppLinkChallenge
+from .models import (
+    WhatsAppAction,
+    WhatsAppBuyerLink,
+    WhatsAppCampaignRecipient,
+    WhatsAppCheckoutIntent,
+    WhatsAppConsent,
+    WhatsAppConversation,
+    WhatsAppLinkChallenge,
+    WhatsAppMessage,
+    WhatsAppOutbox,
+)
 
 
 def sender_digest(sender: str, *, config: Settings) -> str:
@@ -32,6 +42,212 @@ def sender_digest(sender: str, *, config: Settings) -> str:
 
 def _unavailable() -> HTTPException:
     return HTTPException(404, detail="WHATSAPP_LINK_UNAVAILABLE")
+
+
+def require_sender(conversation: WhatsAppConversation, sender: str) -> None:
+    if (
+        not settings.whatsapp_recipient_allowed(sender)
+        or conversation.phone_number_id != settings.whatsapp_phone_number_id
+        or not hmac.compare_digest(
+            conversation.sender_digest, sender_digest(sender, config=settings)
+        )
+        or decrypt_secret(conversation.sender_ciphertext) != sender
+    ):
+        raise _unavailable()
+
+
+async def cancel_unsent(db: AsyncSession, *scope) -> None:
+    """Caller owns the conversation lock. Never recall an in-flight attempt."""
+    cancelled_ids = (
+        update(WhatsAppOutbox)
+        .where(
+            *scope,
+            WhatsAppOutbox.status.in_(("queued", "claimed")),
+            WhatsAppOutbox.send_attempt_id.is_(None),
+        )
+        .values(
+            status="cancelled", payload_ciphertext=None, lease_token=None, lease_expires_at=None
+        )
+        .returning(WhatsAppOutbox.id)
+        .cte("newly_cancelled")
+    )
+    await db.execute(
+        update(WhatsAppMessage)
+        .where(
+            WhatsAppMessage.outbox_id.in_(select(cancelled_ids.c.id)),
+            WhatsAppMessage.direction == "outbound",
+        )
+        .values(status="cancelled", content_ciphertext=None)
+    )
+
+
+async def consent_rows(db: AsyncSession, buyer_id: int, digest: str, *, lock: bool):
+    query = (
+        select(WhatsAppConsent)
+        .where(WhatsAppConsent.buyer_id == buyer_id, WhatsAppConsent.sender_digest == digest)
+        .order_by(WhatsAppConsent.purpose)
+        .execution_options(populate_existing=True)
+    )
+    return {
+        row.purpose: row for row in await db.scalars(query.with_for_update() if lock else query)
+    }
+
+
+def consent_enabled(row: WhatsAppConsent | None) -> bool:
+    return bool(row is not None and row.granted_at is not None and row.revoked_at is None)
+
+
+async def cancel_optional(db: AsyncSession, buyer_id: int, digest: str, purposes: set[str]) -> None:
+    """Cancel only work not handed off to the provider, including not-yet-enqueued recipients."""
+    if not purposes:
+        return
+    links = select(WhatsAppBuyerLink.id).where(
+        WhatsAppBuyerLink.buyer_id == buyer_id, WhatsAppBuyerLink.sender_digest == digest
+    )
+    await cancel_unsent(db, WhatsAppOutbox.link_id.in_(links), WhatsAppOutbox.purpose.in_(purposes))
+    if "marketing" in purposes:
+        cancelled = select(WhatsAppOutbox.id).where(
+            WhatsAppOutbox.link_id.in_(links),
+            WhatsAppOutbox.purpose == "marketing",
+            WhatsAppOutbox.status == "cancelled",
+            WhatsAppOutbox.send_attempt_id.is_(None),
+        )
+        await db.execute(
+            update(WhatsAppCampaignRecipient)
+            .where(
+                WhatsAppCampaignRecipient.link_id.in_(links),
+                WhatsAppCampaignRecipient.buyer_id == buyer_id,
+                WhatsAppCampaignRecipient.status.in_(("queued", "enqueued")),
+                or_(
+                    WhatsAppCampaignRecipient.outbox_id.is_(None),
+                    WhatsAppCampaignRecipient.outbox_id.in_(cancelled),
+                ),
+            )
+            .values(status="cancelled")
+        )
+
+
+async def withdraw_consent(
+    db: AsyncSession,
+    buyer_id: int,
+    digest: str,
+    *,
+    source: str,
+    occurred_at: datetime | None = None,
+) -> None:
+    """Under the sender conversation lock, preserve later explicit grants and unrelated versions."""
+    rows = await consent_rows(db, buyer_id, digest, lock=True)
+    next_version = max((row.version for row in rows.values()), default=0) + 1
+    now = datetime.now(UTC)
+    cancel = set()
+    for purpose in ("order_updates", "marketing"):
+        row = rows.get(purpose)
+        if row is not None and consent_enabled(row):
+            if (
+                occurred_at is not None
+                and row.granted_at is not None
+                and row.granted_at > occurred_at
+            ):
+                continue
+            row.revoked_at, row.source, row.version = now, source, next_version
+        cancel.add(purpose)
+    await cancel_optional(db, buyer_id, digest, cancel)
+
+
+async def advance_conversation(
+    db: AsyncSession, conversation: WhatsAppConversation, *, state: str
+) -> None:
+    """Under the conversation lock, retire superseded UI; keep completed receipts and the cart."""
+    conversation.version += 1
+    conversation.state = state
+    await db.execute(
+        update(WhatsAppAction)
+        .where(
+            WhatsAppAction.conversation_id == conversation.id, WhatsAppAction.consumed_at.is_(None)
+        )
+        .values(consumed_at=func.clock_timestamp(), context_ciphertext=None)
+    )
+    await db.execute(
+        update(WhatsAppCheckoutIntent)
+        .where(
+            WhatsAppCheckoutIntent.conversation_id == conversation.id,
+            WhatsAppCheckoutIntent.order_id.is_(None),
+            WhatsAppCheckoutIntent.snapshot_ciphertext.is_not(None),
+        )
+        .values(snapshot_ciphertext=None, rejection_code="WHATSAPP_CHECKOUT_STALE")
+    )
+    await cancel_unsent(
+        db,
+        WhatsAppOutbox.conversation_id == conversation.id,
+        WhatsAppOutbox.link_id.is_not(None),
+        WhatsAppOutbox.purpose == "service",
+    )
+
+
+async def lock_owner_conversations(db: AsyncSession, buyer_id: int, include: UUID | None = None):
+    # Fence distinct portal sessions linking the same buyer, including first link
+    # (there may not be a link row to lock). No portal row before commerce pricing locks.
+    await db.execute(select(func.pg_advisory_xact_lock(18718, func.hashint8(buyer_id))))
+    active = select(WhatsAppBuyerLink.conversation_id).where(
+        WhatsAppBuyerLink.buyer_id == buyer_id, WhatsAppBuyerLink.revoked_at.is_(None)
+    )
+    rows = await db.scalars(
+        select(WhatsAppConversation)
+        .where(or_(WhatsAppConversation.id.in_(active), WhatsAppConversation.id == include))
+        .order_by(WhatsAppConversation.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    return {row.id: row for row in rows}
+
+
+async def revoke_link(
+    db: AsyncSession, conversation: WhatsAppConversation, link: WhatsAppBuyerLink
+) -> None:
+    """Caller holds both conversation and link locks, in that order."""
+    link.revoked_at = datetime.now(UTC)
+    link.version += 1
+    link.session_ciphertext = None
+    await withdraw_consent(db, link.buyer_id, link.sender_digest, source="whatsapp_unlink")
+    await advance_conversation(
+        db, conversation, state="human" if conversation.human_mode else "unlinked"
+    )
+    await cancel_unsent(db, WhatsAppOutbox.link_id == link.id)
+    await db.execute(
+        update(WhatsAppLinkChallenge)
+        .where(
+            WhatsAppLinkChallenge.conversation_id == conversation.id,
+            WhatsAppLinkChallenge.consumed_at.is_(None),
+        )
+        .values(consumed_at=func.clock_timestamp())
+    )
+    db.add(
+        AuthAuditLog(
+            auth_user_id=link.auth_subject,
+            portal_user_id=link.buyer_id,
+            event_type="whatsapp_unlinked",
+            outcome="success",
+        )
+    )
+
+
+async def unlink_sender(db: AsyncSession, conversation: WhatsAppConversation, sender: str) -> None:
+    """Signed channel unlink is restrictive only; an expired session is not an obstacle."""
+    await policy_lock(db)
+    await db.refresh(conversation, with_for_update=True)
+    require_sender(conversation, sender)
+    link = await db.scalar(
+        select(WhatsAppBuyerLink)
+        .where(
+            WhatsAppBuyerLink.conversation_id == conversation.id,
+            WhatsAppBuyerLink.sender_digest == conversation.sender_digest,
+            WhatsAppBuyerLink.revoked_at.is_(None),
+        )
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if link:
+        await revoke_link(db, conversation, link)
 
 
 async def verified_buyer_phone(
@@ -50,7 +266,7 @@ async def verified_buyer_phone(
         JOIN auth_users a ON a.id = p.auth_user_id
         JOIN auth_sessions s ON s.user_id = a.id
         WHERE p.id = :buyer AND a.id = :subject AND p.role = 'buyer' AND p.status = 'active'
-          AND a.phone_number_verified IS TRUE AND s.id = :session
+          AND p.password_change_required IS FALSE AND a.phone_number_verified IS TRUE AND s.id = :session
           AND s.expires_at > clock_timestamp()
           AND (p.sessions_valid_after IS NULL OR s.created_at > p.sessions_valid_after)
     """
@@ -83,19 +299,27 @@ async def inspect_or_link(
     *,
     confirm: bool,
 ) -> tuple[datetime, str]:
-    phone, session_expires_at = await verified_buyer_phone(db, buyer, identity, lock=confirm)
+    if confirm:
+        await policy_lock(db)
+    phone, _ = await verified_buyer_phone(db, buyer, identity, lock=False)
     digest = hashlib.sha256(token.encode()).hexdigest()
     challenge = await db.get(WhatsAppLinkChallenge, digest)
     if challenge is None:
         raise _unavailable()
-    conversation = await db.get(
-        WhatsAppConversation, challenge.conversation_id, with_for_update=confirm
-    )
     if confirm:
+        locked = await lock_owner_conversations(db, buyer.id, challenge.conversation_id)
+        conversation = locked.get(challenge.conversation_id)
         challenge = await db.get(
             WhatsAppLinkChallenge, digest, with_for_update=True, populate_existing=True
         )
-        await recheck_normal_session(identity, db)
+        # Same order as inbound/dispatch: policy -> conversation -> actual
+        # normal session/phone -> link. Never hold a share lock on the auth row
+        # while waiting for a worker that must acquire that same share lock.
+        phone, _ = await verified_buyer_phone(db, buyer, identity, lock=True)
+    else:
+        conversation = await db.get(
+            WhatsAppConversation, challenge.conversation_id, populate_existing=True
+        )
     now = datetime.now(UTC)
     if (
         challenge is None
@@ -111,8 +335,6 @@ async def inspect_or_link(
         raise _unavailable()
     if not confirm:
         return challenge.expires_at, "••••" + phone[-4:]
-    # Serialize distinct conversations that both try to link the same buyer.
-    await db.execute(text("SELECT id FROM portal_users WHERE id=:id FOR UPDATE"), {"id": buyer.id})
     links = (
         await db.scalars(
             select(WhatsAppBuyerLink)
@@ -125,6 +347,7 @@ async def inspect_or_link(
             )
             .order_by(WhatsAppBuyerLink.id)
             .with_for_update()
+            .execution_options(populate_existing=True)
         )
     ).all()
     await recheck_normal_session(identity, db)
@@ -135,16 +358,33 @@ async def inspect_or_link(
         if link.buyer_id != buyer.id or link.conversation_id != conversation.id:
             if link.expires_at > now:
                 raise HTTPException(409, detail="WHATSAPP_LINK_CONFLICT")
-        link.revoked_at = now
-        link.version += 1
-        link.session_ciphertext = None
+        await revoke_link(db, locked[link.conversation_id], link)
     await db.flush()
-    expires = min(now + timedelta(days=7), session_expires_at)
-    challenge.consumed_at = now
+    # Even 078 history revoked/retained by an older writer may have active
+    # per-sender consents. A new grant never inherits that authorization.
+    if not any(
+        link.buyer_id == buyer.id and link.sender_digest == conversation.sender_digest
+        for link in links
+    ):
+        await withdraw_consent(db, buyer.id, conversation.sender_digest, source="whatsapp_relink")
     conversation.locale = (
         buyer.language_preference if buyer.language_preference in {"en", "ta", "si"} else "en"
     )
-    conversation.version += 1
+    if not any(link.conversation_id == conversation.id for link in links):
+        await advance_conversation(
+            db, conversation, state="human" if conversation.human_mode else "menu"
+        )
+    elif not conversation.human_mode:
+        conversation.state = "menu"
+    # Cancellation can itself wait for a downstream row (e.g. retention).
+    # Do not commit the replacement on an expired session, JWT, or challenge.
+    phone, session_expires_at = await verified_buyer_phone(db, buyer, identity, lock=False)
+    require_sender(conversation, phone)
+    now = datetime.now(UTC)
+    if now >= min(challenge.expires_at, session_expires_at):
+        raise _unavailable()
+    expires = min(now + timedelta(days=7), session_expires_at)
+    challenge.consumed_at = now
     db.add(
         WhatsAppBuyerLink(
             id=uuid4(),
@@ -174,26 +414,21 @@ async def linked_buyer_authority(
     verified_sender: str,
     *,
     lock: bool,
+    expected_link_id: UUID | None = None,
 ) -> BuyerCommerceAuthority:
     """Resolve a delegated grant from an already verified channel command."""
-    if (
-        not settings.whatsapp_recipient_allowed(verified_sender)
-        or conversation.phone_number_id != settings.whatsapp_phone_number_id
-        or not hmac.compare_digest(
-            conversation.sender_digest, sender_digest(verified_sender, config=settings)
-        )
-        or decrypt_secret(conversation.sender_ciphertext) != verified_sender
-    ):
-        raise _unavailable()
+    require_sender(conversation, verified_sender)
     if lock:
         await policy_lock(db)
     link = await db.scalar(
-        select(WhatsAppBuyerLink).where(
+        select(WhatsAppBuyerLink)
+        .where(
             WhatsAppBuyerLink.conversation_id == conversation.id,
             WhatsAppBuyerLink.revoked_at.is_(None),
         )
+        .execution_options(populate_existing=True)
     )
-    if link is None:
+    if link is None or (expected_link_id is not None and link.id != expected_link_id):
         raise _unavailable()
     link_id, version, subject = link.id, link.version, link.auth_subject
     session = decrypt_secret(link.session_ciphertext)
@@ -206,6 +441,10 @@ async def linked_buyer_authority(
         "session": session,
         "sender": verified_sender,
         "digest": conversation.sender_digest,
+        "conversation": conversation.id,
+        "number": settings.whatsapp_phone_number_id,
+        "bound_sender": conversation.sender_ciphertext,
+        "bound_session": link.session_ciphertext,
     }
     if lock:
         found = await db.scalar(
@@ -230,11 +469,14 @@ async def linked_buyer_authority(
         SELECT p.id, p.business_name, p.contact_name, p.language_preference,
                p.email, p.street_address, p.city, p.district, p.province
         FROM whatsapp_buyer_links l
+        JOIN whatsapp_conversations c ON c.id=l.conversation_id AND c.sender_digest=l.sender_digest
         JOIN portal_users p ON p.id=l.buyer_id AND p.auth_user_id=l.auth_subject
         JOIN auth_users a ON a.id=l.auth_subject
         JOIN auth_sessions s ON s.user_id=a.id
         WHERE l.id=:link AND l.version=:version AND l.auth_subject=:subject
           AND l.sender_digest=:digest AND l.revoked_at IS NULL
+          AND l.conversation_id=:conversation AND c.phone_number_id=:number AND c.sender_ciphertext=:bound_sender
+          AND l.session_ciphertext=:bound_session
           AND l.expires_at > clock_timestamp()
           AND p.role='buyer' AND p.status='active' AND p.password_change_required IS FALSE
           AND a.phone_number_verified IS TRUE AND a.phone_number=:sender

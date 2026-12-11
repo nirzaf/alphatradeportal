@@ -74,6 +74,6 @@ async def receive_whatsapp_webhook(
         try:
             async with async_session() as db, db.begin():
                 await store_inbound_events(db, settings.whatsapp_phone_number_id, events)
-        except SQLAlchemyError:
+        except (SQLAlchemyError, OSError, TimeoutError):
             raise HTTPException(503, detail="WHATSAPP_WEBHOOK_UNAVAILABLE") from None
     return WhatsAppAcknowledgement(accepted=True)

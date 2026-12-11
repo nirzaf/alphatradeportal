@@ -1,188 +1,241 @@
-"""Finite catalog entry commands and sender-scoped interactive product selection."""
+"""Deterministic navigation over the verified sender’s public and private capabilities."""
 
-import hashlib
-import re
-import secrets
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import select
 
-from app.modules.buyers.public import DraftCartMutation, read_draft_cart, write_draft_cart
-from app.modules.catalog.public import (
-    quote_buyer_commerce,
-    read_buyer_catalog,
-    read_buyer_catalog_product,
+from .actions import (
+    advance_conversation,
+    consume_action,
+    issue_action,
+    resolve_action,
 )
+from .authority import linked_buyer_authority, unlink_sender
+from .cart_chat import cart_command
+from .catalog_chat import catalog_command
+from .checkout_chat import checkout_command
+from .messages import LANGUAGES, portal_origin, text
+from .schemas import ButtonsMessage, ListMessage, ListRow, OutboundMessage, ReplyButton, TextMessage
+from .tracking_chat import tracking_command
 
-from .authority import linked_buyer_authority
-from .models import WhatsAppAction
-from .schemas import ListMessage, ListRow, TextMessage
+# Finite state-specific operations. Global navigation is enumerated separately; an
+# action must both resolve in its exact issued state/version and be legal here.
+STATE_ACTIONS = {
+    "unlinked": set(),
+    "relink_required": set(),
+    "menu": {"more"},
+    "categories": {"categories", "products"},
+    "products": {"products", "view_product", "categories"},
+    "product": {"set", "remove", "cart"},
+    "quantity": {"set_quantity"},
+    "cart": {"normalize_cart", "use_quantity", "clear_confirm", "edit_line", "clear", "start_flow"},
+    "checkout": {"field", "checkout"},
+    "awaiting_confirmation": {"confirm_checkout", "edit_details"},
+    "order_lookup": {"order_detail", "orders"},
+    "human": set(),
+    "search": {"search_input"},
+    "checkout_field": {"checkout_fields"},
+    "checkout_flow": set(),
+}
+_GLOBAL = {
+    "menu",
+    "register",
+    "link_account",
+    "language",
+    "support",
+    "help",
+    "unlink",
+    "orders",
+    "cart",
+    "browse",
+    "checkout",
+    "search",
+    "categories",
+}
 
-_BROWSE = {
-    "en": (
+
+@dataclass(frozen=True)
+class Reply:
+    message: OutboundMessage
+    expires: datetime
+    scope: str = "service"
+    receipt_intent: UUID | None = None
+
+
+class Chat:
+    """One verified inbound command under the caller's locked transaction."""
+
+    def __init__(self, db, conversation, sender, config):
+        self.db, self.thread, self.sender, self.config = db, conversation, sender, config
+        self.expires = datetime.now(UTC) + timedelta(minutes=5)
+
+    def t(self, key):
+        return text(self.thread.locale, key)
+
+    async def move(self, state):
+        if state not in STATE_ACTIONS or self.thread.human_mode and state != "human":
+            raise HTTPException(409, "WA_ACTION_STALE")
+        await advance_conversation(self.db, self.thread, state=state)
+
+    async def grant(self):
+        return await linked_buyer_authority(self.db, self.thread, self.sender, lock=True)
+
+    async def linked(self):
+        try:
+            await self.grant()
+            return True
+        except HTTPException as error:
+            if error.detail != "WHATSAPP_LINK_UNAVAILABLE":
+                raise
+            return False
+
+    def say(self, body, scope="service", *, receipt_intent=None):
+        return Reply(TextMessage(body=body), self.expires, scope, receipt_intent)
+
+    async def token(self, purpose, context=None, target=None):
+        return await issue_action(
+            self.db,
+            self.thread,
+            self.sender,
+            purpose=purpose,
+            context=context,
+            target_id=target,
+            expires_at=self.expires,
+        )
+
+    async def choices(self, body, options, *, scope="service", buttons=False):
+        # All labels come from the channel dictionary or authorized Buyer projections.
+        if buttons:
+            rows = [
+                ReplyButton(id=await self.token(p, c), title=label[:20]) for p, label, c in options
+            ]
+            return Reply(ButtonsMessage(body=body, buttons=tuple(rows)), self.expires, scope)
+        rows = [ListRow(id=await self.token(p, c), title=label[:24]) for p, label, c in options]
+        return Reply(
+            ListMessage(body=body, button=self.t("choose"), title=self.t("menu"), rows=tuple(rows)),
+            self.expires,
+            scope,
+        )
+
+    def options(self, *keys):
+        return [(k, self.t(k), {}) for k in keys]
+
+    async def menu(self, key="welcome", *, secondary=False):
+        linked = await self.linked()
+        state = "menu" if linked else "relink_required" if key == "relink" else "unlinked"
+        await self.move(state)
+        keys = (
+            ("search", "categories", "language", "support", "help", "unlink", "menu")
+            if secondary and linked
+            else ("browse", "orders", "cart", "more")
+            if linked
+            else ("register", "link_account", "support", "language")
+        )
+        return await self.choices(
+            self.t(key), self.options(*keys), scope="service" if linked else "public_menu"
+        )
+
+    async def route(self, inbound):
+        kind, value = inbound["type"], inbound.get("value", "").strip()
+        if self.thread.human_mode:
+            return None
+        action = None
+        if kind == "flow":
+            # A duplicate or late completion must not navigate away from an
+            # existing chat confirmation. Never interpret provider JSON as a cart.
+            from .checkout_chat import complete_flow_review
+
+            return await complete_flow_review(self, inbound)
+        if kind == "action":
+            action = await resolve_action(self.db, self.thread, self.sender, value)
+            cmd, ctx = action.purpose, action.context
+            if not action.replay and cmd not in _GLOBAL | STATE_ACTIONS.get(
+                self.thread.state, set()
+            ):
+                raise HTTPException(409, "WA_ACTION_STALE")
+            if cmd != "confirm_checkout":
+                consume_action(action)
+        elif kind == "text":
+            cmd = command_for(value)
+            ctx = {}
+        else:
+            cmd, ctx = None, {}
+        if cmd == "menu":
+            return await self.menu()
+        if cmd == "more":
+            return await self.menu(secondary=True)
+        if cmd == "language":
+            if "locale" in ctx:
+                self.thread.locale = ctx["locale"]
+                return await self.menu()
+            await self.move("menu" if await self.linked() else "unlinked")
+            return await self.choices(
+                self.t("language"),
+                [("language", label, {"locale": code}) for code, label in LANGUAGES.items()],
+                scope="public_menu",
+            )
+        if cmd == "support":
+            await self.move("human")
+            self.thread.human_mode = True
+            self.thread.assignee_id = None
+            return self.say(self.t("handover_ack"), "handover_ack")
+        if cmd == "register":
+            origin = portal_origin(self.config)
+            return self.say(
+                f"{self.t('register')}\n{origin}/" if origin else self.t("paused"), "public_menu"
+            )
+        if cmd == "help":
+            return await self.menu("guidance")
+        if cmd == "unlink":
+            await unlink_sender(self.db, self.thread, self.sender)
+            return self.say(self.t("unlink_ack"), "opt_out_ack")
+        if cmd == "link_account":
+            if not portal_origin(self.config):
+                return self.say(self.t("paused"), "public_menu")
+            await self.move("unlinked")
+            return "link_account"
+        return await self.commerce(cmd, ctx, action, inbound, value)
+
+    async def commerce(self, cmd, ctx, action, inbound, value):
+        reply = await catalog_command(self, cmd, ctx, inbound, value)
+        if reply is not None:
+            return reply
+        reply = await cart_command(self, cmd, ctx, inbound, value)
+        if reply is not None:
+            return reply
+        reply = await checkout_command(self, cmd, ctx, action, inbound, value)
+        if reply is not None:
+            return reply
+        reply = await tracking_command(self, cmd, ctx, inbound, value)
+        if reply is not None:
+            return reply
+        return await self.menu("guidance")
+
+
+def command_for(value):
+    folded = value.casefold()
+    if folded in {"hi", "hello", "வணக்கம்", "ආයුබෝවන්"}:
+        return "menu"
+    for key in (
+        "menu",
+        "back",
+        "register",
+        "link_account",
+        "language",
+        "support",
+        "help",
+        "unlink",
+        "cart",
         "browse",
+        "more",
+        "orders",
         "search",
-        "Browse products",
-        "Choose product",
-        "No matching products.",
-        "Minimum",
-    ),
-    "ta": ("பட்டியல்", "தேடு", "பொருட்களைப் பார்க்கவும்", "பொருளைத் தேர்வு", "பொருட்கள் இல்லை.", "குறைந்தபட்சம்"),
-    "si": ("නාමාවලිය", "සොයන්න", "නිෂ්පාදන බලන්න", "තෝරන්න", "ගැළපෙන නිෂ්පාදන නැත.", "අවමය"),
-}
-_CART = {
-    "en": (
-        "Cart",
-        "Enter the quantity as a whole number.",
-        "Cart updated. Send Checkout to review.",
-        "Could not change the cart. Browse again to review the current quantity rules and cart.",
-    ),
-    "ta": (
-        "கூடை",
-        "அளவை முழு எண்ணாக உள்ளிடவும்.",
-        "கூடை புதுப்பிக்கப்பட்டது. மதிப்பாய்வு செய்ய ஆர்டர் மதிப்பாய்வு என்று அனுப்பவும்.",
-        "கூடையை மாற்ற முடியவில்லை. தற்போதைய அளவு விதிகளையும் கூடையையும் மீண்டும் பார்க்கவும்.",
-    ),
-    "si": (
-        "කාට් එක",
-        "ප්‍රමාණය පූර්ණ සංඛ්‍යාවක් ලෙස ඇතුළත් කරන්න.",
-        "කාට් එක යාවත්කාලීන විය. සමාලෝචනය සඳහා ඇණවුම සමාලෝචනය යවන්න.",
-        "කාට් එක වෙනස් කළ නොහැකි විය. වත්මන් ප්‍රමාණ නීති සහ කාට් එක නැවත බලන්න.",
-    ),
-}
-
-
-async def _apply_quantity(db, conversation, sender, quantity, expiry):
-    _, prompt, saved, changed = _CART[conversation.locale]
-    if not re.fullmatch(r"[1-9][0-9]{0,5}", quantity) or int(quantity) > 100000:
-        return TextMessage(body=prompt), expiry
-    action = await db.scalar(
-        select(WhatsAppAction)
-        .where(
-            WhatsAppAction.conversation_id == conversation.id,
-            WhatsAppAction.conversation_version == conversation.version,
-            WhatsAppAction.purpose == "set_quantity",
-            WhatsAppAction.consumed_at.is_(None),
-            WhatsAppAction.expires_at > datetime.now(UTC),
-        )
-        .with_for_update()
-    )
-    if action is None or action.target_id is None:
-        return TextMessage(body=changed), expiry
-    product_id, version = map(int, action.target_id.split(":"))
-    grant = await linked_buyer_authority(db, conversation, sender, lock=True)
-    cart = await read_draft_cart(db, grant.buyer.id)
-    if cart.version != version or cart.notices:
-        return TextMessage(body=changed), expiry
-    items = {item.product_id: item.quantity for item in cart.items}
-    if product_id not in items and len(items) >= 100:
-        return TextMessage(body=changed), expiry
-    items[product_id] = int(quantity)
-    try:
-        async with db.begin_nested():
-            await quote_buyer_commerce(
-                db,
-                grant,
-                [
-                    {"product_id": str(product), "quantity": amount}
-                    for product, amount in items.items()
-                ],
-            )
-            await write_draft_cart(
-                db,
-                grant.buyer.id,
-                DraftCartMutation.model_validate(
-                    {
-                        "expectedVersion": version,
-                        "items": [
-                            {"productId": product, "quantity": amount}
-                            for product, amount in items.items()
-                        ],
-                    }
-                ),
-                authority=grant,
-            )
-    except HTTPException:
-        return TextMessage(body=changed), expiry
-    action.consumed_at = datetime.now(UTC)
-    conversation.state = "cart"
-    conversation.version += 1
-    return TextMessage(body=saved), expiry
-
-
-async def catalog_reply(db, conversation, inbound):
-    browse, search, title, choose, empty, minimum = _BROWSE[conversation.locale]
-    value = inbound.get("value", "")
-    command = value.strip()
-    expiry = datetime.now(UTC) + timedelta(minutes=5)
-    if inbound["type"] == "text":
-        searching = conversation.state == "products" and command.casefold().startswith(search + " ")
-        if command.casefold() != browse and not searching:
-            if conversation.state == "quantity" and command.isdecimal():
-                return await _apply_quantity(db, conversation, inbound["sender"], command, expiry)
-            return None
-        term = command[len(search) + 1 :].strip() if searching else None
-        if term is not None and not 1 <= len(term) <= 80:
-            return None
-        grant = await linked_buyer_authority(db, conversation, inbound["sender"], lock=True)
-        page = await read_buyer_catalog(db, grant, search=term)
-        conversation.state = "products"
-        conversation.version += 1
-        rows = []
-        for product in page.products:
-            token = secrets.token_urlsafe(32)
-            db.add(
-                WhatsAppAction(
-                    action_hash=hashlib.sha256(token.encode()).hexdigest(),
-                    conversation_id=conversation.id,
-                    conversation_version=conversation.version,
-                    purpose="view_product",
-                    target_id=str(product.id),
-                    expires_at=expiry,
-                )
-            )
-            localized = (product.localized or {}).get(conversation.locale, {})
-            rows.append(ListRow(id=token, title=(localized.get("name") or product.name)[:24]))
-        if not rows:
-            return TextMessage(body=empty), expiry
-        return ListMessage(body=title, button=choose, title=title, rows=tuple(rows)), expiry
-    if inbound["type"] != "action" or conversation.state != "products":
-        return None
-    action = await db.get(WhatsAppAction, hashlib.sha256(value.encode()).hexdigest())
-    if (
-        action is None
-        or action.conversation_id != conversation.id
-        or action.conversation_version != conversation.version
-        or action.purpose != "view_product"
-        or action.expires_at <= datetime.now(UTC)
-        or not re.fullmatch(r"[1-9][0-9]{0,18}", action.target_id or "")
+        "categories",
+        "checkout",
+        "edit_details",
     ):
-        return None
-    grant = await linked_buyer_authority(db, conversation, inbound["sender"], lock=True)
-    try:
-        product = await read_buyer_catalog_product(db, grant, int(action.target_id))
-    except HTTPException as error:
-        if error.status_code == 404:
-            return TextMessage(body=empty), expiry
-        raise
-    localized = (product.get("localized") or {}).get(conversation.locale, {})
-    name = localized.get("name") or product["name"]
-    unit = product.get("customUnitLabel") or product["priceUnit"]
-    price = f"LKR {product['price']:.2f} / {unit}"
-    cart = await read_draft_cart(db, grant.buyer.id)
-    conversation.state = "quantity"
-    conversation.version += 1
-    db.add(
-        WhatsAppAction(
-            action_hash=hashlib.sha256(secrets.token_bytes(32)).hexdigest(),
-            conversation_id=conversation.id,
-            conversation_version=conversation.version,
-            purpose="set_quantity",
-            target_id=f"{product['id']}:{cart.version}",
-            expires_at=expiry,
-        )
-    )
-    _, prompt, _, _ = _CART[conversation.locale]
-    body = f"{name}\n{price}\n{minimum}: {product['min']}\n{prompt}"
-    return TextMessage(body=body), expiry
+        if any(folded == text(locale, key).casefold() for locale in LANGUAGES):
+            return "menu" if key == "back" else key
+    return None

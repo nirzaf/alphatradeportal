@@ -4,7 +4,10 @@ import asyncio
 import signal
 
 from app.modules.administration.public import get_values
-from app.modules.administration.worker import campaign_fanout_worker_loop
+from app.modules.administration.worker import (
+    approved_promotion_revision,
+    campaign_fanout_worker_loop,
+)
 from app.modules.analytics.worker import catalog_analytics_cleanup_loop
 from app.modules.catalog.worker import (
     image_enhancement_worker_loop,
@@ -31,7 +34,7 @@ from app.modules.orders.worker import (
 )
 from app.modules.tasks.worker import task_reminder_worker_loop
 from app.modules.whatsapp.public import enqueue_order_update
-from app.modules.whatsapp.worker import whatsapp_worker_loop
+from app.modules.whatsapp.worker import register_campaign_promotion_reader, whatsapp_worker_loop
 from app.platform.concurrency import close_cpu_executor
 from app.platform.database.database import engine
 from app.platform.http.client import close_http_clients
@@ -115,6 +118,7 @@ async def main() -> None:
     register_settings_provider(get_values)
     register_notification_writer(create_notification)
     register_order_update_notifier(enqueue_order_update)
+    register_campaign_promotion_reader(approved_promotion_revision)
     # Enhancement jobs complete inside the dedicated media worker rather than
     # the FastAPI process. Register the same application-owned notifier here so
     # successful product and Media Gallery jobs create the promised in-app

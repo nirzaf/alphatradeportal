@@ -1,8 +1,8 @@
 {
   "lastUpdated": {
-    "en": "November 4, 2026",
-    "ta": "2026 நவம்பர் 4",
-    "si": "2026 නොවැම්බර් 4"
+    "en": "December 11, 2026",
+    "ta": "2026 டிசம்பர் 11",
+    "si": "2026 දෙසැම්බර් 11"
   },
   "labels": {
     "en": {
@@ -100,6 +100,14 @@
             ]
           },
           {
+            "heading": "Optional WhatsApp ordering and assistance",
+            "paragraphs": [
+              "If the WhatsApp channel is available to you, Meta processes your WhatsApp number, messages and delivery information to carry them between you and AlphaTradeCentre. Authorized staff can assist with the conversation. Do not send passwords, verification codes or payment card details.",
+              "Linking requires an active Buyer session, a matching verified phone number and your confirmation. Linking does not opt you in to order updates or promotions. You may choose each separately in Buyer settings. Send STOP to withdraw both, or unlink to end account access through chat. This does not cancel orders or recall messages already being sent.",
+              "Link challenges last up to ten minutes and a link lasts no longer than seven days or the session that authorized it. Temporary checkout information is encrypted and cleared on completion, expiry or invalidation. Our cleanup process removes retained message text after 30 days. We keep order, consent, delivery and audit records separately; unlinking does not erase them."
+            ]
+          },
+          {
             "heading": "Updates and contact",
             "paragraphs": [
               "We may update this notice when the service or its data handling changes. The date above identifies the current version. For privacy questions or requests, contact admin@alphatradecentre.com."
@@ -166,6 +174,14 @@
             ]
           },
           {
+            "heading": "விருப்பத்திற்குரிய WhatsApp ஆர்டர்களும் உதவியும்",
+            "paragraphs": [
+              "WhatsApp சேவை உங்களுக்குக் கிடைத்தால், உங்களுக்கும் AlphaTradeCentre-க்கும் இடையே செய்திகளை அனுப்ப Meta உங்கள் WhatsApp எண், செய்திகள் மற்றும் செய்தி சென்றடைந்த விவரங்களைச் செயலாக்குகிறது. அங்கீகரிக்கப்பட்ட பணியாளர்கள் உரையாடலில் உதவலாம். கடவுச்சொல், சரிபார்ப்புக் குறியீடு அல்லது கட்டண அட்டை விவரங்களை அனுப்ப வேண்டாம்.",
+              "கணக்கை இணைக்கச் செயலில் உள்ள வாங்குபவர் அமர்வு, பொருந்தும் சரிபார்க்கப்பட்ட தொலைபேசி எண் மற்றும் உங்கள் உறுதிப்படுத்தல் தேவை. இணைப்பதால் மட்டும் ஆர்டர் புதுப்பிப்புகள் அல்லது விளம்பரங்களுக்கு ஒப்புதல் வழங்கப்படாது. வாங்குபவர் அமைப்புகளில் இரண்டையும் தனித்தனியாகத் தேர்ந்தெடுக்கலாம். இரண்டையும் நிறுத்த STOP என அனுப்புங்கள். உரையாடல் வழியாகக் கணக்கை அணுகுவதை நிறுத்த இணைப்பை நீக்குங்கள். இது ஆர்டர்களை ரத்து செய்யாது; ஏற்கெனவே அனுப்பப்படும் செய்திகளைத் திரும்பப் பெறவும் முடியாது.",
+              "இணைப்புக் குறியீடு அதிகபட்சம் பத்து நிமிடங்களுக்குச் செல்லுபடியாகும். இணைப்பு ஏழு நாட்களுக்குள் அல்லது அதை அனுமதித்த அமர்வு முடிந்ததும், எது முந்தையதோ அப்போது முடியும். தற்காலிக ஆர்டர் விவரங்கள் குறியாக்கப்பட்டு, செயல்முறை நிறைவடையும்போது, காலாவதியாகும்போது அல்லது செல்லாதபோது நீக்கப்படும். சேமித்த செய்தி உரை 30 நாட்களுக்குப் பிறகு தூய்மைப்படுத்தலின்போது நீக்கப்படும். ஆர்டர், ஒப்புதல், செய்தி விநியோகம் மற்றும் தணிக்கைப் பதிவுகள் தனியாக வைக்கப்படும்; இணைப்பை நீக்குவது அவற்றை அழிக்காது."
+            ]
+          },
+          {
             "heading": "மாற்றங்களும் தொடர்பும்",
             "paragraphs": [
               "சேவை அல்லது தகவல் கையாளுதல் மாறும்போது இந்த அறிவிப்பைப் புதுப்பிக்கலாம். மேலுள்ள தேதி தற்போதைய பதிப்பைக் குறிக்கிறது. தனியுரிமைக் கேள்விகள் அல்லது கோரிக்கைகளுக்கு admin@alphatradecentre.com என்ற முகவரியைத் தொடர்புகொள்ளவும்."
@@ -229,6 +245,14 @@
             "heading": "ආරක්ෂාව සහ ජාත්‍යන්තර සැකසීම",
             "paragraphs": [
               "භූමිකා මත පදනම් වූ ප්‍රවේශ පාලන සහ ගබඩා කළ Facebook පිටු ටෝකන සඳහා සංකේතනය ඇතුළු තාක්ෂණික ආරක්ෂණ භාවිතා කරමු. කිසිදු අන්තර්ජාල සේවාවකට සම්පූර්ණ ආරක්ෂාව සහතික කළ නොහැක. සේවා සපයන්නන් තමන් හෝ තම යටිතල පහසුකම් ක්‍රියාත්මක වන ස්ථානවල අදාළ ආරක්ෂණ යටතේ තොරතුරු සැකසීමට හෝ ගබඩා කිරීමට හැක."
+            ]
+          },
+          {
+            "heading": "විකල්ප WhatsApp ඇණවුම් සහ සහාය",
+            "paragraphs": [
+              "ඔබට WhatsApp සේවාව ලබා ගත හැකි නම්, ඔබ හා AlphaTradeCentre අතර පණිවිඩ හුවමාරු කිරීම සඳහා Meta ඔබේ WhatsApp අංකය, පණිවිඩ හා ඒවා ලැබීමේ තොරතුරු සකසයි. බලයලත් කාර්ය මණ්ඩලයට සංවාදයට සහාය විය හැක. මුරපද, තහවුරු කිරීමේ කේත හෝ ගෙවීම් කාඩ්පත් විස්තර නොයවන්න.",
+              "ගිණුම සම්බන්ධ කිරීමට සක්‍රිය ගැනුම්කරු සැසියක්, ගැළපෙන තහවුරු කළ දුරකථන අංකයක් හා ඔබේ තහවුරු කිරීම අවශ්‍ය වේ. එසේ සම්බන්ධ කිරීමෙන් ඇණවුම් යාවත්කාලීන හෝ ප්‍රවර්ධන පණිවිඩවලට එකඟතාව නොලැබේ. ගැනුම්කරු සැකසුම් තුළ ඒවා වෙන වෙනම තෝරා ගත හැක. දෙකම නවත්වන්නට STOP යවන්න. සංවාදය හරහා ගිණුමට පිවිසීම නවත්වන්නට සබැඳිය ඉවත් කරන්න. මෙය ඇණවුම් අවලංගු නොකරන අතර දැනටමත් යවමින් ඇති පණිවිඩ ආපසු කැඳවන්නේ නැත.",
+              "සම්බන්ධ කිරීමේ කේතය වලංගු වන්නේ උපරිම මිනිත්තු දහයකි. සබැඳිය දින හතකට පසු හෝ එයට අවසර දුන් සැසිය අවසන් වන විට, කලින් සිදු වන අවස්ථාවේදී අවසන් වේ. තාවකාලික ඇණවුම් විස්තර සංකේතනය කෙරෙන අතර ක්‍රියාවලිය අවසන් වූ විට, කල් ඉකුත් වූ විට හෝ අවලංගු වූ විට ඒවා ඉවත් කෙරේ. රඳවා ඇති පණිවිඩ පෙළ දින 30කට පසු පිරිසිදු කිරීමේදී ඉවත් කෙරේ. ඇණවුම්, එකඟතා, පණිවිඩ බෙදාහැරීම් හා විගණන වාර්තා වෙන්ව තබා ගනිමු; සබැඳිය ඉවත් කළ පමණින් ඒවා මැකෙන්නේ නැත."
             ]
           },
           {
@@ -433,6 +457,12 @@
             ]
           },
           {
+            "heading": "WhatsApp disconnection and deletion",
+            "paragraphs": [
+              "Unlink WhatsApp in your Buyer profile to stop account access. To request removal of retained chat data, email admin@alphatradecentre.com and identify the account and the data you want removed. Do not include a link code, password or chat transcript. We may need to retain transaction and audit records. Removing data here does not remove copies on devices or at Meta."
+            ]
+          },
+          {
             "heading": "Contact",
             "paragraphs": [
               "For questions about a request, contact admin@alphatradecentre.com. See the Privacy Policy for more information about collection, use, sharing, and retention."
@@ -471,6 +501,12 @@
             ]
           },
           {
+            "heading": "WhatsApp இணைப்பையும் தரவையும் நீக்குதல்",
+            "paragraphs": [
+              "உரையாடல் வழியாகக் கணக்கை அணுகுவதை நிறுத்த வாங்குபவர் சுயவிவரத்தில் WhatsApp இணைப்பை நீக்குங்கள். சேமித்த உரையாடல் தரவை நீக்கக் கோர, உங்கள் கணக்கையும் நீக்க வேண்டிய தரவையும் குறிப்பிட்டு admin@alphatradecentre.com முகவரிக்கு எழுதுங்கள். இணைப்புக் குறியீடு, கடவுச்சொல் அல்லது உரையாடல் நகலை அனுப்ப வேண்டாம். பரிவர்த்தனை மற்றும் தணிக்கைப் பதிவுகளை வைத்திருக்க வேண்டியிருக்கலாம். இங்கு தரவை நீக்குவது சாதனங்களில் அல்லது Meta-வில் உள்ள நகல்களை நீக்காது."
+            ]
+          },
+          {
             "heading": "தொடர்பு",
             "paragraphs": [
               "கோரிக்கை குறித்த கேள்விகளுக்கு admin@alphatradecentre.com-ஐத் தொடர்புகொள்ளுங்கள். சேகரிப்பு, பயன்பாடு, பகிர்வு மற்றும் வைத்திருப்பு விவரங்களுக்கு தனியுரிமைக் கொள்கையைப் பார்க்கவும்."
@@ -506,6 +542,12 @@
             "heading": "දැනටමත් Facebook හි පළ කර ඇති අන්තර්ගතය",
             "paragraphs": [
               "පිටුව විසන්ධි කිරීමෙන් AlphaTradeCentre හි ගබඩා කර ඇති පිටු ප්‍රවේශ ටෝකනය ඉවත් කර එම සම්බන්ධතාවයෙන් අනාගත පළකිරීම් නවත්වයි. Facebook වෙත දැනටමත් පළ කළ පළකිරීම් ඉවත් නොවේ. පිටු අවසර ඇති පුද්ගලයෙකු Facebook හරහා ඒවා මකා දැමිය යුතුය. Meta තම සේවාවල ඇති තොරතුරු වෙනම පාලනය කරයි."
+            ]
+          },
+          {
+            "heading": "WhatsApp සබැඳිය සහ දත්ත ඉවත් කිරීම",
+            "paragraphs": [
+              "සංවාදය හරහා ගිණුමට පිවිසීම නවත්වන්නට ගැනුම්කරු පැතිකඩෙන් WhatsApp සබැඳිය ඉවත් කරන්න. රඳවා ඇති සංවාද දත්ත මකා දැමීමට, ගිණුම සහ ඉවත් කළ යුතු දත්ත සඳහන් කර admin@alphatradecentre.com වෙත ලියන්න. සම්බන්ධ කිරීමේ කේතය, මුරපදය හෝ සංවාද පිටපත යවන්න එපා. ගනුදෙනු සහ විගණන වාර්තා තබා ගැනීමට අපට සිදු විය හැක. මෙහි දත්ත මකා දැමීමෙන් උපාංගවල හෝ Meta සතුව ඇති පිටපත් මැකෙන්නේ නැත."
             ]
           },
           {

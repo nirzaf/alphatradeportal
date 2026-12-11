@@ -219,8 +219,26 @@ services:
     build:
       context: .
       dockerfile: backend/Dockerfile
+      target: test
     environment:
       ENVIRONMENT: test
+      WHATSAPP_ENABLED: "true"
+      WHATSAPP_PHONE_NUMBER_ID: "901"
+      WHATSAPP_WABA_ID: "902"
+      WHATSAPP_ACCESS_TOKEN: synthetic-wa-browser-access
+      WHATSAPP_APP_SECRET: synthetic-wa-browser-signing
+      WHATSAPP_WEBHOOK_VERIFY_TOKEN: synthetic-wa-browser-verify
+      WHATSAPP_MARKETING_ENABLED: "true"
+      WHATSAPP_TEMPLATE_MAPPINGS: >-
+        {"version":1,"purposes":{"marketing_promotion":{
+        "en":{"name":"fixture_offer_en","language":"en","category":"MARKETING","variables":["promotion_caption","promotion_link"]},
+        "ta":{"name":"fixture_offer_ta","language":"ta","category":"MARKETING","variables":["promotion_caption","promotion_link"]},
+        "si":{"name":"fixture_offer_si","language":"si","category":"MARKETING","variables":["promotion_caption","promotion_link"]}
+        }}}
+      WHATSAPP_PILOT_RECIPIENTS: "+94770000001"
+      RUNTIME_SETTINGS_ENCRYPTION_KEY: synthetic-wa-browser-encryption
+      BUYER_BASE_URL: https://buyer.example.test
+      BASE_DOMAIN: buyer.example.test
       DATABASE_URL: postgresql+asyncpg://alphatrade_test:${TEST_DB_PASSWORD:-local-test-database-password}@test-db:5432/alphatrade_test
       AUTH_JWKS_URL: http://test-auth:3000/api/auth/jwks
       AUTH_JWT_ISSUER: http://localhost:3000
@@ -263,7 +281,17 @@ services:
         condition: service_completed_successfully
     ports:
       - "${TEST_APP_PORT:-8000}:8000"
-    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    command:
+      [
+        "uvicorn",
+        "whatsapp_app:app",
+        "--app-dir",
+        "/code/backend/tests/browser",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8000",
+      ]
     healthcheck:
       test:
         [

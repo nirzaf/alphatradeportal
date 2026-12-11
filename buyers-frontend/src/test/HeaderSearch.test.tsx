@@ -54,6 +54,51 @@ afterEach(() => {
 });
 
 describe("Buyer header", () => {
+  it.each([
+    ["en", "Hi"],
+    ["ta", "வணக்கம்"],
+    ["si", "ආයුබෝවන්"],
+  ] as const)(
+    "limits the %s WhatsApp link to the business number and greeting",
+    (language, greeting) => {
+      window.history.replaceState(null, "", "/?product=123&order=private");
+      function header(number: string | null) {
+        return (
+          <LanguageProvider fixedLanguage={language}>
+            <CartProvider products={[]}>
+              <Header
+                user={buyer}
+                portalData={portalData}
+                catalogSearch={<input />}
+                setCartOpen={vi.fn()}
+                setView={vi.fn()}
+                onOpenBuyerSection={vi.fn()}
+                onFeedback={vi.fn()}
+                onLogout={vi.fn()}
+                onProfile={vi.fn()}
+                businessContent={
+                  { delivery_free_threshold: 100000, whatsapp_contact_number: number } as never
+                }
+              />
+            </CartProvider>
+          </LanguageProvider>
+        );
+      }
+      const { rerender } = render(header(null), { wrapper: BrowserRouter });
+      const contact = () => screen.queryByRole("link", { name: "WhatsApp" });
+      expect(contact()).toBeNull();
+      rerender(header("+94770000001?text=private"));
+      expect(contact()).toBeNull();
+      rerender(header("+94770000001"));
+      expect(contact()?.getAttribute("href")).toBe(
+        `https://wa.me/94770000001?text=${encodeURIComponent(greeting)}`,
+      );
+      expect(contact()?.getAttribute("rel")).toContain("noreferrer");
+      rerender(header(null));
+      expect(contact()).toBeNull();
+    },
+  );
+
   it("keeps product search out of the global navigation", () => {
     window.history.replaceState(null, "", "/?q=tea&keep=1");
     const setView = vi.fn();

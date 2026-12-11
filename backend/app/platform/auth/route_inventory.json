@@ -97,6 +97,42 @@
     "support_forbidden": true,
     "endpoint": "app.modules.whatsapp.admin_router.check_connection"
   },
+  "POST /api/v1/admin/whatsapp/campaigns/preview": {
+    "kind": "business_content",
+    "permissions": ["business.settings.manage", "buyers.read"],
+    "support_forbidden": true,
+    "endpoint": "app.modules.administration.business_content_router.preview_whatsapp_campaign"
+  },
+  "POST /api/v1/admin/whatsapp/campaigns": {
+    "kind": "business_content",
+    "permissions": ["business.settings.manage", "buyers.read"],
+    "support_forbidden": true,
+    "endpoint": "app.modules.administration.business_content_router.commit_whatsapp_campaign"
+  },
+  "GET /api/v1/admin/whatsapp/campaigns": {
+    "kind": "business_content",
+    "permissions": ["business.settings.manage", "buyers.read"],
+    "support_forbidden": true,
+    "endpoint": "app.modules.administration.business_content_router.read_whatsapp_campaigns"
+  },
+  "GET /api/v1/admin/whatsapp/campaigns/{campaign_id}": {
+    "kind": "business_content",
+    "permissions": ["business.settings.manage", "buyers.read"],
+    "support_forbidden": true,
+    "endpoint": "app.modules.administration.business_content_router.read_whatsapp_campaign"
+  },
+  "POST /api/v1/admin/whatsapp/campaigns/{campaign_id}/cancel": {
+    "kind": "business_content",
+    "permissions": ["business.settings.manage", "buyers.read"],
+    "support_forbidden": true,
+    "endpoint": "app.modules.administration.business_content_router.cancel_whatsapp_campaign"
+  },
+  "POST /api/v1/admin/whatsapp/test-message": {
+    "kind": "business_content",
+    "permissions": ["business.settings.manage"],
+    "support_forbidden": true,
+    "endpoint": "app.modules.whatsapp.admin_router.queue_pilot_message"
+  },
   "GET /api/v1/admin/whatsapp/templates": {
     "kind": "business_content",
     "permissions": ["business.settings.manage"],
@@ -120,6 +156,12 @@
     "permissions": ["business.settings.manage", "buyers.read"],
     "support_forbidden": true,
     "endpoint": "app.modules.whatsapp.admin_router.read_messages"
+  },
+  "POST /api/v1/admin/whatsapp/conversations/{conversation_id}/assign": {
+    "kind": "business_content",
+    "permissions": ["business.settings.manage", "buyers.read", "orders.manage"],
+    "support_forbidden": true,
+    "endpoint": "app.modules.whatsapp.admin_router.assign_conversation"
   },
   "POST /api/v1/admin/whatsapp/conversations/{conversation_id}/mode": {
     "kind": "business_content",
@@ -654,6 +696,11 @@
     "kind": "public",
     "permissions": [],
     "endpoint": "app.modules.whatsapp.webhook_router.receive_whatsapp_webhook"
+  },
+  "POST /api/v1/webhooks/whatsapp/flows": {
+    "kind": "public",
+    "permissions": [],
+    "endpoint": "app.modules.whatsapp.flow_router.exchange_checkout_flow"
   },
   "POST /api/v1/webhooks/usesend": {
     "kind": "public",

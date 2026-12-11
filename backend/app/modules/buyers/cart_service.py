@@ -98,7 +98,7 @@ async def _locked_draft(db: AsyncSession, buyer_id: int) -> DraftCart:
 
 
 async def read_draft_cart(db: AsyncSession, buyer_id: int) -> DraftCartOut:
-    draft = await db.get(DraftCart, buyer_id)
+    draft = await db.get(DraftCart, buyer_id, populate_existing=True)
     if draft is None:
         return DraftCartOut(items=[], version=0)
     normalized = await _normalize_draft_items(
@@ -112,6 +112,17 @@ async def read_draft_cart(db: AsyncSession, buyer_id: int) -> DraftCartOut:
     )
 
 
+async def preview_draft_quantity(
+    db: AsyncSession, authority: BuyerCommerceAuthority, *, product_id: int, quantity: int
+) -> int | None:
+    """Canonical normalization only, no write. Caller first verifies catalog visibility."""
+    await authority.require_current(db)
+    normalized = await _normalize_draft_items(
+        db, DraftCartIn(items=[DraftCartItem(productId=product_id, quantity=quantity)])
+    )
+    return normalized[0]["quantity"] if normalized else None
+
+
 async def write_draft_cart(
     db: AsyncSession,
     buyer_id: int,
@@ -121,8 +132,8 @@ async def write_draft_cart(
 ) -> DraftCartOut:
     if authority is not None:
         buyer_id = (await authority.require_current(db)).id
-    normalized = await _normalize_draft_items(db, body)
     draft = await _locked_draft(db, buyer_id)
+    normalized = await _normalize_draft_items(db, body)
     if authority is not None:
         await authority.require_current(db)
         if _draft_notices([item.model_dump() for item in body.items], normalized):

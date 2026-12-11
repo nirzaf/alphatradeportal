@@ -41,8 +41,12 @@ def valid_signature(raw: bytes, signature: str | None, secret: str) -> bool:
 
 
 def _rows(value: object):
-    if isinstance(value, list):
-        yield from (row for row in value if isinstance(row, dict))
+    if not isinstance(value, list):
+        raise ValueError("invalid webhook collection")
+    for row in value:
+        if not isinstance(row, dict):
+            raise ValueError("invalid webhook item")
+        yield row
 
 
 def _message_fields(row: dict) -> dict[str, str] | None:
@@ -67,26 +71,36 @@ def _message_fields(row: dict) -> dict[str, str] | None:
             if isinstance(value, str) and 0 < len(value.encode()) <= 8192:
                 return {"type": "flow", "value": value}
         return None
-    if isinstance(kind, str):
-        return {"type": "unsupported"}
+    if (
+        kind in {"audio", "image", "video", "document", "sticker", "location"}
+        and isinstance(body, dict)
+    ) or (kind == "contacts" and isinstance(body, list)):
+        return {"type": "unsupported"}  # Never persist or retrieve media IDs, captions or URLs.
     return None
 
 
 def normalize_events(raw: bytes, settings: Settings, now: datetime) -> list[InboundEvent]:
+    if len(raw) > MAX_WEBHOOK_BYTES:
+        raise ValueError("webhook body too large")
     try:
         envelope = json.loads(raw)
     except (ValueError, RecursionError):
         raise ValueError("invalid webhook JSON") from None
-    if not isinstance(envelope, dict) or envelope.get("object") != "whatsapp_business_account":
+    if not isinstance(envelope, dict) or not isinstance(envelope.get("object"), str):
+        raise ValueError("invalid webhook envelope")
+    if envelope["object"] != "whatsapp_business_account":
         return []
     events: dict[str, InboundEvent] = {}
+    seen = 0
     for entry in _rows(envelope.get("entry")):
         if entry.get("id") != settings.whatsapp_waba_id:
             continue
         for change in _rows(entry.get("changes")):
             value = change.get("value")
-            if change.get("field") != "messages" or not isinstance(value, dict):
+            if change.get("field") != "messages":
                 continue
+            if not isinstance(value, dict) or not isinstance(value.get("metadata"), dict):
+                raise ValueError("invalid messages change")
             metadata = value.get("metadata")
             if (
                 not isinstance(metadata, dict)
@@ -94,12 +108,13 @@ def normalize_events(raw: bytes, settings: Settings, now: datetime) -> list[Inbo
             ):
                 continue
             for kind, collection in (("message", "messages"), ("status", "statuses")):
-                for row in _rows(value.get(collection)):
+                for row in _rows(value.get(collection, [])):
+                    seen += 1
+                    if seen > MAX_BATCH_EVENTS:
+                        raise ValueError("webhook event batch too large")
                     event = _normalize_row(kind, row, settings, now)
                     if event is not None:
                         events.setdefault(event.key, event)
-                        if len(events) > MAX_BATCH_EVENTS:
-                            raise ValueError("webhook event batch too large")
     return list(events.values())
 
 
@@ -130,7 +145,16 @@ def _normalize_row(kind: str, row: dict, settings: Settings, now: datetime) -> I
         if status not in ("sent", "delivered", "read", "failed"):
             return None
         fields = {"type": status}
+        if "biz_opaque_callback_data" in row:
+            callback = row["biz_opaque_callback_data"]
+            if not isinstance(callback, str) or not re.fullmatch(
+                r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}", callback
+            ):
+                return None
+            fields["attempt"] = callback
         identity = f"status:{message_id}:{status}:{int(timestamp)}"
+        if "attempt" in fields:
+            identity += f":{sender}:{fields['attempt']}"
     key = hashlib.sha256(identity.encode()).hexdigest()
     return InboundEvent(
         kind, key, provider_at, {"id": message_id, "sender": "+" + sender, **fields}
