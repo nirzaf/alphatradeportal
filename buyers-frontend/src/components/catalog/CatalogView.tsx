@@ -149,13 +149,7 @@ function CatalogViewContent({
   const loadedCatalogPageCountRef = useRef(0);
   const loadMoreInFlightRef = useRef(false);
   const resultsHeadingRef = useRef<HTMLHeadingElement>(null);
-  const focusResults = useCallback(() => {
-    requestAnimationFrame(() => {
-      const heading = resultsHeadingRef.current;
-      heading?.focus({ preventScroll: true });
-      heading?.scrollIntoView?.({ block: "start", behavior: "instant" });
-    });
-  }, []);
+  const focusResultsAfterNavigation = useRef(false);
   const rawRequestedPage = searchParams.get("catalogPage");
   const parsedRequestedPage = parseRequestedCatalogPage(rawRequestedPage);
   const requestedPage = parsedRequestedPage ?? 1;
@@ -381,25 +375,18 @@ function CatalogViewContent({
           if (result.isError || next > (result.data?.pages.length ?? 0)) return;
         }
         if (loadedCatalogQueryKeyRef.current !== key) return;
+        focusResultsAfterNavigation.current = true;
         setSearchParams((current) => {
           const params = new URLSearchParams(current);
           if (next === 1) params.delete("catalogPage");
           else params.set("catalogPage", String(next));
           return params;
         });
-        focusResults();
       } finally {
         loadMoreInFlightRef.current = false;
       }
     },
-    [
-      catalogReadFilters,
-      filters.category,
-      catalogPages.length,
-      fetchNextPage,
-      focusResults,
-      setSearchParams,
-    ],
+    [catalogReadFilters, filters.category, catalogPages.length, fetchNextPage, setSearchParams],
   );
 
   useEffect(() => {
@@ -530,6 +517,16 @@ function CatalogViewContent({
     window.addEventListener("scroll", rememberScroll, { passive: true });
     return () => window.removeEventListener("scroll", rememberScroll);
   }, [scrollKey, navigationType]);
+
+  useEffect(() => {
+    // The results heading changes level when crossing the clean-entry boundary.
+    // Focus the committed heading, not the one React is about to replace.
+    if (!focusResultsAfterNavigation.current) return;
+    focusResultsAfterNavigation.current = false;
+    const heading = resultsHeadingRef.current;
+    heading?.focus({ preventScroll: true });
+    heading?.scrollIntoView?.({ block: "start", behavior: "instant" });
+  }, [searchParams]);
 
   const favoritePage = Math.min(
     requestedPage,
@@ -763,8 +760,8 @@ function CatalogViewContent({
           <CatalogOffers
             products={previewOffers}
             onViewOffers={() => {
+              focusResultsAfterNavigation.current = true;
               setSpecialOffersOnly(true);
-              focusResults();
             }}
             onProductClick={onProductClick}
           />
@@ -773,8 +770,8 @@ function CatalogViewContent({
             hierarchy={categoryHierarchy}
             counts={categoryCounts}
             onSelect={(value) => {
+              focusResultsAfterNavigation.current = true;
               setCategory(value);
-              focusResults();
             }}
             onOpenFilters={() => {
               const control = document.getElementById("catalog-desktop-filters");

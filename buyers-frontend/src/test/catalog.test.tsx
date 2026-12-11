@@ -565,9 +565,15 @@ describe("buyer catalog and cart", () => {
     resolveMore(catalogResponse([products[1]]));
     expect(await screen.findByText("Basmati Rice")).toBeTruthy();
     expect(screen.queryByText("Ceylon Tea")).toBeNull();
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { name: "All products", level: 1 }),
+    );
     fireEvent.click(getPreviousPageButton());
     expect(await findCatalogProductName("Ceylon Tea")).toBeTruthy();
     expect(screen.queryByText("Basmati Rice")).toBeNull();
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { name: "All products", level: 2 }),
+    );
     expect(mockedGetCatalogPage).toHaveBeenCalledTimes(2);
   });
 

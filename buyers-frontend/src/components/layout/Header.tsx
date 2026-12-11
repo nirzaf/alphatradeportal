@@ -596,7 +596,7 @@ export default function Header({
 
         {/* Language Switcher */}
         {catalogSearch ? (
-          <div className="col-start-3 row-start-1 md:col-start-4">
+          <div className="col-start-3 row-start-1 md:col-start-4 [&_select]:w-16">
             <LanguageSwitcher compact />
           </div>
         ) : (
