@@ -234,6 +234,33 @@ deploy. Manual Production CD is an outage-recovery path: it requires a
 40-character SHA and the workflow verifies a successful Release Gate for that
 same SHA before deployment can proceed.
 
+### Production CD SSH preflight
+
+Set the GitHub `Production` environment's `DEPLOY_HOST` to the VPS's verified
+public IPv4 address. The provider hostname resolved to both IPv4 and IPv6
+during the December 11, 2026 incident. The hosted runner reported
+`Network is unreachable` on port 22. Using the verified IPv4 address and a
+matching pinned host key resolved the failure.
+
+Set `DEPLOY_SSH_KNOWN_HOSTS` from an already trusted host key record for that
+address, or verify the key independently through the provider console before
+updating the secret. Keep the existing `DEPLOY_SSH_PRIVATE_KEY` scoped to
+`Production`. When the VPS address or host key changes, update the address and
+pin together after verification.
+
+Before uploading the release archive, CD forces IPv4 and uses the deployment
+key with strict host-key checking to confirm root access and readability of
+`/opt/ckc/.deployed-commit`. The SSH connection has a ten-second connect timeout
+and the step has a one-minute limit. A preflight failure blocks the deployment.
+Check the configured address and port 22 routing for a timeout or unreachable
+host, the trusted pin for a host-key error, and the deployment key and VPS
+authorization for `Permission denied (publickey)`.
+
+If the candidate changes only the CD workflow, SSH deployment wrapper, and
+their two runbooks, Production CD stops after the successful preflight. It
+compares the exact commit to its parent. Any change outside those paths, or a
+missing parent, follows the normal deployment path.
+
 This runbook owns release, verification, preservation and rollback. Production
 variables, providers and the service/health matrix are owned by
 [Production configuration reference](./PRODUCTION_DEPLOYMENT.md), host topology

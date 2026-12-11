@@ -17,7 +17,9 @@ remote_host="$DEPLOY_HOST"
 remote_user="${DEPLOY_USER:-root}"
 archive="/tmp/alphatrade-release-$release_sha.tar.gz"
 remote_archive="/tmp/alphatrade-release-$release_sha.tar.gz"
-remote_opts=(-o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$deploy_known_hosts_path" -i "$deploy_key_path")
+remote_opts=(-4 -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes
+  -o GlobalKnownHostsFile=/dev/null -o UserKnownHostsFile="$deploy_known_hosts_path"
+  -o ConnectTimeout=10 -o ConnectionAttempts=1 -i "$deploy_key_path")
 
 # Only the exact recovery tooling change may leave the live application in
 # place. A missing parent never qualifies. The host verifies the live parent
