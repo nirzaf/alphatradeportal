@@ -425,7 +425,7 @@ test("@regression @agent-critical admin completes OTP, rejects a buyer with a re
   const buyerPage = await buyerContext.newPage();
   try {
     await browserSignIn(buyerPage, BUYER_URL, "buyer@e2e.example.com");
-    await buyerPage.getByRole("button", { name: /Active Buyer/i }).click();
+    await buyerPage.getByRole("button", { name: "Account menu", exact: true }).click();
     await buyerPage.getByRole("menuitem", { name: "Overview" }).click();
     await expect(buyerPage.getByRole("heading", { name: /Active Buyer/i })).toBeVisible();
     const downloadButton = buyerPage
