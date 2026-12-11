@@ -83,7 +83,7 @@ test("@regression @navigation Own session termination signs out that session and
   const otherPage = await otherContext.newPage();
   try {
     await browserSignIn(otherPage, BUYER_URL, "buyer@e2e.example.com");
-    await otherPage.getByRole("button", { name: /Verified trade buyer Active Buyer/ }).click();
+    await otherPage.getByRole("button", { name: "Account menu", exact: true }).click();
     await otherPage.getByRole("menuitem", { name: "Manage profile", exact: true }).click();
     const sessions = otherPage.getByRole("region", { name: "Sessions" });
     const current = sessions
@@ -94,9 +94,9 @@ test("@regression @navigation Own session termination signs out that session and
       .getByRole("dialog", { name: "Confirm session termination" })
       .getByRole("button", { name: "End session", exact: true })
       .click();
-    await expect(
-      otherPage.getByRole("button", { name: /Verified trade buyer Active Buyer/ }),
-    ).toHaveCount(0);
+    await expect(otherPage.getByRole("button", { name: "Account menu", exact: true })).toHaveCount(
+      0,
+    );
     const stillSignedIn = await command(page, "/users/me/security");
     expect(stillSignedIn.status).toBe(200);
     const denied = await command(page, "/admin/staff/1/sessions");
