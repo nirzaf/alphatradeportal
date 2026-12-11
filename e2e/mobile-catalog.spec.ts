@@ -284,14 +284,18 @@ test("@regression storefront shows one mobile campaign, previews a loaded offer,
   await page.route(bannerImage, (route) => route.fulfill({ status: 404 }));
   await page.reload();
   const hero = page.getByRole("heading", { name: new RegExp(copy.stockBusiness) });
+  const firstProduct = page.locator(".productCard").first();
   await expect(hero).toBeVisible();
+  await expect(firstProduct).toBeVisible();
   await expect(campaign).toHaveCount(0);
   await expect(page.getByRole("button", { name: copy.deliveryPolicy, exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("catalog-campaign-image-missing.png") });
   bannerActive = false;
   await page.reload();
   await expect(hero).toBeVisible();
+  await expect(firstProduct).toBeVisible();
   await expect(campaign).toHaveCount(0);
   expect(impressions.filter((event) => event === "promo_impression")).toHaveLength(1);
   await page.screenshot({ path: testInfo.outputPath("catalog-campaign-disabled.png") });
+  await page.unrouteAll({ behavior: "wait" });
 });
