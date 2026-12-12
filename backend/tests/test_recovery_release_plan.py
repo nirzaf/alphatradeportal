@@ -1403,3 +1403,25 @@ def test_079_expired_media_requires_fresh_checkpoint(candidate_079):
     candidate_079["recovery_point"]["media_completed_at"] = STAMP
     with pytest.raises(policy.PlanError, match="stale 079 checkpoint"):
         policy.prepare_validation(candidate_079, now=NOW)
+
+
+def test_079_waits_only_for_ingress_startup_and_rejects_unexpected_responses():
+    import runpy
+    from pathlib import Path
+
+    runner = runpy.run_path(
+        str(Path(policy.__file__).with_name("recovery-forward-images-077-to-079.py"))
+    )
+    ready = runner["maintenance_ready"]
+    assert not ready("wget: can't connect to remote host (127.0.0.1): Connection refused")
+    hold = "  HTTP/1.1 503 Service Temporarily Unavailable"
+    assert ready("Connecting to 127.0.0.1\n" + hold + "\nwget: server returned error: " + hold)
+    for response in (
+        "",
+        "HTTP/1.1 200 OK",
+        "HTTP/1.1 302 Found\n" + hold,
+        "HTTP/1.1 502 Bad Gateway",
+        "wget: timeout",
+    ):
+        with pytest.raises(runner["RehearsalFailure"], match="unexpected maintenance behavior"):
+            ready(response)

@@ -98,6 +98,22 @@ def docker(*args, stdin=None, env=None, allow=False):
     return result.stdout.strip()
 
 
+def maintenance_ready(response: str) -> bool:
+    """Only a refused loopback connection during ingress startup warrants waiting."""
+    statuses = [
+        line.strip()
+        for line in response.splitlines()
+        if line.strip().startswith("HTTP/")
+    ]
+    if not statuses and "Connection refused" in response:
+        return False
+    check(
+        statuses == ["HTTP/1.1 503 Service Temporarily Unavailable"],
+        "unexpected maintenance behavior",
+    )
+    return True
+
+
 def rehearse(plan, policy, folder, prefix):
     sha = plan["approved_candidate_sha"]
     chain = list(policy.plan_profile(7)["migration_chain"])
@@ -303,21 +319,21 @@ except urllib.error.HTTPError as e: print(e.code)
     )
     nginx = "nginx:1.31.10-alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae"
 
+    def hold_response(path):
+        return docker(
+            "exec",
+            containers["ingress"],
+            "sh",
+            "-c",
+            "wget -S -O /dev/null http://127.0.0.1" + path + " 2>&1 || true",
+        )
+
     def verify_hold(phase):
         statuses = []
         for path in ("/", "/api/auth/get-session", "/api/v1/catalog/v2"):
-            code = docker(
-                "exec",
-                containers["ingress"],
-                "sh",
-                "-c",
-                "wget -S -O /dev/null http://127.0.0.1" + path + " 2>&1 || true",
-            )
-            check(
-                "503 Service Temporarily Unavailable" in code,
-                "unexpected maintenance behavior",
-            )
-            statuses.append(int(code.split("HTTP/1.1 ")[1].split()[0]))
+            response = hold_response(path)
+            check(maintenance_ready(response), "unexpected maintenance behavior")
+            statuses.append(int(response.split("HTTP/1.1 ")[1].split()[0]))
         observations["maintenance"][phase] = statuses
 
     docker("network", "create", "--internal", "--label", "wc027=" + prefix, prefix)
@@ -396,14 +412,8 @@ except urllib.error.HTTPError as e: print(e.code)
                 f"type=bind,source={maintenance},target=/etc/nginx/nginx.conf,readonly",
             ],
         )
-        wait(
-            lambda: (
-                docker("exec", containers["ingress"], "nginx", "-t", allow=True) == ""
-                and docker("inspect", "-f", "{{.State.Running}}", containers["ingress"])
-                == "true"
-            ),
-            "maintenance",
-        )
+        docker("exec", containers["ingress"], "nginx", "-t")
+        wait(lambda: maintenance_ready(hold_response("/")), "maintenance listener")
         verify_hold("before")
         # Fail before the schema change, then exercise the exact production upgrade
         # command on a separate copy. The staged database also carries legacy 078 rows.

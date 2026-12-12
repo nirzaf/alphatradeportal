@@ -1189,7 +1189,10 @@ After the change, use the exact qualified candidate or retain the fence.
 3. Run `prepare` and the following command with a private, new output
    directory. Use the same Docker daemon as the protected image build.
    The runner uses temporary synthetic PostgreSQL and media fixtures,
-   an internal Docker network and no published ports.
+   an internal Docker network and no published ports. After Nginx configuration
+   validation the rehearsal waits for its loopback listener only on connection
+   refusal. An unexpected HTTP status fails immediately. The storefront, auth
+   and catalogue probes must each return 503 at every maintenance checkpoint.
 
    ```bash
    python3 scripts/recovery-forward-images-077-to-079.py --plan "$PLAN" --output "$NEW_EVIDENCE"
