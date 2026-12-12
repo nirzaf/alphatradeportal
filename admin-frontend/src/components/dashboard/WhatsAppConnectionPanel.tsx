@@ -22,6 +22,12 @@ const statusKey = {
   provider_unavailable: "whatsappChannelUnavailable",
 } as const;
 
+const mappingLabels = {
+  matched: "whatsappMappingMatched",
+  unavailable: "whatsappMappingUnavailable",
+  mismatch: "whatsappMappingMismatch",
+} as const;
+
 const deliveryLabels = {
   queued: "whatsappAnalyticsQueued",
   claimed: "whatsappAnalyticsClaimed",
@@ -153,6 +159,17 @@ export default function WhatsAppConnectionPanel({
               )}
             </>
           )}
+          {connection.data?.last_test && !connection.isError && (
+            <p className="break-words">
+              {t("whatsappPilotReceipt", {
+                reference: connection.data.last_test.reference,
+                status: t(
+                  deliveryLabels[connection.data.last_test.status as keyof typeof deliveryLabels] ??
+                    "whatsappAnalyticsUnknown",
+                ),
+              })}
+            </p>
+          )}
           {!connection.isError && connection.data?.pilot && (
             <div className="grid gap-2">
               {connection.data.pilot_options?.map((option) => (
@@ -234,7 +251,28 @@ export default function WhatsAppConnectionPanel({
             <div>
               {templates.isFetching && <p role="status">{t("loading")}</p>}
               {templates.isError && <p role="alert">{t("whatsappChannelUnavailable")}</p>}
-              {templates.data &&
+              {!templates.isError && templates.data?.mappings && (
+                <section className="grid gap-2">
+                  <h4 className="font-semibold">{t("whatsappMappings")}</h4>
+                  {templates.data.mappings.length === 0 && <p>{t("whatsappMappingSetup")}</p>}
+                  {templates.data.mappings.map((mapping) => (
+                    <p key={mapping.name + ":" + mapping.language} className="break-words">
+                      <strong>
+                        {mapping.name} · {mapping.language}
+                      </strong>{" "}
+                      {mapping.purpose === "pilot_test"
+                        ? t("whatsappPilotLabel")
+                        : mapping.purpose === "marketing_promotion"
+                          ? t("whatsappCampaigns")
+                          : localizeStatus(mapping.purpose, language)}
+                      {" · "}
+                      {t(mappingLabels[mapping.status])}
+                    </p>
+                  ))}
+                </section>
+              )}
+              {!templates.isError &&
+                templates.data &&
                 (templates.data.items.length ? (
                   <ul className="grid gap-2">
                     {templates.data.items.map((item) => (

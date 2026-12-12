@@ -13,7 +13,7 @@ export interface PromoBannerProps {
   campaignType?: string;
   storefront?: boolean;
   fallback?: ReactNode;
-  companion?: ReactNode;
+  onImageError?: () => void;
 }
 
 export function PromoBanner({
@@ -26,7 +26,7 @@ export function PromoBanner({
   campaignType = "unknown",
   storefront = false,
   fallback,
-  companion,
+  onImageError,
 }: PromoBannerProps) {
   const { t } = useLanguage();
   const bannerRef = useRef<HTMLDivElement>(null);
@@ -82,44 +82,44 @@ export function PromoBanner({
 
   if (storefront) {
     return (
-      <div className="grid gap-2 lg:grid-cols-[minmax(0,1fr)_190px]">
-        <div
-          ref={bannerRef}
-          className="promoBanner min-w-0 overflow-hidden rounded-lg border border-border bg-surface"
-          role="region"
-          aria-label={effectiveTitle}
+      <div
+        ref={bannerRef}
+        className="promoBanner min-w-0 overflow-hidden bg-brand-dark pb-11"
+        role="region"
+        aria-label={effectiveTitle}
+      >
+        <ContentWrapper
+          {...linkProps}
+          onClick={linkUrl ? recordClick : undefined}
+          className="block focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand"
         >
-          <ContentWrapper
-            {...linkProps}
-            onClick={linkUrl ? recordClick : undefined}
-            className="block focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand"
-          >
-            <img
-              src={imageUrl}
-              alt=""
-              width={1600}
-              height={600}
-              fetchPriority="high"
-              decoding="async"
-              onError={() => setFailedImage(imageUrl)}
-              onLoad={() => setLoadedImage(imageUrl)}
-              className="aspect-[8/3] w-full bg-surface-subtle object-contain lg:h-[274px]"
-            />
-            <div className="flex min-h-11 flex-wrap items-center justify-between gap-2 px-3 py-2">
-              <div className="min-w-0 [overflow-wrap:anywhere]">
-                <h1 className="font-display text-2xl font-bold lg:text-[34px]">{effectiveTitle}</h1>
-                {subtitle && <p className="text-sm text-ink-muted">{subtitle}</p>}
-              </div>
-              {linkUrl && (
-                <span className="inline-flex items-center gap-2 font-semibold text-brand-dark">
-                  {effectiveCta}
-                  <ArrowRight size={16} aria-hidden="true" />
-                </span>
-              )}
+          <img
+            src={imageUrl}
+            alt=""
+            width={1600}
+            height={600}
+            fetchPriority="high"
+            decoding="async"
+            onError={() => {
+              setFailedImage(imageUrl);
+              onImageError?.();
+            }}
+            onLoad={() => setLoadedImage(imageUrl)}
+            className="aspect-[8/3] w-full bg-white object-contain lg:h-[262px]"
+          />
+          <div className="flex min-h-11 flex-wrap items-center justify-between gap-2 bg-white px-3 py-2">
+            <div className="min-w-0 [overflow-wrap:anywhere]">
+              <h1 className="font-display text-base font-bold lg:text-xl">{effectiveTitle}</h1>
+              {subtitle && <p className="text-sm text-ink-muted">{subtitle}</p>}
             </div>
-          </ContentWrapper>
-        </div>
-        {companion}
+            {linkUrl && (
+              <span className="inline-flex items-center gap-2 font-semibold text-brand-dark">
+                {effectiveCta}
+                <ArrowRight size={16} aria-hidden="true" />
+              </span>
+            )}
+          </div>
+        </ContentWrapper>
       </div>
     );
   }

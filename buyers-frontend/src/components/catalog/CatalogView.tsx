@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   BrowserRouter,
   Link,
@@ -25,7 +25,7 @@ import { CatalogSidebar } from "./CatalogSidebar";
 import { CatalogHero } from "./CatalogHero";
 import { CatalogToolbar } from "./CatalogToolbar";
 import { CatalogCategories, CatalogOffers } from "./CatalogDiscovery";
-import { PromoBanner } from "./PromoBanner";
+import { CatalogMenu } from "./CatalogMenu";
 import { trackCatalogEvent } from "@/analytics/catalogAnalytics";
 import {
   canPurchaseProduct,
@@ -41,6 +41,7 @@ type Props = {
   onSupplierAssurance: () => void;
   searchQuery: string;
   searchInMasthead?: boolean;
+  filterDrawer?: { open: boolean; setOpen: (open: boolean) => void };
   setSearchQuery: (query: string) => void;
   onCatalogProductsLoaded?: (items: Product[]) => void;
   businessContent?: BusinessContent;
@@ -114,6 +115,7 @@ function CatalogViewContent({
   onSupplierAssurance,
   searchQuery,
   searchInMasthead,
+  filterDrawer,
   setSearchQuery,
   onCatalogProductsLoaded,
   businessContent = DEFAULT_BUSINESS_CONTENT,
@@ -132,7 +134,9 @@ function CatalogViewContent({
   const catalogScrollPositions = useRef(new Map<string, number>());
   const favoriteIdSet = useMemo(() => new Set(favoriteIds), [favoriteIds]);
 
-  const [mobileFilters, setMobileFilters] = useState(false);
+  const [localFilters, setLocalFilters] = useState(false);
+  const mobileFilters = filterDrawer?.open ?? localFilters;
+  const setMobileFilters = filterDrawer?.setOpen ?? setLocalFilters;
   const [filtersCollapsed, setFiltersCollapsed] = useState(() => {
     try {
       return window.localStorage.getItem("atc.buyer.filtersCollapsed") === "1";
@@ -518,7 +522,7 @@ function CatalogViewContent({
     return () => window.removeEventListener("scroll", rememberScroll);
   }, [scrollKey, navigationType]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     // The results heading changes level when crossing the clean-entry boundary.
     // Focus the committed heading, not the one React is about to replace.
     if (!focusResultsAfterNavigation.current) return;
@@ -647,19 +651,25 @@ function CatalogViewContent({
     !searchDebounced.trim() &&
     requestedPage === 1;
   const banner = businessContent.promoBannerUrl?.trim() || businessContent.promo_banner_url?.trim();
-  const wholesaleHero = (
-    <CatalogHero
-      totalCount={totalCount}
-      onSupplierAssurance={onSupplierAssurance}
-      onDeliveryPolicy={onDeliveryPolicy}
-    />
-  );
-  const previewOffers =
-    cleanEntry && !catalogQuery.accessDenied && !catalogQuery.isError
-      ? items.filter(hasProductDiscount).slice(0, 6)
-      : [];
+  const discoveryProducts =
+    cleanEntry && !catalogQuery.accessDenied && !catalogQuery.isError ? items : [];
+  const previewOffers = discoveryProducts.filter(hasProductDiscount).slice(0, 6);
   const gridClass =
-    "productGrid grid auto-rows-fr grid-cols-1 min-[360px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-2 md:gap-3 lg:gap-4 w-full";
+    "productGrid grid auto-rows-fr grid-cols-2 md:grid-cols-4 min-[75rem]:grid-cols-6 gap-2 sm:gap-3 w-full";
+
+  function browseResults() {
+    resultsHeadingRef.current?.focus({ preventScroll: true });
+    resultsHeadingRef.current?.scrollIntoView?.({ block: "start" });
+  }
+
+  function chooseCategory(value: string) {
+    if (value === filters.category && !searchQuery) {
+      browseResults();
+      return;
+    }
+    focusResultsAfterNavigation.current = true;
+    setCategory(value);
+  }
 
   function renderPagination(announce: boolean) {
     const start = formatNumber((visiblePage - 1) * PAGE_SIZE + 1);
@@ -711,7 +721,14 @@ function CatalogViewContent({
   }
 
   return (
-    <div className="mx-auto w-full max-w-[1236px] px-3 pb-6 pt-3 md:px-4 lg:px-6">
+    <div className="mx-auto w-full max-w-[1320px] px-2 pb-6 pt-2 sm:px-4 md:pt-0 lg:px-6">
+      <CatalogMenu
+        categories={categories}
+        hierarchy={categoryHierarchy}
+        counts={categoryCounts}
+        onSelect={chooseCategory}
+      />
+
       {/* Breadcrumbs */}
       {!cleanEntry && (
         <nav aria-label={t("breadcrumbs")} className="mb-2 font-medium">
@@ -735,28 +752,25 @@ function CatalogViewContent({
       )}
 
       {cleanEntry && (
-        <div className="mb-4 grid gap-4 lg:mb-6 lg:gap-6">
-          {businessContent.promo_banner_active && banner ? (
-            <PromoBanner
-              imageUrl={banner}
-              linkUrl={businessContent.promo_banner_link_url || undefined}
-              campaignType={businessContent.campaign_type}
-              storefront
-              fallback={wholesaleHero}
-              companion={
-                <div className="flex flex-wrap content-center justify-center gap-2 rounded-lg border border-border bg-surface p-2 lg:p-3">
-                  <Button variant="secondary" onClick={onSupplierAssurance}>
-                    {t("verifiedSuppliers")}
-                  </Button>
-                  <Button variant="secondary" onClick={onDeliveryPolicy}>
-                    {t("deliveryPolicy")}
-                  </Button>
-                </div>
-              }
-            />
-          ) : (
-            wholesaleHero
-          )}
+        <div className="mb-3 grid grid-cols-1 gap-2 sm:gap-3 lg:mb-5 lg:gap-5">
+          <CatalogHero
+            key={businessContent.promo_banner_active && banner ? banner : "intro"}
+            campaign={
+              businessContent.promo_banner_active && banner
+                ? {
+                    imageUrl: banner,
+                    linkUrl: businessContent.promo_banner_link_url || undefined,
+                    campaignType: businessContent.campaign_type,
+                  }
+                : undefined
+            }
+            totalCount={totalCount}
+            onSupplierAssurance={onSupplierAssurance}
+            onDeliveryPolicy={onDeliveryPolicy}
+            featured={discoveryProducts}
+            onProductClick={onProductClick}
+            onBrowse={browseResults}
+          />
           <CatalogOffers
             products={previewOffers}
             onViewOffers={() => {
@@ -769,10 +783,7 @@ function CatalogViewContent({
             categories={categories}
             hierarchy={categoryHierarchy}
             counts={categoryCounts}
-            onSelect={(value) => {
-              focusResultsAfterNavigation.current = true;
-              setCategory(value);
-            }}
+            onSelect={chooseCategory}
             onOpenFilters={() => {
               const control = document.getElementById("catalog-desktop-filters");
               if (control?.offsetWidth) {
@@ -786,7 +797,7 @@ function CatalogViewContent({
       )}
 
       {/* Main Two-Column Layout */}
-      <section className="grid grid-cols-1 lg:grid-cols-[auto_minmax(0,1fr)] items-start gap-4 w-full">
+      <section className="grid grid-cols-1 lg:grid-cols-[auto_minmax(0,1fr)] items-start gap-3 w-full">
         {/* Sidebar */}
         <CatalogSidebar
           categories={categories}
@@ -846,7 +857,9 @@ function CatalogViewContent({
             compactCategoryVisible={filtersCollapsed}
           />
 
-          {displayedItems.length > 0 && renderPagination(false)}
+          {displayedItems.length > 0 &&
+            (visiblePage > 1 || hasMore || favoriteItems.length > PAGE_SIZE) &&
+            renderPagination(false)}
 
           {/* Active Filter Chips */}
           {activeFilters.length > 0 && (
@@ -934,7 +947,7 @@ function CatalogViewContent({
               {displayedItems.map((product) => (
                 <div
                   key={product.id}
-                  className="h-full [content-visibility:auto] [contain-intrinsic-size:auto_520px]"
+                  className="h-full min-w-0 [content-visibility:auto] [contain-intrinsic-size:auto_470px]"
                 >
                   <ProductCard
                     product={product}

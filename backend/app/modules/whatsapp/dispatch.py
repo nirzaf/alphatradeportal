@@ -26,7 +26,7 @@ from .flows import validate_flow_launch
 from .messages import text as message_text
 from .messages import validate_public_reply
 from .models import WhatsAppConversation, WhatsAppLinkChallenge, WhatsAppOutbox
-from .order_updates import render_order_update
+from .order_updates import OrderReadBusy, render_order_update
 from .persistence import payload_digest
 from .pilot import render_pilot
 from .provider import SendResult, WhatsAppProviderClient
@@ -270,6 +270,11 @@ async def _dispatch_one(provider: WhatsAppProviderClient) -> bool:
                 )
             ):
                 raise HTTPException(403)
+        except OrderReadBusy:
+            # No send attempt exists. Recheck the entire grant, consent and
+            # latest status on a later worker pass, within the original TTL.
+            row.due_at = min(row.expires_at, now + timedelta(seconds=1))
+            return True
         except HTTPException as exc:
             if exc.detail == "WA_TEMPLATE_UNAVAILABLE":
                 await finish_outbox(db, row, "failed", "WA_TEMPLATE_UNAVAILABLE")

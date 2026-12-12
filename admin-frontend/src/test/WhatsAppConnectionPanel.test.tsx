@@ -30,10 +30,18 @@ function open(view: "connection" | "templates") {
 it("loads only the requested template inventory", async () => {
   vi.mocked(api.getWhatsAppTemplates).mockResolvedValue({
     status: "not_verified",
+    mappings: [
+      { name: "fixture_approved", language: "en", purpose: "approved", status: "matched" },
+      { name: "fixture_unavailable", language: "si", purpose: "pilot_test", status: "unavailable" },
+      { name: "fixture_offer", language: "ta", purpose: "marketing_promotion", status: "mismatch" },
+    ],
     items: [{ name: "fixture_template", language: "en", category: "UTILITY", status: "APPROVED" }],
   });
   open("templates");
   await screen.findByText(/fixture_template/);
+  expect(screen.getByText(/Matches the approved template/)).toBeTruthy();
+  expect(screen.getByText(/Check the category and variable count/)).toBeTruthy();
+  expect(screen.getByText(/Check approval and language/)).toBeTruthy();
   expect(api.getWhatsAppConnection).not.toHaveBeenCalled();
   expect(api.getWhatsAppAnalytics).not.toHaveBeenCalled();
 });

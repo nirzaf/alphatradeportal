@@ -211,7 +211,7 @@ async def test_cancellation_preserves_started_attempts(monkeypatch):
     )
     finalize = AsyncMock()
     monkeypatch.setattr(campaigns, "finish_outbox", finalize)
-    assert await campaigns.cancel_campaign(db, campaign.id) is campaign
+    assert await campaigns.cancel_campaign(db, campaign.id) == (campaign, True)
     assert campaign.status == queued.status == "cancelled"
     assert campaign.cancelled_at is not None
     finalize.assert_awaited_once_with(db, pending_job, "cancelled", "campaign_cancelled")

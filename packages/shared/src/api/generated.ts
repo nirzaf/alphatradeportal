@@ -8045,6 +8045,23 @@ export interface components {
                 [key: string]: number;
             };
         };
+        /** MappingCheck */
+        MappingCheck: {
+            /** Name */
+            name: string;
+            /** Language */
+            language: string;
+            /**
+             * Purpose
+             * @enum {string}
+             */
+            purpose: "submitted" | "approved" | "rejected" | "processing" | "dispatched" | "delivered" | "cancelled" | "marketing_promotion" | "pilot_test";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "matched" | "unavailable" | "mismatch";
+        };
         /** MediaAssetOut */
         MediaAssetOut: {
             /** Id */
@@ -12423,6 +12440,8 @@ export interface components {
             status: "disabled" | "not_configured" | "not_verified" | "ready" | "reauthorization_required" | "permission_missing" | "provider_unavailable";
             /** Items */
             items: components["schemas"]["TemplateMetadata"][];
+            /** Mappings */
+            mappings?: components["schemas"]["MappingCheck"][] | null;
             /** Checked At */
             checked_at?: string | null;
         };
@@ -12735,6 +12754,12 @@ export interface components {
             expires_at: string;
             /** Recipient Count */
             recipient_count: number;
+            /** Excluded Eligibility */
+            excluded_eligibility: number;
+            /** Excluded Template */
+            excluded_template: number;
+            /** Asset Url */
+            asset_url: string | null;
             /**
              * Revision Id
              * Format: uuid

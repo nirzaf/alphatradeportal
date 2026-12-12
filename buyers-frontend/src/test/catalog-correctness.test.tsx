@@ -3,6 +3,7 @@ import type { Product } from "@alphatrade/shared";
 import { LanguageProvider } from "@alphatrade/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import ProductDetailDrawer from "@/components/catalog/ProductDetailDrawer";
+import { CatalogHero } from "@/components/catalog/CatalogHero";
 import { ProductCard } from "@/components/catalog/ProductCard";
 import { CartProvider, useCart } from "@/contexts/CartContext";
 
@@ -130,7 +131,9 @@ describe("catalog purchase presentation", () => {
     const source = image.parentElement?.querySelector("source");
     expect(image.getAttribute("src")).toBe("/tea-front.jpg");
     expect(source?.getAttribute("srcset")).toContain("/tea-320.webp 320w");
-    expect(source?.getAttribute("sizes")).toContain("92vw");
+    expect(source?.getAttribute("sizes")).toBe(
+      "(min-width: 1200px) 200px, (min-width: 768px) 24vw, 48vw",
+    );
   });
 
   it("explains the checkout lock without allowing changes from a product card", () => {
@@ -242,4 +245,49 @@ describe("saved product descriptions", () => {
     detail({ description: "  " });
     expect(screen.getByText("No description has been provided for this product.")).toBeTruthy();
   });
+});
+
+it("keeps highlights operable after a failed banner and distinguishes swipes from page scrolling", () => {
+  const browse = vi.fn();
+  const open = vi.fn();
+  const { container } = render(
+    <LanguageProvider fixedLanguage="en">
+      <CatalogHero
+        totalCount={1}
+        onSupplierAssurance={vi.fn()}
+        campaign={{ imageUrl: "/banner.jpg" }}
+        onBrowse={browse}
+        featured={[product]}
+        onProductClick={open}
+      />
+    </LanguageProvider>,
+  );
+  const banner = container.querySelector('img[src="/banner.jpg"]');
+  expect(banner).toBeTruthy();
+  fireEvent.error(banner!);
+  const shop = screen.getByRole("button", { name: "Shop Now" });
+  fireEvent.click(shop);
+  expect(browse).toHaveBeenCalledOnce();
+  const next = screen.getByRole("button", { name: "Next highlight" });
+  fireEvent.keyDown(shop, { key: "ArrowRight" });
+  expect(document.activeElement).toBe(next);
+  expect(screen.getByRole("heading").textContent).toBe(product.name);
+  fireEvent.click(screen.getByRole("button", { name: "View product" }));
+  expect(open).toHaveBeenCalledExactlyOnceWith(product);
+  fireEvent.click(screen.getByRole("button", { name: "Previous highlight" }));
+  const start = () => fireEvent.touchStart(next, { touches: [{ clientX: 190, clientY: 80 }] });
+  const end = (y: number) =>
+    fireEvent.touchEnd(next, { changedTouches: [{ clientX: 40, clientY: y }] });
+  start();
+  end(290);
+  start();
+  fireEvent.touchCancel(next);
+  end(80);
+  expect(screen.getByRole("button", { name: "Shop Now" })).toBeTruthy();
+  start();
+  end(80);
+  expect(screen.getByRole("heading").textContent).toBe(product.name);
+  fireEvent.click(next);
+  expect(screen.getByRole("button", { name: "Shop Now" })).toBeTruthy();
+  expect(open).toHaveBeenCalledTimes(1);
 });

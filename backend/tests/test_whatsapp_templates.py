@@ -181,3 +181,28 @@ async def test_partial_or_ambiguous_inventory_never_authorizes():
     disabled = settings.model_copy(update={"whatsapp_enabled": False})
     snapshot, requests = await inventory(disabled)
     assert snapshot.status == "not_configured" and not requests
+
+
+@pytest.mark.asyncio
+async def test_template_diagnostics_compare_category_and_slots_without_body():
+    settings = config()
+    valid, _ = await inventory(settings, {"data": [metadata()]})
+    checks = templates.mapping_checks(settings, valid)
+    assert checks and [item.model_dump() for item in checks] == [
+        {"name": "fixture_status", "language": "en_US", "purpose": "submitted", "status": "matched"}
+    ]
+    for different, expected in [
+        (metadata(category="MARKETING"), "mismatch"),
+        (metadata(components=[{"type": "BODY", "text": "Order {{1}}"}]), "mismatch"),
+        (metadata(status="PAUSED"), "unavailable"),
+    ]:
+        snapshot, _ = await inventory(settings, {"data": [different]})
+        checks = templates.mapping_checks(settings, snapshot)
+        assert checks and checks[0].status == expected
+        with pytest.raises(ValueError):
+            templates.select_template(settings, snapshot, purpose="submitted", locale="en")
+    assert templates.mapping_checks(settings, replace(valid, expires_at=0)) is None
+    assert templates.mapping_checks(config("invalid"), valid) is None
+    invalid = config("invalid")
+    snapshot, _ = await inventory(invalid, {"data": []})
+    assert templates.mapping_checks(invalid, snapshot) == []

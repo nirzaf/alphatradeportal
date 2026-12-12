@@ -164,14 +164,14 @@ function ProductCardComponent({
   return (
     <article
       className={cn(
-        "productCard group flex h-full flex-col w-full min-w-0 bg-surface rounded-lg border border-border overflow-hidden",
-        "hover:border-slate-400",
+        "productCard group flex h-full flex-col w-full min-w-0 bg-surface rounded-lg shadow-card overflow-hidden motion-safe:transition-shadow",
+        "hover:shadow-card-hover focus-within:ring-1 focus-within:ring-brand",
         "focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand focus-visible:ring-offset-2",
         isOutOfStock && "bg-slate-50/70",
       )}
     >
       {/* Product Image Box */}
-      <div className="relative w-full aspect-square bg-surface-subtle overflow-hidden shrink-0">
+      <div className="relative w-full aspect-square bg-white overflow-hidden shrink-0">
         <button
           type="button"
           onClick={() => onProductClick(product)}
@@ -180,7 +180,7 @@ function ProductCardComponent({
         >
           <CatalogProductImage
             product={product}
-            sizes="(min-width: 1280px) 285px, (min-width: 768px) 31vw, (min-width: 360px) 47vw, 92vw"
+            sizes="(min-width: 1200px) 200px, (min-width: 768px) 24vw, 48vw"
           />
         </button>
 
@@ -188,9 +188,9 @@ function ProductCardComponent({
         {(hasDiscount || product.merchandisingBadge) && (
           <span
             className={cn(
-              "max-w-[calc(100%-3.5rem)] max-sm:truncate sm:max-w-none absolute left-1 top-1 sm:left-3 sm:top-3 px-1.5 sm:px-2.5 py-0.5 text-[9px] sm:text-[11px] font-extrabold uppercase tracking-wider rounded-md border shadow-xs select-none",
+              "max-w-[calc(100%-3.5rem)] absolute left-0 top-2 px-1.5 py-1 text-[11px] font-bold rounded-r-md shadow-xs select-none pointer-events-none [overflow-wrap:anywhere]",
               hasDiscount
-                ? "bg-amber-50 text-amber-800 border-amber-200"
+                ? "bg-brand-btn text-white"
                 : product.merchandisingBadge === "best_seller"
                   ? "bg-emerald-50 text-emerald-800 border-emerald-200"
                   : "bg-slate-50 text-slate-700 border-slate-200",
@@ -233,8 +233,8 @@ function ProductCardComponent({
       </div>
 
       {/* Product Info */}
-      <div className="flex flex-col flex-1 px-1.5 py-2 md:p-3 min-w-0">
-        <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-1 [overflow-wrap:anywhere]">
+      <div className="flex flex-col flex-1 px-1 py-2 min-[360px]:px-2 min-w-0 border-t border-border-subtle [overflow-wrap:anywhere]">
+        <span className="truncate text-[10px] font-semibold uppercase tracking-wide text-slate-600 [overflow-wrap:anywhere]">
           {categoryPathLabel(
             product.category,
             language,
@@ -243,36 +243,31 @@ function ProductCardComponent({
           )}
         </span>
 
-        <h3 className="mb-1">
+        <h3 className="my-0.5">
           <button
             type="button"
             onClick={() => onProductClick(product)}
-            className="line-clamp-2 min-h-11 text-left font-display font-bold text-sm [overflow-wrap:anywhere] leading-snug text-slate-900 hover:text-brand-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+            className="line-clamp-2 min-h-11 w-full text-left font-semibold text-sm [overflow-wrap:anywhere] leading-snug text-slate-900 hover:text-brand-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
           >
             {displayName}
           </button>
         </h3>
 
         {hasDisplayPack && (
-          <p className="text-xs text-slate-500 mb-2 sm:mb-3 [overflow-wrap:anywhere]">
-            {displayPack}
-          </p>
+          <p className="text-xs text-slate-600 mb-1 [overflow-wrap:anywhere]">{displayPack}</p>
         )}
 
         {/* Stock Status Pill */}
-        <div className="mb-2 sm:mb-4">
+        <div className="mb-1">
           <StatusBadge status={stockStatusVariant} label={stockStatusLabel} />
         </div>
 
         {/* Purchasing Controls Area */}
-        <div
-          className="mt-auto pt-2 sm:pt-3 border-t border-slate-100 flex flex-col gap-2 sm:gap-3"
-          onClick={(e) => e.stopPropagation()}
-        >
+        <div className="mt-auto flex flex-col gap-1.5" onClick={(e) => e.stopPropagation()}>
           {/* Price Block */}
           <div>
             <div className="flex items-baseline gap-1.5 flex-wrap">
-              <b className="font-display font-extrabold text-lg text-slate-900 tabular-nums [overflow-wrap:anywhere]">
+              <b className="font-display font-extrabold text-lg text-brand-dark tabular-nums [overflow-wrap:anywhere]">
                 {formatCurrency(product.price)}
               </b>
               <span className="text-xs text-ink-muted font-semibold [overflow-wrap:anywhere]">
@@ -288,7 +283,7 @@ function ProductCardComponent({
             </div>
 
             {hasDiscount && product.oldPrice != null && (
-              <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 mt-0.5 text-xs">
+              <div className="flex flex-wrap items-center gap-2 mt-0.5 text-xs">
                 <del className="text-ink-muted line-through [overflow-wrap:anywhere]">
                   {formatCurrency(product.oldPrice)}
                 </del>
@@ -309,20 +304,16 @@ function ProductCardComponent({
           </div>
 
           {/* Minimum Order Label */}
-          <span className="text-xs text-slate-500 font-medium -mt-1">
+          <span className="text-xs text-slate-600 font-medium">
             {t("minimumOrderLabel", { count: formatNumber(minQty) })}
           </span>
 
           {/* Quantity Controls Row */}
-          <div className="grid min-w-0 gap-1 mt-0.5 xl:flex xl:flex-wrap xl:justify-between">
-            <span className="hidden sm:inline text-xs font-bold text-slate-700 font-sans">
-              {t("quantityLabel")}
-            </span>
-
+          <div className="min-w-0">
             <div
               role="group"
               aria-label={`${t("quantityLabel")}: ${displayName}`}
-              className="inline-flex w-full sm:w-auto justify-center items-center border border-border rounded-xl overflow-hidden bg-white shadow-2xs"
+              className="flex w-full justify-center items-center rounded-md overflow-hidden bg-white ring-1 ring-inset ring-border"
             >
               <button
                 type="button"
@@ -344,7 +335,7 @@ function ProductCardComponent({
                 value={typedQty}
                 onChange={handleInputChange}
                 onBlur={handleInputBlur}
-                className="w-11 h-11 shrink-0 text-center font-display font-bold text-sm text-slate-900 bg-white border-x border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:z-10 disabled:bg-slate-50"
+                className="w-11 min-w-11 h-11 flex-1 text-center font-display font-bold text-sm text-slate-900 bg-white border-x border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:z-10 disabled:bg-slate-50"
               />
 
               <button
@@ -362,7 +353,7 @@ function ProductCardComponent({
           {/* Add to Cart Button */}
           {inCartQty > 0 ? (
             <p
-              className="w-full min-h-[44px] px-2 sm:px-4 py-2 text-xs sm:text-sm font-display font-bold tracking-tight text-emerald-800 rounded-xl bg-emerald-50 border border-emerald-200 inline-flex items-center justify-center gap-2"
+              className="w-full min-h-[44px] px-1 sm:px-2 py-2 text-xs sm:text-sm font-display font-bold tracking-tight text-emerald-800 rounded-md bg-emerald-50 border border-emerald-200 inline-flex items-center justify-center gap-2"
               role="status"
               aria-label={`${t("inCart")}: ${formatNumber(inCartQty)} ${t("sellingUnits")}`}
             >
@@ -379,7 +370,7 @@ function ProductCardComponent({
               aria-label={t("addToCart")}
               aria-describedby={purchaseBlockReason ? purchaseBlockReasonId : undefined}
               className={cn(
-                "w-full min-h-[44px] px-2 sm:px-4 py-2 text-xs sm:text-sm font-display font-bold tracking-tight text-white rounded-xl select-none",
+                "w-full min-h-[44px] px-1 sm:px-2 py-2 text-xs sm:text-sm font-display font-bold tracking-tight text-white rounded-md select-none",
                 "inline-flex items-center justify-center gap-2 transition-[background-color,color,box-shadow,transform] duration-200 cursor-pointer shadow-xs active:scale-[0.98]",
                 "focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand focus-visible:ring-offset-2",
                 justAdded

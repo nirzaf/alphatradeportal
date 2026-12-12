@@ -38,3 +38,86 @@
     }
   }
 }
+
+@layer components {
+  .store-hero {
+    position: relative;
+    isolation: isolate;
+    min-height: clamp(10.5rem, 24vw, 18rem);
+    background:
+      radial-gradient(ellipse at 78% 70%, #ff7775 0%, transparent 43%),
+      linear-gradient(112deg, #670915, var(--color-brand-dark) 46%, var(--color-brand) 86%);
+  }
+  .store-hero::before {
+    content: "";
+    position: absolute;
+    inset: -45% -12% -25% 53%;
+    border: 1px solid #ffffff38;
+    border-radius: 50%;
+    box-shadow:
+      0 0 0 24px #ffffff09,
+      0 0 0 54px #ffffff0c;
+    z-index: -1;
+  }
+  /* Brand illustration for the non-campaign slide, independent of product imagery. */
+  .store-parcels {
+    position: relative;
+    flex: none;
+    width: 32%;
+    max-width: 17rem;
+    aspect-ratio: 1.45;
+    transform: rotate(-7deg);
+    filter: drop-shadow(0 10px 9px #6d071e55);
+  }
+  .store-parcels > div {
+    position: absolute;
+    width: 48%;
+    height: 51%;
+    background:
+      linear-gradient(90deg, transparent 40%, #b98751 40% 58%, transparent 58%),
+      linear-gradient(145deg, #ffe0ac, #e2a866);
+    border-radius: 4%;
+    box-shadow:
+      inset -4px -3px 0 #7d3e1520,
+      1px 2px 6px #622f1333;
+  }
+  .store-parcels > div:first-child {
+    left: 22%;
+    top: 4%;
+    transform: rotate(10deg);
+  }
+  .store-parcels > div:nth-child(2) {
+    right: 0;
+    bottom: 0;
+    transform: rotate(14deg);
+  }
+  .store-parcels > div:last-child {
+    left: 3%;
+    bottom: -2%;
+    width: 57%;
+    height: 64%;
+    display: grid;
+    place-items: center;
+    background:
+      linear-gradient(#ed1c24 0 8%, transparent 8%), linear-gradient(130deg, white, #ffe7da);
+  }
+  .store-parcels svg {
+    position: absolute;
+    height: 71%;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .store-slide {
+      animation: store-reveal 260ms ease-out;
+    }
+    @keyframes store-reveal {
+      from {
+        opacity: 0.5;
+        transform: translateX(12px);
+      }
+      to {
+        opacity: 1;
+        transform: translateX(0);
+      }
+    }
+  }
+}

@@ -241,6 +241,26 @@ export default function WhatsAppCampaignPanel({
           <p>
             {t("whatsappAnalyticsRecipients")}: {reviewed.data.recipient_count}
           </p>
+          {reviewed.data.excluded_eligibility != null &&
+            reviewed.data.excluded_template != null && (
+              <p>
+                {t("whatsappCampaignExclusions", {
+                  eligibility: reviewed.data.excluded_eligibility,
+                  template: reviewed.data.excluded_template,
+                })}
+              </p>
+            )}
+          {reviewed.data.asset_url && (
+            <figure className="my-3">
+              <img
+                className="h-28 max-w-full rounded-lg object-contain"
+                src={reviewed.data.asset_url}
+                alt={t("whatsappCampaignImage")}
+                referrerPolicy="no-referrer"
+              />
+              <figcaption>{t("whatsappCampaignImageHint")}</figcaption>
+            </figure>
+          )}
           {Object.entries(reviewed.data.captions).map(([locale, caption]) => (
             <div key={locale}>
               <p>

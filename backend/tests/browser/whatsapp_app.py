@@ -51,6 +51,28 @@ async def fake_metadata(request: httpx.Request) -> httpx.Response:
                     }
                     for locale in ("en", "ta", "si")
                 ]
+                + [
+                    {
+                        "name": f"fixture_approved_{locale}",
+                        "language": locale,
+                        "category": "UTILITY",
+                        "status": "APPROVED",
+                        "parameter_format": "POSITIONAL",
+                        "components": [{"type": "BODY", "text": "Order {{1}} approved"}],
+                    }
+                    for locale in ("en", "ta", "si")
+                ]
+                + [
+                    {
+                        "name": f"fixture_pilot_{locale}",
+                        "language": locale,
+                        "category": "UTILITY",
+                        "status": "APPROVED",
+                        "parameter_format": "POSITIONAL",
+                        "components": [{"type": "BODY", "text": f"Fixture pilot {locale}"}],
+                    }
+                    for locale in ("en", "ta", "si")
+                ]
             },
         )
     raise AssertionError("Unexpected fixture metadata path")
@@ -66,6 +88,7 @@ class FakeMetadataProvider(WhatsAppProviderClient):
 
 # The production metadata cache is exercised with a fixture-only provider.
 templates.WhatsAppProviderClient = FakeMetadataProvider
+qualification.WhatsAppProviderClient = FakeMetadataProvider
 
 
 @fixture_app.post("/__fixture/whatsapp/drain")

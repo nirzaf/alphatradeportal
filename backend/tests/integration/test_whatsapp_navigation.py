@@ -722,6 +722,33 @@ async def test_checkout_flow_review_and_chat_confirmation(
     )
     assert summary["screen"] == "SUMMARY"
     assert "Synthetic Flow address" in summary["data"]["lines"]
+
+    # The deployable Flow must declare the exact data delivered by the
+    # encrypted endpoint and bind every form field to a data exchange.
+    from pathlib import Path
+
+    definition = json.loads(
+        Path(flows.__file__).with_name("flow_definitions").joinpath("checkout.json").read_text()
+    )
+    assert definition["data_api_version"] == "4.0"
+    assert definition["routing_model"] == {
+        "CART": ["OPTIONS"],
+        "OPTIONS": ["SUMMARY"],
+        "SUMMARY": [],
+    }
+    assert len(definition["screens"]) == 3
+    for screen_data, actual in zip(definition["screens"], (cart, options, summary), strict=True):
+        assert screen_data["id"] == actual["screen"]
+        assert screen_data.get("terminal", False) == (actual["screen"] == "SUMMARY")
+        assert screen_data["data"].keys() == actual["data"].keys()
+        children = screen_data["layout"]["children"]
+        if actual["screen"] == "OPTIONS":
+            children = children[0]["children"]
+        action = children[-1]["on-click-action"]
+        assert action["name"] == "data_exchange"
+        assert action["payload"] == {
+            child["name"]: "${form." + child["name"] + "}" for child in children if "name" in child
+        }
     success = await exchange("data_exchange", "SUMMARY")
     assert success["screen"] == "SUCCESS"
     assert await exchange("data_exchange", "SUMMARY") == success

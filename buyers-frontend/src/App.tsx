@@ -166,6 +166,7 @@ export function AppContent() {
   );
   const [searchParams, setSearchParams] = useSearchParams();
   const view: "catalog" | "buyer" = searchParams.get("view") === "buyer" ? "buyer" : "catalog";
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [showProfileModal, setShowProfileModal] = useState(false);
@@ -731,6 +732,7 @@ export function AppContent() {
                 searchQuery={searchQuery}
                 setSearchQuery={setSearchQuery}
                 searchInMasthead
+                filterDrawer={{ open: filtersOpen, setOpen: setFiltersOpen }}
                 onCatalogProductsLoaded={appendCatalogProducts}
                 onProductClick={openProduct}
                 favoriteIds={visibleFavoriteIds}
@@ -793,6 +795,7 @@ export function AppContent() {
             )}
 
             <MobileTabBar
+              onCategories={view === "catalog" ? () => setFiltersOpen(true) : undefined}
               user={user}
               view={view}
               setView={setView}

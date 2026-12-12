@@ -40,7 +40,7 @@ from .qualification import current_evidence, evidence_scope, refresh_evidence
 from .receipts import finish_outbox
 from .schemas import Payload, TextMessage
 from .staff_dispatch import seal_staff_reply
-from .templates import configured_mappings, current_inventory, select_template, template_inventory
+from .templates import MappingCheck, current_inventory, mapping_checks, template_inventory
 
 router = APIRouter(
     dependencies=[Depends(bind_channel)], prefix="/api/v1/admin/whatsapp", tags=["admin"]
@@ -85,6 +85,7 @@ class TemplateMetadata(Payload):
 class TemplateInventory(Payload):
     status: Status
     items: list[TemplateMetadata]
+    mappings: list[MappingCheck] | None = None
     checked_at: datetime | None = None
 
 
@@ -164,7 +165,7 @@ def _conversation_summary(
 
 
 async def _authorize(
-    admin: Admin, identity: CurrentIdentity, db: AsyncSession, *extra: str
+    admin: Admin | User, identity: CurrentIdentity, db: AsyncSession, *extra: str
 ) -> None:
     if identity.get("support_session_id"):
         raise HTTPException(403, detail="INSUFFICIENT_PERMISSION")
@@ -177,6 +178,19 @@ async def _authorize(
     await require_permissions(admin, db, "business.settings.manage", *extra)
     if current_config(settings).whatsapp_enabled and not await still_current(db):
         raise HTTPException(409, detail="WHATSAPP_CONFIGURATION_CHANGED")
+
+
+async def _reauthorize_operator(
+    db: AsyncSession, operator_id: int, identity: CurrentIdentity
+) -> User:
+    # rollback expires the request-bound ORM profile. Never dereference it
+    # after provider I/O or use a cached permission as fresh authorization.
+    await policy_lock(db)
+    operator = await db.get(User, operator_id)
+    if operator is None or operator.auth_user_id != identity.get("sub"):
+        raise HTTPException(403, detail="ACCESS_POLICY_INVALID")
+    await _authorize(operator, identity, db)
+    return operator
 
 
 def _configuration_status() -> Status:
@@ -217,16 +231,12 @@ async def _connection(db, admin, identity, inventory=None):
         "verify_management_access",
     )
     check("signed_subscription", "unknown", "verify_app_subscription")
-    mappings_ok = None
-    if inventory and inventory.status == "not_verified":
-        try:
-            mappings = configured_mappings(config)
-            for purpose, locales in mappings.purposes.items():
-                for locale in locales:
-                    select_template(config, inventory, purpose=purpose, locale=locale)
-            mappings_ok = True
-        except ValueError:
-            mappings_ok = False
+    coverage = mapping_checks(config, inventory) if inventory else None
+    mappings_ok = (
+        None
+        if coverage is None
+        else bool(coverage) and all(check.status == "matched" for check in coverage)
+    )
     check("template_mappings", verdict(mappings_ok), "review_approved_templates")
     check(
         "flow",
@@ -289,12 +299,13 @@ async def check_connection(admin: Admin, identity: CurrentIdentity, db: ReadDb, 
     response.headers["Cache-Control"] = "no-store"
     if _configuration_status() != "not_verified":
         return await _connection(db, admin, identity)
+    operator_id = admin.id
     await db.rollback()
     await refresh_evidence(config)
     inventory = await template_inventory(config)
     async with async_session() as fresh:
-        await _authorize(admin, identity, fresh)
-        return await _connection(fresh, admin, identity, inventory)
+        operator = await _reauthorize_operator(fresh, operator_id, identity)
+        return await _connection(fresh, operator, identity, inventory)
 
 
 @router.get("/templates", response_model=TemplateInventory)
@@ -305,12 +316,14 @@ async def read_templates(admin: Admin, identity: CurrentIdentity, db: ReadDb, re
     status = _configuration_status()
     if status != "not_verified":
         return TemplateInventory(status=status, items=[])
+    operator_id = admin.id
     await db.rollback()
     snapshot = await template_inventory(config)
     async with async_session() as fresh:
-        await _authorize(admin, identity, fresh)
+        await _reauthorize_operator(fresh, operator_id, identity)
         return TemplateInventory(
             status=snapshot.status,
+            mappings=mapping_checks(config, snapshot),
             items=[
                 TemplateMetadata.model_validate(
                     {"name": i.name, "language": i.language, "category": i.category}

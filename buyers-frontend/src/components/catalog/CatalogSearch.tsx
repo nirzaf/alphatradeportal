@@ -16,7 +16,7 @@ export function CatalogSearch({
   return (
     <form
       role="search"
-      className="flex min-w-0 items-center overflow-hidden rounded-lg border border-ink-muted bg-surface focus-within:border-brand"
+      className="flex min-w-0 items-center overflow-hidden rounded-full border border-brand bg-surface md:rounded-lg md:border-2 md:border-brand-btn focus-within:ring-2 focus-within:ring-brand/25"
       onSubmit={(event) => {
         event.preventDefault();
         onSubmit?.();
@@ -25,6 +25,7 @@ export function CatalogSearch({
       <label className="sr-only" htmlFor="catalog-search">
         {t("searchProducts")}
       </label>
+      <Search size={17} aria-hidden="true" className="ml-3 shrink-0 text-slate-500 md:hidden" />
       <input
         ref={input}
         id="catalog-search"
@@ -35,7 +36,7 @@ export function CatalogSearch({
         placeholder={t("searchProducts")}
         autoComplete="off"
         spellCheck={false}
-        className="min-h-11 min-w-0 flex-1 px-3 text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand [&::-webkit-search-cancel-button]:hidden"
+        className="min-h-11 min-w-0 flex-1 px-2 text-base md:px-3 md:text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand [&::-webkit-search-cancel-button]:hidden"
       />
       {value && (
         <button
@@ -53,9 +54,12 @@ export function CatalogSearch({
       <button
         type="submit"
         aria-label={t("search")}
-        className="grid size-11 shrink-0 place-items-center bg-brand-btn text-white hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-white"
+        className="grid min-h-11 min-w-11 shrink-0 place-items-center px-1 text-white md:w-14 md:bg-brand-btn md:px-0 md:hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-brand-dark md:focus-visible:outline-white"
       >
-        <Search size={18} aria-hidden="true" />
+        <Search size={18} aria-hidden="true" className="hidden md:block" />
+        <span className="rounded-full bg-brand-btn px-3 py-2 text-sm font-bold md:hidden">
+          {t("search")}
+        </span>
       </button>
     </form>
   );

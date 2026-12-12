@@ -17,6 +17,7 @@ from app.platform.settings.secrets import encrypt_secret
 
 from .campaign_review import ReviewedRecipient, verify_review
 from .control import current as current_config
+from .control import order_config
 from .models import WhatsAppCampaign, WhatsAppCampaignRecipient, WhatsAppOutbox
 from .receipts import finish_outbox
 from .schemas import Payload
@@ -129,13 +130,15 @@ async def persist_campaign(
     return row
 
 
-async def cancel_campaign(db: AsyncSession, campaign_id: UUID) -> WhatsAppCampaign:
+async def cancel_campaign(db: AsyncSession, campaign_id: UUID) -> tuple[WhatsAppCampaign, bool]:
     """Cancel the snapshot and jobs whose provider attempt has not started."""
     row = await db.get(WhatsAppCampaign, campaign_id, with_for_update=True)
     if row is None:
         raise HTTPException(404, detail="WA_CAMPAIGN_NOT_FOUND")
     if row.status == "cancelled":
-        return row
+        return row, False
+    if row.status != "queued" and row.status != "processing":
+        raise HTTPException(409, detail="WA_CAMPAIGN_UNAVAILABLE")
     recipients = (
         await db.scalars(
             select(WhatsAppCampaignRecipient)
@@ -160,7 +163,7 @@ async def cancel_campaign(db: AsyncSession, campaign_id: UUID) -> WhatsAppCampai
             await finish_outbox(db, job, "cancelled", "campaign_cancelled")
     row.status = "cancelled"
     row.cancelled_at = datetime.now(UTC)
-    return row
+    return row, True
 
 
 async def campaign_audience(db, config, eligible_buyers, *, lock: bool):
@@ -172,10 +175,15 @@ async def campaign_audience(db, config, eligible_buyers, *, lock: bool):
     from .qualification import current_evidence
     from .templates import current_inventory, select_template
 
+    # The shared policy lock also fences changes to encrypted owner controls.
+    # Resolve those controls before consulting the deployment's template cache.
+    config = await order_config(db, config)
     evidence = current_evidence(config)
     inventory = current_inventory(config)
     if (
-        not config.whatsapp_marketing_enabled
+        not config.whatsapp_enabled
+        or not config.whatsapp_marketing_enabled
+        or config.whatsapp_configuration_issue
         or not evidence
         or not evidence.member
         or inventory is None
@@ -214,8 +222,11 @@ async def campaign_audience(db, config, eligible_buyers, *, lock: bool):
     if len(rows) > 500:
         raise HTTPException(409, detail="WA_CAMPAIGN_AUDIENCE_TOO_LARGE")
     members = []
+    missing_template = 0
     templates = {}
     for link, conversation, consent in rows:
+        if conversation.human_mode:
+            continue
         try:
             grant = await linked_buyer_authority(
                 db,
@@ -234,6 +245,7 @@ async def campaign_audience(db, config, eligible_buyers, *, lock: bool):
                 config, inventory, purpose="marketing_promotion", locale=conversation.locale
             )
         except ValueError:
+            missing_template += 1
             continue
         members.append(
             ReviewedRecipient(
@@ -245,7 +257,7 @@ async def campaign_audience(db, config, eligible_buyers, *, lock: bool):
             )
         )
         templates[conversation.locale] = selected
-    return members, templates
+    return members, templates, missing_template
 
 
 async def list_campaigns(db: AsyncSession, *, offset: int, limit: int):

@@ -29,6 +29,10 @@ from .templates import (
 )
 
 
+class OrderReadBusy(Exception):
+    """The owned order exists but its state cannot yet be reviewed."""
+
+
 class OrderEvent(Payload):
     history: PositiveInt
     consent_version: PositiveInt
@@ -136,15 +140,19 @@ async def render_order_update(db, row, conversation, grant, *, inventory=None):
         or ref.locale != conversation.locale
     ):
         return None
+    owned = (
+        select(Order, OrderStatusHistory)
+        .join(OrderStatusHistory, OrderStatusHistory.order_id == Order.id)
+        .where(OrderStatusHistory.id == ref.history, Order.buyer_id == grant.buyer.id)
+    )
     current = (
-        await db.execute(
-            select(Order, OrderStatusHistory)
-            .join(OrderStatusHistory, OrderStatusHistory.order_id == Order.id)
-            .where(OrderStatusHistory.id == ref.history, Order.buyer_id == grant.buyer.id)
-            .with_for_update(read=True, of=Order, skip_locked=True)
-        )
+        await db.execute(owned.with_for_update(read=True, of=Order, skip_locked=True))
     ).one_or_none()
     if current is None:
+        # Avoid waiting in reverse lock order. A concurrent sales/returns
+        # read can also hold FOR UPDATE while the order is still eligible.
+        if await db.scalar(select(owned.exists())):
+            raise OrderReadBusy
         return None
     order, history = current
     now = datetime.now(UTC)

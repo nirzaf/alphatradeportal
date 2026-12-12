@@ -2,7 +2,17 @@ import { useState } from "react";
 import { PackageSearch } from "lucide-react";
 import { useLanguage, type Product } from "@alphatrade/shared";
 
-export function CatalogProductImage({ product, sizes }: { product: Product; sizes: string }) {
+export function CatalogProductImage({
+  product,
+  sizes,
+  compact,
+  alt = "",
+}: {
+  product: Product;
+  sizes: string;
+  compact?: boolean;
+  alt?: string;
+}) {
   const { t } = useLanguage();
   const image = product.images?.[0] || product.image;
   const [failedImage, setFailedImage] = useState<string>();
@@ -14,7 +24,7 @@ export function CatalogProductImage({ product, sizes }: { product: Product; size
         aria-hidden="true"
       >
         <PackageSearch className="size-8 shrink-0" strokeWidth={1.5} />
-        <span className="text-xs font-semibold">{t("imageUnavailable")}</span>
+        {!compact && <span className="text-xs font-semibold">{t("imageUnavailable")}</span>}
       </span>
     );
   }
@@ -35,12 +45,12 @@ export function CatalogProductImage({ product, sizes }: { product: Product; size
       })}
       <img
         src={image}
-        alt=""
+        alt={alt}
         width={640}
         height={480}
         loading="lazy"
         decoding="async"
-        className="size-full object-contain p-2"
+        className="size-full object-contain motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:scale-105"
         onError={() => setFailedImage(image)}
       />
     </picture>

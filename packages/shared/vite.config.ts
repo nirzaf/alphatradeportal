@@ -68,6 +68,7 @@ export default defineConfig({
         "src/i18n/translations/en.ts",
         "src/i18n/translations/si.ts",
         "src/i18n/translations/ta.ts",
+        "src/i18n/translations/whatsapp.ts",
         "src/hooks/useBusinessContent.ts",
         "src/hooks/useCatalogData.ts",
         "src/hooks/useNotifications.ts",

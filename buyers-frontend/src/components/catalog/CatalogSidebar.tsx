@@ -8,6 +8,7 @@ import {
   cn,
 } from "@alphatrade/shared";
 import type { CategoryHierarchyNode } from "@alphatrade/shared";
+import { CategoryIcon } from "./CategoryIcon";
 import { sortCategoriesByProductCount } from "./categoryOrdering";
 import {
   ChevronRight,
@@ -206,7 +207,11 @@ export function CatalogSidebar({
               }
             />
           ) : (
-            <span aria-hidden="true" className="size-11 shrink-0" />
+            <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center">
+              {category !== "All products" && category !== "Favourites" && !node?.parentId && (
+                <CategoryIcon name={category} className="size-6" />
+              )}
+            </span>
           )}
           <button
             ref={isSelected ? selectedCategoryRef : undefined}
@@ -507,7 +512,7 @@ export function CatalogSidebar({
               label={collapsed ? t("expandFilters") : t("collapseFilters")}
               icon={collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
               aria-expanded={!collapsed}
-              className="size-8 rounded-lg bg-transparent text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+              className="size-11 rounded-lg bg-transparent text-slate-500 hover:bg-slate-100 hover:text-slate-900"
               onClick={onToggleCollapsed}
             />
           </div>

@@ -703,6 +703,13 @@ request. An abandoned attempt is `unknown`, not retryable. A confirmed throttle
 with a valid Retry-After defers _new_ sends for that number; it does not replay
 the failed job. Checks before handoff cannot recall a request already in flight.
 
+If an order row is locked, the WhatsApp worker checks whether the owned
+order and history event still exist. A matching unsent job becomes eligible
+for review on a later worker pass, no earlier than one second or its original
+expiry, whichever comes first. It acquires no send identity during the wait.
+The next pass rechecks consent, link, status and template requirements.
+This rule applies only before the first send attempt.
+
 Each local cleanup category processes at most 25 deterministically ordered rows
 per pass, skipping locked work. Expired/revoked link session secrets and expired,
 revoked or consumed action context are cleared. Challenge hashes are removed ten

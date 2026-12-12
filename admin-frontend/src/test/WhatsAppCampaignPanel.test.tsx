@@ -17,6 +17,9 @@ vi.mock("@/api/whatsapp", () => ({
   previewWhatsAppCampaign: vi.fn(async () => ({
     revision_id: "approved",
     recipient_count: 1,
+    excluded_eligibility: 3,
+    excluded_template: 2,
+    asset_url: "https://example.test/tea.jpg",
     preview: "fixture-preview",
     expires_at: new Date(Date.now() + 300000).toISOString(),
     captions: { en: "Fixture caption" },
@@ -56,6 +59,11 @@ it("requires review and explicit confirmation, then retries only the original co
   fireEvent.change(screen.getByRole("combobox"), { target: { value: "approved" } });
   fireEvent.click(screen.getByRole("button", { name: "Review and queue campaign" }));
   await screen.findByText("Fixture caption");
+  expect(screen.getByRole("img", { name: "Saved promotion image" }).getAttribute("src")).toBe(
+    "https://example.test/tea.jpg",
+  );
+  expect(screen.getByText(/rules · 3.*template · 2/)).toBeTruthy();
+  expect(screen.getByText(/Image for review only/)).toBeTruthy();
   expect(commit).not.toHaveBeenCalled();
   fireEvent.change(screen.getByLabelText("Reason for this action"), {
     target: { value: "Reviewed fixture copy" },

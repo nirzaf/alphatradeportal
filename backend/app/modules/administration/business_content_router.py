@@ -43,6 +43,7 @@ from app.modules.administration.promotion_schemas import (
     PromotionScheduleOut,
 )
 from app.modules.administration.promotion_service import (
+    _public_product_asset_url,
     approved_promotion_revision,
     cancel_promotion_banner_schedule,
     create_promotion_revision,
@@ -469,6 +470,9 @@ class WhatsAppCampaignPreviewOut(BaseModel):
     preview: str
     expires_at: datetime
     recipient_count: int
+    excluded_eligibility: int
+    excluded_template: int
+    asset_url: str | None
     revision_id: UUID
     content_hash: str
     destination_url: str
@@ -512,7 +516,7 @@ async def preview_whatsapp_campaign(
     await _authorize_whatsapp_campaign(admin, identity, db)
     revision = await approved_promotion_revision(db, str(body.revision_id))
     criteria = revision.audience_criteria
-    members, templates = await campaign_audience(
+    members, templates, missing_template = await campaign_audience(
         db, whatsapp_settings, campaign_audience_query(criteria), lock=False
     )
     reviewed_at = datetime.now(timezone.utc)
@@ -533,6 +537,11 @@ async def preview_whatsapp_campaign(
         preview=preview,
         expires_at=review_expires_at(reviewed_at),
         recipient_count=len(members),
+        excluded_eligibility=max(
+            0, await count_audience(db, criteria) - len(members) - missing_template
+        ),
+        excluded_template=missing_template,
+        asset_url=_public_product_asset_url(revision.asset_url_snapshot),
         revision_id=body.revision_id,
         content_hash=revision.content_hash,
         destination_url=revision.destination_url,
@@ -559,7 +568,7 @@ async def commit_whatsapp_campaign(
         return _campaign_output(row, counts)
     revision = await approved_promotion_revision(db, str(body.revision_id), lock=True)
     criteria = revision.audience_criteria
-    members, templates = await campaign_audience(
+    members, templates, _ = await campaign_audience(
         db, whatsapp_settings, campaign_audience_query(criteria), lock=True
     )
     await _authorize_whatsapp_campaign(admin, identity, db)
@@ -624,15 +633,16 @@ async def cancel_whatsapp_campaign(
     await _authorize_whatsapp_campaign(admin, identity, db)
     await lock_campaign_operation(db, campaign_id)
     await _authorize_whatsapp_campaign(admin, identity, db)
-    row = await cancel_campaign(db, campaign_id)
+    row, changed = await cancel_campaign(db, campaign_id)
     await _authorize_whatsapp_campaign(admin, identity, db)
-    await record_audit_event(
-        db,
-        event_type="whatsapp_campaign_cancelled",
-        actor_id=admin.id,
-        target_type="whatsapp_campaign",
-        target_id=str(row.id),
-    )
+    if changed:
+        await record_audit_event(
+            db,
+            event_type="whatsapp_campaign_cancelled",
+            actor_id=admin.id,
+            target_type="whatsapp_campaign",
+            target_id=str(row.id),
+        )
     response.headers["Cache-Control"] = "no-store"
     _, counts = await campaign_detail(db, campaign_id)
     return _campaign_output(row, counts)

@@ -27548,6 +27548,53 @@
         ],
         "title": "MailTransactionListOut"
       },
+      "MappingCheck": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9_]{1,128}$",
+            "title": "Name"
+          },
+          "language": {
+            "type": "string",
+            "pattern": "^[a-z]{2,3}(?:_[A-Z]{2})?$",
+            "title": "Language"
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "submitted",
+              "approved",
+              "rejected",
+              "processing",
+              "dispatched",
+              "delivered",
+              "cancelled",
+              "marketing_promotion",
+              "pilot_test"
+            ],
+            "title": "Purpose"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "matched",
+              "unavailable",
+              "mismatch"
+            ],
+            "title": "Status"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "language",
+          "purpose",
+          "status"
+        ],
+        "title": "MappingCheck"
+      },
       "MediaAssetOut": {
         "properties": {
           "id": {
@@ -40345,6 +40392,20 @@
             "type": "array",
             "title": "Items"
           },
+          "mappings": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MappingCheck"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mappings"
+          },
           "checked_at": {
             "anyOf": [
               {
@@ -41197,6 +41258,25 @@
             "type": "integer",
             "title": "Recipient Count"
           },
+          "excluded_eligibility": {
+            "type": "integer",
+            "title": "Excluded Eligibility"
+          },
+          "excluded_template": {
+            "type": "integer",
+            "title": "Excluded Template"
+          },
+          "asset_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Url"
+          },
           "revision_id": {
             "type": "string",
             "format": "uuid",
@@ -41230,6 +41310,9 @@
           "preview",
           "expires_at",
           "recipient_count",
+          "excluded_eligibility",
+          "excluded_template",
+          "asset_url",
           "revision_id",
           "content_hash",
           "destination_url",

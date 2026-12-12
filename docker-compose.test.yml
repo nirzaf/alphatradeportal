@@ -234,6 +234,14 @@ services:
         "en":{"name":"fixture_offer_en","language":"en","category":"MARKETING","variables":["promotion_caption","promotion_link"]},
         "ta":{"name":"fixture_offer_ta","language":"ta","category":"MARKETING","variables":["promotion_caption","promotion_link"]},
         "si":{"name":"fixture_offer_si","language":"si","category":"MARKETING","variables":["promotion_caption","promotion_link"]}
+        },"approved":{
+        "en":{"name":"fixture_approved_en","language":"en","category":"UTILITY","variables":["order_reference"]},
+        "ta":{"name":"fixture_approved_ta","language":"ta","category":"UTILITY","variables":["order_reference"]},
+        "si":{"name":"fixture_approved_si","language":"si","category":"UTILITY","variables":["order_reference"]}
+        },"pilot_test":{
+        "en":{"name":"fixture_pilot_en","language":"en","category":"UTILITY","variables":[]},
+        "ta":{"name":"fixture_pilot_ta","language":"ta","category":"UTILITY","variables":[]},
+        "si":{"name":"fixture_pilot_si","language":"si","category":"UTILITY","variables":[]}
         }}}
       WHATSAPP_PILOT_RECIPIENTS: "+94770000001"
       RUNTIME_SETTINGS_ENCRYPTION_KEY: synthetic-wa-browser-encryption

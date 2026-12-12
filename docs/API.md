@@ -2307,17 +2307,30 @@ and inspect up to 50 approved-template results with
 `GET /api/v1/admin/whatsapp/templates`. A membership result confirms the
 provider returned the configured number for that account. Send authorization,
 registration and subscription need independent verification. Diagnostics do
-not send messages and are unavailable to support sessions.
+not send messages and are unavailable to support sessions. Both provider
+reads recheck the current session and permissions after network I/O.
+Template `mappings` compares configured purpose and locale against the
+approved inventory. `matched` checks category and variable count,
+`mismatch` indicates an incompatible definition and `unavailable` means
+the required approved name and locale were absent from the returned set.
+A null projection indicates unavailable evidence. An empty list does not
+qualify the configuration. Pilot acceptance and delivery are separate states.
 
 Admin WhatsApp campaigns require `business.settings.manage` and `buyers.read`
 in a current normal session. `POST /api/v1/admin/whatsapp/campaigns/preview`
-returns the approved revision, localized captions and template names, exact
-recipient count, and a review token with its UTC `expires_at`. To queue, send
+returns the approved revision, eligible `asset_url`, localized captions,
+template names, exact `recipient_count` and aggregate `excluded_eligibility`
+and `excluded_template` counts. Human-mode conversations are excluded.
+The review token includes a UTC `expires_at` in the response. To queue, send
 that token, revision and operation ID with an audit reason to
 `POST /api/v1/admin/whatsapp/campaigns`. An exact replay reads the existing
 receipt. For an unconfirmed response, check the campaign by operation ID
 before retrying the exact command. Campaign cancellation stops unsent work.
 Already started attempts continue to reconcile through the outbox.
+`POST /api/v1/admin/whatsapp/campaigns/{campaign_id}/cancel` accepts queued
+or processing work. Repeating a successful cancellation returns the current
+receipt without a second audit event. A completed campaign returns 409.
+Completion means no dispatch work remains. Delivery receipts may still arrive.
 
 `GET /api/v1/admin/whatsapp/analytics?days=30` accepts 1–90 days and requires
 `business.settings.manage`, `reports.read`, `orders.read` and `buyers.read`.

@@ -61,13 +61,13 @@ export function CatalogToolbar({
 
   const Heading = merchandising ? "h2" : "h1";
   return (
-    <div className="mb-3 flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-surface p-3 sm:gap-3 md:grid md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
+    <div className="mb-3 flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-surface p-2 sm:p-3 sm:gap-3 md:grid md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
       <div className="flex min-w-0 flex-col items-start gap-1 sm:block">
         <Heading
           id="catalog-results-heading"
           ref={resultsHeadingRef}
           tabIndex={-1}
-          className="mt-0.5 min-w-0 max-w-full whitespace-normal break-words font-display text-xl font-extrabold tracking-tight text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:text-2xl"
+          className="scroll-mt-36 md:scroll-mt-24 mt-0.5 min-w-0 max-w-full whitespace-normal break-words font-display text-xl font-extrabold tracking-tight text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:text-2xl"
         >
           {categoryPathLabel(category, language, categoryHierarchy)}
         </Heading>
@@ -133,7 +133,7 @@ export function CatalogToolbar({
             type="button"
             onClick={onOpenMobileFilters}
             aria-label={t("openFilters")}
-            className="flex min-h-11 shrink-0 lg:hidden items-center gap-2 px-3.5 py-2 text-xs font-bold text-slate-700 bg-white hover:bg-slate-50 active:bg-slate-100 border border-border rounded-xl shadow-2xs transition-[background-color,border-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+            className="flex min-h-11 shrink-0 lg:hidden items-center gap-2 px-3.5 py-2 text-xs font-bold text-slate-700 bg-white hover:bg-slate-50 active:bg-slate-100 border border-border rounded-lg shadow-2xs transition-[background-color,border-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
           >
             <SlidersHorizontal size={16} aria-hidden="true" />
             <span>
@@ -160,7 +160,7 @@ export function CatalogToolbar({
                     e.target.value as "Featured" | "Price: low to high" | "Price: high to low",
                   )
                 }
-                className="min-h-11 w-full min-w-0 pl-2 pr-6 sm:pl-3 sm:pr-8 py-1.5 text-xs font-bold text-slate-700 bg-white border border-border rounded-xl appearance-none shadow-2xs cursor-pointer focus:outline-none focus:border-brand focus:ring-2 focus:ring-brand-soft"
+                className="min-h-11 w-full min-w-0 pl-2 pr-6 sm:pl-3 sm:pr-8 py-1.5 text-xs font-bold text-slate-700 bg-white border border-border rounded-lg appearance-none shadow-2xs cursor-pointer focus:outline-none focus:border-brand focus:ring-2 focus:ring-brand-soft"
               >
                 <option value="Featured">{t("featured")}</option>
                 <option value="Price: low to high">{t("priceLowHigh")}</option>

@@ -5,6 +5,7 @@ import type { PriceUnit, Product, User } from "@alphatrade/shared";
 import { sellingUnitLabel, resolveLocalizedProductField, useLanguage } from "@alphatrade/shared";
 import { useCart } from "@/contexts/CartContext";
 import { ChevronRight, Minus, Plus, ShoppingCart, Trash2 } from "lucide-react";
+import { CatalogProductImage } from "./CatalogProductImage";
 import { submitOrder } from "@/api/orders";
 import { quotePrices, type PriceQuote } from "@/api/pricing";
 import {
@@ -628,6 +629,7 @@ export default function CartDrawer({
   return (
     <Dialog
       variant="drawer"
+      className="sm:max-w-[530px]"
       kicker={t("yourOrder")}
       title={t("shoppingCart")}
       closeLabel={t("close")}
@@ -644,7 +646,7 @@ export default function CartDrawer({
         </p>
       )}
       <div
-        className="flex-1 overflow-y-auto p-4 sm:p-6 divide-y divide-slate-100"
+        className="min-h-0 flex-1 overflow-y-auto bg-surface-muted p-2 sm:p-4 space-y-2"
         aria-busy={submitAction.isPending}
       >
         {orderReceipt ? (
@@ -693,15 +695,18 @@ export default function CartDrawer({
             const serverQuantityProps = checkoutFieldProps(`quantity-${id}`);
             const feedbackId = `${quantityFeedbackId}-${p.id}`;
             return (
-              <div className="py-3.5 flex gap-3.5 items-start" key={id}>
-                <img
-                  className="size-16 rounded-xl object-contain p-1 bg-slate-100 shrink-0 border border-slate-200"
-                  src={p.images?.[0] ?? p.image ?? undefined}
-                  alt={displayName}
-                  width={82}
-                  height={82}
-                  loading="lazy"
-                />
+              <div
+                className="rounded-lg bg-white p-2 sm:p-3 shadow-card flex gap-2 sm:gap-4 items-start [overflow-wrap:anywhere]"
+                key={id}
+              >
+                <div className="size-14 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-white sm:size-24">
+                  <CatalogProductImage
+                    product={p}
+                    alt={displayName}
+                    sizes="(min-width: 640px) 96px, 56px"
+                    compact
+                  />
+                </div>
                 <div className="flex-1 min-w-0 space-y-1">
                   <div className="flex items-start justify-between gap-2">
                     <h4
@@ -744,14 +749,14 @@ export default function CartDrawer({
                       formatNumber,
                     )}
                   </small>
-                  <div className="flex items-center justify-between pt-1">
+                  <div className="flex flex-wrap items-center justify-between gap-1 pt-1">
                     <b className="font-display font-extrabold text-sm text-ink tabular-nums">
                       {formatCurrency(p.price * qty)}{" "}
                       <span className="text-xs font-normal">{t("priceEstimateLabel")}</span>
                     </b>
                     <div className="flex items-center rounded-lg border border-slate-200 bg-slate-50 overflow-hidden">
                       <IconButton
-                        className="size-11 rounded-none bg-transparent hover:bg-slate-200 text-slate-700 grid place-items-center cursor-pointer transition-colors"
+                        className="size-11 shrink-0 rounded-none bg-transparent hover:bg-slate-200 text-slate-700 grid place-items-center cursor-pointer transition-colors"
                         label={t("decreaseProductAction", { name: displayName })}
                         icon={<Minus size={12} />}
                         disabled={submitAction.isPending || checkoutLocked}
@@ -801,7 +806,7 @@ export default function CartDrawer({
                         className="h-11 w-16 border-x border-slate-200 bg-white px-1 text-center text-xs font-bold text-ink tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:bg-slate-100"
                       />
                       <IconButton
-                        className="size-11 rounded-none bg-transparent hover:bg-slate-200 text-slate-700 grid place-items-center cursor-pointer transition-colors"
+                        className="size-11 shrink-0 rounded-none bg-transparent hover:bg-slate-200 text-slate-700 grid place-items-center cursor-pointer transition-colors"
                         label={t("increaseProductAction", { name: displayName })}
                         icon={<Plus size={12} />}
                         disabled={submitAction.isPending || checkoutLocked}
@@ -842,7 +847,7 @@ export default function CartDrawer({
         )}
       </div>
       {!orderReceipt && cartCount > 0 && (
-        <div className="p-4 sm:p-6 border-t border-slate-200 bg-white space-y-3">
+        <div className="max-h-[48dvh] overflow-y-auto p-3 sm:p-5 border-t border-slate-200 bg-white space-y-3">
           <p className="text-xs font-semibold text-slate-500">
             {t("cartItemsSummary", {
               products: formatNumber(productCount),
@@ -853,13 +858,13 @@ export default function CartDrawer({
             <span className="font-display font-bold text-sm text-slate-600">
               {t("estimatedSubtotal")}
             </span>
-            <b className="font-display font-extrabold text-xl text-ink tabular-nums">
+            <b className="font-display font-extrabold text-xl text-brand-dark tabular-nums">
               {formatCurrency(cartTotal)}
             </b>
           </div>
           <p className="text-[11px] text-slate-600">{effectivePaymentDisclaimer}</p>
           <AsyncButton
-            className="w-full min-h-[48px] px-6 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer transition-colors"
+            className="w-full min-h-[48px] px-6 rounded-lg bg-brand-btn hover:bg-brand-dark text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer transition-colors"
             type="button"
             pending={submitAction.isPending}
             pendingLabel={t("submitting")}
@@ -872,146 +877,159 @@ export default function CartDrawer({
       {reviewOpen && !orderReceipt && (
         <Dialog
           title={t("reviewOrder")}
+          className="md:w-[min(944px,calc(100%-30px))]"
+          contentClassName="bg-surface-muted p-3 sm:p-5"
           kicker={t("yourOrder")}
           closeLabel={t("close")}
           onClose={requestReviewClose}
         >
-          <div className="space-y-4">
-            <p
-              className="text-xs text-slate-600"
-              role={
-                pendingSubmission?.uncertainOutcome ? "alert" : quotePending ? "status" : undefined
-              }
-            >
-              {pendingSubmission
-                ? pendingSubmission.uncertainOutcome?.requestId
-                  ? t("orderOutcomeUnknownWithReference", {
-                      requestId: pendingSubmission.uncertainOutcome.requestId,
-                    })
-                  : t("orderOutcomeUnknown")
-                : priceQuote && quoteIsCurrent
-                  ? t("reviewOrderDescription", {
-                      amount: formatCurrency(Number(priceQuote.total)),
-                    })
-                  : t("quoteCalculating")}
-            </p>
-            {quote && quoteIsCurrent && (
-              <ul className="max-h-48 space-y-2 overflow-y-auto rounded-xl border border-slate-200 bg-white p-3 text-xs">
-                {quote.map((product) => {
-                  const quantity = cart[product.id] ?? 0;
-                  const line = quotedLinesById.get(String(product.id))!;
-                  const quantityError = checkoutFeedback[`quantity-${product.id}`];
-                  const name = resolveLocalizedProductField(
-                    product.localized,
-                    language,
-                    "name",
-                    product.name,
-                  );
-                  return (
-                    <li key={product.id} className="flex items-start justify-between gap-3">
-                      <span className="min-w-0">
-                        <b className="block truncate text-ink">{name}</b>
-                        {quantityError && (
-                          <span className="block text-red-700">
-                            {t(quantityError.key, quantityError.values)}
-                          </span>
-                        )}
-                        <span className="text-slate-500">
-                          {formatCurrency(product.price)} /{" "}
-                          {sellingUnitLabel(
-                            product.priceUnit,
-                            product.piecesPerUnit,
-                            product.customUnitLabel,
-                            t,
-                            formatNumber,
-                          )}{" "}
-                          · {formatNumber(quantity)} ×{" "}
-                          {sellingUnitLabel(
-                            product.priceUnit,
-                            product.piecesPerUnit,
-                            product.customUnitLabel,
-                            t,
-                            formatNumber,
-                          )}
-                        </span>
-                        <span className="block text-slate-600">
-                          {t(
-                            (
-                              {
-                                base: "quoteSourceBase",
-                                offer: "quoteSourceOffer",
-                                category_rule: "quoteSourceCategory",
-                                buyer_rule: "quoteSourceBuyer",
-                              } as const
-                            )[line.price_source],
-                          )}
-                        </span>
-                      </span>
-                      <b className="shrink-0 tabular-nums text-ink">
-                        {formatCurrency(Number(line.line_total))}
-                      </b>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-            {quoteIsCurrent && quoteChanges.length > 0 && (
-              <ul
-                className="space-y-1 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950"
-                aria-label={t("checkoutPriceChanged")}
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,0.85fr)] md:items-start [overflow-wrap:anywhere]">
+            <div className="space-y-3 rounded-lg bg-white p-3 shadow-card md:col-start-2 md:row-start-1">
+              <p
+                className="rounded-md bg-brand-soft p-3 text-sm font-bold text-brand-dark"
+                role={
+                  pendingSubmission?.uncertainOutcome
+                    ? "alert"
+                    : quotePending
+                      ? "status"
+                      : undefined
+                }
               >
-                {quoteChanges.map((change) => {
-                  const product = quotedProductsById.get(change.id);
-                  const name = product
-                    ? resolveLocalizedProductField(
-                        product.localized,
-                        language,
-                        "name",
-                        product.name,
-                      )
-                    : String(change.id);
-                  return (
-                    <li key={change.id}>
-                      <b>{name}: </b>
-                      {formatCurrency(change.oldPrice)} /{" "}
-                      {sellingUnitLabel(
-                        change.oldUnit,
-                        change.oldPieces,
-                        change.oldCustomLabel,
-                        t,
-                        formatNumber,
-                      )}
-                      {" → "}
-                      {formatCurrency(change.newPrice)} /{" "}
-                      {sellingUnitLabel(
-                        change.newUnit,
-                        change.newPieces,
-                        change.newCustomLabel,
-                        t,
-                        formatNumber,
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-            <dl className="grid grid-cols-2 gap-3 p-3.5 rounded-xl border border-slate-200 bg-slate-50 text-xs">
-              <div>
-                <dt className="text-slate-600 font-bold uppercase text-[10px]">{t("products")}</dt>
-                <dd className="font-extrabold text-ink mt-0.5 tabular-nums">
-                  {formatNumber(productCount)}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-slate-600 font-bold uppercase text-[10px]">
-                  {t("sellingUnits")}
-                </dt>
-                <dd className="font-extrabold text-ink mt-0.5 tabular-nums">
-                  {formatNumber(cartCount)}
-                </dd>
-              </div>
-            </dl>
-            <div className="space-y-3 border-t border-slate-100 pt-4">
+                {pendingSubmission
+                  ? pendingSubmission.uncertainOutcome?.requestId
+                    ? t("orderOutcomeUnknownWithReference", {
+                        requestId: pendingSubmission.uncertainOutcome.requestId,
+                      })
+                    : t("orderOutcomeUnknown")
+                  : priceQuote && quoteIsCurrent
+                    ? t("reviewOrderDescription", {
+                        amount: formatCurrency(Number(priceQuote.total)),
+                      })
+                    : t("quoteCalculating")}
+              </p>
+              {quote && quoteIsCurrent && (
+                <ul className="max-h-48 md:max-h-80 divide-y divide-border overflow-y-auto text-sm">
+                  {quote.map((product) => {
+                    const quantity = cart[product.id] ?? 0;
+                    const line = quotedLinesById.get(String(product.id))!;
+                    const quantityError = checkoutFeedback[`quantity-${product.id}`];
+                    const name = resolveLocalizedProductField(
+                      product.localized,
+                      language,
+                      "name",
+                      product.name,
+                    );
+                    return (
+                      <li
+                        key={product.id}
+                        className="flex flex-wrap items-start justify-between gap-2 py-2"
+                      >
+                        <span className="min-w-0">
+                          <b className="block text-ink">{name}</b>
+                          {quantityError && (
+                            <span className="block text-red-700">
+                              {t(quantityError.key, quantityError.values)}
+                            </span>
+                          )}
+                          <span className="text-slate-500">
+                            {formatCurrency(product.price)} /{" "}
+                            {sellingUnitLabel(
+                              product.priceUnit,
+                              product.piecesPerUnit,
+                              product.customUnitLabel,
+                              t,
+                              formatNumber,
+                            )}{" "}
+                            · {formatNumber(quantity)} ×{" "}
+                            {sellingUnitLabel(
+                              product.priceUnit,
+                              product.piecesPerUnit,
+                              product.customUnitLabel,
+                              t,
+                              formatNumber,
+                            )}
+                          </span>
+                          <span className="block text-slate-600">
+                            {t(
+                              (
+                                {
+                                  base: "quoteSourceBase",
+                                  offer: "quoteSourceOffer",
+                                  category_rule: "quoteSourceCategory",
+                                  buyer_rule: "quoteSourceBuyer",
+                                } as const
+                              )[line.price_source],
+                            )}
+                          </span>
+                        </span>
+                        <b className="shrink-0 tabular-nums text-ink">
+                          {formatCurrency(Number(line.line_total))}
+                        </b>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              {quoteIsCurrent && quoteChanges.length > 0 && (
+                <ul
+                  className="space-y-1 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950"
+                  aria-label={t("checkoutPriceChanged")}
+                >
+                  {quoteChanges.map((change) => {
+                    const product = quotedProductsById.get(change.id);
+                    const name = product
+                      ? resolveLocalizedProductField(
+                          product.localized,
+                          language,
+                          "name",
+                          product.name,
+                        )
+                      : String(change.id);
+                    return (
+                      <li key={change.id}>
+                        <b>{name}: </b>
+                        {formatCurrency(change.oldPrice)} /{" "}
+                        {sellingUnitLabel(
+                          change.oldUnit,
+                          change.oldPieces,
+                          change.oldCustomLabel,
+                          t,
+                          formatNumber,
+                        )}
+                        {" → "}
+                        {formatCurrency(change.newPrice)} /{" "}
+                        {sellingUnitLabel(
+                          change.newUnit,
+                          change.newPieces,
+                          change.newCustomLabel,
+                          t,
+                          formatNumber,
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              <dl className="grid grid-cols-2 gap-3 p-3.5 rounded-xl border border-slate-200 bg-slate-50 text-xs">
+                <div>
+                  <dt className="text-slate-600 font-bold uppercase text-[10px]">
+                    {t("products")}
+                  </dt>
+                  <dd className="font-extrabold text-ink mt-0.5 tabular-nums">
+                    {formatNumber(productCount)}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-slate-600 font-bold uppercase text-[10px]">
+                    {t("sellingUnits")}
+                  </dt>
+                  <dd className="font-extrabold text-ink mt-0.5 tabular-nums">
+                    {formatNumber(cartCount)}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+            <div className="space-y-3 rounded-lg bg-white p-3 shadow-card md:col-start-1 md:row-start-1">
               <h3 className="font-display text-sm font-extrabold text-ink">
                 {t("checkoutDetails")}
               </h3>
@@ -1118,93 +1136,97 @@ export default function CartDrawer({
                 {checkoutFieldMessage("notes")}
               </label>
             </div>
-            <p className="text-[11px] text-slate-600">{effectivePaymentDisclaimer}</p>
-            {orderError && (
-              <p
-                className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-semibold leading-6 text-red-800"
-                role="alert"
-                aria-live="assertive"
-              >
-                {typeof orderError === "string" ? orderError : t(orderError.key, orderError.values)}
-              </p>
-            )}
-            {currentStockRecovery && (
-              <RecoveryGuidance
-                titleKey="checkoutStockRecoveryTitle"
-                descriptionKey="checkoutStockRecoveryDescription"
-                severity="error"
-                defaultExpanded
-                requestId={currentStockRecovery.requestId}
-                steps={[
-                  {
-                    key: currentStockRecovery.productId
-                      ? "checkoutStockRecoveryStepIdentified"
-                      : "checkoutStockRecoveryStepReviewAll",
-                    values: currentStockRecovery.productId
-                      ? {
-                          productName: resolveLocalizedProductField(
-                            getProduct(currentStockRecovery.productId)?.localized,
-                            language,
-                            "name",
-                            getProduct(currentStockRecovery.productId)?.name ?? "",
-                          ),
-                        }
-                      : undefined,
-                  },
-                  { key: "checkoutStockRecoveryStepAdjust" },
-                  { key: "checkoutStockRecoveryStepConfirm" },
-                ]}
-                note={{ key: "checkoutStockRecoveryNote" }}
-                actions={[
-                  {
-                    id: "review-cart",
-                    type: "button",
-                    labelKey: "checkoutStockRecoveryReviewCart",
-                    primary: true,
-                    onClick: () => {
-                      setFocusCartProductId(currentStockRecovery.productId);
-                      setReviewOpen(false);
+            <div className="space-y-3 rounded-lg bg-white p-3 shadow-card md:col-span-2">
+              <p className="text-xs text-slate-600">{effectivePaymentDisclaimer}</p>
+              {orderError && (
+                <p
+                  className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-semibold leading-6 text-red-800"
+                  role="alert"
+                  aria-live="assertive"
+                >
+                  {typeof orderError === "string"
+                    ? orderError
+                    : t(orderError.key, orderError.values)}
+                </p>
+              )}
+              {currentStockRecovery && (
+                <RecoveryGuidance
+                  titleKey="checkoutStockRecoveryTitle"
+                  descriptionKey="checkoutStockRecoveryDescription"
+                  severity="error"
+                  defaultExpanded
+                  requestId={currentStockRecovery.requestId}
+                  steps={[
+                    {
+                      key: currentStockRecovery.productId
+                        ? "checkoutStockRecoveryStepIdentified"
+                        : "checkoutStockRecoveryStepReviewAll",
+                      values: currentStockRecovery.productId
+                        ? {
+                            productName: resolveLocalizedProductField(
+                              getProduct(currentStockRecovery.productId)?.localized,
+                              language,
+                              "name",
+                              getProduct(currentStockRecovery.productId)?.name ?? "",
+                            ),
+                          }
+                        : undefined,
                     },
-                  },
-                  {
-                    id: "refresh-availability",
-                    type: "button",
-                    labelKey: "checkoutStockRecoveryRefresh",
-                    pending: quotePending,
-                    disabled: quotePending,
-                    onClick: () => refreshQuote(true, currentStockRecovery.requestId),
-                  },
-                ]}
-              />
-            )}
-            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
-              <button
-                type="button"
-                className="min-h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
-                onClick={requestReviewClose}
-                disabled={submitAction.isPending}
-              >
-                {pendingSubmission ? t("close") : t("cancel")}
-              </button>
-              <AsyncButton
-                type="button"
-                className="min-h-11 px-5 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors"
-                pending={submitAction.isPending || quotePending}
-                pendingLabel={
-                  currentStockRecovery && quotePending ? t("quoteCalculating") : t("submitting")
-                }
-                onClick={() => {
-                  if (pendingSubmission) void submitStoredSubmission(pendingSubmission);
-                  else if (!quote) void refreshQuote();
-                  else void handleSubmitOrder();
-                }}
-              >
-                {pendingSubmission
-                  ? t("retryExactOrder")
-                  : currentStockRecovery && !quote
-                    ? t("checkoutStockRecoveryRefresh")
-                    : t("confirmSubmitOrder")}
-              </AsyncButton>
+                    { key: "checkoutStockRecoveryStepAdjust" },
+                    { key: "checkoutStockRecoveryStepConfirm" },
+                  ]}
+                  note={{ key: "checkoutStockRecoveryNote" }}
+                  actions={[
+                    {
+                      id: "review-cart",
+                      type: "button",
+                      labelKey: "checkoutStockRecoveryReviewCart",
+                      primary: true,
+                      onClick: () => {
+                        setFocusCartProductId(currentStockRecovery.productId);
+                        setReviewOpen(false);
+                      },
+                    },
+                    {
+                      id: "refresh-availability",
+                      type: "button",
+                      labelKey: "checkoutStockRecoveryRefresh",
+                      pending: quotePending,
+                      disabled: quotePending,
+                      onClick: () => refreshQuote(true, currentStockRecovery.requestId),
+                    },
+                  ]}
+                />
+              )}
+              <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  className="min-h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+                  onClick={requestReviewClose}
+                  disabled={submitAction.isPending}
+                >
+                  {pendingSubmission ? t("close") : t("cancel")}
+                </button>
+                <AsyncButton
+                  type="button"
+                  className="min-h-11 px-5 rounded-lg bg-brand-btn hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors"
+                  pending={submitAction.isPending || quotePending}
+                  pendingLabel={
+                    currentStockRecovery && quotePending ? t("quoteCalculating") : t("submitting")
+                  }
+                  onClick={() => {
+                    if (pendingSubmission) void submitStoredSubmission(pendingSubmission);
+                    else if (!quote) void refreshQuote();
+                    else void handleSubmitOrder();
+                  }}
+                >
+                  {pendingSubmission
+                    ? t("retryExactOrder")
+                    : currentStockRecovery && !quote
+                      ? t("checkoutStockRecoveryRefresh")
+                      : t("confirmSubmitOrder")}
+                </AsyncButton>
+              </div>
             </div>
           </div>
         </Dialog>

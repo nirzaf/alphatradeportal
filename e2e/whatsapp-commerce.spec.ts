@@ -17,6 +17,7 @@ type Option = { id: string; title: string };
 type FixtureMessage = {
   text?: { body: string };
   image?: { caption: string };
+  template?: { name: string; components?: { parameters: { text: string }[] }[] };
   type: string;
   interactive?: {
     body: { text: string };
@@ -58,6 +59,14 @@ async function sendChat(
       },
     ],
   });
+  return signedWebhook(request, payload, invalidSignature);
+}
+
+async function signedWebhook(
+  request: APIRequestContext,
+  payload: string,
+  invalidSignature = false,
+) {
   const signature = createHmac(
     "sha256",
     invalidSignature ? "synthetic-invalid-signing" : "synthetic-wa-browser-signing",
@@ -70,6 +79,67 @@ async function sendChat(
   });
   expect(received.status()).toBe(invalidSignature ? 403 : 200);
   return drainChat(request);
+}
+
+async function verifyDelivery(
+  request: APIRequestContext,
+  purpose: "order_updates" | "marketing" | "pilot_test",
+) {
+  const id = testDatabaseSql(
+    `SELECT provider_message_id FROM whatsapp_outbox
+      WHERE phone_number_id='901' AND purpose='${purpose}' AND status='accepted'
+      ORDER BY due_at DESC LIMIT 1`,
+  );
+  expect(id).toMatch(/^wamid\.[a-f0-9]{32}$/);
+  const value = {
+    metadata: { phone_number_id: "901" },
+    statuses: [
+      {
+        id,
+        status: "delivered",
+        timestamp: String(Math.floor(Date.now() / 1000)),
+        recipient_id: sender,
+      },
+    ],
+  };
+  const payload = JSON.stringify({
+    object: "whatsapp_business_account",
+    entry: [{ id: "902", changes: [{ field: "messages", value }] }],
+  });
+  expect((await signedWebhook(request, payload)).messages).toEqual([]);
+  expect((await signedWebhook(request, payload)).processed).toBe(0);
+  expect(
+    testDatabaseSql(
+      `SELECT o.status||'/'||m.status FROM whatsapp_outbox o
+     JOIN whatsapp_messages m ON m.outbox_id=o.id
+     WHERE o.provider_message_id='${id}'`,
+    ),
+  ).toBe("delivered/delivered");
+  if (purpose === "marketing") {
+    expect(
+      testDatabaseSql(
+        `SELECT r.status FROM whatsapp_campaign_recipients r JOIN whatsapp_outbox o ON r.outbox_id=o.id
+        WHERE o.provider_message_id='${id}'`,
+      ),
+    ).toBe("delivered");
+  }
+}
+
+async function drainOrderUpdate(request: APIRequestContext) {
+  // Order detail refreshes may briefly lock the order. Drive the same
+  // bounded worker loop used in production, never repeat the order command.
+  let messages: FixtureMessage[] = [];
+  await expect
+    .poll(
+      async () => {
+        messages = (await drainChat(request)).messages;
+        return messages.length;
+      },
+      { timeout: 8_000 },
+    )
+    .toBeGreaterThan(0);
+  expect(messages).toHaveLength(1);
+  return messages[0]!;
 }
 
 async function drainChat(request: APIRequestContext) {
@@ -111,6 +181,13 @@ function choose(request: APIRequestContext, messages: FixtureMessage[], title: s
 
 const chatCopy = {
   en: {
+    next: "Next",
+    back: "Back",
+    all: "All products",
+    set: "Set quantity",
+    remove: "Remove line",
+    edit: "Edit details",
+    address: "Delivery address",
     locale: "English",
     search: "Search",
     clear: "Clear cart",
@@ -118,6 +195,13 @@ const chatCopy = {
     confirm: "Confirm order",
   },
   ta: {
+    next: "அடுத்து",
+    back: "பின்செல்",
+    all: "எல்லாப் பொருட்கள்",
+    set: "அளவை மாற்று",
+    remove: "வரியை நீக்கு",
+    edit: "விவரம் மாற்று",
+    address: "விநியோக முகவரி",
     locale: "தமிழ்",
     search: "தேடு",
     clear: "கூடையை காலிசெய்",
@@ -125,6 +209,13 @@ const chatCopy = {
     confirm: "உறுதிசெய்",
   },
   si: {
+    next: "ඊළඟ",
+    back: "ආපසු",
+    all: "සියලු නිෂ්පාදන",
+    set: "ප්‍රමාණය සකසන්න",
+    remove: "පේළිය ඉවත් කරන්න",
+    edit: "විස්තර වෙනස් කරන්න",
+    address: "බෙදාහැරීමේ ලිපිනය",
     locale: "සිංහල",
     search: "සොයන්න",
     clear: "කාට් එක හිස් කරන්න",
@@ -280,6 +371,15 @@ for (const language of ["en", "ta", "si"] as const) {
     ).toBe("1");
     const persistedLanguage = testDatabaseSql("SELECT locale FROM whatsapp_conversations");
     expect(persistedLanguage).toBe(language);
+    const labels = chatCopy[language];
+    testDatabaseSql(`INSERT INTO product_categories(name,active,sort_order)
+      SELECT 'WC fixture '||n,true,100+n FROM generate_series(1,8) AS n
+      ON CONFLICT (name) DO NOTHING`);
+    const categories = await sendChat(request, "Categories");
+    const next = await choose(request, categories.messages, labels.next);
+    const back = await choose(request, next.messages, labels.back);
+    const browse = await choose(request, back.messages, labels.all);
+    expect(browse.messages.some((m) => m.interactive?.action.sections?.length)).toBe(true);
     await sendChat(request, chatCopy[language].search);
     const products = await sendChat(request, "E2E Ceylon Tea");
     const product = await choose(request, products.messages, /^E2E Ceylon Tea/);
@@ -299,14 +399,37 @@ for (const language of ["en", "ta", "si"] as const) {
       "E2E Ceylon Tea",
     );
 
-    const clearReview = await choose(request, cart.messages, chatCopy[language].clear);
+    const edit = await choose(request, cart.messages, /^E2E Ceylon Tea/);
+    await choose(request, edit.messages, labels.set);
+    const changed = await sendChat(request, "1");
+    expect(changed.messages.some((m) => m.interactive?.body.text.includes("1 ×"))).toBe(true);
+    const line = await choose(request, changed.messages, /^E2E Ceylon Tea/);
+    const remove = findOption(line.messages, labels.remove);
+    const empty = await sendChat(request, remove);
+    expect(empty.messages.some((m) => m.interactive?.body.text.includes("E2E Ceylon Tea"))).toBe(
+      false,
+    );
+    await sendChat(request, labels.search);
+    const reselect = await sendChat(request, "E2E Ceylon Tea");
+    await choose(request, reselect.messages, /^E2E Ceylon Tea/);
+    await sendChat(request, "2");
+    // A redelivered, already-consumed remove action cannot remove the re-added line.
+    await sendChat(request, remove);
+    const beforeClear = await sendChat(request, "Cart");
+    expect(beforeClear.messages.some((m) => m.interactive?.body.text.includes("2 ×"))).toBe(true);
+    const clearReview = await choose(request, beforeClear.messages, labels.clear);
     await choose(request, clearReview.messages, chatCopy[language].clear);
     const qty = "2";
     await sendChat(request, chatCopy[language].search);
     const selected = await sendChat(request, "E2E Ceylon Tea");
     await choose(request, selected.messages, /^E2E Ceylon Tea/);
     const restoredCart = await sendChat(request, qty);
-    const review = await choose(request, restoredCart.messages, chatCopy[language].checkout);
+    const firstReview = await choose(request, restoredCart.messages, labels.checkout);
+    const detailsMenu = await choose(request, firstReview.messages, labels.edit);
+    await choose(request, detailsMenu.messages, labels.address);
+    const address = "42 Synthetic Street, Fixture City";
+    const edited = await sendChat(request, address);
+    const review = await choose(request, edited.messages, labels.checkout);
     const action = findOption(review.messages, chatCopy[language].confirm);
     const orders = () =>
       Number(testDatabaseSql("SELECT count(*) FROM whatsapp_order_attributions"));
@@ -330,6 +453,9 @@ for (const language of ["en", "ta", "si"] as const) {
         "SELECT o.status FROM orders o JOIN whatsapp_order_attributions a ON a.order_id=o.id ORDER BY o.id DESC LIMIT 1",
       ),
     ).toBe("submitted");
+    expect(
+      testDatabaseSql(`SELECT delivery_address FROM orders WHERE order_number='${orderNumber[0]}'`),
+    ).toBe(address);
     const tracking = await sendChat(request, `Track ${orderNumber[0]}`);
     expect(
       tracking.messages.some((message) => message.interactive?.body.text.includes(orderNumber[0])),
@@ -342,10 +468,17 @@ for (const language of ["en", "ta", "si"] as const) {
 
     await page.locator('button[aria-haspopup="menu"]').click();
     await page.getByRole("menuitem", { name: copy.manageProfile }).click();
+    const updates = page.getByRole("checkbox", { name: copy.whatsappOrderUpdates });
+    await expect(updates).not.toBeChecked();
+    await updates.check();
     await page.getByRole("checkbox", { name: copy.whatsappMarketing }).check();
     await page.getByRole("button", { name: copy.savePreferences }).click();
     await expect(page.getByText(copy.whatsappSettingsSaved)).toBeVisible();
     const revision = seedReviewedPromotion(language);
+    // Close the service window so approval needs a current utility template.
+    testDatabaseSql(
+      "UPDATE whatsapp_conversations SET last_inbound_at=now()-interval '25 hours' WHERE phone_number_id='901'",
+    );
 
     const admin = await page.context().browser()!.newPage();
     admin.setDefaultTimeout(12_000);
@@ -360,6 +493,11 @@ for (const language of ["en", "ta", "si"] as const) {
       );
       await details.getByRole("button", { name: "Approve", exact: true }).click();
       expect((await approval).status()).toBe(200);
+      const utility = await drainOrderUpdate(request);
+      expect(utility.template?.name).toBe(`fixture_approved_${language}`);
+      expect(utility.template?.components?.[0]?.parameters[0]?.text).toBe(orderNumber[0]);
+      await verifyDelivery(request, "order_updates");
+      await sendChat(request, "Hi");
       for (const status of ["processing", "dispatched", "delivered"]) {
         await details.getByLabel("Update status").selectOption(status);
         const update = admin.waitForResponse(
@@ -369,7 +507,37 @@ for (const language of ["en", "ta", "si"] as const) {
         );
         await details.getByRole("button", { name: "Update status" }).click();
         expect((await update).status()).toBe(200);
+        const updateMessage = await drainOrderUpdate(request);
+        expect(updateMessage.text?.body).toContain(orderNumber[0]);
       }
+      await admin.goto(
+        `${ADMIN_URL}/?section=business-content&marketingTab=whatsapp&whatsappView=connection`,
+      );
+      const check = admin.waitForResponse((response) =>
+        response.url().endsWith("/admin/whatsapp/connection/check"),
+      );
+      await admin.getByRole("button", { name: "Check connection", exact: true }).click();
+      expect((await check).status()).toBe(200);
+      await admin.getByRole("button", { name: /Review test message for/ }).click();
+      const pilot = admin.getByRole("dialog", { name: /Review test message for/ });
+      await expect(pilot.getByText(`Fixture pilot ${language}`, { exact: true })).toBeVisible();
+      expect((await drainChat(request)).messages).toEqual([]);
+      await pilot.getByRole("button", { name: "Queue test message" }).click();
+      await expect(admin.getByText(/Test message queued/)).toBeVisible();
+      const pilotMessages = (await drainChat(request)).messages;
+      expect(pilotMessages).toHaveLength(1);
+      expect(pilotMessages[0]?.template?.name).toBe(`fixture_pilot_${language}`);
+      await verifyDelivery(request, "pilot_test");
+      await admin.getByRole("button", { name: "Check connection", exact: true }).click();
+      await expect(admin.getByText(/Last pilot message · Delivered/)).toBeVisible();
+      await admin.goto(
+        `${ADMIN_URL}/?section=business-content&marketingTab=whatsapp&whatsappView=templates`,
+      );
+      await expect(
+        admin
+          .getByRole("listitem")
+          .filter({ hasText: new RegExp(`fixture_approved_${language} · ${language}`) }),
+      ).toBeVisible();
       await admin.goto(
         `${ADMIN_URL}/?section=business-content&marketingTab=whatsapp&whatsappView=inbox`,
       );
@@ -448,6 +616,8 @@ for (const language of ["en", "ta", "si"] as const) {
         await admin.getByRole("button", { name: "Review and queue campaign" }).click();
         const review = admin.getByRole("dialog", { name: "Confirm campaign audience" });
         await expect(review.getByText("Campaign recipients: 1")).toBeVisible();
+        await expect(review.getByText(/Excluded by eligibility/)).toBeVisible();
+        await expect(review.getByText(`${language} · fixture_offer_${language}`)).toBeVisible();
         await review
           .getByLabel("Reason for this action")
           .fill("Reviewed fixture WhatsApp campaign");
@@ -458,6 +628,8 @@ for (const language of ["en", "ta", "si"] as const) {
       await reviewCampaign();
       const output = await drainChat(request);
       expect(output.messages.filter((message) => message.type === "template")).toHaveLength(1);
+      expect(output.messages[0]?.template?.name).toBe(`fixture_offer_${language}`);
+      await verifyDelivery(request, "marketing");
       await reviewCampaign();
       await admin.getByRole("button", { name: "Cancel", exact: true }).click();
       const cancel = admin.getByRole("dialog", { name: "Cancel remaining campaign sends" });
@@ -466,6 +638,31 @@ for (const language of ["en", "ta", "si"] as const) {
       expect(
         (await drainChat(request)).messages.filter((message) => message.type === "template"),
       ).toHaveLength(0);
+      const analytics = admin.waitForResponse((response) =>
+        response.url().includes("/admin/whatsapp/analytics?"),
+      );
+      await admin.goto(
+        `${ADMIN_URL}/?section=business-content&marketingTab=whatsapp&whatsappView=analytics`,
+      );
+      const aggregate = await analytics;
+      expect(aggregate.status()).toBe(200);
+      const report = await aggregate.json();
+      expect(report.campaign_recipients).toBe(
+        Number(
+          testDatabaseSql("SELECT count(DISTINCT buyer_id) FROM whatsapp_campaign_recipients"),
+        ),
+      );
+      expect(report.messages.delivered).toBe(
+        Number(
+          testDatabaseSql(
+            "SELECT count(*) FROM whatsapp_outbox WHERE phone_number_id='901' AND status='delivered'",
+          ),
+        ),
+      );
+      expect(report.messages.delivered).toBeGreaterThanOrEqual(2);
+      await expect(
+        admin.getByText(translations.en.whatsappAnalyticsTitle, { exact: true }).first(),
+      ).toBeVisible();
     } finally {
       await admin.context().close();
     }
@@ -478,7 +675,7 @@ for (const language of ["en", "ta", "si"] as const) {
     await sendChat(request, "STOP");
     expect(
       testDatabaseSql(
-        "SELECT count(*) FROM whatsapp_consents WHERE purpose='marketing' AND revoked_at IS NULL",
+        "SELECT count(*) FROM whatsapp_consents WHERE purpose IN ('marketing','order_updates') AND revoked_at IS NULL",
       ),
     ).toBe("0");
     await sendChat(request, "Unlink");

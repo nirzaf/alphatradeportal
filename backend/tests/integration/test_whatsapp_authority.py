@@ -698,6 +698,7 @@ async def test_history_only_stop_requires_unambiguous_sender_and_respects_later_
         "in_flight",
         "worker_lost",
         "renewed_consent_before_commit",
+        "channel_disabled_before_commit",
     ],
 )
 async def test_reviewed_campaign_fanout_and_dispatch(
@@ -780,7 +781,26 @@ async def test_reviewed_campaign_fanout_and_dispatch(
     preview = await api_client.post(f"{path}/preview", headers=headers, json=ids)
     assert preview.status_code == 200, preview.text
     assert preview.json()["recipient_count"] == 1
+    assert preview.json()["asset_url"] == "https://cdn.example.test/int-tea-front.jpg"
+    assert preview.json()["excluded_template"] == 0
+    assert preview.json()["excluded_eligibility"] >= 0
+    assert PHONE not in preview.text
     request = {**ids, "preview": preview.json()["preview"], "reason": "Reviewed fixture campaign"}
+    if outcome == "channel_disabled_before_commit":
+        # A saved but unreadable owner setting takes precedence over static pilot flags.
+        async with async_session.begin() as db:
+            await db.execute(
+                text("""INSERT INTO system_settings (key,value,updated_by,updated_at)
+                 VALUES ('whatsapp_control_secret','"invalid"',:actor,now())"""),
+                {"actor": actor},
+            )
+        for endpoint, payload in [(path, request), (f"{path}/preview", ids)]:
+            denied = await api_client.post(endpoint, headers=headers, json=payload)
+            assert denied.status_code == 409
+            assert "WA_CAMPAIGN_UNAVAILABLE" in denied.text
+        async with async_session.begin() as db:
+            assert await db.scalar(text("SELECT count(*) FROM whatsapp_campaigns")) == 0
+        return
     if outcome == "renewed_consent_before_commit":
         latest = await preferences(channel)
         revoked = await preferences(channel, choices=(latest.version, False, False))
@@ -818,6 +838,17 @@ async def test_reviewed_campaign_fanout_and_dispatch(
         cancelled = await api_client.post(f"{path}/{operation}/cancel", headers=headers)
         assert cancelled.status_code == 200, cancelled.text
         assert cancelled.json()["recipient_counts"] == {"cancelled": 1}
+        replay = await api_client.post(f"{path}/{operation}/cancel", headers=headers)
+        assert replay.json() == cancelled.json()
+        async with async_session.begin() as db:
+            assert (
+                await db.scalar(
+                    text("""SELECT count(*) FROM audit_events
+                WHERE event_type='whatsapp_campaign_cancelled' AND target_id=:id"""),
+                    {"id": str(operation)},
+                )
+                == 1
+            )
     if outcome == "withdrawn":
         latest = await preferences(channel)
         await preferences(channel, choices=(latest.version, False, False))
@@ -890,6 +921,12 @@ async def test_reviewed_campaign_fanout_and_dispatch(
     await campaigns.fanout_campaign_batch()
     settled = await api_client.get(f"{path}/{operation}", headers=headers)
     assert settled.status_code == 200
+    if outcome == "accepted":
+        late = await api_client.post(f"{path}/{operation}/cancel", headers=headers)
+        assert late.status_code == 409
+        assert (
+            await api_client.get(f"{path}/{operation}", headers=headers)
+        ).json() == settled.json()
     assert settled.json()["status"] == (
         "cancelled" if outcome in {"cancelled", "in_flight"} else "completed"
     )
@@ -1008,6 +1045,19 @@ async def test_outside_window_utility_template_rechecks_consent(
     provider = Mock(
         send=AsyncMock(return_value=SendResult("accepted", message_id="wamid.utility_fixture"))
     )
+    # A concurrent delivery/sales reader can hold the order lock. A skipped
+    # lock is not evidence of a missing order or a revoked grant.
+    async with async_session.begin() as reader:
+        await reader.execute(
+            text("SELECT id FROM orders WHERE id=:id FOR UPDATE"), {"id": order_id}
+        )
+        assert await asyncio.wait_for(dispatch._dispatch_one(provider), 3)
+        provider.send.assert_not_awaited()
+        waiting = await reader.get(WhatsAppOutbox, job.id)
+        assert waiting.status == "queued" and waiting.send_attempt_id is None
+        assert waiting.attempts == 0 and waiting.payload_kind == "order_preflight"
+        assert waiting.due_at > await reader.scalar(text("SELECT now()"))
+        waiting.due_at = datetime.now(UTC)
     assert await dispatch._dispatch_one(provider)
     provider.send.assert_not_awaited()
     async with async_session() as db:
@@ -1022,3 +1072,53 @@ async def test_outside_window_utility_template_rechecks_consent(
     async with async_session() as db:
         row = await db.get(WhatsAppOutbox, job.id)
         assert row.status == ("cancelled" if withdraw else "accepted")
+
+
+@pytest.mark.parametrize("endpoint", ["connection/check", "templates"])
+@pytest.mark.parametrize("revoke", [False, True])
+async def test_metadata_reads_reauthorize_after_provider_io(
+    channel, api_client, monkeypatch, endpoint, revoke
+):
+    from app.modules.whatsapp import admin_router, templates
+    from app.platform.auth import jwt_verifier
+
+    verify = jwt_verifier.verify_access_token
+    calls = []
+
+    async def expiring_identity(token):
+        return {**await verify(token), "exp": int(time.time()) + 300}
+
+    async def read_inventory(config):
+        calls.append(config.whatsapp_phone_number_id)
+        if revoke:
+            async with async_session.begin() as db:
+                await db.execute(
+                    text(
+                        "UPDATE auth_sessions SET expires_at=now()-interval '1 minute' "
+                        "WHERE id='integration-admin-session'"
+                    )
+                )
+        return templates.TemplateInventorySnapshot(
+            "not_verified", (), b"fixture", time.monotonic() + 60
+        )
+
+    async def probe(config):
+        assert config.whatsapp_phone_number_id == "901"
+
+    monkeypatch.setattr(jwt_verifier, "verify_access_token", expiring_identity)
+    monkeypatch.setattr(admin_router, "template_inventory", read_inventory)
+    monkeypatch.setattr(admin_router, "refresh_evidence", probe)
+    result = await api_client.request(
+        "GET" if endpoint == "templates" else "POST",
+        f"/api/v1/admin/whatsapp/{endpoint}",
+        headers={"Authorization": "Bearer admin-token"},
+    )
+    assert calls == ["901"]
+    if revoke:
+        assert result.status_code == 401
+        assert "SESSION_REVOKED" in result.text
+        assert "pilot_options" not in result.text
+    else:
+        assert result.status_code == 200
+        assert result.headers["cache-control"] == "no-store"
+        assert result.json()["status"] == "not_verified"

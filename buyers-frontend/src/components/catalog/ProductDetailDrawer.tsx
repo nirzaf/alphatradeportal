@@ -174,99 +174,101 @@ export default function ProductDetailDrawer({
   return (
     <Dialog
       variant="drawer"
-      className="max-w-[500px]"
+      className="md:max-w-[880px]"
       overlayClassName="bg-[rgba(6,15,34,.34)] !backdrop-blur-none"
       kicker={t("productDetails")}
       title={displayName}
       closeLabel={t("close")}
       onClose={onClose}
     >
-      <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
-        <div className="relative aspect-4/3 rounded-2xl overflow-hidden bg-slate-100 border border-slate-200 flex items-center justify-center group">
-          {hasCurrentImage ? (
-            <img
-              className="size-full object-contain"
-              src={currentImage}
-              alt={`${displayName} ${selectedImage + 1}`}
-              width={720}
-              height={520}
-              onError={() => currentImage && markImageFailed(currentImage)}
-            />
-          ) : (
-            <div
-              className="size-full bg-slate-100 flex flex-col items-center justify-center gap-2 text-slate-400"
-              aria-hidden="true"
-            >
-              <PackageSearch className="size-10" strokeWidth={1.5} />
-              <span className="text-xs font-semibold">{t("imageUnavailable")}</span>
-            </div>
-          )}
-          {images.length > 1 && (
-            <>
-              <IconButton
-                className="absolute left-2.5 top-1/2 -translate-y-1/2 size-11 rounded-full bg-white/90 hover:bg-white shadow-md text-slate-700 grid place-items-center cursor-pointer transition-colors"
-                label={t("previousImage")}
-                icon={<ChevronLeft size={18} />}
-                onClick={() => showImage(-1)}
+      <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6 md:grid md:grid-cols-[1.1fr_1fr] md:items-start md:gap-6 [overflow-wrap:anywhere]">
+        <div className="mb-4 min-w-0 space-y-3 md:mb-0">
+          <div className="relative aspect-square rounded-lg overflow-hidden bg-white border border-slate-200 flex items-center justify-center group">
+            {hasCurrentImage ? (
+              <img
+                className="size-full object-contain"
+                src={currentImage}
+                alt={`${displayName} ${selectedImage + 1}`}
+                width={720}
+                height={520}
+                onError={() => currentImage && markImageFailed(currentImage)}
               />
+            ) : (
+              <div
+                className="size-full bg-slate-100 flex flex-col items-center justify-center gap-2 text-slate-600"
+                aria-hidden="true"
+              >
+                <PackageSearch className="size-10" strokeWidth={1.5} />
+                <span className="text-xs font-semibold">{t("imageUnavailable")}</span>
+              </div>
+            )}
+            {images.length > 1 && (
+              <>
+                <IconButton
+                  className="absolute left-2.5 top-1/2 -translate-y-1/2 size-11 rounded-full bg-white/90 hover:bg-white shadow-md text-slate-700 grid place-items-center cursor-pointer transition-colors"
+                  label={t("previousImage")}
+                  icon={<ChevronLeft size={18} />}
+                  onClick={() => showImage(-1)}
+                />
+                <IconButton
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 size-11 rounded-full bg-white/90 hover:bg-white shadow-md text-slate-700 grid place-items-center cursor-pointer transition-colors"
+                  label={t("nextImage")}
+                  icon={<ChevronRight size={18} />}
+                  onClick={() => showImage(1)}
+                />
+              </>
+            )}
+            {hasCurrentImage && (
               <IconButton
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 size-11 rounded-full bg-white/90 hover:bg-white shadow-md text-slate-700 grid place-items-center cursor-pointer transition-colors"
-                label={t("nextImage")}
-                icon={<ChevronRight size={18} />}
-                onClick={() => showImage(1)}
+                className="absolute bottom-2.5 right-2.5 size-11 rounded-lg bg-white/90 hover:bg-white shadow-xs text-slate-700 grid place-items-center cursor-pointer transition-colors"
+                label={`${t("viewFullScreen")}: ${displayName}`}
+                icon={<Maximize2 size={15} />}
+                onClick={() => setFullScreenOpen(true)}
               />
-            </>
-          )}
-          {hasCurrentImage && (
-            <IconButton
-              className="absolute bottom-2.5 right-2.5 size-11 rounded-lg bg-white/90 hover:bg-white shadow-xs text-slate-700 grid place-items-center cursor-pointer transition-colors"
-              label={`${t("viewFullScreen")}: ${displayName}`}
-              icon={<Maximize2 size={15} />}
-              onClick={() => setFullScreenOpen(true)}
-            />
-          )}
+            )}
+            {images.length > 1 && (
+              <span
+                className="absolute bottom-3 left-3 rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-bold text-slate-700 shadow-xs"
+                aria-live="polite"
+              >
+                {t("imageCount", { current: selectedImage + 1, total: images.length })}
+              </span>
+            )}
+          </div>
           {images.length > 1 && (
-            <span
-              className="absolute bottom-3 left-3 rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-bold text-slate-700 shadow-xs"
-              aria-live="polite"
+            <ul
+              className="flex items-center gap-2 overflow-x-auto pb-1 m-0 p-0 list-none"
+              role="list"
+              aria-label={t("productImages")}
             >
-              {t("imageCount", { current: selectedImage + 1, total: images.length })}
-            </span>
+              {images.map((image, index) => (
+                <li
+                  key={image}
+                  role="listitem"
+                  aria-label={t("productImageNumber", { number: index + 1 })}
+                  className="list-none"
+                >
+                  <button
+                    type="button"
+                    className={`size-14 rounded-xl overflow-hidden border-2 shrink-0 cursor-pointer transition-[border-color,box-shadow,opacity] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${selectedImage === index ? "border-brand ring-2 ring-brand/20" : "border-slate-200 hover:border-slate-300 opacity-70 hover:opacity-100"}`}
+                    aria-label={t("productImageNumber", { number: index + 1 })}
+                    aria-current={selectedImage === index ? "true" : undefined}
+                    onClick={() => setSelectedImage(index)}
+                  >
+                    <img
+                      src={image}
+                      alt=""
+                      className="size-full object-contain bg-slate-100 p-1"
+                      width={72}
+                      height={72}
+                      onError={() => markImageFailed(image)}
+                    />
+                  </button>
+                </li>
+              ))}
+            </ul>
           )}
         </div>
-        {images.length > 1 && (
-          <ul
-            className="flex items-center gap-2 overflow-x-auto pb-1 m-0 p-0 list-none"
-            role="list"
-            aria-label={t("productImages")}
-          >
-            {images.map((image, index) => (
-              <li
-                key={image}
-                role="listitem"
-                aria-label={t("productImageNumber", { number: index + 1 })}
-                className="list-none"
-              >
-                <button
-                  type="button"
-                  className={`size-14 rounded-xl overflow-hidden border-2 shrink-0 cursor-pointer transition-[border-color,box-shadow,opacity] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${selectedImage === index ? "border-brand ring-2 ring-brand/20" : "border-slate-200 hover:border-slate-300 opacity-70 hover:opacity-100"}`}
-                  aria-label={t("productImageNumber", { number: index + 1 })}
-                  aria-current={selectedImage === index ? "true" : undefined}
-                  onClick={() => setSelectedImage(index)}
-                >
-                  <img
-                    src={image}
-                    alt=""
-                    className="size-full object-contain bg-slate-100 p-1"
-                    width={72}
-                    height={72}
-                    onError={() => markImageFailed(image)}
-                  />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
         <div className="space-y-4">
           <div>
             <span className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">
@@ -274,12 +276,12 @@ export default function ProductDetailDrawer({
             </span>
             <dl className="grid grid-cols-2 gap-x-4 gap-y-2 mt-3 text-xs">
               <div>
-                <dt className="font-bold uppercase tracking-wide text-slate-400">{t("sku")}</dt>
+                <dt className="font-bold uppercase tracking-wide text-slate-600">{t("sku")}</dt>
                 <dd className="mt-0.5 font-semibold text-slate-700">{p.sku}</dd>
               </div>
               {hasDisplayPack && (
                 <div>
-                  <dt className="font-bold uppercase tracking-wide text-slate-400">
+                  <dt className="font-bold uppercase tracking-wide text-slate-600">
                     {t("packSize")}
                   </dt>
                   <dd className="mt-0.5 font-semibold text-slate-700">{displayPack}</dd>
@@ -307,13 +309,13 @@ export default function ProductDetailDrawer({
             />
             <span>{stockLabel}</span>
           </div>
-          <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50/50 space-y-1.5">
+          <div className="p-4 rounded-lg bg-brand-soft space-y-1.5">
             <div className="flex items-baseline gap-2 flex-wrap">
-              <b className="font-display font-extrabold text-2xl text-ink tabular-nums">
+              <b className="font-display font-extrabold text-2xl text-brand-dark tabular-nums">
                 {formatCurrency(p.price)}
               </b>
               {p.oldPrice != null && p.oldPrice > p.price && (
-                <del className="text-sm font-semibold text-slate-400 tabular-nums">
+                <del className="text-sm font-semibold text-slate-600 tabular-nums">
                   {formatCurrency(p.oldPrice)}
                 </del>
               )}
@@ -339,7 +341,7 @@ export default function ProductDetailDrawer({
           </div>
         </div>
       </div>
-      <div className="p-4 sm:p-6 border-t border-slate-200 bg-white">
+      <div className="max-h-[45dvh] overflow-y-auto p-3 sm:px-6 border-t border-slate-200 bg-white">
         {buyerId && (stockState === "out_of_stock" || stockAlertSaved) && (
           <div className="mb-3 space-y-2">
             {!stockAlertSaved && (
@@ -432,7 +434,7 @@ export default function ProductDetailDrawer({
               )}
             </div>
             <button
-              className="w-full min-h-[48px] px-6 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-sm cursor-pointer transition-colors disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed"
+              className="w-full min-h-[48px] px-6 rounded-lg bg-brand-btn hover:bg-brand-dark text-white font-bold text-sm cursor-pointer transition-colors disabled:bg-slate-200 disabled:text-slate-600 disabled:cursor-not-allowed"
               onClick={() => add(p.id)}
               disabled={!canPurchase}
             >

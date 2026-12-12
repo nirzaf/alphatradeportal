@@ -175,11 +175,14 @@ export default function Header({
         <div
           className={
             catalogSearch
-              ? "mx-auto flex max-w-[1236px] flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-1.5 md:px-4 md:py-0.5 lg:px-6"
+              ? "mx-auto flex max-w-[1320px] flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 text-[11px] md:px-4 md:text-xs lg:px-6"
               : "hidden items-center justify-between px-4 py-2 sm:flex"
           }
         >
-          <span className="flex items-center gap-2 font-medium" aria-live="polite">
+          <span
+            className="hidden min-h-7 items-center gap-2 font-medium md:flex"
+            aria-live="polite"
+          >
             <Sparkles size={13} className="text-amber-400 shrink-0" aria-hidden="true" />
             <span>
               {t("announcementMessage", {
@@ -194,13 +197,13 @@ export default function Header({
                 : "hidden items-center gap-1.5 font-medium sm:flex"
             }
           >
-            <Headphones size={14} className="shrink-0 text-slate-300" aria-hidden="true" />
             {businessContent.support_mobile_enabled && (
-              <span>
-                {t("needHelp")}{" "}
+              <span className="inline-flex items-center gap-1">
+                <Headphones size={14} className="shrink-0 text-slate-300" aria-hidden="true" />
+                <span className="hidden md:inline">{t("needHelp")}</span>
                 {catalogSearch ? (
                   <a
-                    className="font-bold text-white underline underline-offset-2 focus-visible:outline-white"
+                    className="inline-flex min-h-11 items-center font-bold text-white underline underline-offset-2 focus-visible:outline-white md:min-h-8"
                     href={`tel:${businessContent.support_mobile_number.replace(/[^+0-9]/g, "")}`}
                   >
                     {businessContent.support_mobile_number}
@@ -216,7 +219,7 @@ export default function Header({
           {catalogSearch &&
             /^\+[1-9][0-9]{1,14}$/.test(businessContent.whatsapp_contact_number ?? "") && (
               <a
-                className="inline-flex min-h-11 items-center underline"
+                className="inline-flex min-h-11 items-center underline md:min-h-8"
                 href={`https://wa.me/${businessContent.whatsapp_contact_number?.slice(1)}?text=${encodeURIComponent(t("whatsappChatGreeting"))}`}
                 target="_blank"
                 rel="noopener noreferrer"
@@ -224,6 +227,24 @@ export default function Header({
                 {t("whatsappChannelTitle")}
               </a>
             )}
+          {catalogSearch && onPromotionPrivacy && (
+            <button
+              type="button"
+              onClick={onPromotionPrivacy}
+              aria-haspopup="dialog"
+              aria-label={t("promotionPrivacyTitle")}
+              aria-describedby={promotionPending ? "store-privacy-pending" : undefined}
+              className="inline-flex min-h-11 items-center gap-1 text-white md:hidden"
+            >
+              <ShieldCheck size={14} aria-hidden="true" />
+              {t("promotionPrivacyNav")}
+              {promotionPending && (
+                <span id="store-privacy-pending" className="sr-only">
+                  {t("promotionPending")}
+                </span>
+              )}
+            </button>
+          )}
           {catalogSearch && renderWorkflowNavigation()}
         </div>
       </div>
@@ -232,13 +253,13 @@ export default function Header({
       <header
         className={
           catalogSearch
-            ? "relative z-40 border-b border-border bg-surface"
+            ? "sticky -top-[52px] z-40 bg-white shadow-card has-[button:focus-visible]:top-0 has-[select:focus-visible]:top-0 has-[a:focus-visible]:top-0 has-[[aria-expanded=true]]:top-0 md:top-0 md:border-b-2 md:border-brand"
             : "sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 sm:px-6 lg:px-8 py-1.5 sm:py-3 flex items-center justify-between gap-2 sm:gap-4"
         }
       >
         {catalogSearch ? (
-          <div className="mx-auto max-w-[1236px] px-3 py-2 md:px-4 lg:px-6">
-            <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-1 gap-y-2 md:min-h-12 md:grid-cols-[auto_minmax(0,1fr)_auto_auto] md:gap-x-4">
+          <div className="mx-auto max-w-[1320px] px-3 pb-2 pt-1 md:py-2 md:px-4 lg:px-6">
+            <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-1 gap-y-1 md:min-h-12 md:grid-cols-[auto_minmax(0,1fr)_auto_auto] md:gap-x-4">
               {renderHeaderContent()}
             </div>
           </div>
@@ -325,13 +346,23 @@ export default function Header({
         <Link
           className={
             catalogSearch
-              ? "col-start-1 row-start-1 flex size-11 items-center"
+              ? "col-start-1 row-start-1 flex min-h-11 items-center gap-1.5 text-brand-black"
               : "shrink-0 flex items-center"
           }
           to={destination("catalog")}
           aria-label="ALPHA TRADE CENTRE"
         >
-          <BrandLogo />
+          <BrandLogo className="shrink-0" />
+          {catalogSearch && (
+            <span
+              aria-hidden="true"
+              translate="no"
+              className="hidden font-display text-sm leading-none font-extrabold tracking-tight min-[23.75rem]:block md:hidden lg:block"
+            >
+              ALPHA<span className="text-brand-dark"> TRADE</span>
+              <span className="mt-1 block text-[10px] tracking-[0.36em]">CENTRE</span>
+            </span>
+          )}
         </Link>
 
         {/* Primary Buyer Workflow Navigation */}
@@ -384,7 +415,7 @@ export default function Header({
               aria-haspopup="menu"
               onClick={() => setAccountMenuOpen((open) => !open)}
             >
-              <span className="size-8 rounded-lg bg-brand-soft text-brand font-display font-extrabold text-xs flex items-center justify-center shrink-0">
+              <span className="size-8 rounded-lg bg-brand-soft text-brand-dark font-display font-extrabold text-xs flex items-center justify-center shrink-0">
                 {initials}
               </span>
               <span className="hidden xl:flex flex-col text-left">
@@ -410,7 +441,7 @@ export default function Header({
             {accountMenuOpen && (
               <div
                 ref={accountMenuItemsRef}
-                className="absolute right-0 mt-2 w-60 bg-white rounded-2xl border border-slate-200 shadow-xl p-2 z-50 animate-in fade-in zoom-in-95 duration-100"
+                className="absolute -right-24 mt-2 max-h-[min(65dvh,32rem)] w-60 overflow-y-auto bg-white sm:right-0 rounded-2xl border border-slate-200 shadow-xl p-2 z-50 animate-in fade-in zoom-in-95 duration-100"
                 role="menu"
                 aria-label={t("accountMenu")}
                 onKeyDown={handleAccountMenuKeyDown}
@@ -572,7 +603,7 @@ export default function Header({
             aria-describedby={catalogSearch ? "catalog-cart-summary" : undefined}
           >
             <ShoppingCart size={19} aria-hidden="true" />
-            <span className="hidden sm:flex flex-col text-left leading-tight">
+            <span className="hidden lg:flex flex-col text-left leading-tight">
               <span className="text-xs font-bold font-display">{t("shoppingCart")}</span>
               <small className="text-[10px] text-red-100/90 font-medium">
                 {t("cartItemsSummary", {
@@ -585,7 +616,7 @@ export default function Header({
               </small>
             </span>
             {productCount > 0 && (
-              <span className="sm:hidden absolute -top-1.5 -right-1.5 size-5 rounded-full bg-white text-brand font-bold text-[11px] flex items-center justify-center shadow-xs border-2 border-brand">
+              <span className="lg:hidden absolute -top-1.5 -right-1.5 size-5 rounded-full bg-white text-brand font-bold text-[11px] flex items-center justify-center shadow-xs border-2 border-brand">
                 {productCount}
               </span>
             )}

@@ -233,6 +233,56 @@ async def template_inventory(
         return snapshot
 
 
+class MappingCheck(Payload):
+    name: Name
+    language: Language
+    purpose: Purpose
+    status: Literal["matched", "unavailable", "mismatch"]
+
+
+def mapping_checks(
+    config: Settings, inventory: TemplateInventorySnapshot
+) -> list[MappingCheck] | None:
+    """Report only validated public identifiers, never provider bodies or examples."""
+    if (
+        config.whatsapp_configuration_issue
+        or inventory.status != "not_verified"
+        or inventory.scope != _scope(config)
+        or inventory.expires_at <= time.monotonic()
+    ):
+        return None
+    try:
+        mappings = configured_mappings(config)
+    except ValueError:
+        return []
+    approved = {(item.name, item.language): item for item in inventory.items}
+    checks = []
+    for purpose, locales in mappings.purposes.items():
+        for mapping in locales.values():
+            item = approved.get((mapping.name, mapping.language))
+            diagnostic = MappingCheck(
+                name=mapping.name,
+                language=mapping.language,
+                purpose=purpose,
+                status="unavailable"
+                if item is None
+                else "matched"
+                if _matches(mapping, item)
+                else "mismatch",
+            )
+            checks.append(diagnostic)
+    return checks
+
+
+def _matches(mapping: TemplateMapping, item: ApprovedBody) -> bool:
+    return (item.name, item.language, item.category, item.parameter_count) == (
+        mapping.name,
+        mapping.language,
+        mapping.category,
+        len(mapping.variables),
+    )
+
+
 def select_template(
     config: Settings, inventory: TemplateInventorySnapshot, *, purpose: str, locale: str
 ) -> TemplateSelection:
@@ -251,12 +301,7 @@ def select_template(
             if language != locale:
                 continue
             for item in inventory.items:
-                if (item.name, item.language, item.category, item.parameter_count) == (
-                    mapping.name,
-                    mapping.language,
-                    mapping.category,
-                    len(mapping.variables),
-                ):
+                if _matches(mapping, item):
                     return TemplateSelection(
                         **mapping.model_dump(),
                         mapping_version=mappings.version,

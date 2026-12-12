@@ -1222,6 +1222,10 @@ production opening and legacy writer conversion remain unverified/pending.
 
 ## 22. Implementation-Status Matrix
 
+The local Buyer catalogue uses 15 inline SVG category illustrations. The
+original category key selects the illustration across languages. Newly
+named categories retain their label and a fallback icon.
+
 Facebook Page monitoring is implemented locally. Super Admin can review
 connection and verification dates, check access and return to authorized
 OAuth. The encrypted Page credential has no application-imposed expiry.
@@ -1231,7 +1235,7 @@ configuration, utility mapping checks and pilot receipts are separate from
 the Admin inbox. Live mode requires version-bound deployment approval and
 verified pilot evidence. Marketing stays disabled for this configuration.
 
-The [WhatsApp commerce implementation](./WHATSAPP_COMMERCE.md) is local and disabled by default. The verified slice includes signed provider ingress, Buyer linking, shared catalogue and cart operations, and explicit checkout. The local Admin tab includes diagnostics, pilot-message review, cursor-paged inbox history and aggregate reporting. The local Flow transport is implemented. Full three-language browser acceptance, reviewed campaigns and production qualification remain open.
+The [WhatsApp commerce implementation](./WHATSAPP_COMMERCE.md) is disabled by default. Local English, Tamil and Sinhala browser journeys cover signed linking, shared cart and checkout, status notifications, staff transfer, reviewed campaigns and consent withdrawal with a fake provider. The Admin template view compares configured mappings with available approval evidence. Production qualification, provider approvals and a real pilot remain open.
 
 Migration 079 supplies storage, not activation: action context and exact link instance,
 immutable keyed outbox payload identity, encrypted campaign review/cancellation, and
@@ -1591,7 +1595,7 @@ accessibility evidence.
 | Scheduled product offers                              | Implemented; local verification passed, deployment separate; One UTC window per product, Colombo editor, SQL effective pricing/facets, boundary refresh, locked checkout snapshots; see [scheduled offers](./SCHEDULED_PRODUCT_OFFERS.md).                                                                                                                                                                                                       |
 | Buyer order history                                   | Server pagination of 10 rows; URL-owned page/search, page reset on search changes, filtered totals, native order-detail links preserving unrelated query parameters, and page controls that remain usable during same-page background refresh when cached results exist                                                                                                                                                                          |
 | Buyer spending and latest order                       | Six Sri Lankan calendar months of uncapped qualifying order value; latest actual order status; dashboard latest-order preview scope is explicit                                                                                                                                                                                                                                                                                                  |
-| Buyer mobile catalog                                  | The Buyer catalogue uses a centred rail and responsive masthead search. The default first page shows approved campaigns or the wholesale introduction, offers and category discovery. Filtered views show compact controls. Product grids use one column at 320px, two at 360px, three at 768px and four at 1280px.                                                                                                                              |
+| Buyer mobile catalog                                  | The Buyer catalogue has sticky search, swipeable highlights, mobile category shortcuts and a desktop category menu. The grid has two columns at 320px, four from 768px and six from 1200px. Only server-priced discounts with a confirmed active offer end receive a flash deal label.                                                                                                                                                           |
 | Buyer navigation and Saved recovery                   | Native destinations retain browser tab actions; favorite loading, empty, and failed states are distinct, with retry after lookup failure                                                                                                                                                                                                                                                                                                         |
 | Buyer checkout and Buy Again                          | Cart/product counts are explicit; exact retry stays in Buyer-scoped memory; Buy Again preloads before mutation, reports adjusted final quantities, and prevents duplicate application until its preview is refreshed                                                                                                                                                                                                                             |
 | Checkout and operational action feedback              | Unknown checkout keeps its support reference and exact retry identity; confirmed sales validation, Admin order reads/writes, and Super Admin recovery actions distinguish rejection, accepted work, refresh failure, and uncertain outcomes                                                                                                                                                                                                      |
@@ -2039,6 +2043,11 @@ provider outages do not break ordering.
 
 ## 24. Codebase Navigation Guide
 
+Admin → Marketing Hub → WhatsApp uses `WhatsAppConnectionPanel.tsx` for provider checks and `WhatsAppCampaignPanel.tsx` for reviewed audiences and cancellation. The campaign routes are in `administration/business_content_router.py`. The worker uses `whatsapp/campaigns.py`, `dispatch.py` and `order_updates.py` under `backend/app/modules/`.
+
+Buyer category artwork lives in `components/catalog/CategoryIcon.tsx` and
+is used by the discovery tiles, category menu and filter list.
+
 Facebook connection monitoring lives in `facebook_monitor.py` and
 `facebook_token_inspection.py` under the administration module.
 Super Admin → System settings → Facebook Page connections opens the
@@ -2050,7 +2059,7 @@ The [fixed Super Admin routes](../backend/app/modules/whatsapp/control_router.py
 and [channel controls](../backend/app/modules/whatsapp/control.py) enforce
 current authority, configuration versions, delivery evidence and expiry.
 
-For the Buyer storefront, start at `App.tsx` and `components/layout/Header.tsx` for masthead search, then `components/catalog/CatalogView.tsx` for URL-backed browse state and `CatalogDiscovery.tsx` for offer and category previews. The masthead brings search onto the primary row at 768px; offer previews and result cards reuse `CatalogProductImage.tsx` for owned image renditions and fallback. Filters, pagination and product/cart drawers use their existing owners.
+For the Buyer storefront, start at `App.tsx` and `components/layout/Header.tsx` for masthead search, then `components/catalog/CatalogView.tsx` for URL-backed browse state and `CatalogDiscovery.tsx` for offer and category previews. `CatalogHero.tsx` shows the active campaign, wholesale introduction and image-backed featured results. Only the displayed campaign can record an impression. `CatalogMenu.tsx` and the mobile shortcuts use the existing category selection. The masthead brings search onto the primary row at 768px. Offers, categories, cards and cart thumbnails reuse `CatalogProductImage.tsx`. `MobileTabBar.tsx` opens the existing filter drawer and links to the Buyer overview. Privacy stays available in the utility strip and account menu. `ProductDetailDrawer.tsx` and `CartDrawer.tsx` use split views on wide screens and stack on phones. Checkout still requires the reviewed quote and explicit confirmation.
 
 The Admin Marketing Hub has a WhatsApp tab at `section=business-content&marketingTab=whatsapp` for authorized staff. Buyer link and consent controls appear in the Buyer profile after linking. See the [implementation register](./WHATSAPP_COMMERCE.md) for current gate evidence and outstanding work.
 
