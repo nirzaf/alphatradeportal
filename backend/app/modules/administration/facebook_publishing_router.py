@@ -298,7 +298,7 @@ def _admin_redirect(*, handoff: str | None = None, error: str | None = None) -> 
 
 
 async def _require_marketing_permission(
-    actor: AuthenticatedUser, identity: CurrentIdentity, db: AsyncSession
+    actor: AuthenticatedUser | User, identity: CurrentIdentity, db: AsyncSession
 ) -> None:
     await policy_lock(db)
     if actor.role == "super_admin":
