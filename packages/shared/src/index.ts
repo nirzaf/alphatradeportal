@@ -38,6 +38,7 @@ export {
   type AsyncActionState,
 } from "./hooks/useAsyncAction";
 
+export { NavigationSearch, matchesSection } from "./components/common/NavigationSearch";
 export { default as Toast } from "./components/common/Toast";
 export { default as BrandLogo } from "./components/common/BrandLogo";
 export { default as PortalSupportAccessGate } from "./components/common/PortalSupportAccessGate";

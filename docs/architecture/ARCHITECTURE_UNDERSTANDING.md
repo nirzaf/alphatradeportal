@@ -477,6 +477,12 @@ Evidence: [diagnostic script](../../scripts/diagnose.py),
 
 ## 11. Frontend navigation contract
 
+Admin and Super Admin filter their existing authorized destinations locally.
+A single search match uses the normal guarded navigation action. Marketing
+Hub's mobile **All tools** menu and desktop grid share the same URL links.
+The Buyer filters drawer updates the current query immediately. **Show products**
+closes it and focuses the results without committing an additional query.
+
 Buyer order history owns its page and search in the URL and requests 10 rows
 from `/api/v1/orders`; changing search resets the page, and browser history
 restores the applied query. Filtering and total counts belong to the backend,

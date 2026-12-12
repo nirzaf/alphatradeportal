@@ -3,6 +3,10 @@
 Use this checklist with a real Buyer and Admin account before a localized
 release. Record the tested language, browser, viewport, release SHA, and date.
 
+- [ ] At a narrow phone width check the Buyer filter actions and section search
+      in Admin. In Marketing Hub use **All tools** to open Quick Publish.
+      Check the optional note, short-note feedback and review step in both
+      languages. Cancel before publication.
 - [ ] Switch Buyer language to Sinhala and verify navigation, auth, catalog,
       cart, checkout, orders, notifications, and account settings.
 - [ ] Switch Buyer language to Tamil and repeat the same journey.

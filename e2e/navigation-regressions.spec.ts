@@ -178,6 +178,10 @@ test("@navigation @regression [NAV-BUYER-006 NAV-BUYER-007] catalog deep-link fi
   await expect(page.getByRole("checkbox", { name: /Special offers/i })).toBeChecked();
   expect(new URL(page.url()).searchParams.get("keep")).toBe("1");
 
+  await page.getByRole("button", { name: /Remove filter: GENERAL HOUSEHOLDS/i }).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get("category")).toBeNull();
+  await expect(page.getByRole("searchbox", { name: /Search products/ })).toHaveValue("tea");
+  expect(new URL(page.url()).searchParams.get("offers")).toBe("1");
   await page.goto(withoutStockFilter);
   await expect(page.getByRole("checkbox", { name: /In stock/i })).not.toBeChecked();
   await expect(page.getByRole("checkbox", { name: /Special offers/i })).toBeChecked();
@@ -669,6 +673,9 @@ test("@navigation @regression [NAV-ADMIN-001] Admin section navigation covers Bu
   await expect(page.getByRole("heading", { name: "Platform overview" })).toBeVisible();
 
   const navigation = page.getByLabel("ADMIN CONSOLE");
+  const search = navigation.getByRole("searchbox", { name: "Find a section" });
+  await search.fill("buyer");
+  await expect(navigation.getByRole("button", { name: "Order management" })).toHaveCount(0);
   await navigation.getByRole("button", { name: "Buyer management" }).click();
   await expect(page.getByRole("table", { name: "Buyer management" })).toBeVisible();
   expect(new URL(page.url()).searchParams.get("section")).toBe("buyers");
@@ -894,7 +901,7 @@ test("@navigation @regression [NAV-ADMIN-008] mobile Quick Publish searches the 
   };
   const postUrl = "https://www.facebook.com/123456_7890";
   const previewToken = `${Math.floor(Date.now() / 1000) + 300}.${"a".repeat(64)}`;
-  const reason = "Showcase the new tea packaging";
+  const reason = "";
   const previews: Record<string, string>[] = [];
   const publishes: Record<string, string>[] = [];
   const saves: Record<string, unknown>[] = [];
@@ -1010,6 +1017,15 @@ test("@navigation @regression [NAV-ADMIN-008] mobile Quick Publish searches the 
   await page.goto(`${ADMIN_URL}/?section=business-content`);
   await page.getByRole("link", { name: "Create Facebook post" }).click();
   await expect(page).toHaveURL(/marketingTab=quick-publish/);
+  const tools = page.getByRole("button", { name: "Quick Publish All tools" });
+  await tools.click();
+  const laterTool = page
+    .getByRole("navigation", { name: "Marketing Hub" })
+    .getByRole("link", { name: "Facebook connection" });
+  await expect(laterTool).toBeInViewport();
+  await laterTool.press("Escape");
+  await expect(tools).toBeFocused();
+  await expect(tools).toHaveAttribute("aria-expanded", "false");
   await page.getByRole("searchbox", { name: "Search by name or SKU" }).fill("TEA-45801");
   await page.getByRole("button", { name: product.name }).click();
   await expect(page.getByRole("combobox", { name: "Caption template" })).toHaveValue(
@@ -1032,7 +1048,7 @@ test("@navigation @regression [NAV-ADMIN-008] mobile Quick Publish searches the 
   );
   await expect(page.getByLabel("Tamil caption", { exact: true })).not.toHaveValue(/250/);
   await expect(page.getByLabel("Sinhala caption", { exact: true })).not.toHaveValue(/250/);
-  await page.getByLabel("Reason for this action").fill(reason);
+  await expect(page.getByLabel("Reason for this action")).toHaveAccessibleDescription("Optional");
   expect(saves).toHaveLength(0);
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))

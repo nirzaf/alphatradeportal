@@ -562,17 +562,17 @@ function CatalogViewContent({
 
   const activeFilters = useMemo(() => {
     const chips: { key: string; label: string; remove: () => void }[] = [];
-    if (filters.category === "Favourites") {
+    if (filters.category !== DEFAULT_CATEGORY) {
       chips.push({
         key: "cat",
-        label: t("favourites"),
-        remove: () => setCategory(DEFAULT_CATEGORY),
-      });
-    } else if (filters.category !== DEFAULT_CATEGORY) {
-      chips.push({
-        key: "cat",
-        label: categoryPathLabel(filters.category, language, categoryHierarchy),
-        remove: () => setCategory(DEFAULT_CATEGORY),
+        label:
+          filters.category === "Favourites"
+            ? t("favourites")
+            : categoryPathLabel(filters.category, language, categoryHierarchy),
+        remove: () => {
+          trackCatalogEvent("category_selected", { category: DEFAULT_CATEGORY });
+          updateQuery({ category: undefined });
+        },
       });
     }
     if (filters.inStockOnly) {
@@ -602,7 +602,7 @@ function CatalogViewContent({
     searchDebounced,
     language,
     t,
-    setCategory,
+    updateQuery,
     setInStockOnly,
     setSpecialOffersOnly,
     setSearchQuery,
@@ -805,7 +805,21 @@ function CatalogViewContent({
           categoryCounts={categoryCounts}
           categoryCountsVisible={navigationFacetCountsVisible}
           selectedCategory={filters.category}
-          totalCount={totalCount}
+          totalCount={
+            loading ||
+            errorMessage ||
+            searchDebounced.trim() !== searchQuery.trim() ||
+            (filters.category !== "Favourites" && catalogQuery.isFetching)
+              ? null
+              : totalCount
+          }
+          onClearFilters={
+            activeFilters.length || filters.sort !== "Featured" ? clearFilters : undefined
+          }
+          onShowProducts={() => {
+            setMobileFilters(false);
+            window.requestAnimationFrame(browseResults);
+          }}
           favoritesCount={favoriteIdsAvailable ? favoriteIds.length : null}
           onSelectCategory={setCategory}
           inStockOnly={filters.inStockOnly}
@@ -875,7 +889,7 @@ function CatalogViewContent({
                 <button
                   type="button"
                   onClick={clearFilters}
-                  className="text-xs font-bold text-slate-500 hover:text-slate-800 px-2 py-1 rounded-md transition-colors cursor-pointer"
+                  className="min-h-11 rounded-md px-2 py-1 text-xs font-bold text-slate-600 hover:text-slate-800 focus-visible:outline-2 focus-visible:outline-brand"
                 >
                   {t("clearAll")}
                 </button>

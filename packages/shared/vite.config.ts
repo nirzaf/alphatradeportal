@@ -79,6 +79,7 @@ export default defineConfig({
         "src/components/common/Dialog.tsx",
         "src/components/common/FeedbackDialog.tsx",
         "src/components/common/IconButton.tsx",
+        "src/components/common/NavigationSearch.tsx",
         "src/components/common/NotificationMenu.tsx",
         "src/components/common/NotificationIntentPrompt.tsx",
         "src/components/common/Pagination.tsx",

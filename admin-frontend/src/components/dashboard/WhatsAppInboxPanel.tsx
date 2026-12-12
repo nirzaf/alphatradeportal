@@ -1,3 +1,4 @@
+import ActionReason, { isValidActionReason } from "./ActionReason";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -274,6 +275,7 @@ export default function WhatsAppInboxPanel({
               disabled={dirty}
               onClick={() => {
                 setStatusError(false);
+                setTransferReason("");
                 setTransferOpen(true);
               }}
             >
@@ -335,16 +337,11 @@ export default function WhatsAppInboxPanel({
               onChange={(event) => setStaffId(event.target.value)}
             />
           </label>
-          <label className="grid gap-1">
-            {t("promotionReason")}
-            <textarea
-              className="rounded border p-2"
-              maxLength={500}
-              value={transferReason}
-              disabled={pending || Boolean(transferCommand)}
-              onChange={(event) => setTransferReason(event.target.value)}
-            />
-          </label>
+          <ActionReason
+            value={transferReason}
+            onChange={setTransferReason}
+            disabled={pending || Boolean(transferCommand)}
+          />
           {statusError && (
             <p role="alert">
               {t(transferCommand ? "whatsappInboxTransferUnknown" : "whatsappInboxRefresh")}
@@ -357,7 +354,7 @@ export default function WhatsAppInboxPanel({
               pending ||
               !/^[1-9][0-9]*$/.test(staffId) ||
               !Number.isSafeInteger(Number(staffId)) ||
-              Array.from(transferReason.trim()).length < 10
+              !isValidActionReason(transferReason)
             }
             onClick={() => void transfer()}
           >

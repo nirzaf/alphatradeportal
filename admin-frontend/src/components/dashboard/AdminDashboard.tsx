@@ -61,6 +61,7 @@ import {
   useAdminOrders,
   useAdminProduct,
 } from "@/hooks/useAdminData";
+import AdminSectionMenu from "./AdminSectionMenu";
 import type { ImageReviewContext } from "./ProductDetailModal";
 import {
   sellingUnitCorrectionOutcomeMayBeUnknown,
@@ -76,19 +77,13 @@ import {
 } from "./adminDashboardQuery";
 import { useLanguage } from "@alphatrade/shared";
 import {
-  BarChart3,
   Check,
-  ClipboardList,
   ExternalLink,
-  Images,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
   ShieldCheck,
   Sparkles,
-  Store,
-  Megaphone,
-  Users,
   X,
 } from "lucide-react";
 
@@ -3478,218 +3473,27 @@ function AdminDashboardContent({
             />
           </div>
 
-          {!isCatalogStaff && (
-            <button
-              onMouseEnter={() => void adminSectionPreload.overview()}
-              onFocus={() => void adminSectionPreload.overview()}
-              className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-                navCollapsed
-                  ? "size-11 mx-auto justify-center"
-                  : "w-full min-h-11 gap-3 px-3 py-2.5"
-              } ${section === "overview" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
-              aria-current={section === "overview" ? "page" : undefined}
-              aria-label={navCollapsed ? t("overview") : undefined}
-              onClick={() => {
-                setSection("overview");
-                onCloseNav();
-              }}
-              title={navCollapsed ? t("overview") : undefined}
-            >
-              <BarChart3 size={17} aria-hidden="true" className="shrink-0" />
-              {!navCollapsed && <span>{t("overview")}</span>}
-            </button>
-          )}
-
-          {allowedSections.sales && (
-            <button
-              type="button"
-              onClick={() => setSection("sales")}
-              onMouseEnter={() => void adminSectionPreload.sales()}
-              onFocus={() => void adminSectionPreload.sales()}
-              className={`flex items-center rounded-xl text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${navCollapsed ? "size-11 mx-auto justify-center" : "w-full min-h-11 gap-3 px-3 py-2.5"} ${section === "sales" ? "bg-brand text-white" : "text-slate-600 hover:bg-slate-100"}`}
-              aria-current={section === "sales" ? "page" : undefined}
-              aria-label={t("salesTitle")}
-              title={navCollapsed ? t("salesTitle") : undefined}
-            >
-              <BarChart3 size={18} aria-hidden="true" />
-              {!navCollapsed && t("salesTitle")}
-            </button>
-          )}
-          {allowedSections.inventory && (
-            <button
-              type="button"
-              onClick={() => {
-                setSection("inventory");
-                onCloseNav();
-              }}
-              onMouseEnter={() => void adminSectionPreload.inventory()}
-              onFocus={() => void adminSectionPreload.inventory()}
-              className={`flex items-center rounded-xl text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${navCollapsed ? "size-11 mx-auto justify-center" : "w-full min-h-11 gap-3 px-3 py-2.5"} ${section === "inventory" ? "bg-brand text-white" : "text-slate-600 hover:bg-slate-100"}`}
-              aria-current={section === "inventory" ? "page" : undefined}
-              aria-label={t("inventoryTitle")}
-              title={navCollapsed ? t("inventoryTitle") : undefined}
-            >
-              <ClipboardList size={17} aria-hidden="true" className="shrink-0" />
-              {!navCollapsed && t("inventoryTitle")}
-            </button>
-          )}
-          {allowedSections.tasks && (
-            <button
-              type="button"
-              onClick={() => {
-                setSection("tasks");
-                onCloseNav();
-              }}
-              onMouseEnter={() => void adminSectionPreload.tasks()}
-              onFocus={() => void adminSectionPreload.tasks()}
-              className={`flex items-center rounded-xl text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${navCollapsed ? "size-11 mx-auto justify-center" : "w-full min-h-11 gap-3 px-3 py-2.5"} ${section === "tasks" ? "bg-brand text-white" : "text-slate-600 hover:bg-slate-100"}`}
-              aria-current={section === "tasks" ? "page" : undefined}
-              aria-label={t("tasksTitle")}
-              title={navCollapsed ? t("tasksTitle") : undefined}
-            >
-              <ClipboardList size={17} aria-hidden="true" className="shrink-0" />
-              {!navCollapsed && t("tasksTitle")}
-            </button>
-          )}
-          {allowedSections.orders && (
-            <button
-              onMouseEnter={() => void adminSectionPreload.orders()}
-              onFocus={() => void adminSectionPreload.orders()}
-              className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-                navCollapsed
-                  ? "size-11 mx-auto justify-center"
-                  : "w-full min-h-11 gap-3 px-3 py-2.5"
-              } ${section === "orders" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
-              aria-current={section === "orders" ? "page" : undefined}
-              aria-label={navCollapsed ? t("orderManagement") : undefined}
-              onClick={() => {
-                setSection("orders");
-                onCloseNav();
-              }}
-              title={navCollapsed ? t("orderManagement") : undefined}
-            >
-              <ClipboardList size={17} aria-hidden="true" className="shrink-0" />
-              {!navCollapsed && <span>{t("orderManagement")}</span>}
-            </button>
-          )}
-
-          {allowedSections.buyers && (
-            <button
-              onMouseEnter={() => void adminSectionPreload.buyers()}
-              onFocus={() => void adminSectionPreload.buyers()}
-              className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-                navCollapsed
-                  ? "size-11 mx-auto justify-center"
-                  : "w-full min-h-11 gap-3 px-3 py-2.5"
-              } ${section === "buyers" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
-              aria-current={section === "buyers" ? "page" : undefined}
-              aria-label={navCollapsed ? t("buyerManagement") : undefined}
-              onClick={() => {
-                setSection("buyers");
-                onCloseNav();
-              }}
-              title={navCollapsed ? t("buyerManagement") : undefined}
-            >
-              <Users size={17} aria-hidden="true" className="shrink-0" />
-              {!navCollapsed && <span>{t("buyerManagement")}</span>}
-            </button>
-          )}
-
-          {allowedSections["catalog"] && (
-            <button
-              onMouseEnter={() => void adminSectionPreload.catalog()}
-              onFocus={() => void adminSectionPreload.catalog()}
-              className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-                navCollapsed
-                  ? "size-11 mx-auto justify-center"
-                  : "w-full min-h-11 gap-3 px-3 py-2.5"
-              } ${section === "catalog" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
-              aria-current={section === "catalog" ? "page" : undefined}
-              aria-label={navCollapsed ? t("catalog") : undefined}
-              onClick={() => {
-                setSection("catalog");
-                onCloseNav();
-              }}
-              title={navCollapsed ? t("catalog") : undefined}
-            >
-              <Store size={17} aria-hidden="true" className="shrink-0" />
-              {!navCollapsed && <span>{t("catalog")}</span>}
-            </button>
-          )}
-
-          {allowedSections["media"] && (
-            <button
-              onMouseEnter={() => void adminSectionPreload.media()}
-              onFocus={() => void adminSectionPreload.media()}
-              className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-                navCollapsed
-                  ? "size-11 mx-auto justify-center"
-                  : "w-full min-h-11 gap-3 px-3 py-2.5"
-              } ${section === "media" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
-              aria-current={section === "media" ? "page" : undefined}
-              aria-label={navCollapsed ? t("mediaGallery") : undefined}
-              onClick={() => {
-                setSection("media");
-                onCloseNav();
-              }}
-              title={navCollapsed ? t("mediaGallery") : undefined}
-            >
-              <Images size={17} aria-hidden="true" className="shrink-0" />
-              {!navCollapsed && <span>{t("mediaGallery")}</span>}
-            </button>
-          )}
-
-          {allowedSections["business-content"] && (
-            <button
-              onMouseEnter={() => void adminSectionPreload["business-content"]()}
-              onFocus={() => void adminSectionPreload["business-content"]()}
-              className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-                navCollapsed
-                  ? "size-11 mx-auto justify-center"
-                  : "w-full min-h-11 gap-3 px-3 py-2.5"
-              } ${section === "business-content" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
-              aria-current={section === "business-content" ? "page" : undefined}
-              aria-label={
-                navCollapsed
-                  ? t(access.can("business.settings.manage") ? "marketingHub" : "promoBanner")
-                  : undefined
-              }
-              onClick={() => {
-                setSection("business-content");
-                onCloseNav();
-              }}
-              title={
-                navCollapsed
-                  ? t(access.can("business.settings.manage") ? "marketingHub" : "promoBanner")
-                  : undefined
-              }
-            >
-              <Megaphone size={17} aria-hidden="true" className="shrink-0" />
-              {!navCollapsed && (
-                <span>
-                  {t(access.can("business.settings.manage") ? "marketingHub" : "promoBanner")}
-                </span>
-              )}
-            </button>
-          )}
-
-          {allowedSections.staff && (
-            <button
-              className={`flex items-center rounded-xl text-xs font-bold cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${navCollapsed ? "size-11 mx-auto justify-center" : "w-full min-h-11 gap-3 px-3 py-2.5"} ${section === "staff" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
-              aria-label={navCollapsed ? t("catalogStaff") : undefined}
-              title={navCollapsed ? t("catalogStaff") : undefined}
-              aria-current={section === "staff" ? "page" : undefined}
-              onMouseEnter={() => void adminSectionPreload.staff()}
-              onFocus={() => void adminSectionPreload.staff()}
-              onClick={() => {
-                setSection("staff");
-                onCloseNav();
-              }}
-            >
-              <Users size={17} aria-hidden="true" className="shrink-0" />
-              {!navCollapsed && <span>{t("catalogStaff")}</span>}
-            </button>
-          )}
+          <AdminSectionMenu
+            key={JSON.stringify([
+              navCollapsed,
+              navOpen,
+              access.principalKey,
+              access.data?.access_version,
+            ])}
+            section={section}
+            allowed={{
+              ...allowedSections,
+              overview: !isCatalogStaff && allowedSections.overview,
+              staff: !isCatalogStaff && allowedSections.staff,
+            }}
+            marketingAccess={access.can("business.settings.manage")}
+            collapsed={navCollapsed}
+            onPrefetch={(key) => void adminSectionPreload[key]()}
+            onNavigate={(key) => {
+              setSection(key);
+              onCloseNav();
+            }}
+          />
 
           {user?.role === "super_admin" && (
             <div className="mt-3 border-t border-slate-100 pt-3 space-y-1.5">

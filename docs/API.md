@@ -1000,7 +1000,7 @@ approval are separate outstanding work.
 | POST     | `/api/v1/admin/promotions/revisions/submit`                              | Submit an immutable revision for independent review                                                                                                                                                                                                                      |
 | POST     | `/api/v1/admin/promotions/revisions/review`                              | Approve, reject, or revoke a revision; author self-approval is rejected                                                                                                                                                                                                  |
 | POST     | `/api/v1/admin/promotions/schedules`                                     | Schedule a reviewed banner for a timezone-aware half-open window; overlapping windows conflict                                                                                                                                                                           |
-| POST     | `/api/v1/admin/promotions/schedules/{schedule_id}/cancel`                | Cancel a scheduled banner with a version guard and audited reason                                                                                                                                                                                                        |
+| POST     | `/api/v1/admin/promotions/schedules/{schedule_id}/cancel`                | Cancel a scheduled banner with a version guard and optional note                                                                                                                                                                                                         |
 | POST     | `/api/v1/admin/facebook/oauth/start`                                     | Start Page Login with one-time state bound to an active, OTP-verified Admin session                                                                                                                                                                                      |
 | GET      | `/api/v1/admin/facebook/callback`                                        | Validate the one-time session-bound OAuth state and redirect with an opaque, short-lived handoff code                                                                                                                                                                    |
 | POST     | `/api/v1/admin/facebook/oauth/candidates`                                | List eligible Pages for the current OAuth handoff without returning Page tokens                                                                                                                                                                                          |
@@ -2251,11 +2251,19 @@ revision even when it is outside the bounded current list. It is a read only
 projection under `business.settings.manage`; it does not grant revision edit,
 approval, scheduling, campaign or Facebook publishing authority. POST creates an immutable product-derived draft revision
 with EN/TA/SI captions, approved product image/link snapshots, campaign type,
-audience criteria, a reason, and an operation ID. PUT creates the next draft
+audience criteria, an optional internal reason, and an operation ID. PUT creates the next draft
 revision using `expectedVersion`. Submission and review decisions are
 append-only and idempotent. A revision author cannot approve their own
 submission; an authorized different operator must approve it before campaign
 dispatch, manual handoff, or banner scheduling. Approval can be revoked.
+
+The `reason` field is optional for promotion creation, revision updates,
+submission, review, scheduling, cancellation, WhatsApp campaign commits and
+conversation assignments. An omitted, empty or whitespace-only value becomes
+the same empty string for storage and exact replay. Supplied text must be
+10–500 characters after trimming and cannot contain NUL. Changing a note
+changes the command, even when other fields are identical. Audit events still
+record the action and actor. Website content edits keep their required reason.
 
 Campaign preview is bound to the exact approved revision and audience criteria.
 Broadcast requires the preview count and a stable `Idempotency-Key`; recipients
@@ -2267,7 +2275,7 @@ disabled and legacy queued campaign jobs are stopped by migration 072; direct
 writes to legacy banner settings are rejected.
 
 Banner schedules require an approved revision, a timezone-aware start/end,
-reason, stable operation ID, and expected schedule version. Windows are
+stable operation ID and expected schedule version. Windows are
 half-open, limited to 90 days, and overlapping windows are rejected. The Admin
 editor accepts `Asia/Colombo` local time and sends UTC timestamps. Cancellation
 is versioned and audited. The public business-content response exposes only
@@ -2327,7 +2335,7 @@ returns the approved revision, eligible `asset_url`, localized captions,
 template names, exact `recipient_count` and aggregate `excluded_eligibility`
 and `excluded_template` counts. Human-mode conversations are excluded.
 The review token includes a UTC `expires_at` in the response. To queue, send
-that token, revision and operation ID with an audit reason to
+that token, revision and operation ID with an optional internal note to
 `POST /api/v1/admin/whatsapp/campaigns`. An exact replay reads the existing
 receipt. For an unconfirmed response, check the campaign by operation ID
 before retrying the exact command. Campaign cancellation stops unsent work.

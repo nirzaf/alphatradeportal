@@ -5975,7 +5975,7 @@ export interface components {
             /** Preview */
             preview: string;
             /** Reason */
-            reason: string;
+            reason?: string;
         };
         /** CandidatesOut */
         CandidatesOut: {
@@ -9778,7 +9778,7 @@ export interface components {
             /** Revisionid */
             revisionId: string;
             /** Reason */
-            reason: string;
+            reason?: string;
         };
         /** PromotionAggregate */
         PromotionAggregate: {
@@ -9928,7 +9928,7 @@ export interface components {
             /** Revisionid */
             revisionId: string;
             /** Reason */
-            reason: string;
+            reason?: string;
             /**
              * Action
              * @enum {string}
@@ -9952,7 +9952,7 @@ export interface components {
             campaignType: "new_products" | "promotional_offers";
             audience?: components["schemas"]["CampaignAudience"];
             /** Reason */
-            reason: string;
+            reason?: string;
             /**
              * Operationid
              * Format: uuid
@@ -10018,7 +10018,7 @@ export interface components {
             campaignType: "new_products" | "promotional_offers";
             audience?: components["schemas"]["CampaignAudience"];
             /** Reason */
-            reason: string;
+            reason?: string;
             /**
              * Operationid
              * Format: uuid
@@ -10037,7 +10037,7 @@ export interface components {
             /** Expectedversion */
             expectedVersion: number;
             /** Reason */
-            reason: string;
+            reason?: string;
         };
         /** PromotionScheduleIn */
         PromotionScheduleIn: {
@@ -10061,7 +10061,7 @@ export interface components {
              */
             endsAt: string;
             /** Reason */
-            reason: string;
+            reason?: string;
         };
         /** PromotionScheduleOut */
         PromotionScheduleOut: {
@@ -11753,7 +11753,7 @@ export interface components {
             /** Staff Id */
             staff_id: number;
             /** Reason */
-            reason: string;
+            reason?: string;
         };
         /** StaffCreate */
         StaffCreate: {

@@ -1,7 +1,21 @@
-import { useEffect, useId, useLayoutEffect, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { Megaphone, Plus, Save } from "lucide-react";
+import {
+  CalendarDays,
+  ChartColumn,
+  ChevronDown,
+  FileText,
+  History,
+  LayoutGrid,
+  Link2,
+  Megaphone,
+  MessageCircle,
+  PanelsTopLeft,
+  Plus,
+  Save,
+  Send,
+} from "lucide-react";
 import {
   AsyncButton,
   useLanguage,
@@ -46,6 +60,19 @@ const tabLabels = {
   "website-content": "businessContent",
 } as const;
 
+const tabIcons = {
+  overview: LayoutGrid,
+  "quick-publish": Send,
+  promotions: Megaphone,
+  calendar: CalendarDays,
+  history: History,
+  performance: ChartColumn,
+  connections: Link2,
+  templates: FileText,
+  whatsapp: MessageCircle,
+  "website-content": PanelsTopLeft,
+};
+
 function normalizedBusinessContent(values: BusinessContentValues): BusinessContentValues {
   const localized = { ...values.localized };
   for (const [key, text] of Object.entries(localized) as [
@@ -87,6 +114,11 @@ export default function BusinessContentSection({
   ]);
   const marketing = readAdminQuery(new URLSearchParams(location.search));
   const tab = marketing.marketingTab;
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const toolsButton = useRef<HTMLButtonElement>(null);
+  const toolsId = useId();
+  const ActiveIcon = tabIcons[tab];
+  useLayoutEffect(() => setToolsOpen(false), [tab]);
   const website = tab === "website-content";
   const contentQuery = useAdminBusinessContent(website);
   const tabDestination = (marketingTab: MarketingTab) => ({
@@ -326,7 +358,7 @@ export default function BusinessContentSection({
           <h2 id="marketing-hub-title" className="font-display text-xl font-black text-ink">
             {t("marketingHub")}
           </h2>
-          {tab !== "quick-publish" && (
+          {tab === "overview" && (
             <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-600">
               {t("businessContentDescription")}
             </p>
@@ -343,21 +375,69 @@ export default function BusinessContentSection({
         )}
       </div>
       <nav
-        className="flex min-w-0 gap-2 overflow-x-auto pb-1 lg:flex-wrap"
+        className="min-w-0"
         aria-label={t("marketingHub")}
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && toolsOpen) {
+            event.preventDefault();
+            setToolsOpen(false);
+            toolsButton.current?.focus();
+          }
+        }}
       >
-        {MARKETING_TABS.filter((item) => item !== "whatsapp" || normalMarketingAccess).map(
-          (item) => (
-            <Link
-              key={item}
-              to={tabDestination(item)}
-              aria-current={item === tab ? "page" : undefined}
-              className="inline-flex min-h-11 shrink-0 items-center rounded-lg border border-slate-200 px-3 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand aria-[current=page]:border-brand/30 aria-[current=page]:bg-brand-soft aria-[current=page]:text-brand"
-            >
-              {t(tabLabels[item])}
-            </Link>
-          ),
-        )}
+        <button
+          ref={toolsButton}
+          type="button"
+          onClick={() => setToolsOpen(!toolsOpen)}
+          aria-expanded={toolsOpen}
+          aria-controls={toolsId}
+          className="flex min-h-12 w-full items-center gap-2 rounded-xl border border-brand/20 bg-brand-soft px-3 py-2 text-left text-sm font-bold text-brand-dark focus-visible:outline-2 focus-visible:outline-brand lg:hidden"
+        >
+          <ActiveIcon size={18} className="shrink-0" aria-hidden="true" />
+          <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{t(tabLabels[tab])}</span>
+          <span className="max-w-[40%] text-right text-xs [overflow-wrap:anywhere]">
+            {t("marketingAllTools")}
+          </span>
+          <ChevronDown
+            size={16}
+            aria-hidden="true"
+            className={`shrink-0 motion-safe:transition-transform ${toolsOpen ? "rotate-180" : ""}`}
+          />
+        </button>
+        <div
+          id={toolsId}
+          className={`min-w-0 grid-cols-2 gap-1.5 sm:grid-cols-3 lg:mt-0 lg:grid lg:grid-cols-5 ${toolsOpen ? "mt-2 grid" : "hidden"}`}
+        >
+          {MARKETING_TABS.filter((item) => item !== "whatsapp" || normalMarketingAccess).map(
+            (item) => {
+              const Icon = tabIcons[item];
+              return (
+                <Link
+                  key={item}
+                  to={tabDestination(item)}
+                  aria-current={item === tab ? "page" : undefined}
+                  onClick={(event) => {
+                    if (
+                      toolsOpen &&
+                      event.button === 0 &&
+                      !event.metaKey &&
+                      !event.ctrlKey &&
+                      !event.shiftKey &&
+                      !event.altKey
+                    ) {
+                      setToolsOpen(false);
+                      toolsButton.current?.focus();
+                    }
+                  }}
+                  className="flex min-h-12 min-w-0 items-center gap-2 rounded-xl border border-transparent bg-surface-muted px-2.5 py-2 text-[13px] font-semibold leading-snug text-slate-700 hover:border-brand/30 hover:bg-brand-soft focus-visible:outline-2 focus-visible:outline-brand aria-[current=page]:border-brand/30 aria-[current=page]:bg-brand-soft aria-[current=page]:text-brand-dark motion-safe:transition-colors"
+                >
+                  <Icon size={17} aria-hidden="true" className="shrink-0" />
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{t(tabLabels[item])}</span>
+                </Link>
+              );
+            },
+          )}
+        </div>
       </nav>
       {tab === "whatsapp" &&
         normalMarketingAccess &&

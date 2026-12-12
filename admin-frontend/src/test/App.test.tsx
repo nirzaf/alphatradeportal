@@ -618,6 +618,13 @@ describe("admin application workflows", () => {
     expect(menuTrigger.getAttribute("aria-expanded")).toBe("true");
     expect(within(navigation!).getByRole("button", { name: "Close menu" })).toBeTruthy();
 
+    const search = within(navigation!).getByRole("searchbox", { name: "Find a section" });
+    fireEvent.change(search, { target: { value: "missing" } });
+    expect(within(navigation!).getByText(/No matching sections/)).toBeTruthy();
+    fireEvent.click(within(navigation!).getByRole("button", { name: "Clear search" }));
+    expect(document.activeElement).toBe(search);
+    fireEvent.change(search, { target: { value: "MANAGE buyer" } });
+    expect(within(navigation!).queryByRole("button", { name: "Inventory" })).toBeNull();
     fireEvent.click(within(navigation!).getByRole("button", { name: "Buyer management" }));
     await screen.findByRole("table", { name: "Buyer management" });
     expect(navigation?.className).toContain("-translate-x-full");
@@ -628,6 +635,12 @@ describe("admin application workflows", () => {
     expect(navigation?.className).toContain("-translate-x-full");
     expect(menuTrigger.getAttribute("aria-expanded")).toBe("false");
 
+    fireEvent.click(menuTrigger);
+    const findSales = within(navigation!).getByRole("searchbox", { name: "Find a section" });
+    fireEvent.change(findSales, { target: { value: "sales" } });
+    fireEvent.keyDown(findSales, { key: "Enter" });
+    await waitFor(() => expect(new URLSearchParams(location.search).get("section")).toBe("sales"));
+    expect(menuTrigger.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(menuTrigger);
     fireEvent.click(within(navigation!).getByRole("button", { name: "Close menu" }));
     expect(navigation?.className).toContain("-translate-x-full");

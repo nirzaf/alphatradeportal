@@ -444,10 +444,11 @@ describe("buyer UI release coverage", () => {
     expect(onToggleOffers).toHaveBeenCalledWith(true);
     const close = within(drawer).getByRole("button", { name: "Close filters" });
     const policy = within(drawer).getByRole("button", { name: "View delivery policy" });
+    const results = within(drawer).getByRole("button", { name: "Show products (1)" });
     close.focus();
     fireEvent.keyDown(close, { key: "Tab", shiftKey: true });
-    expect(document.activeElement).toBe(policy);
-    fireEvent.keyDown(policy, { key: "Tab" });
+    expect(document.activeElement).toBe(results);
+    fireEvent.keyDown(results, { key: "Tab" });
     expect(document.activeElement).toBe(close);
 
     policy.focus();

@@ -1,3 +1,4 @@
+import ActionReason, { isValidActionReason } from "./ActionReason";
 import { useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
 import { Copy, Image as ImageIcon, Megaphone, Send, ShieldCheck } from "lucide-react";
 import { useAuth } from "@alphatrade/shared/auth";
@@ -242,6 +243,8 @@ function PromotionWorkflow({
 }: WorkflowProps & { actorId: number; isAdmin: boolean }) {
   const { t } = useLanguage();
   const quick = tab === "quick-publish";
+  const hasWorkflowHeader =
+    !tab || quick || tab === "promotions" || tab === "templates" || tab === "calendar";
   const editorVisible = !tab || quick || tab === "promotions" || tab === "templates";
   const shouldLoadPromotions = editorVisible || tab === "performance" || tab === "calendar";
   const [exactProduct, setExactProduct] = useState<{
@@ -690,9 +693,8 @@ function PromotionWorkflow({
     invalidField === field ? { "aria-invalid": true, "aria-describedby": errorId } : {};
 
   function validReason() {
-    const value = reason.trim();
-    if (value.includes("\0") || [...value].length < 10 || [...value].length > 500) {
-      invalid("reason", "promotionReasonInvalid");
+    if (!isValidActionReason(reason)) {
+      invalid("reason", "optionalActionReasonInvalid");
       return false;
     }
     return true;
@@ -980,18 +982,13 @@ function PromotionWorkflow({
   }
 
   async function cancelSchedule(scheduleId: number) {
-    if (!data || saving || (reason.trim() && !validReason())) return;
+    if (!data || saving || !validReason()) return;
     const operationScope = `cancel-schedule:${scheduleId}`;
     const operationId = getPromotionOperationId(actorId, operationScope);
     setSaving(true);
     setError("");
     try {
-      await cancelPromotionSchedule(
-        scheduleId,
-        data.scheduleVersion,
-        reason.trim() || "Schedule retired by authorized operator",
-        operationId,
-      );
+      await cancelPromotionSchedule(scheduleId, data.scheduleVersion, reason.trim(), operationId);
       await refresh();
       clearPromotionOperation(actorId, operationScope);
       if (tab === "calendar") setReason("");
@@ -1021,24 +1018,15 @@ function PromotionWorkflow({
   }, [copyLink, handoffLanguage, selected]);
 
   const reasonField = (
-    <label className="block text-sm font-semibold text-ink">
-      {t("promotionReason")}
-      <textarea
-        value={reason}
-        disabled={saving || Boolean(pendingDraftSave)}
-        aria-label={t("promotionReason")}
-        placeholder={quick ? t("quickPostReasonHint") : undefined}
-        onChange={(event) => {
-          setReason(event.target.value);
-          clearInvalid("reason");
-        }}
-        {...invalidProps("reason")}
-        minLength={10}
-        maxLength={500}
-        rows={2}
-        className="mt-1 w-full resize-y rounded-xl border border-slate-200 px-3 py-2.5 font-normal"
-      />
-    </label>
+    <ActionReason
+      value={reason}
+      disabled={saving || Boolean(pendingDraftSave)}
+      errorId={invalidField === "reason" ? errorId : undefined}
+      onChange={(value) => {
+        setReason(value);
+        clearInvalid("reason");
+      }}
+    />
   );
 
   const captions = { en: captionEn, ta: captionTa, si: captionSi };
@@ -1076,11 +1064,11 @@ function PromotionWorkflow({
   return (
     <section
       className={
-        quick
+        quick || !hasWorkflowHeader
           ? "min-w-0 space-y-4"
-          : "space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
+          : "min-w-0 space-y-5 rounded-2xl border border-slate-200 bg-white p-3 sm:p-6"
       }
-      aria-labelledby="promotion-workflow-title"
+      aria-labelledby={hasWorkflowHeader ? "promotion-workflow-title" : undefined}
     >
       {quick ? (
         <header>
@@ -1089,7 +1077,7 @@ function PromotionWorkflow({
           </h2>
           <p className="mt-1 text-sm text-slate-600">{t("quickPostHint")}</p>
         </header>
-      ) : (
+      ) : hasWorkflowHeader ? (
         <header className="flex items-start gap-3 border-b border-slate-100 pb-4">
           <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand">
             <Megaphone size={20} aria-hidden="true" />
@@ -1103,7 +1091,7 @@ function PromotionWorkflow({
             </p>
           </div>
         </header>
-      )}
+      ) : null}
 
       {shouldLoadPromotions && loading && (
         <p role="status" className="text-sm text-slate-600">

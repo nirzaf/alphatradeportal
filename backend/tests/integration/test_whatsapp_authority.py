@@ -785,7 +785,9 @@ async def test_reviewed_campaign_fanout_and_dispatch(
     assert preview.json()["excluded_template"] == 0
     assert preview.json()["excluded_eligibility"] >= 0
     assert PHONE not in preview.text
-    request = {**ids, "preview": preview.json()["preview"], "reason": "Reviewed fixture campaign"}
+    request = {**ids, "preview": preview.json()["preview"]}
+    if outcome != "accepted":
+        request["reason"] = "Reviewed fixture campaign"
     if outcome == "channel_disabled_before_commit":
         # A saved but unreadable owner setting takes precedence over static pilot flags.
         async with async_session.begin() as db:

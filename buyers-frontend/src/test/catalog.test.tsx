@@ -219,6 +219,31 @@ describe("buyer catalog and cart", () => {
     expect(screen.queryByRole("region", { name: "Categories" })).toBeNull();
   });
 
+  it("keeps search and availability when removing a category and shows current mobile results", async () => {
+    window.history.replaceState(null, "", "/?category=Rice&stock=1&q=tea&keep=ok");
+    mockedGetCatalogPage.mockResolvedValue(catalogResponse(products));
+    renderCatalog({ searchQuery: "tea" });
+    fireEvent.click(await screen.findByRole("button", { name: "Remove filter: Rice" }));
+    await waitFor(() =>
+      expect(new URLSearchParams(window.location.search).has("category")).toBe(false),
+    );
+    const url = new URLSearchParams(window.location.search);
+    expect([url.get("stock"), url.get("q"), url.get("keep")]).toEqual(["1", "tea", "ok"]);
+    fireEvent.click(screen.getByRole("button", { name: "Open filters" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    const stock = dialog.getByRole("checkbox", { name: /In stock/ });
+    expect(
+      stock.compareDocumentPosition(dialog.getByRole("navigation", { name: "Categories" })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(stock).toHaveProperty("checked", true);
+    fireEvent.click(dialog.getByRole("button", { name: "Clear filters" }));
+    await waitFor(() => expect(window.location.search).toBe("?keep=ok"));
+    fireEvent.click(await dialog.findByRole("button", { name: "Show products (2)" }));
+    await waitFor(() => expect(document.activeElement?.id).toBe("catalog-results-heading"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("keeps category navigation counts and ordering stable while a category result is pending", async () => {
     let resolveCategory!: (value: Awaited<ReturnType<typeof getCatalogPage>>) => void;
     let resolveStockFilter!: (value: Awaited<ReturnType<typeof getCatalogPage>>) => void;

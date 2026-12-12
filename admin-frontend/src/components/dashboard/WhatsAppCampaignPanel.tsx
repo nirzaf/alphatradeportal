@@ -1,3 +1,4 @@
+import ActionReason, { isValidActionReason } from "./ActionReason";
 import { Dialog, useLanguage } from "@alphatrade/shared";
 import { RequestError } from "@alphatrade/shared/api";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -85,6 +86,7 @@ export default function WhatsAppCampaignPanel({
         { revision_id: revision, operation_id: operationId },
         AbortSignal.timeout(20000),
       );
+      setReason("");
       setReviewed({ data, operationId });
     } catch {
       setError(true);
@@ -271,16 +273,11 @@ export default function WhatsAppCampaignPanel({
           ))}
           <p className="break-all">{reviewed.data.destination_url}</p>
           <p>{t("whatsappCampaignExpiry", { time: formatDateTime(reviewed.data.expires_at) })}</p>
-          <label className="block">
-            {t("promotionReason")}
-            <textarea
-              className="input w-full"
-              value={reason}
-              maxLength={500}
-              disabled={pending || Boolean(uncertain)}
-              onChange={(event) => setReason(event.target.value)}
-            />
-          </label>
+          <ActionReason
+            value={reason}
+            onChange={setReason}
+            disabled={pending || Boolean(uncertain)}
+          />
           {error && (
             <p role="alert">
               {t(uncertain ? "campaignBroadcastRetryDesc" : "promotionActionFailed")}
@@ -289,7 +286,7 @@ export default function WhatsAppCampaignPanel({
           <button
             type="button"
             className="btn-primary min-h-11"
-            disabled={pending || Array.from(reason.trim()).length < 10}
+            disabled={pending || !isValidActionReason(reason)}
             onClick={() =>
               void write(
                 uncertain ?? {

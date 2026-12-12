@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import type { LucideIcon } from "lucide-react";
 import { ArrowUpRight, Headphones, Menu, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import {
+  NavigationSearch,
+  matchesSection,
   Dialog,
   IconButton,
   resolvePortalUrl,
@@ -79,6 +81,9 @@ export default function SuperAdminNavigation({
     return `${location.pathname}${params.size ? `?${params}` : ""}`;
   }
   const [mobileViewport, setMobileViewport] = useState(isMobileViewport);
+  const [query, setQuery] = useState("");
+  const searchable = (!collapsed || mobileViewport) && navigation.length > 5;
+  useEffect(() => setQuery(""), [section, mobileNavOpen, mobileViewport, collapsed]);
   const [supportOpen, setSupportOpen] = useState(false);
   const supportTriggerRef = useRef<HTMLButtonElement>(null);
 
@@ -117,6 +122,17 @@ export default function SuperAdminNavigation({
       ],
     },
   ];
+
+  const sections = groups
+    .map((group) => ({
+      label: group.label,
+      items: navigation.filter(
+        ([key, , label]) =>
+          group.keys.includes(key) && (!searchable || matchesSection(label, query)),
+      ),
+    }))
+    .filter((group) => group.items.length);
+  const matches = sections.flatMap((group) => group.items);
 
   function openSupport() {
     if (mobileViewport) triggerRef?.current?.focus();
@@ -184,11 +200,19 @@ export default function SuperAdminNavigation({
             onClick={handleDismiss}
           />
         </div>
+        {searchable && (
+          <NavigationSearch
+            value={query}
+            onChange={setQuery}
+            count={matches.length}
+            onSingleMatch={() => onNavigate(matches[0]![0])}
+          />
+        )}
         <nav
           className="grid min-h-0 min-w-0 flex-1 content-start gap-3 overflow-y-auto overscroll-contain pb-3"
           aria-label={t("superAdminMenu")}
         >
-          {groups.map((group, groupIndex) => (
+          {sections.map((group, groupIndex) => (
             <section
               key={group.label}
               className={`grid min-w-0 gap-1 ${groupIndex > 0 ? "border-t border-border-subtle pt-2" : ""}`}
@@ -198,47 +222,40 @@ export default function SuperAdminNavigation({
               >
                 {group.label}
               </h2>
-              {navigation
-                .filter(([key]) => group.keys.includes(key))
-                .map(([key, Icon, label]) => (
-                  <div key={key} className="min-w-0 [&>span]:w-full">
-                    <Tooltip label={label} disabled={!collapsed || mobileViewport}>
-                      <a
-                        href={sectionHref(key)}
-                        className={`flex min-h-12 w-full min-w-0 items-center gap-[11px] overflow-hidden rounded-lg border-0 bg-transparent px-3 text-left text-[13px] font-bold transition-[color,background-color,box-shadow] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 md:min-h-[45px] ${collapsed ? "md:justify-center md:gap-0 md:px-0" : ""} ${section === key ? "bg-brand-soft text-brand-dark shadow-[inset_3px_0_0_var(--color-brand)]" : "text-ink-muted hover:bg-surface-muted hover:text-ink"}`}
-                        aria-label={collapsed ? label : undefined}
-                        aria-current={section === key ? "page" : undefined}
-                        onClick={(event) => {
-                          if (
-                            event.defaultPrevented ||
-                            (typeof event.button === "number" && event.button !== 0) ||
-                            event.metaKey ||
-                            event.ctrlKey ||
-                            event.shiftKey ||
-                            event.altKey
-                          )
-                            return;
-                          event.preventDefault();
-                          onNavigate(key);
-                        }}
-                        onMouseEnter={() => onPrefetch(key)}
-                        onFocus={() => onPrefetch(key)}
+              {group.items.map(([key, Icon, label]) => (
+                <div key={key} className="min-w-0 [&>span]:w-full">
+                  <Tooltip label={label} disabled={!collapsed || mobileViewport}>
+                    <a
+                      href={sectionHref(key)}
+                      className={`flex min-h-12 w-full min-w-0 items-center gap-[11px] overflow-hidden rounded-lg border-0 bg-transparent px-3 text-left text-[13px] font-bold transition-[color,background-color,box-shadow] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 md:min-h-[45px] ${collapsed ? "md:justify-center md:gap-0 md:px-0" : ""} ${section === key ? "bg-brand-soft text-brand-dark shadow-[inset_3px_0_0_var(--color-brand)]" : "text-ink-muted hover:bg-surface-muted hover:text-ink"}`}
+                      aria-label={collapsed ? label : undefined}
+                      aria-current={section === key ? "page" : undefined}
+                      onClick={(event) => {
+                        if (
+                          event.defaultPrevented ||
+                          (typeof event.button === "number" && event.button !== 0) ||
+                          event.metaKey ||
+                          event.ctrlKey ||
+                          event.shiftKey ||
+                          event.altKey
+                        )
+                          return;
+                        event.preventDefault();
+                        onNavigate(key);
+                      }}
+                      onMouseEnter={() => onPrefetch(key)}
+                      onFocus={() => onPrefetch(key)}
+                    >
+                      <Icon size={20} strokeWidth={2.25} aria-hidden="true" className="flex-none" />
+                      <span
+                        className={`min-w-0 [overflow-wrap:anywhere] transition-opacity duration-200 ${collapsed ? "md:hidden" : "md:opacity-100"}`}
                       >
-                        <Icon
-                          size={20}
-                          strokeWidth={2.25}
-                          aria-hidden="true"
-                          className="flex-none"
-                        />
-                        <span
-                          className={`min-w-0 overflow-hidden whitespace-nowrap transition-opacity duration-200 ${collapsed ? "md:hidden" : "md:opacity-100"}`}
-                        >
-                          {label}
-                        </span>
-                      </a>
-                    </Tooltip>
-                  </div>
-                ))}
+                        {label}
+                      </span>
+                    </a>
+                  </Tooltip>
+                </div>
+              ))}
             </section>
           ))}
         </nav>

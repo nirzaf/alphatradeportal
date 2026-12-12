@@ -8,10 +8,11 @@ from typing import Annotated
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 from fastapi import HTTPException
-from pydantic import StringConstraints
+from pydantic import Field, StringConstraints
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.platform.http.action_reason import OptionalActionReason
 from app.platform.settings.config import Settings, settings
 from app.platform.settings.secrets import encrypt_secret
 
@@ -28,7 +29,7 @@ class CampaignCommit(Payload):
     operation_id: UUID
     revision_id: UUID
     preview: Annotated[str, StringConstraints(min_length=1, max_length=4096)]
-    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=10, max_length=500)]
+    reason: OptionalActionReason = Field(default_factory=str)
 
 
 async def lock_campaign_operation(db: AsyncSession, operation_id: UUID) -> None:

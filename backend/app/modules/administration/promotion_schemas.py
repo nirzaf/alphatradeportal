@@ -17,9 +17,9 @@ from pydantic import (
 )
 
 from app.modules.administration.content_schemas import CampaignAudience
+from app.platform.http.action_reason import OptionalActionReason
 
 Caption = Annotated[StrictStr, Field(min_length=1, max_length=500)]
-Reason = Annotated[StrictStr, Field(min_length=10, max_length=500)]
 
 
 class PromotionRevisionFields(BaseModel):
@@ -31,7 +31,7 @@ class PromotionRevisionFields(BaseModel):
     caption_si: Caption = Field(alias="captionSi")
     campaign_type: Literal["new_products", "promotional_offers"] = Field(alias="campaignType")
     audience: CampaignAudience = Field(default_factory=CampaignAudience)
-    reason: Reason
+    reason: OptionalActionReason = Field(default_factory=str)
 
     @field_validator("caption_en", "caption_ta", "caption_si", mode="before")
     @classmethod
@@ -61,7 +61,7 @@ class PromotionActionIn(BaseModel):
 
     operation_id: UUID = Field(alias="operationId")
     revision_id: str = Field(alias="revisionId", min_length=36, max_length=36)
-    reason: Reason
+    reason: OptionalActionReason = Field(default_factory=str)
 
     @field_validator("operation_id", mode="before")
     @classmethod
@@ -90,7 +90,7 @@ class PromotionScheduleIn(BaseModel):
     expected_version: StrictInt = Field(ge=0, alias="expectedVersion")
     starts_at: datetime = Field(alias="startsAt")
     ends_at: datetime = Field(alias="endsAt")
-    reason: Reason
+    reason: OptionalActionReason = Field(default_factory=str)
 
     @field_validator("operation_id", mode="before")
     @classmethod
@@ -125,7 +125,7 @@ class PromotionScheduleCancelIn(BaseModel):
 
     operation_id: UUID = Field(alias="operationId")
     expected_version: StrictInt = Field(ge=1, alias="expectedVersion")
-    reason: Reason
+    reason: OptionalActionReason = Field(default_factory=str)
 
     @field_validator("operation_id", mode="before")
     @classmethod

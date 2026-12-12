@@ -115,12 +115,16 @@ async def test_promotion_review_schedule_and_publication_are_revision_bound(
     submit_body = {
         "operationId": str(uuid4()),
         "revisionId": revision_id,
-        "reason": "Submit this revision for an independent approval",
     }
     submitted = await api_client.post(
         f"{PROMOTIONS}/revisions/submit", headers=creator, json=submit_body
     )
     assert submitted.status_code == 200 and submitted.json()["status"] == "submitted"
+    assert submitted.json()["latestReason"] == ""
+    blank_replay = await api_client.post(
+        f"{PROMOTIONS}/revisions/submit", headers=creator, json=submit_body | {"reason": "   "}
+    )
+    assert blank_replay.status_code == 200
     assert (
         await api_client.post(f"{PROMOTIONS}/revisions/submit", headers=creator, json=submit_body)
     ).json()["revisionId"] == revision_id
@@ -184,7 +188,6 @@ async def test_promotion_review_schedule_and_publication_are_revision_bound(
         "expectedVersion": 0,
         "startsAt": starts_at.isoformat(),
         "endsAt": ends_at.isoformat(),
-        "reason": "Schedule the independently approved promotion banner",
     }
     scheduled = await api_client.post(
         f"{PROMOTIONS}/schedules", headers=creator, json=schedule_body
@@ -243,7 +246,6 @@ async def test_promotion_review_schedule_and_publication_are_revision_bound(
     cancel_body = {
         "operationId": str(uuid4()),
         "expectedVersion": 1,
-        "reason": "Cancel the integration schedule after overlap checks",
     }
     canceled = await api_client.post(
         f"{PROMOTIONS}/schedules/{scheduled.json()['id']}/cancel",
@@ -266,3 +268,8 @@ async def test_promotion_review_schedule_and_publication_are_revision_bound(
         count, first_actor = row.one()
         assert count == 2
         assert first_actor != reviewer_id
+        notes = await db.scalars(
+            text("SELECT reason FROM promotion_schedule_events WHERE schedule_id=:id"),
+            {"id": scheduled.json()["id"]},
+        )
+        assert list(notes) == ["", ""]

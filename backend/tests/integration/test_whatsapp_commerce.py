@@ -1112,7 +1112,6 @@ async def test_staff_takeover_cancels_pending_bot_action_and_requires_version(
         "operation_id": str(uuid4()),
         "expected_version": 2,
         "staff_id": peer,
-        "reason": "Transfer fixture conversation to eligible peer",
     }
     for invalid in (
         {"staff_id": 999999999},
@@ -1144,7 +1143,9 @@ async def test_staff_takeover_cancels_pending_bot_action_and_requires_version(
     assert result.status_code == 200, result.text
     assert result.json()["assignee_id"] == peer
     assert result.json()["version"] == 3
-    replay = await api_client.post(path + "/assign", headers=headers, json=transfer)
+    replay = await api_client.post(
+        path + "/assign", headers=headers, json={**transfer, "reason": "   "}
+    )
     assert replay.json() == result.json()
     mismatch = await api_client.post(
         path + "/assign", headers=headers, json={**transfer, "reason": "Different fixture reason"}

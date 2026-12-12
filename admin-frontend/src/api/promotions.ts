@@ -43,9 +43,9 @@ export type PromotionRevisionDraft = {
   captionSi: string;
   campaignType: PromotionRevision["campaignType"];
   audience?: CampaignAudience;
-  reason: string;
+  reason?: string;
 };
-export type PromotionOperation = { operationId: string; revisionId: string; reason: string };
+export type PromotionOperation = { operationId: string; revisionId: string; reason?: string };
 export type PromotionBroadcastIntent = {
   idempotencyKey: string;
   promotionRevisionId: string;
@@ -147,7 +147,7 @@ export function updatePromotionRevision(
 
 export function submitPromotionRevision(
   revisionId: string,
-  reason: string,
+  reason = "",
   operationId: string = crypto.randomUUID(),
 ) {
   return request<PromotionRevision>("/admin/promotions/revisions/submit", {
@@ -159,7 +159,7 @@ export function submitPromotionRevision(
 export function reviewPromotionRevision(
   revisionId: string,
   action: "approve" | "reject" | "revoke",
-  reason: string,
+  reason = "",
   operationId: string = crypto.randomUUID(),
 ) {
   return request<PromotionRevision>("/admin/promotions/revisions/review", {
@@ -174,7 +174,7 @@ export function schedulePromotionBanner(
     expectedVersion: number;
     startsAt: string;
     endsAt: string;
-    reason: string;
+    reason?: string;
   },
   operationId: string = crypto.randomUUID(),
 ) {
@@ -187,7 +187,7 @@ export function schedulePromotionBanner(
 export function cancelPromotionSchedule(
   scheduleId: number,
   expectedVersion: number,
-  reason: string,
+  reason = "",
   operationId: string = crypto.randomUUID(),
 ) {
   return request<PromotionSchedule>(`/admin/promotions/schedules/${scheduleId}/cancel`, {

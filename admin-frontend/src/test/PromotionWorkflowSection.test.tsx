@@ -517,8 +517,9 @@ describe("promotion workflow", () => {
     fireEvent.change(screen.getByLabelText("Sinhala caption"), {
       target: { value: created.captionSi },
     });
-    fireEvent.click(save);
     const reason = screen.getByLabelText("Reason for this action");
+    fireEvent.change(reason, { target: { value: "too short" } });
+    fireEvent.click(save);
     expect(reason.getAttribute("aria-invalid")).toBe("true");
     expect(mocks.create).not.toHaveBeenCalled();
     fireEvent.change(reason, { target: { value: "Prepare the promotion draft" } });
@@ -951,10 +952,13 @@ describe("Facebook Quick Publish", () => {
     fireEvent.change(caption, { target: { value: "சிறப்பு தேநீர்" } });
     expect(screen.getByText("சிறப்பு தேநீர்", { selector: "p" })).toBeTruthy();
     const save = screen.getByRole("button", { name: "Save & preview" });
-    fireEvent.click(save);
-    expect(screen.getByText(/Enter a reason of 10/)).toBeTruthy();
+    const reason = screen.getByLabelText("Reason for this action");
+    expect(reason).toHaveProperty("required", false);
+    expect(document.getElementById(reason.getAttribute("aria-describedby")!)?.textContent).toBe(
+      "Optional",
+    );
+    fireEvent.change(reason, { target: { value: "    " } });
     expect(mocks.create).not.toHaveBeenCalled();
-    saveReason();
     mocks.create.mockImplementationOnce(async (input) => ({
       ...approvedRevision,
       ...input,
@@ -970,6 +974,7 @@ describe("Facebook Quick Publish", () => {
     expect(mocks.create).toHaveBeenCalledWith(
       expect.objectContaining({
         productId: 345,
+        reason: "",
         captionEn: expect.stringContaining("Mint tea"),
         captionTa: "சிறப்பு தேநீர்",
         captionSi: expect.stringContaining("Mint tea"),

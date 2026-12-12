@@ -2,6 +2,12 @@
 
 This register records local implementation and verification. AlphaTrade has no active WhatsApp commerce channel from this work.
 
+In Admin → Marketing Hub → WhatsApp, **Reason for this action** is optional
+for reviewed campaign confirmation and staff transfers. A supplied note must
+contain 10–500 characters after trimming. The actor, approval, recipient
+consent, assignment and exact retry checks still apply. After an uncertain
+response, the original command retains the note, including an empty one.
+
 ## Super Admin ordering controls — local candidate
 
 The fixed Super Admin routes are separate from Admin → Marketing Hub.

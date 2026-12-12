@@ -309,6 +309,26 @@ describe("business content draft and saved snapshot", () => {
   });
 });
 
+it("keeps the mobile tool picker keyboard accessible without changing a dirty form", async () => {
+  await renderEditor();
+  editBusinessContent("Delivery instructions in progress");
+  const nav = within(screen.getByRole("navigation", { name: "Marketing Hub" }));
+  const menu = nav.getByRole("button", { name: /All tools/ });
+  expect(menu.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(menu);
+  const history = nav.getByRole("link", { name: "Facebook publishing history" });
+  expect(history.getAttribute("href")).toContain("marketingTab=history");
+  expect(menu.getAttribute("aria-expanded")).toBe("true");
+  fireEvent.keyDown(history, { key: "Escape" });
+  expect(menu.getAttribute("aria-expanded")).toBe("false");
+  expect(document.activeElement).toBe(menu);
+  expect(screen.getByLabelText("Delivery headline")).toHaveProperty(
+    "value",
+    "Delivery instructions in progress",
+  );
+  expect(mocks.saveBusinessContent).not.toHaveBeenCalled();
+});
+
 it("shows the published banner and directs changes to the reviewed workflow", () => {
   mocks.useAdminBusinessContent.mockReturnValue({
     data: {

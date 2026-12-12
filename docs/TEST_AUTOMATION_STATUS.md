@@ -365,6 +365,12 @@ policy.
 
 ## Navigation gate family
 
+`navigation-regressions.spec.ts` exercises category removal with a retained
+search, Admin section lookup and keyboard access to mobile Marketing Hub tools.
+Quick Publish proceeds to explicit review without an action note. The optional
+note contract is covered in `test_marketing_action_reason.py`, with PostgreSQL
+replay and audit checks in the promotion and WhatsApp integration suites.
+
 Acceptance coverage for the approved remaining UI fixes must verify Buyer
 history beyond the first 10 rows, literal case-insensitive order-number search
 (including `%`, `_`, and whitespace), matching filtered counts, search page

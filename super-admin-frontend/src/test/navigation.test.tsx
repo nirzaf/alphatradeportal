@@ -170,6 +170,10 @@ describe("Super Admin mobile navigation", () => {
                 navigation={[
                   ["overview", Activity, "Overview"],
                   ["users", Activity, "All users"],
+                  ["settings", Activity, "System settings"],
+                  ["feedback", Activity, "Feedback"],
+                  ["logs", Activity, "Live logs"],
+                  ["health", Activity, "System health"],
                 ]}
                 baseDomain="example.test"
                 mobileNavOpen
@@ -182,6 +186,17 @@ describe("Super Admin mobile navigation", () => {
       ),
     );
 
+    const search = screen.getByRole("searchbox", { name: "Find a section" });
+    fireEvent.change(search, { target: { value: "System" } });
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(onNavigate).not.toHaveBeenCalled();
+    expect(screen.queryByRole("link", { name: "All users" })).toBeNull();
+    fireEvent.change(search, { target: { value: "logs live" } });
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(onNavigate).toHaveBeenCalledWith("logs");
+    fireEvent.keyDown(search, { key: "Escape" });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(search).toHaveProperty("value", "");
     container.querySelector<HTMLButtonElement>('button[aria-label="Close menu"]')?.click();
     expect(onClose).toHaveBeenCalledOnce();
     const navButtons = container.querySelectorAll<HTMLAnchorElement>(

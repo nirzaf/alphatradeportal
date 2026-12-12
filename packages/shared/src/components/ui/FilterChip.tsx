@@ -13,21 +13,17 @@ export interface FilterChipProps {
 export function FilterChip({ label, onRemove, removeAriaLabel, className }: FilterChipProps) {
   const { t } = useLanguage();
   return (
-    <span
+    <button
+      type="button"
+      onClick={onRemove}
+      aria-label={removeAriaLabel ?? t("removeFilter", { label })}
       className={cn(
-        "inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 text-xs font-bold text-brand-dark bg-brand-soft border border-brand/20 rounded-full select-none",
+        "inline-flex min-h-11 min-w-0 max-w-full cursor-pointer select-none items-center gap-2 rounded-full border border-brand/20 bg-brand-soft px-3 py-1.5 text-left text-xs font-bold text-brand-dark hover:border-brand/50 focus-visible:outline-2 focus-visible:outline-brand motion-safe:transition-colors",
         className,
       )}
     >
-      <span>{label}</span>
-      <button
-        type="button"
-        onClick={onRemove}
-        aria-label={removeAriaLabel ?? t("removeFilter", { label })}
-        className="relative size-11 -mr-2 rounded-full bg-brand/10 hover:bg-brand hover:text-white flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-      >
-        <X className="size-3" aria-hidden="true" />
-      </button>
-    </span>
+      <span className="min-w-0 [overflow-wrap:anywhere]">{label}</span>
+      <X className="size-4 shrink-0" aria-hidden="true" />
+    </button>
   );
 }

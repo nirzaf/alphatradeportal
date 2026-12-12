@@ -28,6 +28,8 @@ export interface CatalogSidebarProps {
   categoryCountsVisible?: boolean;
   selectedCategory: string;
   totalCount: number | null;
+  onShowProducts?: () => void;
+  onClearFilters?: () => void;
   favoritesCount?: number | null;
   onSelectCategory: (cat: string) => void;
   inStockOnly: boolean;
@@ -49,6 +51,9 @@ export function CatalogSidebar({
   categoryCounts,
   categoryCountsVisible = true,
   selectedCategory,
+  totalCount,
+  onShowProducts,
+  onClearFilters,
   favoritesCount,
   onSelectCategory,
   inStockOnly,
@@ -157,7 +162,7 @@ export function CatalogSidebar({
       setCategorySearch("");
     }
     onSelectCategory(category);
-    if (isMobile) onCloseMobile();
+    if (isMobile) (onShowProducts ?? onCloseMobile)();
   }
 
   function renderCategoryRow(
@@ -312,6 +317,62 @@ export function CatalogSidebar({
       );
     }
 
+    const availability = (
+      <>
+        <h3
+          className={
+            isMobile
+              ? "sr-only"
+              : "font-display text-xs font-bold uppercase tracking-wider text-slate-500"
+          }
+        >
+          {t("availability")}
+        </h3>
+        <label
+          className={cn(
+            "flex min-h-11 cursor-pointer select-none items-center justify-between gap-2 text-xs font-medium text-slate-700 hover:text-slate-900",
+            isMobile &&
+              "rounded-xl border border-border px-3 has-checked:border-brand/30 has-checked:bg-brand-soft has-checked:text-brand-dark",
+          )}
+        >
+          <span className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={inStockOnly}
+              onChange={(event) => onToggleInStockOnly(event.target.checked)}
+              className="size-4 rounded-md accent-brand cursor-pointer"
+            />
+            <span>{t("inStock")}</span>
+          </span>
+          {inStockCount !== null && (
+            <span className="text-xs tabular-nums text-slate-600">
+              {formatNumber(inStockCount)}
+            </span>
+          )}
+        </label>
+        <label
+          className={cn(
+            "flex min-h-11 cursor-pointer select-none items-center justify-between gap-2 text-xs font-medium text-slate-700 hover:text-slate-900",
+            isMobile &&
+              "rounded-xl border border-border px-3 has-checked:border-brand/30 has-checked:bg-brand-soft has-checked:text-brand-dark",
+          )}
+        >
+          <span className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={specialOffersOnly}
+              onChange={(event) => onToggleSpecialOffersOnly(event.target.checked)}
+              className="size-4 rounded-md accent-brand cursor-pointer"
+            />
+            <span>{t("specialOffers")}</span>
+          </span>
+          {offerCount !== null && (
+            <span className="text-xs tabular-nums text-slate-600">{formatNumber(offerCount)}</span>
+          )}
+        </label>
+      </>
+    );
+
     const rootCategories = sortCategories(
       categoryHierarchy.filter(
         (node) => node.parentId == null || !hierarchyById.has(node.parentId),
@@ -346,6 +407,7 @@ export function CatalogSidebar({
         )}
       >
         <div className="flex shrink-0 flex-col gap-3">
+          {isMobile && <div className="grid gap-1.5">{availability}</div>}
           <div className="relative">
             <Search
               size={16}
@@ -361,12 +423,14 @@ export function CatalogSidebar({
               className="h-11 w-full min-w-0 rounded-xl border border-border bg-white pl-9 pr-10 text-sm text-slate-800 placeholder:text-slate-400 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
             />
             {categorySearch && (
-              <IconButton
-                label={t("clearSearch")}
-                icon={<X size={15} />}
-                className="absolute right-0 top-0 size-11 rounded-xl text-slate-500 hover:text-slate-900"
-                onClick={() => setCategorySearch("")}
-              />
+              <span className="absolute right-0 top-0">
+                <IconButton
+                  label={t("clearSearch")}
+                  icon={<X size={15} />}
+                  className="size-11 rounded-xl border-0 text-slate-500 hover:text-slate-900"
+                  onClick={() => setCategorySearch("")}
+                />
+              </span>
             )}
           </div>
 
@@ -427,41 +491,7 @@ export function CatalogSidebar({
 
         <div className="shrink-0 border-t border-border pt-3">
           <div className="flex flex-col gap-1.5">
-            <h3 className="font-display text-xs font-bold uppercase tracking-wider text-slate-500">
-              {t("availability")}
-            </h3>
-            <label className="flex min-h-11 cursor-pointer select-none items-center justify-between gap-2 text-xs font-medium text-slate-700 hover:text-slate-900">
-              <span className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={inStockOnly}
-                  onChange={(event) => onToggleInStockOnly(event.target.checked)}
-                  className="size-4 rounded-md accent-brand cursor-pointer"
-                />
-                <span>{t("inStock")}</span>
-              </span>
-              {inStockCount !== null && (
-                <span className="text-[11px] tabular-nums text-slate-400">
-                  {formatNumber(inStockCount)}
-                </span>
-              )}
-            </label>
-            <label className="flex min-h-11 cursor-pointer select-none items-center justify-between gap-2 text-xs font-medium text-slate-700 hover:text-slate-900">
-              <span className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={specialOffersOnly}
-                  onChange={(event) => onToggleSpecialOffersOnly(event.target.checked)}
-                  className="size-4 rounded-md accent-brand cursor-pointer"
-                />
-                <span>{t("specialOffers")}</span>
-              </span>
-              {offerCount !== null && (
-                <span className="text-[11px] tabular-nums text-slate-400">
-                  {formatNumber(offerCount)}
-                </span>
-              )}
-            </label>
+            {!isMobile && availability}
             <button
               type="button"
               onClick={onDeliveryPolicy}
@@ -487,9 +517,34 @@ export function CatalogSidebar({
           closeLabel={t("closeFilters")}
           onClose={onCloseMobile}
           className="!left-0 !right-auto !w-[min(340px,88vw)] !max-w-[340px]"
-          contentClassName="p-5"
+          contentClassName="overflow-hidden"
         >
-          {sidebarBody(true)}
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
+            {sidebarBody(true)}
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-border bg-white p-3">
+            {onClearFilters && (
+              <button
+                type="button"
+                onClick={() => {
+                  setCategorySearch("");
+                  onClearFilters();
+                }}
+                className="min-h-11 rounded-lg px-2 text-sm font-bold text-brand hover:bg-brand-soft focus-visible:outline-2 focus-visible:outline-brand"
+              >
+                {t("clearFilters")}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onShowProducts ?? onCloseMobile}
+              className="min-h-11 grow rounded-xl bg-brand-btn px-3 py-2 text-sm font-bold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+            >
+              {totalCount == null
+                ? t("showProducts")
+                : t("showProductsCount", { count: formatNumber(totalCount) })}
+            </button>
+          </div>
         </Dialog>
       )}
 

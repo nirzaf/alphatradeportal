@@ -21570,7 +21570,7 @@
           "reason": {
             "type": "string",
             "maxLength": 500,
-            "minLength": 10,
+            "pattern": "^(?:[^\\x00]{10,})?$",
             "title": "Reason"
           }
         },
@@ -21579,8 +21579,7 @@
         "required": [
           "operation_id",
           "revision_id",
-          "preview",
-          "reason"
+          "preview"
         ],
         "title": "CampaignCommit"
       },
@@ -32982,7 +32981,7 @@
           "reason": {
             "type": "string",
             "maxLength": 500,
-            "minLength": 10,
+            "pattern": "^(?:[^\\x00]{10,})?$",
             "title": "Reason"
           }
         },
@@ -32990,8 +32989,7 @@
         "type": "object",
         "required": [
           "operationId",
-          "revisionId",
-          "reason"
+          "revisionId"
         ],
         "title": "PromotionActionIn"
       },
@@ -33367,7 +33365,7 @@
           "reason": {
             "type": "string",
             "maxLength": 500,
-            "minLength": 10,
+            "pattern": "^(?:[^\\x00]{10,})?$",
             "title": "Reason"
           },
           "action": {
@@ -33385,7 +33383,6 @@
         "required": [
           "operationId",
           "revisionId",
-          "reason",
           "action"
         ],
         "title": "PromotionReviewIn"
@@ -33429,7 +33426,7 @@
           "reason": {
             "type": "string",
             "maxLength": 500,
-            "minLength": 10,
+            "pattern": "^(?:[^\\x00]{10,})?$",
             "title": "Reason"
           },
           "operationId": {
@@ -33446,7 +33443,6 @@
           "captionTa",
           "captionSi",
           "campaignType",
-          "reason",
           "operationId"
         ],
         "title": "PromotionRevisionCreate"
@@ -33590,7 +33586,7 @@
           "reason": {
             "type": "string",
             "maxLength": 500,
-            "minLength": 10,
+            "pattern": "^(?:[^\\x00]{10,})?$",
             "title": "Reason"
           },
           "operationId": {
@@ -33612,7 +33608,6 @@
           "captionTa",
           "captionSi",
           "campaignType",
-          "reason",
           "operationId",
           "expectedVersion"
         ],
@@ -33633,7 +33628,7 @@
           "reason": {
             "type": "string",
             "maxLength": 500,
-            "minLength": 10,
+            "pattern": "^(?:[^\\x00]{10,})?$",
             "title": "Reason"
           }
         },
@@ -33641,8 +33636,7 @@
         "type": "object",
         "required": [
           "operationId",
-          "expectedVersion",
-          "reason"
+          "expectedVersion"
         ],
         "title": "PromotionScheduleCancelIn"
       },
@@ -33677,7 +33671,7 @@
           "reason": {
             "type": "string",
             "maxLength": 500,
-            "minLength": 10,
+            "pattern": "^(?:[^\\x00]{10,})?$",
             "title": "Reason"
           }
         },
@@ -33688,8 +33682,7 @@
           "revisionId",
           "expectedVersion",
           "startsAt",
-          "endsAt",
-          "reason"
+          "endsAt"
         ],
         "title": "PromotionScheduleIn"
       },
@@ -38408,7 +38401,7 @@
           "reason": {
             "type": "string",
             "maxLength": 500,
-            "minLength": 10,
+            "pattern": "^(?:[^\\x00]{10,})?$",
             "title": "Reason"
           }
         },
@@ -38417,8 +38410,7 @@
         "required": [
           "operation_id",
           "expected_version",
-          "staff_id",
-          "reason"
+          "staff_id"
         ],
         "title": "StaffAssignment"
       },

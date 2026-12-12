@@ -17,6 +17,7 @@ from app.platform.auth.jwt_verifier import CurrentIdentity
 from app.platform.auth.normal_session import recheck_normal_session
 from app.platform.auth.policy import current_policy, policy_lock, require_permissions
 from app.platform.database.database import async_session, get_commit_before_response_db, get_db
+from app.platform.http.action_reason import OptionalActionReason
 from app.platform.observability.audit import AuditEvent, record_event
 from app.platform.settings.config import settings
 from app.platform.settings.secrets import decrypt_secret, encrypt_secret
@@ -131,7 +132,7 @@ class StaffAssignment(Payload):
     operation_id: UUID
     expected_version: Annotated[int, Field(ge=1)]
     staff_id: Annotated[int, Field(gt=0)]
-    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=10, max_length=500)]
+    reason: OptionalActionReason = Field(default_factory=str)
 
 
 class StaffReply(Payload):
