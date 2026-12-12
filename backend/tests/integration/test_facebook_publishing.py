@@ -80,6 +80,57 @@ class FakeGraphClient:
 
 
 @pytest.mark.asyncio
+async def test_promotion_search_finds_eligible_products_beyond_the_initial_list(api_client):
+    endpoint = "/api/v1/admin/promotions/products"
+    headers = {"Authorization": "Bearer admin-token"}
+    async with engine.begin() as db:
+        await db.execute(
+            text("""
+                INSERT INTO products (
+                    sku,name,category,description,pack,price,stock,reserved_stock,
+                    order_increment,minimum_order,featured_rank,active,image_url
+                )
+                SELECT 'OTHER-' || n, 'A INT-TEA item ' || n, 'GENERAL HOUSEHOLDS',
+                       '', '', 1, 0, 0, 1, 1, 100, true, 'https://cdn.example.test/other.webp'
+                FROM generate_series(1, 203) AS n
+            """)
+        )
+        await db.execute(
+            text("UPDATE products SET name=:name WHERE sku='INT-TEA'"),
+            {"name": "Zebra 50%_Tea"},
+        )
+        await db.execute(text("UPDATE products SET active=false WHERE sku='OTHER-2'"))
+        await db.execute(text("UPDATE products SET image_url=NULL WHERE sku='OTHER-3'"))
+
+    initial = await api_client.get(endpoint, headers=headers)
+    assert initial.status_code == 200
+    assert all(item["name"] != "Zebra 50%_Tea" for item in initial.json())
+
+    async def search(term):
+        result = await api_client.get(endpoint, headers=headers, params={"productSearch": term})
+        assert result.status_code == 200, result.text
+        return result.json()
+
+    exact_sku = await search(" int-tea ")
+    assert len(exact_sku) == 200
+    item = exact_sku[0]
+    assert item["name"] == "Zebra 50%_Tea"
+    assert set(item) == {"id", "name", "assetUrl"}
+    assert await search("zeBra") == [item]
+    assert await search("%_") == [item]
+    assert await search("missing product") == []
+    assert "A INT-TEA item 2" not in {row["name"] for row in await search("item 2")}
+    assert "A INT-TEA item 3" not in {row["name"] for row in await search("item 3")}
+    for params in [{"productSearch": "x" * 81}, {"productSearch": "Tea", "productId": 1}]:
+        response = await api_client.get(endpoint, headers=headers, params=params)
+        assert response.status_code == 422
+    denied = await api_client.get(
+        endpoint, headers={"Authorization": "Bearer buyer-token"}, params={"productSearch": "Tea"}
+    )
+    assert denied.status_code == 403
+
+
+@pytest.mark.asyncio
 async def test_facebook_page_health_check_rejects_support_sessions_before_page_lookup(
     api_client, monkeypatch
 ):

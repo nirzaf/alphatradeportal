@@ -994,7 +994,7 @@ approval are separate outstanding work.
 | POST     | `/api/v1/admin/business-content/broadcast/preview`                       | Count the selected approved revision audience with SQL aggregation; a changed count blocks submission and requires a fresh preview                                                                                                                                       |
 | GET      | `/api/v1/admin/business-content/broadcast/{job_id}`                      | Read durable campaign state and recipient progress                                                                                                                                                                                                                       |
 | GET/POST | `/api/v1/admin/promotions`                                               | List product promotion revisions or create an immutable revision                                                                                                                                                                                                         |
-| GET      | `/api/v1/admin/promotions/products`                                      | List active products eligible for a public-safe promotion draft; optional positive `productId` resolves exactly one active eligible product                                                                                                                              |
+| GET      | `/api/v1/admin/promotions/products`                                      | List eligible active products, search by name or SKU with `productSearch`, or resolve one exact `productId`                                                                                                                                                              |
 | GET      | `/api/v1/admin/promotions/revisions/{revision_id}`                       | Read one exact saved revision, including historical lifecycle state, under existing Marketing Hub read permission                                                                                                                                                        |
 | PUT      | `/api/v1/admin/promotions/{draft_id}`                                    | Create the next draft revision using an expected version and stable operation ID                                                                                                                                                                                         |
 | POST     | `/api/v1/admin/promotions/revisions/submit`                              | Submit an immutable revision for independent review                                                                                                                                                                                                                      |
@@ -2237,7 +2237,12 @@ approval/invoice SMS is unaffected. This contract does not add browser push.
 
 `GET /api/v1/admin/promotions` lists revisions and banner schedules;
 `GET /api/v1/admin/promotions/products` returns active products suitable for
-public promotion. Supplying the optional positive `productId` returns only
+public promotion. The optional `productSearch` accepts 1–80 characters. It
+matches a trimmed, case-insensitive literal substring of the product name or
+SKU before the 200-row limit, ranking an exact SKU first and then sorting
+by name and ID. Search returns the same public-safe fields (`id`, `name`,
+`assetUrl`). Blank or NUL-containing terms and combinations with `productId`
+return 422. Supplying the optional positive `productId` returns only
 that exact active product, reusing the same public-image and authorization
 checks; an inactive/missing product or ineligible image returns the established
 safe product error and never substitutes another item. The additive

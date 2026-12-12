@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
 import { Copy, Image as ImageIcon, Megaphone, Send, ShieldCheck } from "lucide-react";
 import { useAuth } from "@alphatrade/shared/auth";
 import { Dialog, resolvePortalUrl, useLanguage, type TranslationKey } from "@alphatrade/shared";
@@ -7,7 +7,8 @@ import { notificationDestinationHref } from "@alphatrade/shared/api/notification
 import type { CampaignAudience } from "@/api/businessContent";
 import { getPromoBroadcastJob, type CampaignJobResponse } from "@/api/businessContent";
 import type { MarketingTab } from "./adminDashboardQuery";
-import FacebookPagePublishing from "./FacebookPagePublishing";
+import { QuickPostPreview, QuickPublishEditor } from "./QuickPublishEditor";
+import FacebookPagePublishing, { type QuickReview } from "./FacebookPagePublishing";
 import PromotionOutcomesPanel from "./PromotionOutcomesPanel";
 import {
   buildMarketingCaptionTemplate,
@@ -214,6 +215,7 @@ type WorkflowProps = {
   publishingLanguage?: "en" | "ta" | "si";
   onPublishingLanguageChange?: (value: "en" | "ta" | "si") => void;
   websiteDirty?: boolean;
+  onNewQuickDraft?: () => void;
   onRevisionSaved?: (revision: PromotionRevision) => void;
 };
 
@@ -236,6 +238,7 @@ function PromotionWorkflow({
   onPublishingLanguageChange,
   websiteDirty,
   onRevisionSaved,
+  onNewQuickDraft,
 }: WorkflowProps & { actorId: number; isAdmin: boolean }) {
   const { t } = useLanguage();
   const quick = tab === "quick-publish";
@@ -252,6 +255,9 @@ function PromotionWorkflow({
     expectedVersion?: number;
     body: PromotionRevisionDraft;
   } | null>(null);
+  const [pickedProduct, setPickedProduct] = useState<PromotionProductOption>();
+  const [quickReview, setQuickReview] = useState<QuickReview>();
+  const consumeQuickReview = useCallback(() => setQuickReview(undefined), []);
   const saveInFlight = useRef(false);
   const editVersion = useRef<number | null>(null);
   const [listProducts, setProducts] = useState<PromotionProductOption[]>([]);
@@ -297,10 +303,6 @@ function PromotionWorkflow({
 
   const exactOption = exactProduct?.id === requestedProductId ? exactProduct?.option : undefined;
   const exactProductRequired = quick && Boolean(requestedProductId) && !requestedRevisionId;
-  const products = exactOption
-    ? [exactOption, ...listProducts.filter((item) => item.id !== exactOption.id)]
-    : listProducts;
-  const editorProducts = exactProductRequired && !exactOption ? [] : products;
   const loadedRevisions = data?.revisions ?? [];
   const revisions = confirmedRevision
     ? [
@@ -309,8 +311,11 @@ function PromotionWorkflow({
       ]
     : loadedRevisions;
   const selected = revisions.find((revision) => revision.revisionId === selectedRevisionId) ?? null;
+  // The live editor owns the confirmed save while the URL catches up.
+  const savedSelection = confirmedRevision && confirmedRevision.revisionId === selectedRevisionId;
   const requestedRevisionPending = Boolean(
     requestedRevisionId &&
+    !(savedSelection && selectedRevisionId === requestedRevisionId) &&
     (requestedRevisionState?.revisionId !== requestedRevisionId ||
       requestedRevisionState.status === "loading"),
   );
@@ -319,6 +324,19 @@ function PromotionWorkflow({
     requestedRevisionState?.revisionId === requestedRevisionId &&
     requestedRevisionState.status === "unavailable",
   );
+  const snapshot = selected && {
+    id: selected.productId,
+    name: selected.productName,
+    assetUrl: selected.assetUrl,
+  };
+  const products = [
+    ...new Map(
+      [quick && pickedProduct, exactOption, ...listProducts, snapshot]
+        .filter((row): row is PromotionProductOption => Boolean(row))
+        .map((row) => [row.id, row] as const),
+    ).values(),
+  ];
+  const editorProducts = exactProductRequired && !exactOption ? [] : products;
   const selectedProduct = products.find((product) => String(product.id) === productId) ?? null;
   const openedFromHistory = Boolean(
     (!tab || tab === "promotions") &&
@@ -346,14 +364,20 @@ function PromotionWorkflow({
       audienceChanged ||
       invalidAudienceField),
   );
+  // The URL can retain the catalog product when opening read-only History.
+  // Its generated suggestions stay pristine across that transition.
+  const defaultCaptions = exactOption
+    ? buildMarketingCaptionTemplate("product-spotlight", exactOption.name).captions
+    : { en: "", ta: "", si: "" };
   const blankDraftChanged = Boolean(
     !selected &&
-    (productId !== String((exactOption ?? listProducts[0])?.id ?? "") ||
+    ((productId &&
+      productId !== String((exactOption ?? (quick ? undefined : listProducts[0]))?.id ?? "")) ||
       campaignType !== "promotional_offers" ||
       audienceFields.some(([key]) => audience[key] !== emptyAudienceInputs[key]) ||
-      captionEn.trim() ||
-      captionTa.trim() ||
-      captionSi.trim() ||
+      captionEn.trim() !== defaultCaptions.en.trim() ||
+      captionTa.trim() !== defaultCaptions.ta.trim() ||
+      captionSi.trim() !== defaultCaptions.si.trim() ||
       reason.trim() ||
       invalidAudienceField),
   );
@@ -365,8 +389,9 @@ function PromotionWorkflow({
   const workflowDirty = Boolean(
     saving ||
     pendingDraftSave ||
-    (selected && revisionFormHydrated && (revisionHasUnsavedChanges || reason.trim())) ||
-    blankDraftChanged ||
+    (editorVisible &&
+      ((selected && revisionFormHydrated && revisionHasUnsavedChanges) || blankDraftChanged)) ||
+    ((editorVisible || tab === "calendar") && selected && reason.trim()) ||
     hasUnresolvedBroadcast,
   );
 
@@ -417,6 +442,7 @@ function PromotionWorkflow({
     };
   }, [jobId, jobStatus]);
 
+  const selectApprovedBanner = tab === "calendar" && !requestedRevisionId;
   const refresh = useCallback(
     async (signal?: AbortSignal) => {
       const request = ++lastRead.current;
@@ -424,23 +450,32 @@ function PromotionWorkflow({
       setReadError(false);
       try {
         const [productOptions, promotions] = await Promise.all([
-          listPromotionProducts(signal),
+          editorVisible ? listPromotionProducts(signal) : [],
           listPromotions(signal),
         ]);
         if (signal?.aborted || request !== lastRead.current) return;
         setProducts(productOptions);
         setData(promotions);
-        setProductId((current) => current || String(productOptions[0]?.id ?? ""));
-        setSelectedRevisionId(
-          (current) => current || (quick ? "" : (promotions.revisions[0]?.revisionId ?? "")),
-        );
+        if (editorVisible && !quick)
+          setProductId((current) => current || String(productOptions[0]?.id ?? ""));
+        setSelectedRevisionId((current) => {
+          if (selectApprovedBanner) {
+            const approved = promotions.revisions.filter((row) => row.status === "approved");
+            return (
+              approved.find((row) => row.revisionId === current)?.revisionId ??
+              approved[0]?.revisionId ??
+              ""
+            );
+          }
+          return current || (quick ? "" : (promotions.revisions[0]?.revisionId ?? ""));
+        });
       } catch {
         if (!signal?.aborted && request === lastRead.current) setReadError(true);
       } finally {
         if (!signal?.aborted && request === lastRead.current) setLoading(false);
       }
     },
-    [quick],
+    [editorVisible, quick, selectApprovedBanner],
   );
 
   useEffect(() => {
@@ -450,22 +485,67 @@ function PromotionWorkflow({
     return () => controller.abort();
   }, [actorId, refresh, shouldLoadPromotions]);
 
-  useEffect(() => {
-    if (!quick || !requestedProductId || requestedRevisionId) return;
-    const controller = new AbortController();
+  const resetDraft = useCallback((nextProductId: string) => {
+    hydratedRevisionId.current = null;
+    editVersion.current = null;
     setSelectedRevisionId("");
+    setPickedProduct(undefined);
+    setProductId(nextProductId);
+    setCaptionEn("");
+    setCaptionTa("");
+    setCaptionSi("");
+    setCaptionTemplateId("");
+    setPendingTemplateId(null);
+    setReason("");
+    setCampaignType("promotional_offers");
+    setAudience(emptyAudienceInputs);
+    setPreview(null);
+    setQuickReview(undefined);
+    setNotice("");
+    setError("");
+    setInvalidField(null);
+  }, []);
+
+  const applyCaptionTemplate = (templateId: MarketingCaptionTemplateId, productName?: string) => {
+    const result = buildMarketingCaptionTemplate(templateId, productName);
+    if (!result.valid) {
+      setError(t("marketingTemplateTooLong"));
+      return;
+    }
+    setCaptionEn(result.captions.en);
+    setCaptionTa(result.captions.ta);
+    setCaptionSi(result.captions.si);
+    setCaptionTemplateId(templateId);
+    setInvalidField(null);
+    setPendingTemplateId(null);
+    setPreview(null);
+    setError("");
+    setNotice("");
+  };
+  const loadCatalogSelection = useEffectEvent((option: PromotionProductOption) => {
+    setExactProduct({ id: option.id, option });
+    setProductId(String(option.id));
+    applyCaptionTemplate("product-spotlight", option.name);
+  });
+
+  useEffect(() => {
+    if (!quick || requestedRevisionId) return;
+    resetDraft("");
+    setConfirmedRevision(null);
+    setExactProduct(undefined);
+    if (!requestedProductId) return;
+    const controller = new AbortController();
     // ui-feedback-ignore: a cancelled read has no visible result for the new product.
     void getPromotionProduct(requestedProductId, controller.signal)
       .then((option) => {
         if (controller.signal.aborted) return;
-        setExactProduct({ id: requestedProductId, option });
-        setProductId(String(option.id));
+        loadCatalogSelection(option);
       })
       .catch(() => {
         if (!controller.signal.aborted) setExactProduct({ id: requestedProductId, option: null });
       });
     return () => controller.abort();
-  }, [quick, requestedProductId, requestedRevisionId]);
+  }, [quick, requestedProductId, requestedRevisionId, resetDraft]);
 
   useEffect(() => {
     if (!requestedRevisionId) {
@@ -560,46 +640,39 @@ function PromotionWorkflow({
   }
 
   function startNewDraft() {
-    setSelectedRevisionId("");
-    setProductId(String(products[0]?.id ?? ""));
-    setCampaignType("promotional_offers");
-    setAudience(emptyAudienceInputs);
+    resetDraft(quick ? "" : String(products[0]?.id ?? ""));
+    if (quick) {
+      setConfirmedRevision(null);
+      onNewQuickDraft?.();
+    }
+  }
+
+  function chooseQuickProduct(product: PromotionProductOption) {
+    if (product.id === Number(productId)) return;
+    if (
+      !captionTemplateId &&
+      (captionEn.trim() || captionTa.trim() || captionSi.trim()) &&
+      !window.confirm(t("quickPostChangeProduct"))
+    )
+      return;
+    setPickedProduct(product);
+    setProductId(String(product.id));
     setCaptionEn("");
     setCaptionTa("");
     setCaptionSi("");
     setCaptionTemplateId("");
-    setReason("");
-    setPreview(null);
-    setNotice("");
-    setInvalidField(null);
-    setError("");
-  }
-
-  function applyCaptionTemplate(templateId: MarketingCaptionTemplateId) {
-    const result = buildMarketingCaptionTemplate(
-      templateId,
-      selectedProduct?.name ?? selected?.productName,
-    );
-    if (!result.valid) {
-      setError(t("marketingTemplateTooLong"));
-      return;
-    }
-    setCaptionEn(result.captions.en);
-    setCaptionTa(result.captions.ta);
-    setCaptionSi(result.captions.si);
-    setCaptionTemplateId(templateId);
-    setPendingTemplateId(null);
-    setPreview(null);
-    setError("");
-    setNotice("");
+    applyCaptionTemplate(captionTemplateId || "product-spotlight", product.name);
   }
 
   function requestCaptionTemplate(templateId: MarketingCaptionTemplateId) {
-    if (captionEn.trim() || captionTa.trim() || captionSi.trim()) {
+    if (
+      (!quick || !captionTemplateId) &&
+      (captionEn.trim() || captionTa.trim() || captionSi.trim())
+    ) {
       setPendingTemplateId(templateId);
       return;
     }
-    applyCaptionTemplate(templateId);
+    applyCaptionTemplate(templateId, selectedProduct?.name ?? selected?.productName);
   }
 
   function invalid(field: string, key: TranslationKey) {
@@ -625,7 +698,7 @@ function PromotionWorkflow({
     return true;
   }
 
-  async function saveDraft() {
+  async function saveDraft(reviewTarget?: Omit<QuickReview, "revisionId">) {
     if (
       !productId ||
       saveInFlight.current ||
@@ -689,7 +762,15 @@ function PromotionWorkflow({
       setPendingDraftSave(null);
       setConfirmedRevision(revision);
       selectRevision(revision);
-      setNotice(t("promotionSaved"));
+      if (
+        reviewTarget &&
+        revision.status === "draft" &&
+        revision.productId === intent.body.productId &&
+        revision.createdBy === String(actorId) &&
+        !pendingDraftSave
+      )
+        setQuickReview({ ...reviewTarget, revisionId: revision.revisionId });
+      setNotice(t(quick ? "quickPostSaved" : "promotionSaved"));
       onRevisionSaved?.(revision);
       if (!quick) await refresh();
     } catch (cause) {
@@ -851,6 +932,13 @@ function PromotionWorkflow({
     }
   }
 
+  function setBannerDuration(days: number) {
+    const start = colomboInputToUtc(startsAt);
+    if (!start) return invalid("start", "promotionScheduleStartInvalid");
+    setEndsAt(colomboInput(new Date(Date.parse(start) + days * 86_400_000)));
+    clearInvalid("end");
+  }
+
   async function createSchedule() {
     if (!selected || !canPublish || saving || !data || !validReason()) return;
     const start = colomboInputToUtc(startsAt);
@@ -876,6 +964,7 @@ function PromotionWorkflow({
       );
       await refresh();
       clearPromotionOperation(actorId, operationScope);
+      if (tab === "calendar") setReason("");
       setNotice(t("promotionScheduled"));
     } catch (cause) {
       if (hasDefinitiveClientResponse(cause)) {
@@ -905,6 +994,7 @@ function PromotionWorkflow({
       );
       await refresh();
       clearPromotionOperation(actorId, operationScope);
+      if (tab === "calendar") setReason("");
       setNotice(t("promotionScheduleCancelled"));
     } catch (cause) {
       if (hasDefinitiveClientResponse(cause)) {
@@ -935,6 +1025,9 @@ function PromotionWorkflow({
       {t("promotionReason")}
       <textarea
         value={reason}
+        disabled={saving || Boolean(pendingDraftSave)}
+        aria-label={t("promotionReason")}
+        placeholder={quick ? t("quickPostReasonHint") : undefined}
         onChange={(event) => {
           setReason(event.target.value);
           clearInvalid("reason");
@@ -948,24 +1041,69 @@ function PromotionWorkflow({
     </label>
   );
 
+  const captions = { en: captionEn, ta: captionTa, si: captionSi };
+  const editorReady =
+    !loading &&
+    !requestedRevisionPending &&
+    !requestedRevisionUnavailable &&
+    (editorProducts.length > 0 || (quick && !readError && !exactProductRequired));
+  const showQuickSave = Boolean(
+    pendingDraftSave || (canEditSelected && (!selected || revisionHasUnsavedChanges)),
+  );
+  const busy = saving || Boolean(pendingDraftSave);
+  const feedback = (
+    <>
+      {error && (
+        <p
+          id={errorId}
+          role="alert"
+          className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-semibold text-red-800"
+        >
+          {error}
+        </p>
+      )}
+      {notice && (!quick || !revisionHasUnsavedChanges) && (
+        <p
+          role="status"
+          className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm font-semibold text-emerald-800"
+        >
+          {notice}
+        </p>
+      )}
+    </>
+  );
+
   return (
     <section
-      className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
+      className={
+        quick
+          ? "min-w-0 space-y-4"
+          : "space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
+      }
       aria-labelledby="promotion-workflow-title"
     >
-      <header className="flex items-start gap-3 border-b border-slate-100 pb-4">
-        <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand">
-          <Megaphone size={20} aria-hidden="true" />
-        </span>
-        <div>
+      {quick ? (
+        <header>
           <h2 id="promotion-workflow-title" className="font-display text-xl font-black text-ink">
-            {t("promotionWorkflow")}
+            {t("quickPostCreate")}
           </h2>
-          <p className="mt-1 max-w-3xl text-sm leading-6 text-slate-600">
-            {t("promotionWorkflowHint")}
-          </p>
-        </div>
-      </header>
+          <p className="mt-1 text-sm text-slate-600">{t("quickPostHint")}</p>
+        </header>
+      ) : (
+        <header className="flex items-start gap-3 border-b border-slate-100 pb-4">
+          <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand">
+            <Megaphone size={20} aria-hidden="true" />
+          </span>
+          <div>
+            <h2 id="promotion-workflow-title" className="font-display text-xl font-black text-ink">
+              {tab === "calendar" ? t("promotionSchedule") : t("promotionWorkflow")}
+            </h2>
+            <p className="mt-1 max-w-3xl text-sm leading-6 text-slate-600">
+              {tab === "calendar" ? t("quickBannerHelp") : t("promotionWorkflowHint")}
+            </p>
+          </div>
+        </header>
+      )}
 
       {shouldLoadPromotions && loading && (
         <p role="status" className="text-sm text-slate-600">
@@ -1014,6 +1152,7 @@ function PromotionWorkflow({
         !requestedRevisionPending &&
         !requestedRevisionUnavailable &&
         editorVisible &&
+        !editorReady &&
         editorProducts.length === 0 && (
           <>
             <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
@@ -1030,9 +1169,16 @@ function PromotionWorkflow({
       {!loading &&
         !requestedRevisionPending &&
         !requestedRevisionUnavailable &&
+        !quick &&
         (editorVisible || tab === "calendar") &&
-        editorProducts.length > 0 && (
-          <div className="grid gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(18rem,.85fr)]">
+        (editorProducts.length > 0 || tab === "calendar") && (
+          <div
+            className={
+              tab === "calendar"
+                ? ""
+                : "grid gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(18rem,.85fr)]"
+            }
+          >
             <div hidden={!editorVisible} className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h3 className="font-bold text-ink">{t("promotionDraft")}</h3>
@@ -1093,8 +1239,7 @@ function PromotionWorkflow({
                 </select>
               </label>
               <fieldset
-                hidden={quick}
-                disabled={!canEditSelected || saving || quick}
+                disabled={!canEditSelected || saving}
                 className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4"
               >
                 <legend className="px-1 text-sm font-bold text-ink">{t("campaignAudience")}</legend>
@@ -1298,42 +1443,54 @@ function PromotionWorkflow({
               )}
             </div>
 
-            <aside className="space-y-4">
+            <aside
+              className={
+                tab === "calendar"
+                  ? "grid items-start gap-4 lg:grid-cols-[minmax(0,.85fr)_minmax(0,1.15fr)]"
+                  : "space-y-4"
+              }
+            >
               <div
-                hidden={quick || tab === "templates"}
+                hidden={tab === "templates"}
                 className="rounded-xl border border-slate-200 bg-slate-50 p-4"
               >
                 <h3 id="promotion-revisions" className="font-bold text-ink">
                   {t("promotionRevisions")}
                 </h3>
                 <div className="mt-3 max-h-64 space-y-2 overflow-y-auto">
-                  {revisions.map((revision) => (
-                    <button
-                      key={revision.revisionId}
-                      type="button"
-                      onClick={() => {
-                        if (
-                          !workflowDirty ||
-                          (!pendingDraftSave &&
-                            !saving &&
-                            window.confirm(t("unsavedBusinessContentChanges")))
-                        )
-                          selectRevision(revision);
-                      }}
-                      aria-pressed={selectedRevisionId === revision.revisionId}
-                      className="block min-h-11 w-full rounded-lg border border-slate-200 bg-white p-3 text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-                    >
-                      <span className="font-bold text-ink">
-                        {revision.productName} · v{revision.version}
-                      </span>
-                      <span className="block text-xs text-slate-600">
-                        {revision.status} ·{" "}
-                        {revision.createdAt ? formatColombo(revision.createdAt) : ""}
-                      </span>
-                    </button>
-                  ))}
-                  {revisions.length === 0 && (
-                    <p className="text-sm text-slate-600">{t("promotionNoRevisions")}</p>
+                  {revisions
+                    .filter((row) => tab !== "calendar" || row.status === "approved")
+                    .map((revision) => (
+                      <button
+                        key={revision.revisionId}
+                        type="button"
+                        onClick={() => {
+                          if (
+                            !workflowDirty ||
+                            (!pendingDraftSave &&
+                              !saving &&
+                              window.confirm(t("unsavedBusinessContentChanges")))
+                          )
+                            selectRevision(revision);
+                        }}
+                        aria-pressed={selectedRevisionId === revision.revisionId}
+                        className="block min-h-11 w-full rounded-lg border border-slate-200 bg-white p-3 text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                      >
+                        <span className="font-bold text-ink">
+                          {revision.productName} · v{revision.version}
+                        </span>
+                        <span className="block text-xs text-slate-600">
+                          {revision.status} ·{" "}
+                          {revision.createdAt ? formatColombo(revision.createdAt) : ""}
+                        </span>
+                      </button>
+                    ))}
+                  {tab === "calendar" && !revisions.some((row) => row.status === "approved") ? (
+                    <p className="text-sm text-slate-600">{t("quickBannerNone")}</p>
+                  ) : (
+                    revisions.length === 0 && (
+                      <p className="text-sm text-slate-600">{t("promotionNoRevisions")}</p>
+                    )
                   )}
                 </div>
               </div>
@@ -1486,6 +1643,15 @@ function PromotionWorkflow({
                 className="space-y-3 rounded-xl border border-slate-200 p-4"
               >
                 <h3 className="font-bold text-ink">{t("promotionSchedule")}</h3>
+                {tab === "calendar" && (
+                  <>
+                    <p role="status" className="break-words text-sm font-bold text-ink">
+                      {canPublish && selected
+                        ? `${selected.productName} · v${selected.version}`
+                        : t("quickBannerSelect")}
+                    </p>
+                  </>
+                )}
                 <p className="text-xs text-slate-600">{t("promotionTimezoneHint")}</p>
                 {tab === "calendar" && reasonField}
                 <label className="block text-sm font-semibold text-ink">
@@ -1501,6 +1667,21 @@ function PromotionWorkflow({
                     className="mt-1 min-h-11 w-full rounded-lg border border-slate-200 px-3"
                   />
                 </label>
+                {tab === "calendar" && (
+                  <div className="flex flex-wrap gap-2">
+                    {([1, 3, 7] as const).map((days) => (
+                      <button
+                        key={days}
+                        type="button"
+                        disabled={saving || !canPublish}
+                        onClick={() => setBannerDuration(days)}
+                        className="min-h-11 rounded-xl border border-slate-300 px-3 text-sm font-bold text-slate-700 hover:border-brand disabled:opacity-50"
+                      >
+                        {days === 1 ? t("quickBannerDay") : t("quickBannerDays", { count: days })}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <label className="block text-sm font-semibold text-ink">
                   {t("promotionEndsAt")}
                   <input
@@ -1529,6 +1710,10 @@ function PromotionWorkflow({
                       className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 p-3 text-xs text-slate-700"
                     >
                       <span>
+                        {
+                          revisions.find((row) => row.revisionId === schedule.revisionId)
+                            ?.productName
+                        }{" "}
                         {formatColombo(schedule.startsAt)} – {formatColombo(schedule.endsAt)} · v
                         {schedule.revisionVersion}
                       </span>
@@ -1574,6 +1759,91 @@ function PromotionWorkflow({
       )}
       <FacebookPagePublishing
         tab={tab}
+        editingRevisionId={quick && revisionHasUnsavedChanges ? selected?.revisionId : undefined}
+        quickReview={quickReview}
+        onQuickReviewConsumed={consumeQuickReview}
+        quickEditor={
+          quick && editorReady
+            ? (target) => (
+                <QuickPublishEditor
+                  products={editorProducts}
+                  productId={productId}
+                  disabled={!canEditSelected || busy}
+                  busy={busy}
+                  onNew={() => {
+                    if (
+                      !workflowDirty ||
+                      (!busy && window.confirm(t("unsavedBusinessContentChanges")))
+                    )
+                      startNewDraft();
+                  }}
+                  onSelect={chooseQuickProduct}
+                  captions={captions}
+                  template={captionTemplateId}
+                  onTemplate={requestCaptionTemplate}
+                  language={handoffLanguage}
+                  onLanguage={setHandoffLanguage}
+                  invalidField={invalidField}
+                  errorId={errorId}
+                  onChange={(language, value) => {
+                    ({ en: setCaptionEn, ta: setCaptionTa, si: setCaptionSi })[language](value);
+                    clearInvalid(
+                      {
+                        en: "promotionCaptionEnglish",
+                        ta: "promotionCaptionTamil",
+                        si: "promotionCaptionSinhala",
+                      }[language],
+                    );
+                    setCaptionTemplateId("");
+                    setNotice("");
+                  }}
+                >
+                  {showQuickSave && (
+                    <>
+                      {reasonField}
+                      <div className="flex flex-wrap gap-2">
+                        {target && !pendingDraftSave && (
+                          <button
+                            type="button"
+                            disabled={saving}
+                            onClick={() => void saveDraft(target)}
+                            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand-btn px-4 text-sm font-bold text-white disabled:opacity-50"
+                          >
+                            {t("quickPostSavePreview")}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={() => void saveDraft()}
+                          className="min-h-11 rounded-xl border border-slate-300 bg-white px-4 text-sm font-bold text-slate-800 disabled:opacity-50"
+                        >
+                          {t(
+                            saving
+                              ? "submitting"
+                              : pendingDraftSave
+                                ? "retry"
+                                : "promotionSaveRevision",
+                          )}
+                        </button>
+                      </div>
+                    </>
+                  )}
+                  {feedback}
+                </QuickPublishEditor>
+              )
+            : undefined
+        }
+        quickPreview={(pageName) =>
+          quick && editorReady && selectedProduct ? (
+            <QuickPostPreview
+              pageName={pageName}
+              product={selectedProduct}
+              caption={captions[handoffLanguage]}
+              saved={revisionHasUnsavedChanges ? null : selected}
+            />
+          ) : null
+        }
         revision={
           !loading &&
           !requestedRevisionPending &&
@@ -1589,23 +1859,7 @@ function PromotionWorkflow({
         onLanguageChange={setHandoffLanguage}
         hasUnsavedWork={workflowDirty || Boolean(websiteDirty)}
       />
-      {error && (
-        <p
-          id={errorId}
-          role="alert"
-          className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-semibold text-red-800"
-        >
-          {error}
-        </p>
-      )}
-      {notice && (
-        <p
-          role="status"
-          className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm font-semibold text-emerald-800"
-        >
-          {notice}
-        </p>
-      )}
+      {(editorVisible || tab === "calendar") && (!quick || !editorReady) && feedback}
       {broadcastJob && (
         <p
           role={broadcastJob.status === "failed" ? "alert" : "status"}
@@ -1647,7 +1901,12 @@ function PromotionWorkflow({
               </button>
               <button
                 type="button"
-                onClick={() => applyCaptionTemplate(pendingTemplateId)}
+                onClick={() =>
+                  applyCaptionTemplate(
+                    pendingTemplateId,
+                    selectedProduct?.name ?? selected?.productName,
+                  )
+                }
                 className="min-h-11 rounded-lg bg-brand-btn px-4 text-sm font-bold text-white"
               >
                 {t("marketingTemplateReplace")}

@@ -12,7 +12,9 @@ import {
   type FacebookPublication,
   type FacebookPublicationHistoryItem,
 } from "@/api/facebookPublishing";
+import { isFacebookPreflightRejection } from "@/components/dashboard/facebookRecoveryGuidance";
 import {
+  type PendingFacebookOperation,
   clearPendingFacebookOperation,
   readPendingFacebookOperation,
   writePendingFacebookOperation,
@@ -68,7 +70,43 @@ export default function useFacebookPublishing(
   contextRef.current = context;
   const prefix = useMemo(() => ["admin", "facebookPublishing", context] as const, [context]);
   const previousContext = useRef(context);
-  const [pendingStorageUnavailable, setPendingStorageUnavailable] = useState(false);
+  // Keep the exact attempt in this controller across tab switches, even if storage fails.
+  const [pending, setPending] = useState<
+    ReadonlyMap<string, PendingFacebookOperation & { stored: boolean }>
+  >(new Map());
+  const pendingStorageUnavailable = [...pending.values()].some(
+    (item) => item.context === context && !item.stored,
+  );
+  const readPending = useCallback(
+    (page: string, revision: string) => {
+      const item = pending.get(`${page}:${revision}`);
+      return item?.context === context
+        ? item
+        : readPendingFacebookOperation(context, page, revision);
+    },
+    [context, pending],
+  );
+  const hasPendingOperation = useCallback(
+    (page: string, revision: string) => Boolean(readPending(page, revision)),
+    [readPending],
+  );
+  const resolvePending = useCallback(
+    (page: string, revision: string, operation: string) => {
+      clearPendingFacebookOperation(page, revision, operation);
+      const removed = !readPendingFacebookOperation(context, page, revision);
+      setPending((current) => {
+        const key = `${page}:${revision}`;
+        // A restored marker may have existed only in storage. Recompute the UI once
+        // after removing it, but never loop if browser storage cannot be changed.
+        if (!current.has(key)) return removed ? new Map(current) : current;
+        if (current.get(key)?.operationId !== operation) return current;
+        const next = new Map(current);
+        next.delete(key);
+        return next;
+      });
+    },
+    [context],
+  );
 
   useEffect(() => {
     if (previousContext.current === context) return;
@@ -76,6 +114,7 @@ export default function useFacebookPublishing(
     void client.cancelQueries({ queryKey: previousPrefix });
     client.removeQueries({ queryKey: previousPrefix });
     previousContext.current = context;
+    setPending(new Map());
   }, [client, context]);
 
   const pagesQuery = useQuery({
@@ -144,14 +183,11 @@ export default function useFacebookPublishing(
   );
   const selectedPageExists = pages.some((page) => page.pageId === pageId);
   const selectedPage = pages.find((page) => page.pageId === pageId);
+  const pendingOperation = pageId && revisionId ? readPending(pageId, revisionId) : null;
   const pendingOperationStartedAt = useRef<number | null>(null);
-  const trackPendingOperation = useCallback((startedAt: number | null) => {
-    pendingOperationStartedAt.current = startedAt;
-  }, []);
   useEffect(() => {
-    pendingOperationStartedAt.current = null;
-    setPendingStorageUnavailable(false);
-  }, [context]);
+    pendingOperationStartedAt.current = pendingOperation?.startedAt ?? null;
+  }, [context, pageId, revisionId, pendingOperation?.startedAt]);
   const healthQuery = useQuery({
     queryKey: [
       ...prefix,
@@ -159,14 +195,34 @@ export default function useFacebookPublishing(
       pageId || null,
       selectedPage?.connectionUpdatedAt ?? "unverified-version",
     ],
-    queryFn: ({ signal }) => checkFacebookPage(pageId, signal),
+    queryFn: async ({ signal }) => {
+      const health = await checkFacebookPage(pageId, signal);
+      if (
+        health.pageId !== pageId ||
+        (selectedPage?.connectionUpdatedAt &&
+          health.connectionUpdatedAt !== selectedPage.connectionUpdatedAt)
+      )
+        throw new Error("FACEBOOK_CONNECTION_CHANGED");
+      return health;
+    },
     enabled: authorized && selectedPageExists && activeReads.health,
     retry: false,
     staleTime: 5 * 60_000,
   });
   const publicationQuery = useQuery({
     queryKey: publicationKey,
-    queryFn: ({ signal }) => getFacebookPublication(pageId, revisionId!, signal),
+    queryFn: async ({ signal }) => {
+      const result = await getFacebookPublication(pageId, revisionId!, signal);
+      const record = result?.publication;
+      if (
+        record !== null &&
+        (record?.pageId !== pageId ||
+          record.revisionId !== revisionId ||
+          !["published", "publishing", "unknown", "failed"].includes(record.status))
+      )
+        throw new Error("FACEBOOK_PUBLICATION_INVALID");
+      return result;
+    },
     enabled: authorized && selectedPageExists && Boolean(revisionId),
     retry: false,
     staleTime: 0,
@@ -244,18 +300,17 @@ export default function useFacebookPublishing(
         return true;
       });
   }, [historyQuery.data?.pages, historyQuery.error]);
-  useEffect(() => {
-    for (const item of historyItems) {
-      if (item.status !== "published" && item.status !== "failed") continue;
-      const pending = readPendingFacebookOperation(context, item.pageId, item.revisionId);
-      if (pending?.operationId === item.operationId) {
-        clearPendingFacebookOperation(item.pageId, item.revisionId, item.operationId);
-      }
-    }
-  }, [context, historyItems]);
   const publication = denied(publicationQuery.error)
     ? null
     : (publicationQuery.data?.publication ?? null);
+  useEffect(() => {
+    for (const item of publication ? [publication, ...historyItems] : historyItems) {
+      if (item.status !== "published" && item.status !== "failed") continue;
+      if (readPending(item.pageId, item.revisionId)?.operationId === item.operationId) {
+        resolvePending(item.pageId, item.revisionId, item.operationId);
+      }
+    }
+  }, [historyItems, publication, readPending, resolvePending]);
   const historyTotal = denied(historyQuery.error) ? 0 : (historyQuery.data?.pages[0]?.total ?? 0);
 
   const publishMutation = useMutation({
@@ -268,27 +323,40 @@ export default function useFacebookPublishing(
     async (
       input: Parameters<typeof publishFacebookPage>[0],
     ): Promise<FacebookPublication | null> => {
-      if (!authorized || contextRef.current !== context || publishInFlight.current) return null;
+      if (
+        !authorized ||
+        contextRef.current !== context ||
+        publishInFlight.current ||
+        hasPendingOperation(input.pageId, input.revisionId)
+      )
+        return null;
       publishInFlight.current = true;
       const startedAt = Date.now();
       pendingOperationStartedAt.current = startedAt;
-      setPendingStorageUnavailable(
-        !writePendingFacebookOperation({
-          context,
-          pageId: input.pageId,
-          revisionId: input.revisionId,
-          operationId: input.operationId,
-          language: input.language,
-          startedAt,
-        }),
+      const marker = {
+        context,
+        pageId: input.pageId,
+        revisionId: input.revisionId,
+        operationId: input.operationId,
+        language: input.language,
+        startedAt,
+      };
+      const stored = writePendingFacebookOperation(marker);
+      setPending((current) =>
+        new Map(current).set(`${input.pageId}:${input.revisionId}`, { ...marker, stored }),
       );
       try {
         const result = await publishMutationAsync(input);
+        if (
+          result?.pageId !== input.pageId ||
+          result.revisionId !== input.revisionId ||
+          !["published", "publishing", "unknown", "failed"].includes(result.status)
+        )
+          throw new Error("FACEBOOK_PUBLICATION_INVALID");
         if (contextRef.current === context) {
           if (result.status === "published" || result.status === "failed") {
-            clearPendingFacebookOperation(input.pageId, input.revisionId, input.operationId);
+            resolvePending(input.pageId, input.revisionId, input.operationId);
             pendingOperationStartedAt.current = null;
-            setPendingStorageUnavailable(false);
           }
           client.setQueryData([...prefix, "publication", input.pageId, input.revisionId], {
             publication: result,
@@ -297,21 +365,24 @@ export default function useFacebookPublishing(
         }
         return result;
       } catch (cause) {
-        if (
-          contextRef.current === context &&
-          cause instanceof RequestError &&
-          cause.code === "FACEBOOK_PREVIEW_STALE"
-        ) {
-          clearPendingFacebookOperation(input.pageId, input.revisionId, input.operationId);
+        if (contextRef.current === context && isFacebookPreflightRejection(cause)) {
+          resolvePending(input.pageId, input.revisionId, input.operationId);
           pendingOperationStartedAt.current = null;
-          setPendingStorageUnavailable(false);
         }
         throw cause;
       } finally {
         publishInFlight.current = false;
       }
     },
-    [authorized, client, context, prefix, publishMutationAsync],
+    [
+      authorized,
+      client,
+      context,
+      prefix,
+      publishMutationAsync,
+      resolvePending,
+      hasPendingOperation,
+    ],
   );
   const isPublishInFlight = useCallback(() => publishInFlight.current, []);
 
@@ -352,7 +423,8 @@ export default function useFacebookPublishing(
     pageId,
     setPageId,
     pagesQuery,
-    trackPendingOperation,
+    hasPendingOperation,
+    pendingOperation,
     pendingStorageUnavailable,
     healthQuery,
     publicationQuery,

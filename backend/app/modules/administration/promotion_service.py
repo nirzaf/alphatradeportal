@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException
-from sqlalchemy import case, func, select, text
+from sqlalchemy import case, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.administration.content_schemas import CampaignAudience
@@ -38,6 +38,7 @@ from app.modules.catalog.public import Product, ProductImage
 from app.platform.auth.access import require_role
 from app.platform.auth.identity import AuthenticatedUser
 from app.platform.auth.policy import current_policy, policy_lock, require_permissions
+from app.platform.database.search import LIKE_ESCAPE, contains_pattern
 from app.platform.observability.audit import record_event
 from app.platform.settings.config import settings
 
@@ -772,7 +773,11 @@ async def list_promotions(db: AsyncSession, actor: AuthenticatedUser) -> Promoti
 
 
 async def list_promotion_products(
-    db: AsyncSession, actor: AuthenticatedUser, *, product_id: int | None = None
+    db: AsyncSession,
+    actor: AuthenticatedUser,
+    *,
+    product_id: int | None = None,
+    product_search: str | None = None,
 ) -> list[PromotionProductOption]:
     await policy_lock(db)
     await _authorize(db, actor)
@@ -789,16 +794,20 @@ async def list_promotion_products(
         .limit(1)
         .scalar_subquery()
     )
-    rows = (
-        await db.execute(
-            select(Product.id, Product.name, func.coalesce(image, Product.image_url))
-            .where(
-                Product.active.is_(True),
-                func.nullif(func.btrim(func.coalesce(image, Product.image_url)), "").is_not(None),
+    query = select(Product.id, Product.name, func.coalesce(image, Product.image_url)).where(
+        Product.active.is_(True),
+        func.nullif(func.btrim(func.coalesce(image, Product.image_url)), "").is_not(None),
+    )
+    if product_search is not None:
+        pattern = contains_pattern(product_search)
+        query = query.where(
+            or_(
+                Product.name.ilike(pattern, escape=LIKE_ESCAPE),
+                Product.sku.ilike(pattern, escape=LIKE_ESCAPE),
             )
-            .order_by(Product.name, Product.id)
-            .limit(PROMOTION_BATCH_SIZE * 4)
-        )
+        ).order_by((func.lower(Product.sku) == func.lower(product_search)).desc())
+    rows = (
+        await db.execute(query.order_by(Product.name, Product.id).limit(PROMOTION_BATCH_SIZE * 4))
     ).all()
     options = []
     for product_id, name, asset_url in rows:

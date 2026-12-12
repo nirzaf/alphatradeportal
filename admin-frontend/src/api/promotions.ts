@@ -62,8 +62,10 @@ export function getPromotionAggregate(revisionId: string, signal?: AbortSignal) 
   );
 }
 
-export function listPromotionProducts(signal?: AbortSignal) {
-  return request<PromotionProductOption[]>("/admin/promotions/products", { signal });
+export function listPromotionProducts(signal?: AbortSignal, productSearch?: string) {
+  const term = productSearch?.trim();
+  const query = term ? `?${new URLSearchParams({ productSearch: term })}` : "";
+  return request<PromotionProductOption[]>(`/admin/promotions/products${query}`, { signal });
 }
 
 export async function getPromotionProduct(productId: number, signal?: AbortSignal) {

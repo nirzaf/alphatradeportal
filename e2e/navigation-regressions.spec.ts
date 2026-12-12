@@ -843,6 +843,8 @@ test("@navigation @regression [NAV-ADMIN-008] Marketing Hub tabs follow browser 
   );
   await expect(page.getByRole("combobox", { name: "Product", exact: true })).toHaveValue(productId);
   const hub = page.getByRole("navigation", { name: "Marketing Hub" });
+  const generated = await page.getByLabel("English caption", { exact: true }).inputValue();
+  expect(generated).toContain("Synthetic Marketing Hub product");
   await page.getByLabel("English caption", { exact: true }).fill("Preserve this draft");
   await hub.getByRole("link", { name: "Facebook publishing history" }).click();
   const guard = page.getByRole("dialog");
@@ -851,7 +853,7 @@ test("@navigation @regression [NAV-ADMIN-008] Marketing Hub tabs follow browser 
     "Preserve this draft",
   );
   await expect(page).toHaveURL(/marketingTab=quick-publish/);
-  await page.getByLabel("English caption", { exact: true }).fill("");
+  await page.getByLabel("English caption", { exact: true }).fill(generated);
   await hub.getByRole("link", { name: "Facebook publishing history" }).click();
   await expect(page).toHaveURL(/marketingTab=history/);
   await page.goBack();
@@ -862,6 +864,219 @@ test("@navigation @regression [NAV-ADMIN-008] Marketing Hub tabs follow browser 
     "page",
   );
   expect(publishRequests).toBe(0);
+});
+
+test("@navigation @regression [NAV-ADMIN-008] mobile Quick Publish searches the catalogue and sends only the confirmed Facebook preview", async ({
+  page,
+}) => {
+  const profile = page
+    .waitForResponse(
+      (response) => new URL(response.url()).pathname === "/api/v1/users/me" && response.ok(),
+    )
+    .then((response) => response.json());
+  await browserAdminSignIn(page, ADMIN_EMAIL);
+  const { id: actorId } = await profile;
+  expect(actorId).toBeGreaterThan(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const product = {
+    id: 45801,
+    name: "Synthetic Ceylon Green Tea",
+    assetUrl: `${ADMIN_URL}/quick-publish-fixture.svg`,
+  };
+  const revisionId = "3e3c0921-a452-4140-a18a-98e9bb849cf6";
+  const destinationUrl = `${BUYER_URL}/?product=${product.id}`;
+  const connected = {
+    pageId: "123456",
+    pageName: "Synthetic Tea Page",
+    connectedAt: "2026-11-01T00:00:00Z",
+    connectionUpdatedAt: "2026-12-10T00:00:00Z",
+    hasStoredAuthorization: true,
+  };
+  const postUrl = "https://www.facebook.com/123456_7890";
+  const previewToken = `${Math.floor(Date.now() / 1000) + 300}.${"a".repeat(64)}`;
+  const reason = "Showcase the new tea packaging";
+  const previews: Record<string, string>[] = [];
+  const publishes: Record<string, string>[] = [];
+  const saves: Record<string, unknown>[] = [];
+  let revision: Record<string, unknown> | null = null;
+  let publication: Record<string, unknown> | null = null;
+  await page.route(product.assetUrl, (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="green"/></svg>',
+    }),
+  );
+  await page.route(/\/admin\/promotions\/products(?:\?.*)?$/, (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const match =
+      params.get("productSearch") === "TEA-45801" || params.get("productId") === String(product.id);
+    return route.fulfill({
+      json: match ? [product] : [{ ...product, id: 1, name: "Unrelated initial item" }],
+    });
+  });
+  await page.route("**/admin/promotions", (route) => {
+    if (route.request().method() === "GET")
+      return route.fulfill({
+        json: { revisions: revision ? [revision] : [], schedules: [], scheduleVersion: 0 },
+      });
+    const body = route.request().postDataJSON();
+    saves.push(body);
+    revision = {
+      draftId: "180676dd-5652-47a3-a88c-15cbec50dcc1",
+      revisionId,
+      createdBy: String(actorId),
+      createdAt: new Date().toISOString(),
+      version: 1,
+      productId: body.productId,
+      productName: product.name,
+      assetUrl: product.assetUrl,
+      destinationUrl,
+      campaignType: body.campaignType,
+      captionEn: body.captionEn,
+      captionTa: body.captionTa,
+      captionSi: body.captionSi,
+      audience: body.audience ?? {},
+      contentHash: "a".repeat(64),
+      status: "draft",
+      latestReason: "",
+    };
+    return route.fulfill({ json: revision });
+  });
+  await page.route(`**/admin/promotions/revisions/${revisionId}`, (route) =>
+    route.fulfill({ json: revision }),
+  );
+  await page.route("**/admin/facebook/pages", (route) =>
+    route.fulfill({ json: { canConnect: true, pages: [connected] } }),
+  );
+  await page.route(`**/admin/facebook/pages/${connected.pageId}/check`, (route) =>
+    route.fulfill({
+      json: {
+        pageId: connected.pageId,
+        connectionUpdatedAt: connected.connectionUpdatedAt,
+        checkedAt: new Date().toISOString(),
+        status: "ready",
+        checks: [{ key: "publish_permission", state: "passed" }],
+      },
+    }),
+  );
+  await page.route(/\/admin\/facebook\/publications(?:\?.*)?$/, (route) =>
+    route.fulfill({
+      json: {
+        items: [],
+        total: 0,
+        offset: 0,
+        limit: 25,
+        statusCounts: { published: 0, failed: 0, publishing: 0, unknown: 0 },
+      },
+    }),
+  );
+  await page.route(
+    `**/admin/facebook/publications/${revisionId}?pageId=${connected.pageId}`,
+    (route) => route.fulfill({ json: { publication } }),
+  );
+  await page.route("**/admin/facebook/publish/preview", (route) => {
+    previews.push(route.request().postDataJSON());
+    return route.fulfill({
+      json: {
+        pageId: connected.pageId,
+        pageName: connected.pageName,
+        imageUrl: product.assetUrl,
+        caption: revision?.captionEn,
+        link: destinationUrl,
+        language: "en",
+        previewToken,
+      },
+    });
+  });
+  await page.route("**/admin/facebook/publish", (route) => {
+    const command = route.request().postDataJSON();
+    publishes.push(command);
+    publication = {
+      operationId: command.operationId,
+      pageId: connected.pageId,
+      revisionId,
+      status: "published",
+      postUrl,
+      errorCode: null,
+      retryable: false,
+      correlationId: "quick-publish-e2e",
+      attemptNumber: 1,
+      retryOfOperationId: null,
+      createdAt: new Date().toISOString(),
+    };
+    return route.fulfill({ json: publication });
+  });
+
+  await page.goto(`${ADMIN_URL}/?section=business-content`);
+  await page.getByRole("link", { name: "Create Facebook post" }).click();
+  await expect(page).toHaveURL(/marketingTab=quick-publish/);
+  await page.getByRole("searchbox", { name: "Search by name or SKU" }).fill("TEA-45801");
+  await page.getByRole("button", { name: product.name }).click();
+  await expect(page.getByRole("combobox", { name: "Caption template" })).toHaveValue(
+    "product-spotlight",
+  );
+  await expect(page.getByLabel("English caption", { exact: true })).toHaveValue(
+    new RegExp(product.name),
+  );
+  await page.getByRole("button", { name: "Add price or offer" }).click();
+  await page.getByLabel("Public price (LKR)").fill("250");
+  const add = page.getByRole("button", { name: "Add to caption" });
+  await expect(add).toBeDisabled();
+  await page.getByLabel("Selling unit", { exact: true }).fill("pack of 6");
+  await page
+    .getByRole("textbox", { name: "Offer details", exact: true })
+    .fill("Free sample with each pack");
+  await add.click();
+  await expect(page.getByLabel("English caption", { exact: true })).toHaveValue(
+    /Rs\. 250 \/ pack of 6\nFree sample with each pack/,
+  );
+  await expect(page.getByLabel("Tamil caption", { exact: true })).not.toHaveValue(/250/);
+  await expect(page.getByLabel("Sinhala caption", { exact: true })).not.toHaveValue(/250/);
+  await page.getByLabel("Reason for this action").fill(reason);
+  expect(saves).toHaveLength(0);
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+    .toBe(true);
+  await page.getByRole("button", { name: "Save & preview" }).click();
+  const dialog = page.getByRole("dialog", { name: "Publish this post to Facebook?" });
+  await expect(dialog).toBeVisible();
+  expect(saves).toEqual([
+    expect.objectContaining({
+      productId: product.id,
+      reason,
+      captionEn: expect.stringContaining(product.name),
+      captionTa: expect.stringContaining(product.name),
+      captionSi: expect.stringContaining(product.name),
+    }),
+  ]);
+  expect(previews).toEqual([
+    {
+      operationId: expect.stringMatching(/^[a-f0-9-]{36}$/),
+      pageId: connected.pageId,
+      revisionId,
+      language: "en",
+    },
+  ]);
+  await expect(dialog).toContainText(connected.pageName);
+  await expect(dialog).toContainText(String(saves[0].captionEn));
+  await expect(dialog).toContainText("Rs. 250 / pack of 6");
+  await expect(dialog).toContainText("Free sample with each pack");
+  await expect(dialog).toContainText(destinationUrl);
+  await expect(dialog.getByRole("img", { name: product.name })).toHaveAttribute(
+    "src",
+    product.assetUrl,
+  );
+  expect(publishes).toHaveLength(0);
+  await dialog.getByRole("button", { name: "Publish to Facebook", exact: true }).click();
+  const receipt = page.getByRole("link", { name: "Open published post" });
+  await expect(receipt).toBeVisible();
+  await expect(receipt).toHaveAttribute("href", postUrl);
+  await expect(page).toHaveURL(new RegExp(`marketingRevisionId=${revisionId}`));
+  await page.reload();
+  await expect(receipt).toHaveAttribute("href", postUrl);
+  expect(publishes).toEqual([{ ...previews[0], previewToken }]);
+  expect(saves).toHaveLength(1);
+  expect(previews).toHaveLength(1);
 });
 
 test("@navigation @regression [NAV-ADMIN-008] Facebook OAuth returns to the saved Marketing Hub context", async ({

@@ -1688,24 +1688,50 @@ It brings product promotion authoring/review, website banner scheduling, approve
 manual social sharing, audience-confirmed campaigns, and aggregate first-party
 outcomes into one permissioned workspace. The existing URL key and banner-only
 Catalog Staff view are preserved. Page connection is independent of promotion
-selection. Admins with the live Marketing Hub grant can use **Preview & publish
-to Facebook** for their own current saved, unsubmitted revision. They confirm
-one Page, image, caption language and link. This does not approve the revision
-or unlock scheduling, manual sharing or campaigns. Independently approved
-Facebook posts remain available to authorized Admins and elevated Super Admins.
-Page credentials are encrypted; a unique Page/revision row fences the active
-publish intent, while each actual send is recorded as a separate audited
-attempt. The new local Milestone 1 candidate adds authorized history with saved
-revision, Page, language, submitter, timestamp, sanitized outcome and a provider
-link only when Meta returned a post ID. A stale dispatch or ambiguous response
-stays unconfirmed; it is never automatically sent again. A new attempt is
-allowed only after a confirmed retryable rejection, a fresh saved-revision/Page
-preview, and explicit confirmation. Migration 077 preserves the attempt audit
-history across application rollback and is recovery-controlled. This is local
-branch evidence, not a production release. The Meta app has its
+selection. Support sessions cannot publish to Facebook.
+
+**Create Facebook post** opens Quick Publish. Search by product name or SKU,
+or start from an eligible Catalog product. Selecting a product suggests editable
+English, Tamil and Sinhala captions. Choose the language for this post and
+review the other two captions before saving. Switching products or templates
+asks before replacing authored text.
+
+**Add price or offer** previews an optional public LKR price with its selling
+unit, offer terms, or both. **Add to caption** appends the text only to the
+selected language. The operator supplies this copy and checks the terms,
+dates and selling unit. The editor has no access to private prices through
+the promotion product selector. Adding text leaves catalog prices, inventory
+and customer offers unchanged.
+
+Enter a 10–500 character internal reason. **Save new revision** saves even
+without a connected Page. When the Page is eligible, **Save & preview** saves
+the revision and requests its signed preview. Admins can also use **Preview &
+publish to Facebook** for their own current saved, unsubmitted draft. Review
+the Page, loaded image, caption, language and product link before choosing
+**Publish to Facebook**. This requests immediate publication. A direct post
+leaves approval, scheduling, manual sharing and campaign permissions unchanged.
+Independently approved Facebook posts remain available to authorized Admins
+and elevated Super Admins.
+
+**Banner schedule** lists approved revisions for website banners only. A
+one-, three- or seven-day preset fills the editable end time from the selected
+start time in Sri Lanka. Review the dates and reason, then choose **Schedule
+approved revision**. Selecting a preset makes no scheduling request. The
+calendar cannot schedule a Facebook post.
+
+Page credentials are encrypted. Each Page and revision pair has one publish
+intent, with a separate audited attempt for each send. Authorized staff can
+review saved revision, Page, language, submitter, time and outcome in history.
+The post link appears only when Meta returned a post ID. An ambiguous response
+stays unconfirmed and is never automatically sent again. A new attempt requires
+a confirmed retryable rejection, fresh preview and explicit confirmation.
+Migration 077 preserves the audit history across application rollback and
+remains recovery-controlled.
+
+**Historical Meta configuration (2026-11-19).** The Meta app had its
 production OAuth callback and privacy, terms, and data-deletion URLs configured,
-but remains unpublished in development mode. A read-only Meta snapshot on
-2026-11-19 returned `UNSUBMITTED`, but also included a submission ID and an
+but remained unpublished in development mode. A read-only Meta snapshot
+returned `UNSUBMITTED`, but also included a submission ID and an
 approval flag despite an empty history; its requirements endpoint blocks a new
 submission because earlier information is under review. Business verification
 also conflicts between API and Dashboard. Treat Meta review readiness as
@@ -1879,7 +1905,7 @@ Admin price/offer validation (UX-014) is live at `90450de986f93c826f27641d4b1907
 | Runtime system settings                                                 | Implemented                                                                                                | `system_settings` table; `backend/app/modules/administration/runtime_settings.py` (`SETTING_DEFAULTS`, `SETTING_VALIDATORS`, `get_values`); `GET/PATCH /api/v1/super-admin/settings` for buyer maintenance, inventory, outbox, idempotency TTL, and promo banner settings                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | Admin-managed business content                                          | Implemented with reviewed banner workflow                                                                  | `business_content_router.py` and `runtime_settings.py` own audited non-banner copy and its safe public projection; migration 072 routes banner publication through immutable, independently approved promotion revisions.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | **Product promotion, campaign approval, and banner scheduling**         | Implemented locally; controlled release pending                                                            | Migration 072 adds immutable product-derived revisions, independent approve/reject/revoke decisions, revision-bound preview and campaign dispatch, retry identity, scheduled half-open banner windows, overlap protection, cache expiry, and legacy banner/job shutdown. Manual share/copy/WhatsApp uses the selected caption and a revision-specific link; no external publisher credentials are assumed. Isolated PostgreSQL and browser checks passed; controlled rollout remains pending.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| Marketing Hub experience upgrade (MH-00–MH-VERIFY)                      | Local candidate; full acceptance open                                                                      | URL-owned workspaces, exact-product Quick Publish, session-scoped OAuth return and preferred Page, publication safety and history filters are implemented in the local candidate. Daily Page health and access reminders are implemented locally. See the UI feedback register for verification and open scenarios.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| Marketing Hub experience upgrade (MH-00–MH-VERIFY)                      | Local candidate; full acceptance open                                                                      | Quick Publish suggests three editable captions, accepts an optional public price with unit or offer, and requires separate publish confirmation. Page checks and history guide recovery. Duration presets apply to approved website banners only. See the UI feedback register for local tests.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | Consented promotion attribution                                         | In progress locally; rollout and end-to-end acceptance pending                                             | Migration 074 and the analytics module record eligible, account-consented observations and best-effort registration/order attribution with rolling 30-day aggregate reporting and withdrawal deletion. Buyer consent UI and complete end-to-end verification remain in progress; external Meta insights are separate.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | Buyer order-update channel preferences                                  | Implemented locally; controlled release pending                                                            | Migration 071 adds optional in-app/email/SMS choices, enabled by default to preserve delivery; order lifecycle honors them while approval/invoice SMS remains separate. Browser Push remains externally gated.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | Internal task overdue view, comments, and reminders                     | Implemented locally; controlled release pending                                                            | Migration 070 adds a URL-owned overdue filter, bounded append-only task comments, and default-off one-shot in-app reminders that recheck current task access.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -2371,34 +2397,41 @@ Its shell entry and access boundary are in
 `admin-frontend/src/components/dashboard/AdminDashboard.tsx`; customer-facing
 content, audience previews, and campaign handoff are in
 `BusinessContentSection.tsx`; reviewed promotions, schedules, sharing, and
-revision outcomes are in `PromotionWorkflowSection.tsx`,
-`FacebookPagePublishing.tsx`, `FacebookConnectionCentre.tsx`, the
-session-scoped `useFacebookPublishing.ts` query owner, and
-`PromotionOutcomesPanel.tsx`. The Page
-connection controls are independent of the selected promotion, while publish
-controls support an approved revision or the Admin author's current saved
-draft with server-bound preview and confirmation. Facebook OAuth and publication are owned by
-`backend/app/modules/administration/facebook_publishing_router.py`, with the
-credential/receipt models in `facebook_publishing_models.py` and schema in
-migration 075. The URL key is retained for existing links.
+revision outcomes are in `PromotionWorkflowSection.tsx` and
+`PromotionOutcomesPanel.tsx`. Existing links retain the section key.
+The URL selects Overview, Quick Publish, Promotions, Banner Schedule,
+History, Performance, Connections, Caption Template, Business Content or
+WhatsApp under the current access policy.
 
-The Facebook saved-connection status endpoint reports local configuration and
-stored-authorization presence only. Provider identity, token validity, granted
-publishing scopes, expiry, Meta app mode, business verification and App Review
-remain unverified; no stored token alone is reported as ready.
+- **Overview → Create Facebook post** opens `marketingTab=quick-publish`.
+  `QuickPublishEditor.tsx` owns product search, editable captions and the draft
+  preview. `promotion_service.py` searches eligible products by name or SKU
+  before applying the list limit. Catalog launches resolve the exact product
+  by ID. `marketingCaptionTemplates.ts` supplies localized suggestions.
+  `PublicOfferCaption.tsx` appends reviewed public text to one caption.
+  `PromotionWorkflowSection.tsx` saves the revision and passes its identity
+  to `FacebookPagePublishing.tsx` for final review.
+- **Banner schedule** opens `marketingTab=calendar`. In
+  `PromotionWorkflowSection.tsx`, `setBannerDuration` fills the banner end
+  time and `createSchedule` submits the approved revision and schedule version.
+- **Manage Pages** opens `marketingTab=connections` independently of the
+  selected product. `FacebookConnectionCentre.tsx`
+  shows the selected Page's check result. The Admin check calls
+  `facebook_monitor.py` to verify access or reuse a recent observation for the
+  same connection. Stored authorization alone cannot establish readiness or
+  Meta App Review status. OAuth return restores validated saved context after
+  explicit Page confirmation and a fresh authorized Page read.
+- **Facebook publishing history** uses `FacebookPublicationHistory.tsx` and the
+  session-scoped `useFacebookPublishing.ts` query owner. Server counts and cursors
+  describe attempts. Select a count to filter by status, or select it again
+  to clear that status. **View attempts for this post** shows the same Page
+  and revision across statuses and dates. **Review saved revisions** opens
+  the exact saved version. A failed lookup or unresolved send blocks posting
+  even if a previous rejection is still visible.
 
-The local Marketing Hub candidate adds URL-owned Overview, Quick Publish,
-Promotions, Banner Schedule, History, Performance, Connections, Caption Template,
-and Business Content destinations. Start a Facebook promotion from an eligible
-Catalog product. Quick Publish resolves that product by ID, saves the draft
-through the promotion service, and uses the exact saved revision for Facebook
-preview and confirmation. OAuth return restores validated saved context after
-explicit Page confirmation and a fresh authorized Page read. Templates populate
-the editable EN/TA/SI fields without sending a request.
-
-The publication controller distinguishes a confirmed empty lookup from a read
-failure. History uses server counts and cursors, and historical revision links
-open the exact saved revision. Remaining acceptance is tracked in
+`backend/app/modules/administration/facebook_publishing_router.py` owns OAuth,
+preview and publication. The credential, receipt and attempt models live in
+`facebook_publishing_models.py` (migrations 075 and 077). See
 [UI feedback coverage](./UI_FEEDBACK_COVERAGE.md#marketing-hub-experience-upgrade-mh-00mh-verify--2026-12-10).
 
 Catalog CSV export: `backend/app/modules/catalog/export.py` and its route in

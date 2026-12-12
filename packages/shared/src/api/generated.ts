@@ -16614,6 +16614,7 @@ export interface operations {
         parameters: {
             query?: {
                 productId?: number | null;
+                productSearch?: string | null;
             };
             header?: never;
             path?: never;

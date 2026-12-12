@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { Megaphone, Save } from "lucide-react";
+import { Megaphone, Plus, Save } from "lucide-react";
 import {
   AsyncButton,
   useLanguage,
@@ -76,7 +76,7 @@ export default function BusinessContentSection({
   const access = useEffectiveAccess();
   const { user } = useAuth();
   const claims = getAccessTokenClaims();
-  const whatsappAllowed =
+  const normalMarketingAccess =
     access.state === "ready" &&
     access.can("business.settings.manage") &&
     !claims.support_session_id;
@@ -93,6 +93,9 @@ export default function BusinessContentSection({
     pathname: location.pathname,
     search: updateAdminQuery(location.search, {
       marketingTab,
+      ...(marketingTab === "quick-publish" && tab !== "quick-publish"
+        ? { marketingRevisionId: undefined, marketingProductId: undefined }
+        : {}),
       ...(marketingTab === "promotions" && tab === "history"
         ? { marketingRevisionId: undefined }
         : {}),
@@ -107,7 +110,7 @@ export default function BusinessContentSection({
   const [reasonInvalid, setReasonInvalid] = useState(false);
   const [whatsappDirty, setWhatsAppDirty] = useState(false);
   const [promotionDirty, setPromotionDirty] = useState(false);
-  const [savedQuickRevision, setSavedQuickRevision] = useState<string | null>(null);
+  const [savedQuickRevision, setSavedQuickRevision] = useState<string | null>();
   const reasonErrorId = useId();
   const [editorLanguage, setEditorLanguage] = useState<Language>("en");
   const dirty = Boolean(
@@ -125,14 +128,27 @@ export default function BusinessContentSection({
   useLayoutEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
   useEffect(() => {
-    if (!savedQuickRevision || tab !== "quick-publish" || dirty || promotionDirty) return;
-    const search = updateAdminQuery(location.search, { marketingRevisionId: savedQuickRevision });
-    setSavedQuickRevision(null);
+    if (savedQuickRevision === undefined || dirty || promotionDirty) return;
+    // Navigation can commit a render later. Retain the confirmed revision until
+    // the URL matches, so the previous route cannot reset the editor or its review.
+    if (
+      tab !== "quick-publish" ||
+      ((marketingRevisionId ?? null) === savedQuickRevision && !marketing.marketingProductId)
+    ) {
+      setSavedQuickRevision(undefined);
+      return;
+    }
+    const search = updateAdminQuery(location.search, {
+      marketingRevisionId: savedQuickRevision ?? undefined,
+      marketingProductId: undefined,
+    });
     navigate({ pathname: location.pathname, search }, { replace: true });
   }, [
     dirty,
     location.pathname,
     location.search,
+    marketing.marketingProductId,
+    marketingRevisionId,
     navigate,
     promotionDirty,
     savedQuickRevision,
@@ -299,36 +315,52 @@ export default function BusinessContentSection({
 
   return (
     <section
-      className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
+      className="min-w-0 space-y-5 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-6"
       aria-labelledby="marketing-hub-title"
     >
-      <div className="flex items-start gap-3 border-b border-slate-100 pb-5">
+      <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 pb-4">
         <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand">
           <Megaphone size={20} aria-hidden="true" />
         </span>
-        <div>
+        <div className="min-w-0 flex-1">
           <h2 id="marketing-hub-title" className="font-display text-xl font-black text-ink">
             {t("marketingHub")}
           </h2>
-          <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-600">
-            {t("businessContentDescription")}
-          </p>
+          {tab !== "quick-publish" && (
+            <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-600">
+              {t("businessContentDescription")}
+            </p>
+          )}
         </div>
-      </div>
-      <nav className="flex flex-wrap gap-2" aria-label={t("marketingHub")}>
-        {MARKETING_TABS.filter((item) => item !== "whatsapp" || whatsappAllowed).map((item) => (
+        {tab === "overview" && normalMarketingAccess && (
           <Link
-            key={item}
-            to={tabDestination(item)}
-            aria-current={item === tab ? "page" : undefined}
-            className="inline-flex min-h-11 items-center rounded-lg border border-slate-200 px-3 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-brand aria-[current=page]:bg-brand-soft"
+            to={tabDestination("quick-publish")}
+            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand-btn px-4 py-2 text-sm font-bold text-white shadow-sm focus-visible:ring-2 focus-visible:ring-brand sm:w-auto"
           >
-            {t(tabLabels[item])}
+            <Plus size={18} aria-hidden="true" />
+            {t("quickPostCreate")}
           </Link>
-        ))}
+        )}
+      </div>
+      <nav
+        className="flex min-w-0 gap-2 overflow-x-auto pb-1 lg:flex-wrap"
+        aria-label={t("marketingHub")}
+      >
+        {MARKETING_TABS.filter((item) => item !== "whatsapp" || normalMarketingAccess).map(
+          (item) => (
+            <Link
+              key={item}
+              to={tabDestination(item)}
+              aria-current={item === tab ? "page" : undefined}
+              className="inline-flex min-h-11 shrink-0 items-center rounded-lg border border-slate-200 px-3 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand aria-[current=page]:border-brand/30 aria-[current=page]:bg-brand-soft aria-[current=page]:text-brand"
+            >
+              {t(tabLabels[item])}
+            </Link>
+          ),
+        )}
       </nav>
       {tab === "whatsapp" &&
-        whatsappAllowed &&
+        normalMarketingAccess &&
         (() => {
           const view = marketing.whatsappView;
           const canReadBuyers = access.can("buyers.read");
@@ -418,8 +450,14 @@ export default function BusinessContentSection({
         })()}
       <PromotionWorkflowSection
         tab={tab}
-        requestedProductId={marketing.marketingProductId ?? undefined}
-        requestedRevisionId={marketingRevisionId ?? undefined}
+        requestedProductId={
+          savedQuickRevision === undefined ? (marketing.marketingProductId ?? undefined) : undefined
+        }
+        requestedRevisionId={
+          tab === "quick-publish" && savedQuickRevision !== undefined
+            ? (savedQuickRevision ?? undefined)
+            : (marketingRevisionId ?? undefined)
+        }
         publishingLanguage={marketing.marketingLanguage}
         onPublishingLanguageChange={(marketingLanguage) => {
           // Keep the same editor and saved selection when changing caption language.
@@ -427,6 +465,7 @@ export default function BusinessContentSection({
           navigate({ pathname: location.pathname, search });
         }}
         websiteDirty={dirty || saving}
+        onNewQuickDraft={() => setSavedQuickRevision(null)}
         onRevisionSaved={
           tab === "quick-publish"
             ? (revision) => setSavedQuickRevision(revision.revisionId)

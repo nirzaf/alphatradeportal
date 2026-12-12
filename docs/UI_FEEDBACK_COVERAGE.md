@@ -753,3 +753,57 @@ the remaining PostgreSQL coverage run (exit 125). The navigation rerun that
 includes the full-page OAuth fixture failed during the Docker image build with
 a BuildKit EOF. The OrbStack socket was subsequently absent and the worktree
 volume had about 120 MiB free. Live provider readiness remains unverified. No release operation was performed.
+
+### Quick Publish and Facebook recovery — 2026-12-12
+
+Local checks on the worktree based on `229485c3` used synthetic Page data.
+The dated evidence above describes earlier candidates.
+
+- **MH-05 / MH-06.** Marketing Hub → **Create Facebook post** opens
+  `QuickPublishEditor.tsx`. Search by name or SKU, or use the exact Catalog
+  product. Product selection fills editable English, Tamil and Sinhala
+  suggestions. Changing products or templates asks before replacing authored
+  captions. Invalid secondary captions expand for correction. The internal
+  reason stays out of the post.
+- **MH-06.** `PublicOfferCaption.tsx` previews staff-entered text in the
+  selected post language. Enter an offer, a positive LKR price with a selling
+  unit, or both. Review public terms and expiry before choosing **Add to
+  caption**. The dialog blocks invalid prices, missing units, duplicate lines
+  and captions over 500 Unicode code points. Cancel discards only the dialog
+  input. The helper neither reads private pricing nor changes the catalog.
+- **MH-01 / MH-07.** `FacebookPagePublishing.tsx` shows a single connected
+  Page by name and a selector for multiple Pages. **Manage Pages** opens
+  connection controls. With no Page connected, **Save new revision** keeps
+  the draft available for later. The editor keeps its inputs while Page
+  details load.
+- **MH-03 / MH-04.** **Save & preview** requires an eligible Page and
+  uses the saved revision. The signed preview shows the Page, language,
+  image, caption and destination. Publication requires a loaded image and
+  explicit confirmation. A failed preview sends no post. After an uncertain
+  send, **Check status** and **Open Page to check** let staff investigate
+  without resending.
+- **MH-02 / MH-08.** In `FacebookPublicationHistory.tsx`, status buttons
+  filter attempts while preserving other filters. A filtered empty result
+  offers **Clear filters**. For a superseded failure, **View attempts for
+  this post** removes filters that could hide the latest attempt on the same
+  Page and revision. Current eligibility determines whether staff can
+  reconnect or prepare a retry. An unresolved send blocks a second attempt.
+  A read error pauses confirmation. After a Page change or preview expiry,
+  prepare a fresh preview if the server still permits retry.
+- **MH-09.** `PromotionWorkflowSection.tsx` limits the calendar to approved
+  website banner revisions. The 1-, 3- and 7-day controls fill the end time
+  from a valid start. Scheduling still requires a reason and an explicit
+  action. Facebook posting remains immediate on confirmation, subject to
+  the provider's response.
+
+Six focused Admin suites cover publishing, history, offers, workflow, the
+two API clients and calendar presets. Local Chromium journeys in
+`e2e/navigation-regressions.spec.ts` (`NAV-ADMIN-008`) cover dirty draft
+navigation with Back and Forward, an OAuth return to the saved context,
+and a 390 × 844 mobile post. The mobile fixture checks horizontal overflow,
+search by SKU, automatic suggestions, a public price with a required unit,
+offer terms, one save and one preview. The mocked publish runs once after
+confirmation and the post link survives reload. Built-in browser simulations
+also exercised cancellation, a lost response, a confirmed failure followed
+by one reviewed retry, approved publishing and the separate banner schedule.
+These checks do not establish live Meta access or delivery.

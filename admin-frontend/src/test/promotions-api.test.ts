@@ -42,6 +42,19 @@ const revision: PromotionRevision = {
 };
 const generatedOperationId = "00000000-0000-4000-8000-000000000001";
 
+it("encodes a promotion product name or SKU as one search term and forwards cancellation", async () => {
+  const signal = new AbortController().signal;
+  await listPromotionProducts(signal, "  A+B & 50%_  ");
+  expect(request).toHaveBeenLastCalledWith(
+    "/admin/promotions/products?productSearch=A%2BB+%26+50%25_",
+    {
+      signal,
+    },
+  );
+  await listPromotionProducts(signal, "   ");
+  expect(request).toHaveBeenLastCalledWith("/admin/promotions/products", { signal });
+});
+
 it("serializes revision, review, schedule, preview and campaign requests", async () => {
   const signal = new AbortController().signal;
   const draft: PromotionRevisionDraft = {

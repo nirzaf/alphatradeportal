@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { AccessState, Dialog, useLanguage } from "@alphatrade/shared";
 import { RequestError } from "@alphatrade/shared/api";
 import {
@@ -26,28 +26,32 @@ import FacebookConnectionCentre from "./FacebookConnectionCentre";
 import {
   facebookOAuthCallbackMessage,
   facebookOAuthErrorMessage,
+  facebookPreviewExpiresAt,
+  facebookPreviewErrorMessage,
+  isFacebookPreflightRejection,
 } from "./facebookRecoveryGuidance";
-import {
-  clearAllPendingFacebookOperations,
-  clearPendingFacebookOperation,
-  readPendingFacebookOperation,
-  writePendingFacebookOperation,
-  type PendingFacebookOperation,
-} from "./facebookPendingOperation";
+import { clearAllPendingFacebookOperations } from "./facebookPendingOperation";
+
+export type QuickReview = {
+  revisionId: string;
+  pageId: string;
+  language: "en" | "ta" | "si";
+  context: string;
+  connectionUpdatedAt?: string | null;
+};
 
 type Props = {
   revision?: PromotionRevision;
+  editingRevisionId?: string;
+  quickEditor?: (target: Omit<QuickReview, "revisionId"> | null) => React.ReactNode;
+  quickPreview?: (pageName?: string) => React.ReactNode;
+  quickReview?: QuickReview;
+  onQuickReviewConsumed?: () => void;
   tab?: MarketingTab;
   hasUnsavedWork?: boolean;
   language: "en" | "ta" | "si";
   onLanguageChange?: (language: "en" | "ta" | "si") => void;
 };
-
-function safeRequestErrorCode(error: unknown): string | null {
-  if (typeof error !== "object" || error === null || !("code" in error)) return null;
-  const value = error.code;
-  return typeof value === "string" && value.length <= 100 ? value : null;
-}
 
 function safeRequestId(error: unknown): string | null {
   if (error instanceof RequestError) return error.requestId;
@@ -58,6 +62,11 @@ function safeRequestId(error: unknown): string | null {
 
 export default function FacebookPagePublishing({
   revision,
+  editingRevisionId,
+  quickEditor,
+  quickPreview,
+  quickReview,
+  onQuickReviewConsumed,
   language,
   onLanguageChange,
   tab,
@@ -69,11 +78,15 @@ export default function FacebookPagePublishing({
   const caption = revision
     ? { en: revision.captionEn, ta: revision.captionTa, si: revision.captionSi }[language]
     : "";
-  const showComposer = !tab || tab === "quick-publish" || tab === "promotions";
+  const quick = tab === "quick-publish";
+  const showComposer = !tab || quick || tab === "promotions";
   const showHistory = !tab || tab === "history";
   const showOverview = tab === "overview";
   const showConnection = !tab || tab === "connections";
   const revisionId = showComposer ? revision?.revisionId : undefined;
+  // Keep checking the original receipt while the editor contains unsaved changes.
+  // Only the saved, eligible revision prop may ever supply a publish input.
+  const lookupRevisionId = revisionId ?? (quick ? editingRevisionId : undefined);
   const direct = revision?.status === "draft";
   const marketingQuery = useMemo(
     () => readAdminQuery(new URLSearchParams(location.search)),
@@ -99,15 +112,13 @@ export default function FacebookPagePublishing({
     },
     [location.pathname, location.search, navigate],
   );
-  const publishing = useFacebookPublishing(revisionId, historyFilters, updateHistoryFilters, {
+  const publishing = useFacebookPublishing(lookupRevisionId, historyFilters, updateHistoryFilters, {
     history: showHistory || showOverview,
     health: showComposer || showConnection,
   });
   const publishingContext = publishing.context;
   const publishingAuthorized = publishing.authorized;
-  const trackPendingOperation = publishing.trackPendingOperation;
   const publicationRecord = publishing.publicationQuery.data?.publication;
-  const pageReadError = publishing.pagesQuery.error;
   const pageReadIsError = publishing.pagesQuery.isError;
   const pages = publishing.pages;
   const canConnect = publishing.canConnect;
@@ -115,7 +126,9 @@ export default function FacebookPagePublishing({
   const setPageId = publishing.setPageId;
   const loading = publishing.pagesQuery.isPending;
   const currentPublicationScope =
-    pageId && revisionId ? JSON.stringify([publishing.context, pageId, revisionId]) : "";
+    pageId && lookupRevisionId
+      ? JSON.stringify([publishing.context, pageId, lookupRevisionId])
+      : "";
   const [handoffCode, setHandoffCode] = useState("");
   const [candidates, setCandidates] = useState<FacebookPageChoice[]>([]);
   const [candidateId, setCandidateId] = useState("");
@@ -124,18 +137,14 @@ export default function FacebookPagePublishing({
     "idle" | "loading" | "loaded" | "error"
   >("idle");
   const [oauthOwnerSetupRequired, setOauthOwnerSetupRequired] = useState(false);
-  const [unresolvedWrite, setUnresolvedWrite] = useState<{
-    scope: string;
-    requestId: string | null;
-  } | null>(null);
-  const [pendingOperation, setPendingOperation] = useState<PendingFacebookOperation | null>(null);
-  const [pendingStorageUnavailable, setPendingStorageUnavailable] = useState(false);
+  const [unresolvedWrite, setUnresolvedWrite] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [approvedOperation, setApprovedOperation] = useState<string | null>(null);
   const [draftPreview, setDraftPreview] = useState<{
     input: Parameters<typeof previewFacebookDraft>[0];
     details: FacebookPublishPreview;
+    expiresAt: number;
   } | null>(null);
   const confirmedDraft =
     direct &&
@@ -145,6 +154,8 @@ export default function FacebookPagePublishing({
       ? draftPreview
       : null;
   const [showDisconnectConfirm, setShowDisconnectConfirm] = useState(false);
+  const [imageAttempt, setImageAttempt] = useState(0);
+  const previewInFlight = useRef(false);
   const [healthAcknowledgement, setHealthAcknowledgement] = useState<{
     scope: string;
     acknowledged: boolean;
@@ -161,23 +172,6 @@ export default function FacebookPagePublishing({
   );
   const currentContext = useRef(publishing.context);
   currentContext.current = publishing.context;
-  // Read the payload-free marker during render as well as in the effect below. A restored
-  // uncertain operation must block the initial publish control on the very first frame;
-  // waiting for the effect would briefly turn a successful `null` receipt into permission
-  // to start a second provider operation after reload.
-  const persistedPendingOperation = useMemo(
-    () =>
-      pageId && revisionId
-        ? readPendingFacebookOperation(publishing.context, pageId, revisionId)
-        : null,
-    [pageId, publishing.context, revisionId],
-  );
-  const scopedPendingOperation =
-    pendingOperation?.context === publishing.context &&
-    pendingOperation.pageId === pageId &&
-    pendingOperation.revisionId === revisionId
-      ? pendingOperation
-      : persistedPendingOperation;
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -201,18 +195,23 @@ export default function FacebookPagePublishing({
   const acknowledgementRequired =
     health?.status === "unverified" || health?.status === "provider_unavailable";
   const healthAllowsPublish =
+    publishingAuthorized &&
+    !handoffCode &&
+    Boolean(publishing.selectedPage) &&
+    !pageReadIsError &&
+    !publishing.pagesQuery.isFetching &&
     !publishing.healthQuery.isError &&
     !publishing.healthQuery.isFetching &&
     !publishing.healthQuery.isStale &&
     (health?.status === "ready" || (acknowledgementRequired && healthAcknowledged));
   const selectedImageUrl = confirmedDraft?.details.imageUrl ?? revision?.assetUrl ?? "";
-  const unresolvedCurrentWrite =
-    unresolvedWrite?.scope === currentPublicationScope || Boolean(scopedPendingOperation);
+  const unresolvedCurrentWrite = Boolean(publishing.pendingOperation);
   const publicationLookupError = publishing.publicationQuery.error;
   const publicationLookupRequestId =
     publicationLookupError instanceof RequestError ? publicationLookupError.requestId : null;
   const selectedContext = JSON.stringify([
     currentPublicationScope,
+    tab,
     language,
     revision?.contentHash,
     healthScope,
@@ -220,7 +219,7 @@ export default function FacebookPagePublishing({
   const latestSelection = useRef(selectedContext);
   latestSelection.current = selectedContext;
   const scopedPublicationLookup =
-    !revisionId || !pageId
+    !lookupRevisionId || !pageId
       ? { status: "idle" as const }
       : publishing.publicationQuery.isFetching || publishing.publicationQuery.isPending
         ? { status: "loading" as const }
@@ -231,7 +230,7 @@ export default function FacebookPagePublishing({
                 ? ("write_unconfirmed" as const)
                 : ("read_failed" as const),
               requestId: unresolvedCurrentWrite
-                ? (publicationLookupRequestId ?? unresolvedWrite?.requestId ?? null)
+                ? (publicationLookupRequestId ?? unresolvedWrite)
                 : publicationLookupRequestId,
             }
           : publication
@@ -240,7 +239,7 @@ export default function FacebookPagePublishing({
               ? {
                   status: "error" as const,
                   kind: "write_unconfirmed" as const,
-                  requestId: unresolvedWrite?.requestId ?? null,
+                  requestId: unresolvedWrite,
                 }
               : publishing.publicationQuery.isSuccess && publicationRecord === null
                 ? { status: "absent" as const }
@@ -262,71 +261,16 @@ export default function FacebookPagePublishing({
     setCandidateLoadState("idle");
     setOauthOwnerSetupRequired(false);
     setUnresolvedWrite(null);
-    setPendingOperation(null);
-    setPendingStorageUnavailable(false);
-    trackPendingOperation(null);
     setDraftPreview(null);
     setApprovedOperation(null);
     setShowDisconnectConfirm(false);
     setError("");
     setSaving(false);
-  }, [publishingAuthorized, publishingContext, trackPendingOperation]);
+  }, [publishingAuthorized, publishingContext]);
 
   useEffect(() => {
-    if (!pageId || !revisionId) {
-      setPendingOperation(null);
-      setUnresolvedWrite(null);
-      trackPendingOperation(null);
-      return;
-    }
-    const restored = readPendingFacebookOperation(publishingContext, pageId, revisionId);
-    setPendingOperation(restored);
-    trackPendingOperation(restored?.startedAt ?? null);
-    setUnresolvedWrite(
-      restored
-        ? {
-            scope: JSON.stringify([publishingContext, pageId, revisionId]),
-            requestId: null,
-          }
-        : null,
-    );
-    setPendingStorageUnavailable(false);
-  }, [pageId, publishingContext, revisionId, trackPendingOperation]);
-
-  useEffect(() => {
-    const receipt = publicationRecord;
-    if (
-      !receipt ||
-      !scopedPendingOperation ||
-      scopedPendingOperation.context !== publishingContext ||
-      scopedPendingOperation.pageId !== pageId ||
-      scopedPendingOperation.revisionId !== revisionId ||
-      scopedPendingOperation.operationId !== receipt.operationId ||
-      (receipt.status !== "published" && receipt.status !== "failed")
-    ) {
-      return;
-    }
-    clearPendingFacebookOperation(
-      scopedPendingOperation.pageId,
-      scopedPendingOperation.revisionId,
-      scopedPendingOperation.operationId,
-    );
-    setPendingOperation(null);
     setUnresolvedWrite(null);
-    setPendingStorageUnavailable(false);
-    trackPendingOperation(null);
-  }, [
-    pageId,
-    scopedPendingOperation,
-    publishingContext,
-    publicationRecord,
-    trackPendingOperation,
-    revisionId,
-  ]);
-
-  useEffect(() => {
-    if (pageReadIsError) setError(t(facebookOAuthErrorMessage(pageReadError)));
-  }, [pageReadError, pageReadIsError, t]);
+  }, [currentPublicationScope]);
 
   useEffect(() => {
     const params = new URLSearchParams(location.hash.slice(1));
@@ -395,7 +339,7 @@ export default function FacebookPagePublishing({
     setHealthAcknowledgement(null);
   }, [healthScope]);
 
-  async function connect() {
+  async function connect(requestedPageId = pageId) {
     if (connectionInFlight.current || !publishingAuthorized) return;
     if (hasUnsavedWork) {
       setShowOAuthLeaveWarning(true);
@@ -423,9 +367,9 @@ export default function FacebookPagePublishing({
         tab: tab ?? "connections",
         productId: marketingQuery.marketingProductId,
         revisionId: revisionId ?? marketingQuery.marketingRevisionId,
-        pageId: pageId || null,
+        pageId: requestedPageId || null,
         language,
-        flow: pageId ? "reconnect" : "connect",
+        flow: requestedPageId ? "reconnect" : "connect",
       });
       window.location.assign(authorizeUrl.href);
     } catch (cause) {
@@ -544,36 +488,130 @@ export default function FacebookPagePublishing({
     if (result.isError) return;
   }
 
-  async function openPublishPreview() {
-    if (!healthAllowsPublish || scopedPublicationLookup.status !== "absent" || saving) return;
+  const canPreview =
+    Boolean(revisionId) &&
+    healthAllowsPublish &&
+    scopedPublicationLookup.status === "absent" &&
+    !saving;
+  const openPublishPreview = useCallback(async () => {
+    if (!canPreview || !pageId || !revisionId || previewInFlight.current) return;
+    setError("");
+    setPreviewImageState("loading");
     if (!direct) {
       setApprovedOperation(crypto.randomUUID());
       return;
     }
-    if (!pageId || !revisionId || saving) return;
-    const requestContext = publishing.context;
+    previewInFlight.current = true;
     setSaving(true);
-    setError("");
     try {
       const input = { operationId: crypto.randomUUID(), pageId, revisionId, language };
+      const expiresAt = facebookPreviewExpiresAt();
       const details = await previewFacebookDraft(input);
-      if (isCurrentContext(requestContext) && latestSelection.current === selectedContext) {
-        setDraftPreview({ input, details });
-        setPreviewImageState("loading");
+      if (!isCurrentContext(publishingContext) || latestSelection.current !== selectedContext)
+        return;
+      if (
+        details.pageId !== input.pageId ||
+        details.language !== input.language ||
+        !details.previewToken ||
+        !details.imageUrl ||
+        !details.link ||
+        !details.caption ||
+        Date.now() >= expiresAt
+      ) {
+        setError(t("facebookPreviewStale"));
+        return;
       }
+      setDraftPreview({ input, details, expiresAt });
     } catch (cause) {
-      if (isCurrentContext(requestContext))
-        setError(
-          t(
-            cause instanceof RequestError && cause.code === "FACEBOOK_PREVIEW_STALE"
-              ? "facebookPreviewStale"
-              : "facebookActionFailed",
-          ),
-        );
+      if (isCurrentContext(publishingContext) && latestSelection.current === selectedContext)
+        setError(t(facebookPreviewErrorMessage(cause)));
     } finally {
-      if (isCurrentContext(requestContext)) setSaving(false);
+      previewInFlight.current = false;
+      if (isCurrentContext(publishingContext)) setSaving(false);
     }
-  }
+  }, [
+    canPreview,
+    direct,
+    isCurrentContext,
+    language,
+    pageId,
+    publishingContext,
+    revisionId,
+    selectedContext,
+    t,
+  ]);
+
+  const connectionUpdatedAt = publishing.selectedPage?.connectionUpdatedAt;
+  const consumedReview = useRef<QuickReview | null>(null);
+  useEffect(() => {
+    if (!quickReview || quickReview === consumedReview.current) return;
+    const matches =
+      quick &&
+      direct &&
+      healthAllowsPublish &&
+      !saving &&
+      quickReview.revisionId === revisionId &&
+      quickReview.pageId === pageId &&
+      quickReview.language === language &&
+      quickReview.context === publishingContext &&
+      quickReview.connectionUpdatedAt === connectionUpdatedAt;
+    // The only delayed step is reading the receipt for the just-saved revision.
+    // A stale request can never reopen a dialog on a later visit.
+    if (matches && scopedPublicationLookup.status === "loading") return;
+    consumedReview.current = quickReview;
+    onQuickReviewConsumed?.();
+    if (matches && canPreview) void openPublishPreview();
+  }, [
+    quickReview,
+    quick,
+    direct,
+    healthAllowsPublish,
+    saving,
+    revisionId,
+    pageId,
+    language,
+    publishingContext,
+    connectionUpdatedAt,
+    scopedPublicationLookup.status,
+    onQuickReviewConsumed,
+    canPreview,
+    openPublishPreview,
+  ]);
+
+  useEffect(() => {
+    if (!confirmedDraft || saving) return;
+    const timer = window.setTimeout(
+      () => {
+        setDraftPreview(null);
+        setError(t("facebookPreviewStale"));
+      },
+      Math.max(0, confirmedDraft.expiresAt - Date.now()),
+    );
+    return () => window.clearTimeout(timer);
+  }, [confirmedDraft, saving, t]);
+
+  useEffect(() => {
+    if (saving || (!draftPreview && !approvedOperation)) return;
+    if (
+      scopedPublicationLookup.status === "present" ||
+      scopedPublicationLookup.status === "error" ||
+      pageReadIsError ||
+      publishing.healthQuery.isError ||
+      (health && health.status !== "ready" && !(acknowledgementRequired && healthAcknowledged))
+    ) {
+      closePublishPreview();
+    }
+  }, [
+    approvedOperation,
+    acknowledgementRequired,
+    health,
+    healthAcknowledged,
+    draftPreview,
+    pageReadIsError,
+    publishing.healthQuery.isError,
+    saving,
+    scopedPublicationLookup.status,
+  ]);
 
   async function publish() {
     if (
@@ -587,6 +625,11 @@ export default function FacebookPagePublishing({
     )
       return;
     if (publishing.isPublishInFlight()) return;
+    if (confirmedDraft && Date.now() >= confirmedDraft.expiresAt) {
+      closePublishPreview();
+      setError(t("facebookPreviewStale"));
+      return;
+    }
     const requestContext = publishing.context;
     setError("");
     setSaving(true);
@@ -601,52 +644,27 @@ export default function FacebookPagePublishing({
           revisionId,
           language,
         };
-    const pending: PendingFacebookOperation = {
-      context: requestContext,
-      pageId,
-      revisionId,
-      operationId: input.operationId,
-      language,
-      startedAt: Date.now(),
-    };
-    setPendingOperation(pending);
-    publishing.trackPendingOperation(pending.startedAt);
-    setUnresolvedWrite({ scope: currentPublicationScope, requestId: null });
-    setPendingStorageUnavailable(!writePendingFacebookOperation(pending));
     let ownsPublish = false;
     try {
       const publishPromise = publishing.publish(input);
       ownsPublish = publishing.isPublishInFlight();
       const result = await publishPromise;
       if (!result || !isCurrentContext(requestContext)) return;
-      if (result.status === "published" || result.status === "failed") {
-        clearPendingFacebookOperation(pageId, revisionId, input.operationId);
-        setPendingOperation(null);
-        setPendingStorageUnavailable(false);
-        setUnresolvedWrite(null);
-        trackPendingOperation(null);
-      } else if (result.status === "unknown") {
-        setUnresolvedWrite({
-          scope: currentPublicationScope,
-          requestId: result.correlationId,
-        });
-      }
       setError("");
     } catch (cause) {
       if (!isCurrentContext(requestContext)) return;
-      if (safeRequestErrorCode(cause) === "FACEBOOK_PREVIEW_STALE") {
-        clearPendingFacebookOperation(pageId, revisionId, input.operationId);
-        setPendingOperation(null);
-        setPendingStorageUnavailable(false);
-        setUnresolvedWrite(null);
-        publishing.trackPendingOperation(null);
-        setError(t("facebookPreviewStale"));
+      if (isFacebookPreflightRejection(cause)) {
+        setError(
+          t(
+            cause.code === "FACEBOOK_PREVIEW_STALE"
+              ? "facebookPreviewStale"
+              : "facebookRetryNoLongerAvailable",
+          ),
+        );
+        if (cause.code !== "FACEBOOK_PREVIEW_STALE") await publishing.refreshPublication();
       } else {
         setError("");
-        setUnresolvedWrite({
-          scope: currentPublicationScope,
-          requestId: safeRequestId(cause),
-        });
+        setUnresolvedWrite(safeRequestId(cause));
         await publishing.refreshPublication();
         void publishing.invalidateAfterChange();
       }
@@ -662,328 +680,499 @@ export default function FacebookPagePublishing({
     return null;
   if (!publishing.authorized) return <AccessState state={publishing.accessState} />;
 
-  return (
+  const allowQuickReview = Boolean(
+    healthAllowsPublish &&
+    !saving &&
+    !publishing.isPublishInFlight() &&
+    !unresolvedCurrentWrite &&
+    (!lookupRevisionId ||
+      scopedPublicationLookup.status === "absent" ||
+      (!revisionId &&
+        scopedPublicationLookup.status === "present" &&
+        publication?.status === "published")),
+  );
+  const compactConnection = quick || tab === "promotions";
+  const needsReconnect =
+    health?.status === "reconnect_required" || health?.status === "permission_missing";
+  const panel = (
     <section
-      className="space-y-3 border-t border-emerald-200 pt-3"
+      className={
+        quick
+          ? "grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,.85fr)] xl:grid-rows-[auto_1fr]"
+          : "space-y-3 border-t border-emerald-200 pt-3"
+      }
       aria-labelledby="facebook-page-publishing"
     >
-      <h4 id="facebook-page-publishing" className="font-bold text-ink">
-        {t("facebookPublishingTitle")}
+      <h4
+        id="facebook-page-publishing"
+        className={showComposer && !quick ? "font-bold text-ink" : "sr-only"}
+      >
+        {t(tab === "connections" ? "facebookConnectionCentreTitle" : "facebookPublishingTitle")}
       </h4>
-      <p className="text-sm text-slate-700">{t("facebookPublishingDescription")}</p>
-      {error && (
-        <div className="space-y-2" role="alert">
-          <p className="text-sm font-semibold text-red-700">{error}</p>
-          {oauthOwnerSetupRequired && (
-            <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
-              <a
-                href="https://business.facebook.com/settings/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="min-h-11 inline-flex items-center font-semibold underline"
-              >
-                {t("facebookOpenBusinessSettings")}
-              </a>
-              <a
-                href="https://developers.facebook.com/apps/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="min-h-11 inline-flex items-center font-semibold underline"
-              >
-                {t("facebookOpenDeveloperDashboard")}
-              </a>
-            </div>
-          )}
-        </div>
+      {showComposer && !quick && (
+        <p className="text-sm text-slate-700">{t("facebookPublishingDescription")}</p>
       )}
-      {pendingStorageUnavailable && unresolvedCurrentWrite && (
-        <p role="status" className="text-sm text-amber-900">
-          {t("facebookPendingStorageUnavailable")}
-        </p>
-      )}
-      {(showComposer || showConnection || Boolean(handoffCode)) &&
-        (loading ? (
-          <p role="status" className="text-sm text-slate-600">
-            {t("loading")}
+      <div
+        className={
+          quick
+            ? "min-w-0 space-y-2 rounded-xl border border-slate-200 bg-white px-4 py-3 xl:col-start-2 xl:row-start-1"
+            : "space-y-3 empty:hidden"
+        }
+      >
+        {(error || pageReadIsError) && (
+          <div className="space-y-2" role="alert">
+            <p className="text-sm font-semibold text-red-700">
+              {error || t(facebookOAuthErrorMessage(publishing.pagesQuery.error))}
+            </p>
+            {oauthOwnerSetupRequired && (
+              <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+                <a
+                  href="https://business.facebook.com/settings/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="min-h-11 inline-flex items-center font-semibold underline"
+                >
+                  {t("facebookOpenBusinessSettings")}
+                </a>
+                <a
+                  href="https://developers.facebook.com/apps/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="min-h-11 inline-flex items-center font-semibold underline"
+                >
+                  {t("facebookOpenDeveloperDashboard")}
+                </a>
+              </div>
+            )}
+          </div>
+        )}
+        {publishing.pendingStorageUnavailable && unresolvedCurrentWrite && (
+          <p role="status" className="text-sm text-amber-900">
+            {t("facebookPendingStorageUnavailable")}
           </p>
-        ) : (
-          <>
-            {pages.length > 0 && (
-              <label className="block text-sm font-semibold text-ink">
-                {t("facebookPageLabel")}
-                <select
-                  value={pageId}
-                  disabled={saving}
-                  onChange={(event) => setPageId(event.target.value)}
-                  className="mt-1 min-h-11 w-full rounded-lg border border-slate-200 bg-white px-3"
-                >
-                  {!pageId && <option value="">{t("facebookChoosePagePrompt")}</option>}
-                  {pages.map((page) => (
-                    <option key={page.pageId} value={page.pageId}>
-                      {page.pageName}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            {pages.length > 0 && pageId && (
-              <FacebookConnectionCentre
-                controller={publishing}
-                acknowledgementRequired={acknowledgementRequired}
-                acknowledged={healthAcknowledged}
-                onAcknowledgedChange={(acknowledged) =>
-                  setHealthAcknowledgement({ scope: healthScope, acknowledged })
-                }
-              />
-            )}
-            {direct && pages.length > 0 && onLanguageChange && (
-              <label className="block text-sm font-semibold text-ink">
-                {t("promotionHandoffLanguage")}
-                <select
-                  value={language}
-                  disabled={saving}
-                  onChange={(event) => onLanguageChange(event.target.value as Props["language"])}
-                  className="mt-1 min-h-11 w-full rounded-lg border border-slate-200 bg-white px-3"
-                >
-                  <option value="en">{t("english")}</option>
-                  <option value="ta">{t("tamil")}</option>
-                  <option value="si">{t("sinhala")}</option>
-                </select>
-              </label>
-            )}
-            {candidates.length > 0 ? (
-              <div className="space-y-2">
-                <p className="text-sm text-slate-700">{t("facebookSelectPageBeforeConnect")}</p>
-                <p className="text-sm text-slate-600">{t("facebookPageDiscoveryLimited")}</p>
-                {candidates.length > 1 && (
-                  <label className="block text-sm font-semibold text-ink">
-                    {t("facebookSearchPages")}
-                    <input
-                      type="search"
-                      value={candidateSearch}
-                      onChange={(event) => {
-                        const nextSearch = event.target.value;
-                        setCandidateSearch(nextSearch);
-                        const selected = candidates.find((page) => page.pageId === candidateId);
-                        if (
-                          selected &&
-                          !`${selected.pageName} ${selected.pageId}`
-                            .toLocaleLowerCase()
-                            .includes(nextSearch.trim().toLocaleLowerCase())
-                        ) {
-                          setCandidateId("");
-                        }
+        )}
+        {(showComposer || showConnection || Boolean(handoffCode)) &&
+          (loading ? (
+            <p role="status" className="text-sm text-slate-600">
+              {t("loading")}
+            </p>
+          ) : (
+            <>
+              {!handoffCode && (compactConnection || pages.length === 1) && (
+                <div className="flex flex-wrap items-center justify-between gap-x-3">
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-slate-600">
+                      {t(pages.length ? "facebookPageLabel" : "facebookConnectionCentreTitle")}
+                    </p>
+                    {pages.length === 1 && (
+                      <p className="break-words font-bold text-ink">{pages[0]?.pageName}</p>
+                    )}
+                  </div>
+                  {compactConnection && !pageReadIsError && (
+                    <Link
+                      to={{
+                        pathname: location.pathname,
+                        search: updateAdminQuery(location.search, {
+                          section: "business-content",
+                          marketingTab: "connections",
+                        }),
                       }}
-                      className="mt-1 min-h-11 w-full rounded-lg border border-slate-200 bg-white px-3"
-                    />
-                  </label>
-                )}
+                      className="inline-flex min-h-11 items-center text-sm font-semibold text-brand underline underline-offset-4"
+                    >
+                      {t("quickPageManage")}
+                    </Link>
+                  )}
+                </div>
+              )}
+              {!handoffCode && pages.length > 1 && (
                 <label className="block text-sm font-semibold text-ink">
-                  {t("facebookChoosePage")}
+                  <span className={compactConnection ? "sr-only" : undefined}>
+                    {t("facebookPageLabel")}
+                  </span>
                   <select
-                    value={candidateId}
-                    onChange={(event) => setCandidateId(event.target.value)}
+                    value={pageId}
+                    disabled={saving}
+                    onChange={(event) => setPageId(event.target.value)}
                     className="mt-1 min-h-11 w-full rounded-lg border border-slate-200 bg-white px-3"
                   >
-                    <option value="">{t("facebookChoosePagePrompt")}</option>
-                    {candidates
-                      .filter((page) =>
-                        `${page.pageName} ${page.pageId}`
-                          .toLocaleLowerCase()
-                          .includes(candidateSearch.trim().toLocaleLowerCase()),
-                      )
-                      .map((page) => (
-                        <option key={page.pageId} value={page.pageId}>
-                          {page.pageName}
-                        </option>
-                      ))}
+                    {!pageId && <option value="">{t("facebookChoosePage")}</option>}
+                    {pages.map((page) => (
+                      <option key={page.pageId} value={page.pageId}>
+                        {page.pageName}
+                      </option>
+                    ))}
                   </select>
                 </label>
-                <button
-                  type="button"
-                  disabled={saving}
-                  className="min-h-11 px-3 underline"
-                  onClick={() => {
-                    clearFacebookOAuthReturn();
-                    setHandoffCode("");
-                    setCandidates([]);
-                    setCandidateId("");
-                  }}
-                >
-                  {t("cancel")}
-                </button>
-                <button
-                  type="button"
-                  disabled={saving || !candidateId}
-                  onClick={() => void finishConnect()}
-                  className="min-h-11 rounded-lg bg-brand-btn px-4 text-sm font-bold text-white disabled:opacity-50"
-                >
-                  {saving ? t("submitting") : t("facebookConnectPage")}
-                </button>
-              </div>
-            ) : canConnect && !handoffCode ? (
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => void connect()}
-                className="min-h-11 rounded-lg border border-slate-300 bg-white px-4 text-sm font-bold text-slate-700 disabled:opacity-50"
-              >
-                {saving ? t("submitting") : t("facebookConnectPage")}
-              </button>
-            ) : handoffCode && candidateLoadState === "loaded" ? (
-              <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
-                <p>{t("facebookNoEligiblePages")}</p>
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={() => {
-                    clearFacebookOAuthReturn();
-                    setHandoffCode("");
-                    setCandidates([]);
-                    setError("");
-                  }}
-                  className="min-h-11 rounded-lg border border-amber-300 bg-white px-3 font-semibold"
-                >
-                  {t("facebookRestartConnection")}
-                </button>
-              </div>
-            ) : handoffCode && candidateLoadState === "error" ? (
-              <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
-                <p>{t("facebookOAuthCandidatesUnavailable")}</p>
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={() => {
-                    clearFacebookOAuthReturn();
-                    setHandoffCode("");
-                    setCandidates([]);
-                    setCandidateId("");
-                    setCandidateLoadState("idle");
-                  }}
-                  className="min-h-11 rounded-lg border border-amber-300 bg-white px-3 font-semibold"
-                >
-                  {t("facebookRestartConnection")}
-                </button>
-              </div>
-            ) : pages.length === 0 && publishing.pagesQuery.isError ? (
-              <button
-                type="button"
-                disabled={saving || publishing.pagesQuery.isFetching}
-                onClick={() => void publishing.refreshPages()}
-                className="min-h-11 rounded-lg border border-slate-300 bg-white px-4 text-sm font-bold text-slate-700 disabled:opacity-50"
-              >
-                {t("retry")}
-              </button>
-            ) : pages.length === 0 ? (
-              <p className="text-sm text-amber-800">{t("facebookNotConfigured")}</p>
-            ) : null}
-            {pages.length > 0 && pageId && (
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={() => setShowDisconnectConfirm(true)}
-                  className="min-h-11 rounded-lg border border-slate-300 bg-white px-4 text-sm font-bold text-slate-700 disabled:opacity-50"
-                >
-                  {t("facebookDisconnectPage")}
-                </button>
-                {canConnect && (
+              )}
+              {!handoffCode && pages.length > 0 && pageId && (
+                <FacebookConnectionCentre
+                  controller={publishing}
+                  compact={compactConnection}
+                  acknowledgementRequired={acknowledgementRequired}
+                  acknowledged={healthAcknowledged}
+                  onAcknowledgedChange={(acknowledged) =>
+                    setHealthAcknowledgement({ scope: healthScope, acknowledged })
+                  }
+                />
+              )}
+              {!handoffCode && !quick && direct && pages.length > 0 && onLanguageChange && (
+                <label className="block text-sm font-semibold text-ink">
+                  {t("promotionHandoffLanguage")}
+                  <select
+                    value={language}
+                    disabled={saving}
+                    onChange={(event) => onLanguageChange(event.target.value as Props["language"])}
+                    className="mt-1 min-h-11 w-full rounded-lg border border-slate-200 bg-white px-3"
+                  >
+                    <option value="en">{t("english")}</option>
+                    <option value="ta">{t("tamil")}</option>
+                    <option value="si">{t("sinhala")}</option>
+                  </select>
+                </label>
+              )}
+              {candidates.length > 0 ? (
+                <div className="space-y-2">
+                  <p className="text-sm text-slate-700">{t("facebookSelectPageBeforeConnect")}</p>
+                  <p className="text-sm text-slate-600">{t("facebookPageDiscoveryLimited")}</p>
+                  {candidates.length > 1 && (
+                    <label className="block text-sm font-semibold text-ink">
+                      {t("facebookSearchPages")}
+                      <input
+                        type="search"
+                        value={candidateSearch}
+                        onChange={(event) => {
+                          const nextSearch = event.target.value;
+                          setCandidateSearch(nextSearch);
+                          const selected = candidates.find((page) => page.pageId === candidateId);
+                          if (
+                            selected &&
+                            !`${selected.pageName} ${selected.pageId}`
+                              .toLocaleLowerCase()
+                              .includes(nextSearch.trim().toLocaleLowerCase())
+                          ) {
+                            setCandidateId("");
+                          }
+                        }}
+                        className="mt-1 min-h-11 w-full rounded-lg border border-slate-200 bg-white px-3"
+                      />
+                    </label>
+                  )}
+                  <label className="block text-sm font-semibold text-ink">
+                    {t("facebookChoosePage")}
+                    <select
+                      value={candidateId}
+                      onChange={(event) => setCandidateId(event.target.value)}
+                      className="mt-1 min-h-11 w-full rounded-lg border border-slate-200 bg-white px-3"
+                    >
+                      <option value="">{t("facebookChoosePagePrompt")}</option>
+                      {candidates
+                        .filter((page) =>
+                          `${page.pageName} ${page.pageId}`
+                            .toLocaleLowerCase()
+                            .includes(candidateSearch.trim().toLocaleLowerCase()),
+                        )
+                        .map((page) => (
+                          <option key={page.pageId} value={page.pageId}>
+                            {page.pageName}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
                   <button
                     type="button"
                     disabled={saving}
-                    onClick={() => void connect()}
-                    className="min-h-11 rounded-lg border border-slate-300 bg-white px-4 text-sm font-bold text-slate-700 disabled:opacity-50"
+                    className="min-h-11 px-3 underline"
+                    onClick={() => {
+                      clearFacebookOAuthReturn();
+                      setHandoffCode("");
+                      setCandidates([]);
+                      setCandidateId("");
+                    }}
                   >
-                    {t("facebookRefreshPageConnection")}
+                    {t("cancel")}
                   </button>
-                )}
-                {revision && publication?.status === "published" && publication.postUrl ? (
-                  <a
-                    href={publication.postUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 bg-white px-4 text-sm font-bold text-slate-700"
+                  <button
+                    type="button"
+                    disabled={saving || !candidateId}
+                    onClick={() => void finishConnect()}
+                    className="min-h-11 rounded-lg bg-brand-btn px-4 text-sm font-bold text-white disabled:opacity-50"
                   >
-                    {t("facebookOpenPublishedPost")}
-                  </a>
-                ) : revision && publication ? (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span
-                      role="status"
-                      className="inline-flex min-h-11 items-center text-sm font-semibold text-slate-700"
-                    >
-                      {publication.status === "publishing"
-                        ? t("facebookPublicationPending")
-                        : publication.status === "failed"
-                          ? t("facebookPublicationFailed")
-                          : publication.status === "published"
-                            ? t("facebookHistoryPublished")
-                            : t("facebookPublicationUncertain")}
-                    </span>
-                    {(publication.status === "publishing" || publication.status === "unknown") && (
+                    {saving ? t("submitting") : t("facebookConnectPage")}
+                  </button>
+                </div>
+              ) : canConnect &&
+                !handoffCode &&
+                !pageReadIsError &&
+                (!compactConnection || pages.length === 0) ? (
+                <>
+                  {quick && pages.length === 0 && (
+                    <p className="text-sm text-slate-700">{t("quickPageMissing")}</p>
+                  )}
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => void connect("")}
+                    className={`min-h-11 rounded-lg px-4 text-sm font-bold disabled:opacity-50 ${pages.length === 0 ? "bg-brand-btn text-white" : "border border-slate-300 bg-white text-slate-700"}`}
+                  >
+                    {saving
+                      ? t("submitting")
+                      : t(pages.length > 0 ? "quickPageAdd" : "facebookConnectPage")}
+                  </button>
+                </>
+              ) : handoffCode && candidateLoadState === "loaded" ? (
+                <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+                  <p>{t("facebookNoEligiblePages")}</p>
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => {
+                      clearFacebookOAuthReturn();
+                      setHandoffCode("");
+                      setCandidates([]);
+                      setError("");
+                    }}
+                    className="min-h-11 rounded-lg border border-amber-300 bg-white px-3 font-semibold"
+                  >
+                    {t("facebookRestartConnection")}
+                  </button>
+                </div>
+              ) : handoffCode && candidateLoadState === "error" ? (
+                <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+                  <p>{t("facebookOAuthCandidatesUnavailable")}</p>
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => {
+                      clearFacebookOAuthReturn();
+                      setHandoffCode("");
+                      setCandidates([]);
+                      setCandidateId("");
+                      setCandidateLoadState("idle");
+                    }}
+                    className="min-h-11 rounded-lg border border-amber-300 bg-white px-3 font-semibold"
+                  >
+                    {t("facebookRestartConnection")}
+                  </button>
+                </div>
+              ) : pageReadIsError ? (
+                <button
+                  type="button"
+                  disabled={saving || publishing.pagesQuery.isFetching}
+                  onClick={() => void publishing.refreshPages()}
+                  className="min-h-11 rounded-lg border border-slate-300 bg-white px-4 text-sm font-bold text-slate-700 disabled:opacity-50"
+                >
+                  {t("retry")}
+                </button>
+              ) : !handoffCode && pages.length === 0 ? (
+                <p className="text-sm text-amber-800">{t("facebookNotConfigured")}</p>
+              ) : null}
+              {!handoffCode &&
+                pages.length > 0 &&
+                pageId &&
+                (!compactConnection || (canConnect && needsReconnect)) && (
+                  <div className="flex flex-wrap gap-2">
+                    {!compactConnection && (
                       <button
                         type="button"
                         disabled={saving}
-                        onClick={() => void checkPublicationStatus()}
+                        onClick={() => setShowDisconnectConfirm(true)}
                         className="min-h-11 rounded-lg border border-slate-300 bg-white px-4 text-sm font-bold text-slate-700 disabled:opacity-50"
                       >
-                        {t("facebookHistoryCheckStatus")}
+                        {t("facebookDisconnectPage")}
+                      </button>
+                    )}
+                    {canConnect && (!compactConnection || needsReconnect) && (
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={() => void connect()}
+                        className="min-h-11 rounded-lg border border-slate-300 bg-white px-4 text-sm font-bold text-slate-700 disabled:opacity-50"
+                      >
+                        {t("facebookRefreshPageConnection")}
                       </button>
                     )}
                   </div>
-                ) : revision && scopedPublicationLookup?.status === "error" ? (
-                  <div className="flex min-w-0 flex-col gap-2">
-                    <p role="alert" className="text-sm font-semibold text-amber-900">
-                      {t(
-                        scopedPublicationLookup.kind === "write_unconfirmed"
-                          ? "facebookPublishUncertain"
-                          : "facebookStatusCheckFailed",
-                      )}
-                    </p>
-                    {scopedPublicationLookup.requestId && (
-                      <p className="break-all text-xs text-slate-600">
-                        {t("facebookHistoryReference", {
-                          reference: scopedPublicationLookup.requestId,
-                        })}
-                      </p>
-                    )}
-                    <button
-                      type="button"
-                      disabled={saving}
-                      onClick={() => void checkPublicationStatus()}
-                      className="min-h-11 w-fit rounded-lg border border-slate-300 bg-white px-4 text-sm font-bold text-slate-700 disabled:opacity-50"
-                    >
-                      {t("facebookHistoryCheckStatus")}
-                    </button>
-                  </div>
-                ) : revision &&
-                  (scopedPublicationLookup?.status === "loading" ||
-                    scopedPublicationLookup?.status === "idle" ||
-                    !scopedPublicationLookup) ? (
-                  <span role="status" className="min-h-11 text-sm text-slate-600">
-                    {t("facebookStatusChecking")}
-                  </span>
-                ) : revision && scopedPublicationLookup?.status === "absent" ? (
+                )}
+            </>
+          ))}
+      </div>
+      {quick && (
+        <div className="min-w-0 xl:col-start-1 xl:row-span-2 xl:row-start-1">
+          {quickEditor?.(
+            allowQuickReview
+              ? { pageId, language, context: publishingContext, connectionUpdatedAt }
+              : null,
+          )}
+        </div>
+      )}
+      <div
+        className={
+          quick
+            ? "min-w-0 space-y-3 empty:hidden xl:sticky xl:top-24 xl:col-start-2 xl:row-start-2"
+            : "space-y-3 empty:hidden"
+        }
+      >
+        {quick && quickPreview?.(publishing.selectedPage?.pageName)}
+        {!handoffCode && showComposer && publishing.selectedPage && lookupRevisionId && (
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            {saving && publishing.isPublishInFlight() ? (
+              <p role="status" className="text-sm font-semibold text-slate-700">
+                {t("submitting")}
+              </p>
+            ) : !revision && publication?.status === "published" ? null : publication?.status ===
+                "published" && publication.postUrl ? (
+              <>
+                <span
+                  role="status"
+                  className="rounded-full bg-emerald-50 px-3 py-1 text-sm font-bold text-emerald-900"
+                >
+                  {t("facebookHistoryPublished")}
+                </span>
+                <a
+                  href={publication.postUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 bg-white px-4 text-sm font-bold text-slate-700"
+                >
+                  {t("facebookOpenPublishedPost")}
+                </a>
+              </>
+            ) : publication ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  role="status"
+                  className="inline-flex min-h-11 items-center text-sm font-semibold text-slate-700"
+                >
+                  {publication.status === "publishing"
+                    ? t("facebookPublicationPending")
+                    : publication.status === "failed"
+                      ? t("facebookPublicationFailed")
+                      : publication.status === "published"
+                        ? t("facebookHistoryPublished")
+                        : t("facebookPublicationUncertain")}
+                </span>
+                {(publication.status === "publishing" || publication.status === "unknown") && (
                   <button
                     type="button"
-                    disabled={saving || !healthAllowsPublish}
-                    onClick={() => void openPublishPreview()}
-                    className="min-h-11 rounded-lg bg-brand-btn px-4 text-sm font-bold text-white disabled:opacity-50"
+                    disabled={saving}
+                    onClick={() => void checkPublicationStatus()}
+                    className="min-h-11 rounded-lg border border-slate-300 bg-white px-4 text-sm font-bold text-slate-700 disabled:opacity-50"
                   >
-                    {t(direct ? "facebookPreviewPublish" : "facebookPublishPage")}
+                    {t("facebookHistoryCheckStatus")}
                   </button>
-                ) : null}
+                )}
+              </div>
+            ) : scopedPublicationLookup.status === "error" ? (
+              <div className="flex min-w-0 flex-col gap-2">
+                <p role="alert" className="text-sm font-semibold text-amber-900">
+                  {t(
+                    scopedPublicationLookup.kind === "write_unconfirmed"
+                      ? "facebookPublishUncertain"
+                      : "facebookStatusCheckFailed",
+                  )}
+                </p>
+                {scopedPublicationLookup.requestId && (
+                  <p className="break-all text-xs text-slate-600">
+                    {t("facebookHistoryReference", {
+                      reference: scopedPublicationLookup.requestId,
+                    })}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void checkPublicationStatus()}
+                  className="min-h-11 w-fit rounded-lg border border-slate-300 bg-white px-4 text-sm font-bold text-slate-700 disabled:opacity-50"
+                >
+                  {t("facebookHistoryCheckStatus")}
+                </button>
+              </div>
+            ) : scopedPublicationLookup.status === "loading" ||
+              scopedPublicationLookup.status === "idle" ? (
+              <span role="status" className="min-h-11 text-sm text-slate-600">
+                {t("facebookStatusChecking")}
+              </span>
+            ) : scopedPublicationLookup.status === "absent" && revision ? (
+              <button
+                type="button"
+                disabled={!canPreview}
+                onClick={() => void openPublishPreview()}
+                className={`min-h-11 rounded-lg bg-brand-btn px-4 text-sm font-bold text-white disabled:opacity-50 ${quick ? "w-full" : ""}`}
+              >
+                {t(direct ? "facebookPreviewPublish" : "facebookPublishPage")}
+              </button>
+            ) : null}
+            {publication && scopedPublicationLookup.status === "error" && (
+              <div className="flex flex-wrap items-center gap-2">
+                <p role="alert" className="text-sm font-semibold text-amber-900">
+                  {t("facebookStatusCheckFailed")}
+                </p>
+                {(publication.status === "failed" || publication.status === "published") && (
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => void checkPublicationStatus()}
+                    className="min-h-11 rounded-lg border border-slate-300 bg-white px-4 text-sm font-bold text-slate-700 disabled:opacity-50"
+                  >
+                    {t("facebookHistoryCheckStatus")}
+                  </button>
+                )}
               </div>
             )}
-          </>
-        ))}
+            {(publication?.status === "unknown" ||
+              (unresolvedCurrentWrite && !publication && !saving)) && (
+              <a
+                href={`https://www.facebook.com/${encodeURIComponent(pageId)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 px-3 text-sm font-bold text-slate-700"
+              >
+                {t("facebookHistoryCheckPage")}
+              </a>
+            )}
+            {publication?.correlationId && publication.status !== "published" && (
+              <p className="w-full break-all text-xs text-slate-600">
+                {t("facebookHistoryReference", { reference: publication.correlationId })}
+              </p>
+            )}
+            {(publication || scopedPublicationLookup.status === "error") && (
+              <Link
+                to={{
+                  pathname: location.pathname,
+                  search: updateAdminQuery(location.search, {
+                    section: "business-content",
+                    marketingTab: "history",
+                    marketingHistoryPageId: pageId,
+                    marketingHistoryRevisionId: lookupRevisionId,
+                    marketingHistoryProductId: undefined,
+                    marketingHistoryStatus: undefined,
+                    marketingHistoryLanguage: undefined,
+                    marketingHistoryFrom: undefined,
+                    marketingHistoryTo: undefined,
+                    marketingHistorySearch: undefined,
+                  }),
+                }}
+                className="inline-flex min-h-11 items-center text-sm font-semibold text-brand underline"
+              >
+                {t("facebookHistoryTitle")}
+              </Link>
+            )}
+          </div>
+        )}
+      </div>
       {(showHistory || showOverview) && (
         <FacebookPublicationHistory
           controller={publishing}
           summaryOnly={showOverview}
-          onReconnect={canConnect ? () => void connect() : undefined}
+          onReconnect={canConnect ? (target: string) => void connect(target) : undefined}
         />
       )}
+    </section>
+  );
+
+  return (
+    <>
+      {panel}
       {showOAuthLeaveWarning && (
         <Dialog
           title={t("unsavedBusinessContentChanges")}
@@ -1010,39 +1199,81 @@ export default function FacebookPagePublishing({
           onClose={() => !saving && closePublishPreview()}
         >
           <div className="space-y-4">
-            <p className="font-semibold text-ink">
-              {confirmedDraft
-                ? `${confirmedDraft.details.pageName} (${confirmedDraft.details.pageId})`
-                : pages.find((page) => page.pageId === pageId)?.pageName}
-            </p>
-            <img
-              src={selectedImageUrl}
-              alt={revision.productName}
-              className="max-h-48 rounded-lg object-contain"
-              onLoad={() => setPreviewImageState("loaded")}
-              onError={() => setPreviewImageState("failed")}
-            />
+            <div className="min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-white">
+              <div className="space-y-1 px-4 pt-3 pb-3">
+                <p className="break-words font-bold text-ink">
+                  {confirmedDraft
+                    ? `${confirmedDraft.details.pageName} (${confirmedDraft.details.pageId})`
+                    : `${publishing.selectedPage?.pageName} (${pageId})`}
+                </p>
+                <p className="text-sm text-slate-600">
+                  {t("facebookHistoryRevision", { version: revision.version })} ·{" "}
+                  {t(language === "en" ? "english" : language === "ta" ? "tamil" : "sinhala")}
+                </p>
+              </div>
+              <p className="whitespace-pre-wrap break-words px-4 pb-2 text-sm text-ink">
+                {confirmedDraft?.details.caption ?? caption}
+              </p>
+              <p className="break-all px-4 pb-3 text-sm text-slate-600">
+                {confirmedDraft?.details.link ?? revision.destinationUrl}
+              </p>
+              <img
+                key={imageAttempt}
+                src={selectedImageUrl}
+                alt={revision.productName}
+                className="max-h-64 w-full border-t border-slate-100 bg-slate-50 object-contain"
+                onLoad={() => setPreviewImageState("loaded")}
+                onError={() => setPreviewImageState("failed")}
+              />
+            </div>
             {previewImageState === "loading" && (
               <p role="status" className="text-sm text-slate-600">
                 {t("facebookImagePreviewLoading")}
               </p>
             )}
             {previewImageState === "failed" && (
-              <p role="alert" className="text-sm font-semibold text-red-700">
-                {t("facebookImagePreviewFailed")}
+              <div className="flex flex-wrap items-center gap-2">
+                <p role="alert" className="text-sm font-semibold text-red-700">
+                  {t("facebookImagePreviewFailed")}
+                </p>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => {
+                    setPreviewImageState("loading");
+                    setImageAttempt((count) => count + 1);
+                  }}
+                  className="min-h-11 rounded-lg border border-slate-300 px-4 text-sm font-bold text-slate-700"
+                >
+                  {t("retry")}
+                </button>
+              </div>
+            )}
+            {!saving && !healthAllowsPublish && (
+              <div className="space-y-2">
+                <p role="status" className="text-sm font-semibold text-amber-900">
+                  {t(
+                    publishing.healthQuery.isFetching || publishing.pagesQuery.isFetching
+                      ? "facebookHealthChecking"
+                      : "facebookHealthStale",
+                  )}
+                </p>
+                <button
+                  type="button"
+                  disabled={publishing.healthQuery.isFetching || publishing.pagesQuery.isFetching}
+                  className="min-h-11 rounded-lg border border-slate-300 px-4 text-sm font-semibold text-slate-700"
+                  onClick={() => void publishing.healthQuery.refetch()}
+                >
+                  {t("facebookTestConnection")}
+                </button>
+              </div>
+            )}
+            {!saving && scopedPublicationLookup.status === "loading" && (
+              <p role="status" className="text-sm text-slate-600">
+                {t("facebookStatusChecking")}
               </p>
             )}
-            <p className="text-sm font-semibold text-ink">
-              {t("promotionHandoffLanguage")}:{" "}
-              {t(language === "en" ? "english" : language === "ta" ? "tamil" : "sinhala")}
-            </p>
-            <p className="whitespace-pre-wrap break-words text-sm text-slate-700">
-              {confirmedDraft?.details.caption ?? caption}
-            </p>
-            <p className="break-all text-sm text-slate-600">
-              {confirmedDraft?.details.link ?? revision.destinationUrl}
-            </p>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap justify-end gap-2">
               <button
                 type="button"
                 disabled={saving}
@@ -1053,7 +1284,7 @@ export default function FacebookPagePublishing({
               </button>
               <button
                 type="button"
-                disabled={saving || !healthAllowsPublish || previewImageState !== "loaded"}
+                disabled={!canPreview || previewImageState !== "loaded"}
                 onClick={() => void publish()}
                 className="min-h-11 rounded-lg bg-brand-btn px-4 text-sm font-bold text-white disabled:opacity-50"
               >
@@ -1095,6 +1326,6 @@ export default function FacebookPagePublishing({
           </div>
         </Dialog>
       )}
-    </section>
+    </>
   );
 }

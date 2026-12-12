@@ -3,6 +3,7 @@ import type { FacebookPublishingController } from "@/hooks/useFacebookPublishing
 
 type Props = {
   controller: FacebookPublishingController;
+  compact?: boolean;
   acknowledgementRequired: boolean;
   acknowledged: boolean;
   onAcknowledgedChange: (value: boolean) => void;
@@ -44,6 +45,7 @@ function formatDate(value: string | null | undefined, locale: string, unknown: s
 
 export default function FacebookConnectionCentre({
   controller,
+  compact,
   acknowledgementRequired,
   acknowledged,
   onAcknowledgedChange,
@@ -58,58 +60,58 @@ export default function FacebookConnectionCentre({
   const unknown = t("unknown");
   const status = health?.status;
   const statusLabel = status ? t(statusCopy[status]) : null;
+  const checking = query.isPending || query.isFetching;
+  const needsRefresh = query.isError || stale || !health;
   const statusStyle =
-    status === "ready"
+    status === "ready" && !stale && !checking
       ? "border-emerald-200 bg-emerald-50 text-emerald-900"
       : "border-amber-200 bg-amber-50 text-amber-950";
 
-  return (
-    <section
-      className="space-y-3 rounded-xl border border-slate-200 bg-white p-4"
-      aria-labelledby="facebook-connection-centre-title"
+  const acknowledgement = acknowledgementRequired && (
+    <label className="flex min-h-11 items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+      <input
+        type="checkbox"
+        checked={acknowledged}
+        onChange={(event) => onAcknowledgedChange(event.target.checked)}
+        className="mt-1 size-4 shrink-0 accent-amber-700"
+      />
+      <span>{t("facebookHealthAcknowledgeUnverified")}</span>
+    </label>
+  );
+  const checkStatus = (
+    <button
+      type="button"
+      disabled={checking}
+      className="min-h-11 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 disabled:opacity-50"
+      onClick={() => void (query.isError ? controller.invalidateAfterChange() : query.refetch())}
     >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h5 id="facebook-connection-centre-title" className="font-bold text-ink">
-            {t("facebookConnectionCentreTitle")}
-          </h5>
-          <p className="break-words text-sm text-slate-700">{page.pageName}</p>
-        </div>
-        <button
-          type="button"
-          disabled={query.isFetching}
-          onClick={() => void query.refetch()}
-          className="min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 disabled:opacity-50"
-        >
-          {query.isFetching ? t("loading") : t("facebookTestConnection")}
-        </button>
-      </div>
+      {t("facebookTestConnection")}
+    </button>
+  );
+  const summary = (
+    <p
+      role={query.isError ? "alert" : "status"}
+      className={`min-w-0 rounded-lg border px-3 py-2 text-sm font-semibold ${checking ? "border-slate-200 bg-slate-50 text-slate-600" : statusStyle}`}
+    >
+      {checking
+        ? t("facebookHealthChecking")
+        : query.isError
+          ? t("facebookHealthReadFailed")
+          : needsRefresh
+            ? t("facebookHealthStale")
+            : statusLabel}
+    </p>
+  );
 
-      {query.isPending && !health ? (
-        <p role="status" className="text-sm text-slate-600">
-          {t("facebookHealthChecking")}
-        </p>
-      ) : query.isError && !health ? (
-        <div className="space-y-2">
-          <p role="alert" className="text-sm font-semibold text-amber-900">
-            {t("facebookHealthReadFailed")}
-          </p>
-          <button
-            type="button"
-            disabled={query.isFetching}
-            onClick={() => void query.refetch()}
-            className="min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 disabled:opacity-50"
-          >
-            {t("retry")}
-          </button>
-        </div>
-      ) : health ? (
+  return (
+    <div className="space-y-2 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {summary}
+        {(!compact || (!checking && (needsRefresh || acknowledgementRequired))) && checkStatus}
+      </div>
+      {!checking && !needsRefresh && acknowledgement}
+      {!compact && health && (
         <>
-          <div className={`rounded-lg border p-3 ${statusStyle}`}>
-            <p className="font-semibold">{statusLabel}</p>
-            <p className="mt-1 text-sm">{t("facebookHealthNoMetaApprovalClaim")}</p>
-            {stale && <p className="mt-1 text-sm font-semibold">{t("facebookHealthStale")}</p>}
-          </div>
           {status === "not_configured" && (
             <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
               <a
@@ -130,46 +132,36 @@ export default function FacebookConnectionCentre({
               </a>
             </div>
           )}
-          <dl className="grid gap-2 text-sm sm:grid-cols-2">
-            <div>
-              <dt className="font-semibold text-slate-700">
-                {t("facebookHealthConnectionChanged")}
-              </dt>
-              <dd className="break-words text-slate-600">
-                {formatDate(page.connectionUpdatedAt, language, unknown)}
-              </dd>
-            </div>
-            <div>
-              <dt className="font-semibold text-slate-700">{t("facebookHealthLastChecked")}</dt>
-              <dd className="break-words text-slate-600">
-                {formatDate(health.checkedAt, language, unknown)}
-              </dd>
-            </div>
-          </dl>
-          <ul className="space-y-1 text-sm" aria-label={t("facebookHealthChecksLabel")}>
-            {health.checks.map((check) => (
-              <li
-                key={check.key}
-                className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1 border-t border-slate-100 pt-2"
-              >
-                <span>{t(checkCopy[check.key])}</span>
-                <span className="font-semibold">{t(stateCopy[check.state])}</span>
-              </li>
-            ))}
-          </ul>
-          {acknowledgementRequired && (
-            <label className="flex min-h-11 items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
-              <input
-                type="checkbox"
-                checked={acknowledged}
-                onChange={(event) => onAcknowledgedChange(event.target.checked)}
-                className="mt-1 size-4 shrink-0 accent-amber-700"
-              />
-              <span>{t("facebookHealthAcknowledgeUnverified")}</span>
-            </label>
-          )}
+          <p className="text-slate-600">
+            {t("facebookHealthLastChecked")} · {formatDate(health.checkedAt, language, unknown)}
+          </p>
+          <details
+            key={page.pageId}
+            open={status !== "ready" || needsRefresh}
+            className="rounded-lg border border-slate-200 px-3"
+          >
+            <summary className="min-h-11 cursor-pointer py-3 font-semibold text-ink">
+              {t("facebookHealthChecksLabel")}
+            </summary>
+            <p className="mb-2 text-slate-600">{t("facebookHealthNoMetaApprovalClaim")}</p>
+            <p className="mb-2 text-slate-600">
+              {t("facebookHealthConnectionChanged")} ·{" "}
+              {formatDate(page.connectionUpdatedAt, language, unknown)}
+            </p>
+            <ul className="space-y-1 text-sm" aria-label={t("facebookHealthChecksLabel")}>
+              {health.checks.map((check) => (
+                <li
+                  key={check.key}
+                  className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1 border-t border-slate-100 pt-2"
+                >
+                  <span>{t(checkCopy[check.key])}</span>
+                  <span className="font-semibold">{t(stateCopy[check.state])}</span>
+                </li>
+              ))}
+            </ul>
+          </details>
         </>
-      ) : null}
-    </section>
+      )}
+    </div>
   );
 }

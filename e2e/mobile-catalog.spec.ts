@@ -211,6 +211,20 @@ test("@regression storefront shows one mobile campaign, previews a loaded offer,
   const copy = translations.en;
   let bannerActive = true;
   const impressions: string[] = [];
+  // A successful stream handshake refreshes all active stock readers independently.
+  // Measure the initial campaign render first, then allow the normal stream to connect.
+  let connectStream!: () => void;
+  const stream = new Promise<void>((resolve) => {
+    connectStream = resolve;
+  });
+  await page.route(
+    "**/api/v1/notifications/stream*",
+    async (route) => {
+      await stream;
+      await route.continue();
+    },
+    { times: 1 },
+  );
   let catalogueReads = 0;
   page.on("request", (request) => {
     const path = new URL(request.url()).pathname;
@@ -261,6 +275,7 @@ test("@regression storefront shows one mobile campaign, previews a loaded offer,
     offers.getByRole("button", { name: new RegExp(`^${copy.catalogViewOfferProduct}:`) }).first(),
   ).toBeVisible();
   expect(catalogueReads).toBe(1);
+  connectStream();
   await expect
     .poll(() => impressions.filter((event) => event === "promo_impression"))
     .toHaveLength(1);

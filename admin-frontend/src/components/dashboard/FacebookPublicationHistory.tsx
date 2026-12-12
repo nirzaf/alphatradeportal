@@ -10,12 +10,25 @@ import {
 } from "@/api/facebookPublishing";
 import type { FacebookPublishingController } from "@/hooks/useFacebookPublishing";
 import { updateAdminQuery } from "./adminDashboardQuery";
+import {
+  facebookPreviewErrorMessage,
+  facebookPreviewExpiresAt,
+  isFacebookPreflightRejection,
+} from "./facebookRecoveryGuidance";
 
 type Props = {
   controller: FacebookPublishingController;
-  onReconnect?: () => void;
+  onReconnect?: (pageId: string) => void;
   summaryOnly?: boolean;
 };
+
+function retryAllowed(item: FacebookPublicationHistoryItem) {
+  return (
+    item.status === "failed" &&
+    item.retryable &&
+    (item.retryAvailability === undefined || item.retryAvailability === "eligible")
+  );
+}
 
 export default function FacebookPublicationHistory({
   controller,
@@ -28,7 +41,12 @@ export default function FacebookPublicationHistory({
   const [retryPreview, setRetryPreview] = useState<{
     input: FacebookPreviewInput;
     details: FacebookPublishPreview;
+    context: string;
+    connectionUpdatedAt?: string | null;
+    expiresAt: number;
   } | null>(null);
+  const [retryImage, setRetryImage] = useState<"loading" | "loaded" | "failed">("loading");
+  const preparingRetry = useRef(false);
   const [referenceCopyFeedback, setReferenceCopyFeedback] = useState<{
     reference: string;
     copied: boolean;
@@ -54,10 +72,59 @@ export default function FacebookPublicationHistory({
   const items = controller.historyItems;
   const total = controller.historyTotal;
   const filters = controller.historyFilters;
+  const hasFilters = Object.values(filters).some(Boolean);
+  const narrowedAttempts = Boolean(
+    filters.status ||
+    filters.language ||
+    filters.createdFrom ||
+    filters.createdTo ||
+    filters.productSearch ||
+    filters.productId,
+  );
   const loading = controller.historyQuery.isPending;
   const refreshing = controller.historyQuery.isFetching;
   const readError = controller.historyQuery.isError;
+  const checkingRetry = refreshing || controller.pagesQuery.isFetching;
+  const retryReadFailed = readError || controller.pagesQuery.isError;
+  const retrySource = retryPreview
+    ? items.find((item) => item.operationId === retryPreview.input.retryOfOperationId)
+    : null;
+  const retryPage = retryPreview
+    ? controller.pages.find((page) => page.pageId === retryPreview.input.pageId)
+    : null;
+  const previewCurrent = Boolean(
+    retryPreview &&
+    !summaryOnly &&
+    controller.authorized &&
+    retryPreview.context === controller.context &&
+    retryPage &&
+    retryPage.hasStoredAuthorization !== false &&
+    retryPage.connectionUpdatedAt === retryPreview.connectionUpdatedAt &&
+    retrySource &&
+    retryAllowed(retrySource) &&
+    retrySource.pageId === retryPreview.input.pageId &&
+    retrySource.revisionId === retryPreview.input.revisionId &&
+    retrySource.language === retryPreview.input.language,
+  );
+  const canConfirmRetry =
+    previewCurrent && !saving && !retryReadFailed && !checkingRetry && retryImage === "loaded";
+
+  useEffect(() => {
+    if (!retryPreview || saving) return;
+    function expire() {
+      setRetryPreview(null);
+      setError(t("facebookPreviewStale"));
+    }
+    if (!previewCurrent) {
+      if (retryPreview.context === controller.context) expire();
+      return;
+    }
+    const timer = window.setTimeout(expire, Math.max(0, retryPreview.expiresAt - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [controller.context, previewCurrent, retryPreview, saving, t]);
   const refreshHistory = controller.refreshHistory;
+  const refreshPages = controller.refreshPages;
+  const pageReadFailed = controller.pagesQuery.isError;
   const updateHistoryFilters = controller.updateHistoryFilters;
   const statusCounts = controller.historyStatusCounts;
   const [searchDraft, setSearchDraft] = useState(filters.productSearch);
@@ -69,8 +136,8 @@ export default function FacebookPublicationHistory({
   });
   const refresh = useCallback(async () => {
     setError("");
-    await refreshHistory();
-  }, [refreshHistory]);
+    await Promise.all([refreshHistory(), pageReadFailed && refreshPages()]);
+  }, [pageReadFailed, refreshHistory, refreshPages]);
 
   async function copyReference(reference: string) {
     try {
@@ -198,7 +265,7 @@ export default function FacebookPublicationHistory({
   }, [clockNow, items, refresh]);
 
   function errorMessage(cause: unknown) {
-    if (!(cause instanceof RequestError)) return t("facebookPublishUncertain");
+    if (!(cause instanceof RequestError)) return t("quickHistoryPreviewFailed");
     switch (cause.code) {
       case "FACEBOOK_PREVIEW_STALE":
         return t("facebookPreviewStale");
@@ -209,15 +276,28 @@ export default function FacebookPublicationHistory({
       case "FACEBOOK_RETRY_NOT_AVAILABLE":
       case "FACEBOOK_PUBLICATION_ALREADY_ATTEMPTED":
         return t("facebookRetryNoLongerAvailable");
+      case "FACEBOOK_PAGE_TOKEN_UNAVAILABLE":
+        return t("facebookHealthReconnectRequired");
       default:
-        return cause.status >= 500 || cause.status === 408
-          ? t("facebookPublishUncertain")
-          : t("facebookActionFailed");
+        return cause.status >= 500 || cause.status === 408 || cause.status === 429
+          ? t("quickHistoryPreviewFailed")
+          : t(facebookPreviewErrorMessage(cause));
     }
   }
 
   async function prepareRetry(item: FacebookPublicationHistoryItem) {
-    if (!item.retryable || saving) return;
+    const page = controller.pages.find((row) => row.pageId === item.pageId);
+    if (
+      !page ||
+      page.hasStoredAuthorization === false ||
+      !retryAllowed(item) ||
+      saving ||
+      preparingRetry.current ||
+      checkingRetry ||
+      retryReadFailed ||
+      controller.hasPendingOperation(item.pageId, item.revisionId)
+    )
+      return;
     const requestContext = controller.context;
     const input: FacebookPreviewInput = {
       operationId: crypto.randomUUID(),
@@ -226,40 +306,74 @@ export default function FacebookPublicationHistory({
       language: item.language,
       retryOfOperationId: item.operationId,
     };
+    const expiresAt = facebookPreviewExpiresAt();
+    preparingRetry.current = true;
     setSaving(true);
     setError("");
     try {
       const details = await previewFacebookDraft(input);
-      if (mounted.current && contextRef.current === requestContext)
-        setRetryPreview({ input, details });
+      if (!mounted.current || contextRef.current !== requestContext) return;
+      if (
+        details.pageId !== input.pageId ||
+        details.language !== input.language ||
+        !details.previewToken ||
+        !details.imageUrl ||
+        !details.caption ||
+        !details.link ||
+        Date.now() >= expiresAt
+      ) {
+        setError(t("facebookPreviewStale"));
+        return;
+      }
+      setRetryImage("loading");
+      setRetryPreview({
+        input,
+        details,
+        context: requestContext,
+        connectionUpdatedAt: page.connectionUpdatedAt,
+        expiresAt,
+      });
     } catch (cause) {
       if (mounted.current && contextRef.current === requestContext) setError(errorMessage(cause));
     } finally {
+      preparingRetry.current = false;
       if (mounted.current && contextRef.current === requestContext) setSaving(false);
     }
   }
 
   async function confirmRetry() {
-    if (!retryPreview || saving) return;
+    if (!retryPreview || !canConfirmRetry || controller.isPublishInFlight()) return;
+    if (Date.now() >= retryPreview.expiresAt) {
+      setRetryPreview(null);
+      setError(t("facebookPreviewStale"));
+      return;
+    }
+    if (controller.hasPendingOperation(retryPreview.input.pageId, retryPreview.input.revisionId)) {
+      setRetryPreview(null);
+      setError(t("facebookPublishUncertain"));
+      return;
+    }
     const requestContext = controller.context;
     setSaving(true);
     setError("");
     try {
+      // The shared publisher updates the exact receipt and refreshes active history once.
       const publication = await controller.publish({
         ...retryPreview.input,
         previewToken: retryPreview.details.previewToken,
       });
       if (!publication || !mounted.current || contextRef.current !== requestContext) return;
       setRetryPreview(null);
-      await controller.invalidateAfterChange();
     } catch (cause) {
       if (!mounted.current || contextRef.current !== requestContext) return;
       setRetryPreview(null);
-      const message = errorMessage(cause);
+      const message = isFacebookPreflightRejection(cause)
+        ? errorMessage(cause)
+        : t("facebookPublishUncertain");
       // A failed response can follow an accepted provider request. Read the receipt only;
       // never replay the publish command from this recovery path.
       await controller.invalidateAfterChange();
-      setError(message);
+      if (mounted.current && contextRef.current === requestContext) setError(message);
     } finally {
       if (mounted.current && contextRef.current === requestContext) setSaving(false);
     }
@@ -278,16 +392,18 @@ export default function FacebookPublicationHistory({
     }
   }
 
-  function failureReason(errorCode: string | null) {
-    switch (errorCode) {
+  function failureReason(item: FacebookPublicationHistoryItem) {
+    // A later reconnect or elapsed rate limit can change what is safe now.
+    // Keep the original reason separate from the server's current next step.
+    switch (item.errorCode) {
       case "session_expired":
-        return t("facebookErrorSessionExpired");
+        return t(item.retryAvailability ? "quickHistoryExpired" : "facebookErrorSessionExpired");
       case "permission_missing":
-        return t("facebookErrorPermissionMissing");
+        return t(item.retryAvailability ? "quickHistoryDenied" : "facebookErrorPermissionMissing");
       case "media_rejected":
         return t("facebookErrorMediaRejected");
       case "rate_limited":
-        return t("facebookErrorRateLimited");
+        return t(item.retryAvailability ? "quickHistoryRateLimit" : "facebookErrorRateLimited");
       case "provider_response_invalid":
         return t("facebookErrorResponseInvalid");
       case "provider_unavailable":
@@ -324,7 +440,7 @@ export default function FacebookPublicationHistory({
           : t("facebookRetryWaitRefreshStatus");
       }
       case "not_current":
-        return t("facebookRetryNotCurrent");
+        return t("quickHistoryNewerAttempt");
       case "not_authorized":
         return t("facebookRetryNotAuthorized");
       case "not_retryable":
@@ -390,14 +506,25 @@ export default function FacebookPublicationHistory({
           </h4>
           <p className="text-sm text-slate-700">{t("facebookHistoryDescription")}</p>
         </div>
-        <button
-          type="button"
-          disabled={refreshing}
-          onClick={() => void refresh()}
-          className="min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 disabled:opacity-50"
-        >
-          {refreshing ? t("loading") : t("refresh")}
-        </button>
+        <div className="flex flex-wrap gap-2">
+          {(hasFilters || searchDraft || fromDateDraft || toDateDraft) && (
+            <button
+              type="button"
+              className="min-h-11 px-3 text-sm font-semibold text-brand underline"
+              onClick={clearFilters}
+            >
+              {t("facebookHistoryClearFilters")}
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={refreshing}
+            onClick={() => void refresh()}
+            className="min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 disabled:opacity-50"
+          >
+            {refreshing ? t("loading") : t("refresh")}
+          </button>
+        </div>
       </div>
 
       {controller.pendingStorageUnavailable && (
@@ -406,105 +533,128 @@ export default function FacebookPublicationHistory({
         </p>
       )}
 
-      <div className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-2 lg:grid-cols-4">
-        <label className="space-y-1 text-sm font-semibold text-slate-700">
-          <span>{t("facebookHistoryFilterPage")}</span>
-          <select
-            value={filters.pageId ?? ""}
-            onChange={(event) =>
-              updateHistoryFilters({ marketingHistoryPageId: event.target.value || undefined })
-            }
-            className="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3"
-          >
-            <option value="">{t("facebookHistoryAllPages")}</option>
-            {[...pageOptions].map(([id, name]) => (
-              <option key={id} value={id}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="space-y-1 text-sm font-semibold text-slate-700">
-          <span>{t("facebookHistoryFilterStatus")}</span>
-          <select
-            value={filters.status ?? ""}
-            onChange={(event) =>
-              updateHistoryFilters({ marketingHistoryStatus: event.target.value || undefined })
-            }
-            className="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3"
-          >
-            <option value="">{t("allStatuses")}</option>
-            {(["publishing", "published", "failed", "unknown"] as const).map((status) => (
-              <option key={status} value={status}>
-                {statusLabel(status)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="space-y-1 text-sm font-semibold text-slate-700">
-          <span>{t("facebookHistoryFilterLanguage")}</span>
-          <select
-            value={filters.language ?? ""}
-            onChange={(event) =>
-              updateHistoryFilters({ marketingHistoryLanguage: event.target.value || undefined })
-            }
-            className="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3"
-          >
-            <option value="">{t("facebookHistoryAllLanguages")}</option>
-            {(["en", "ta", "si"] as const).map((language) => (
-              <option key={language} value={language}>
-                {languageLabel(language)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="space-y-1 text-sm font-semibold text-slate-700">
-          <span>{t("facebookHistoryFilterProduct")}</span>
-          <input
-            type="search"
-            maxLength={80}
-            value={searchDraft}
-            onChange={(event) => setSearchDraft(event.target.value.slice(0, 80))}
-            className="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3"
-          />
-        </label>
-        <form
-          onSubmit={applyDateFilters}
-          className="grid gap-3 sm:col-span-2 lg:col-span-4 lg:grid-cols-[1fr_1fr_auto_auto] lg:items-end"
-        >
+      {statusCounts && !readError && (
+        <div role="group" aria-label={t("facebookHistoryAttemptCounts")} className="space-y-2">
+          <p className="text-sm font-semibold text-slate-700">
+            {t("facebookHistoryAttemptCounts")}
+          </p>
+          <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+            {(["published", "failed", "publishing", "unknown"] as const).map((status) => {
+              const selected = status === filters.status;
+              return (
+                <button
+                  type="button"
+                  key={status}
+                  aria-pressed={selected}
+                  className="min-h-11 min-w-0 rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm font-semibold text-slate-700 [overflow-wrap:anywhere] aria-pressed:border-brand aria-pressed:bg-brand-btn aria-pressed:text-white aria-pressed:underline"
+                  onClick={() =>
+                    updateHistoryFilters({ marketingHistoryStatus: selected ? undefined : status })
+                  }
+                >
+                  {`${statusLabel(status)}: ${statusCounts[status]}`}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+      <details className="rounded-xl border border-slate-200 bg-slate-50 px-3">
+        <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-slate-700">
+          {hasFilters ? t("activeFiltersLabel") : t("filters")}
+        </summary>
+        <div className="grid gap-3 pb-3 sm:grid-cols-2 lg:grid-cols-4">
           <label className="space-y-1 text-sm font-semibold text-slate-700">
-            <span>{t("facebookHistoryFilterFrom")}</span>
+            <span>{t("facebookHistoryFilterPage")}</span>
+            <select
+              value={filters.pageId ?? ""}
+              onChange={(event) =>
+                updateHistoryFilters({ marketingHistoryPageId: event.target.value || undefined })
+              }
+              className="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3"
+            >
+              <option value="">{t("facebookHistoryAllPages")}</option>
+              {[...pageOptions].map(([id, name]) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="space-y-1 text-sm font-semibold text-slate-700">
+            <span>{t("facebookHistoryFilterStatus")}</span>
+            <select
+              value={filters.status ?? ""}
+              onChange={(event) =>
+                updateHistoryFilters({ marketingHistoryStatus: event.target.value || undefined })
+              }
+              className="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3"
+            >
+              <option value="">{t("allStatuses")}</option>
+              {(["publishing", "published", "failed", "unknown"] as const).map((status) => (
+                <option key={status} value={status}>
+                  {statusLabel(status)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="space-y-1 text-sm font-semibold text-slate-700">
+            <span>{t("facebookHistoryFilterLanguage")}</span>
+            <select
+              value={filters.language ?? ""}
+              onChange={(event) =>
+                updateHistoryFilters({ marketingHistoryLanguage: event.target.value || undefined })
+              }
+              className="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3"
+            >
+              <option value="">{t("facebookHistoryAllLanguages")}</option>
+              {(["en", "ta", "si"] as const).map((language) => (
+                <option key={language} value={language}>
+                  {languageLabel(language)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="space-y-1 text-sm font-semibold text-slate-700">
+            <span>{t("facebookHistoryFilterProduct")}</span>
             <input
-              type="date"
-              value={fromDateDraft}
-              onChange={(event) => setFromDateDraft(event.target.value)}
+              type="search"
+              maxLength={80}
+              value={searchDraft}
+              onChange={(event) => setSearchDraft(event.target.value.slice(0, 80))}
               className="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3"
             />
           </label>
-          <label className="space-y-1 text-sm font-semibold text-slate-700">
-            <span>{t("facebookHistoryFilterTo")}</span>
-            <input
-              type="date"
-              value={toDateDraft}
-              onChange={(event) => setToDateDraft(event.target.value)}
-              className="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3"
-            />
-          </label>
-          <button
-            type="submit"
-            className="min-h-11 rounded-lg bg-brand-btn px-3 text-sm font-bold text-white"
+          <form
+            onSubmit={applyDateFilters}
+            className="grid gap-3 sm:col-span-2 lg:col-span-4 lg:grid-cols-[1fr_1fr_auto] lg:items-end"
           >
-            {t("applyFilters")}
-          </button>
-          <button
-            type="button"
-            className="min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700"
-            onClick={clearFilters}
-          >
-            {t("facebookHistoryClearFilters")}
-          </button>
-        </form>
-      </div>
+            <label className="space-y-1 text-sm font-semibold text-slate-700">
+              <span>{t("facebookHistoryFilterFrom")}</span>
+              <input
+                type="date"
+                value={fromDateDraft}
+                onChange={(event) => setFromDateDraft(event.target.value)}
+                className="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3"
+              />
+            </label>
+            <label className="space-y-1 text-sm font-semibold text-slate-700">
+              <span>{t("facebookHistoryFilterTo")}</span>
+              <input
+                type="date"
+                value={toDateDraft}
+                onChange={(event) => setToDateDraft(event.target.value)}
+                className="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3"
+              />
+            </label>
+            <button
+              type="submit"
+              className="min-h-11 rounded-lg bg-brand-btn px-3 text-sm font-bold text-white"
+            >
+              {t("applyFilters")}
+            </button>
+          </form>
+        </div>
+      </details>
 
       {filters.productId || filters.revisionId ? (
         <p className="break-all text-sm text-slate-700">
@@ -514,19 +664,11 @@ export default function FacebookPublicationHistory({
         </p>
       ) : null}
 
-      {statusCounts && !readError ? (
-        <p className="text-sm text-slate-700" aria-live="polite">
-          <span className="font-semibold">{t("facebookHistoryAttemptCounts")}</span>{" "}
-          {(["published", "failed", "publishing", "unknown"] as const)
-            .map((status) => `${statusLabel(status)}: ${statusCounts[status]}`)
-            .join(" · ")}
-        </p>
-      ) : null}
       {items.length < total && !readError ? (
         <p className="text-xs text-slate-600">{t("facebookHistoryLoadedGroupsPartial")}</p>
       ) : null}
 
-      {(error || readError) && (
+      {(error || readError) && !retryPreview && (
         <p role="alert" className="text-sm font-semibold text-red-700">
           {error || t("facebookHistoryRefreshFailed")}
         </p>
@@ -536,8 +678,11 @@ export default function FacebookPublicationHistory({
           {t("loading")}
         </p>
       ) : readError && items.length === 0 ? null : items.length === 0 ? (
-        <p className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
-          {t("facebookHistoryEmpty")}
+        <p
+          role="status"
+          className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700"
+        >
+          {t(hasFilters ? "quickHistoryNoMatch" : "facebookHistoryEmpty")}
         </p>
       ) : (
         <ol className="space-y-3" aria-label={t("facebookHistoryTitle")}>
@@ -553,8 +698,24 @@ export default function FacebookPublicationHistory({
                   <ol className="space-y-3" aria-label={t("facebookHistoryAttemptsForRevision")}>
                     {group.attempts.map((item) => {
                       const pageIsConnected = controller.pages.some(
-                        (page) => page.pageId === item.pageId,
+                        (page) =>
+                          page.pageId === item.pageId && page.hasStoredAuthorization !== false,
                       );
+                      // A stale failed row can outlive a retry whose receipt was lost.
+                      const pendingRetry =
+                        retryAllowed(item) &&
+                        controller.hasPendingOperation(item.pageId, item.revisionId);
+                      const needsReconnect =
+                        item.status === "failed" &&
+                        !pendingRetry &&
+                        (item.retryAvailability === "reconnect_required" ||
+                          (retryAllowed(item) && !pageIsConnected) ||
+                          (item.retryAvailability === undefined &&
+                            (item.errorCode === "session_expired" ||
+                              item.errorCode === "permission_missing" ||
+                              !pageIsConnected)));
+                      const retryMessage =
+                        item.status === "failed" ? retryAvailabilityMessage(item) : null;
                       return (
                         <li key={item.operationId}>
                           <article className="min-w-0 space-y-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
@@ -598,16 +759,12 @@ export default function FacebookPublicationHistory({
                               </div>
                             </dl>
                             {item.status === "failed" && (
-                              <p className="text-sm text-slate-700">
-                                {failureReason(item.errorCode)}
-                              </p>
+                              <p className="text-sm text-slate-700">{failureReason(item)}</p>
                             )}
-                            {item.status === "failed" && retryAvailabilityMessage(item) && (
-                              <p className="text-sm text-slate-700">
-                                {retryAvailabilityMessage(item)}
-                              </p>
+                            {retryMessage && (
+                              <p className="text-sm text-slate-700">{retryMessage}</p>
                             )}
-                            {item.status === "unknown" && (
+                            {(item.status === "unknown" || pendingRetry) && (
                               <p className="text-sm text-amber-900">
                                 {t("facebookHistoryUnknownNextStep")}
                               </p>
@@ -643,6 +800,31 @@ export default function FacebookPublicationHistory({
                               </div>
                             )}
                             <div className="flex flex-wrap gap-2">
+                              {item.retryAvailability === "not_current" &&
+                                (narrowedAttempts ||
+                                  filters.pageId !== item.pageId ||
+                                  filters.revisionId !== item.revisionId) && (
+                                  <Link
+                                    to={{
+                                      pathname: location.pathname,
+                                      search: updateAdminQuery(location.search, {
+                                        section: "business-content",
+                                        marketingTab: "history",
+                                        marketingHistoryPageId: item.pageId,
+                                        marketingHistoryRevisionId: item.revisionId,
+                                        marketingHistoryProductId: undefined,
+                                        marketingHistoryStatus: undefined,
+                                        marketingHistoryLanguage: undefined,
+                                        marketingHistoryFrom: undefined,
+                                        marketingHistoryTo: undefined,
+                                        marketingHistorySearch: undefined,
+                                      }),
+                                    }}
+                                    className="inline-flex min-h-11 items-center font-semibold text-brand underline"
+                                  >
+                                    {t("quickHistoryRelatedAttempts")}
+                                  </Link>
+                                )}
                               {item.status === "published" && item.postUrl ? (
                                 <a
                                   href={item.postUrl}
@@ -653,7 +835,7 @@ export default function FacebookPublicationHistory({
                                   {t("facebookOpenPublishedPost")}
                                 </a>
                               ) : null}
-                              {item.status === "unknown" ? (
+                              {item.status === "unknown" || pendingRetry ? (
                                 <>
                                   <button
                                     type="button"
@@ -683,17 +865,10 @@ export default function FacebookPublicationHistory({
                                   {t("facebookHistoryCheckStatus")}
                                 </button>
                               ) : null}
-                              {item.status === "failed" &&
-                              item.retryable &&
-                              item.retryAvailability !== "wait" &&
-                              item.retryAvailability !== "reconnect_required" &&
-                              item.retryAvailability !== "not_current" &&
-                              item.retryAvailability !== "not_authorized" &&
-                              item.retryAvailability !== "not_retryable" &&
-                              pageIsConnected ? (
+                              {retryAllowed(item) && !pendingRetry && pageIsConnected ? (
                                 <button
                                   type="button"
-                                  disabled={saving || refreshing}
+                                  disabled={saving || checkingRetry || retryReadFailed}
                                   onClick={() => void prepareRetry(item)}
                                   className="min-h-11 rounded-lg bg-brand-btn px-3 text-sm font-bold text-white disabled:opacity-50"
                                 >
@@ -713,16 +888,11 @@ export default function FacebookPublicationHistory({
                               >
                                 {t("facebookHistoryReviewRevision")}
                               </Link>
-                              {item.status === "failed" &&
-                              (item.errorCode === "session_expired" ||
-                                item.errorCode === "permission_missing" ||
-                                item.retryAvailability === "reconnect_required" ||
-                                !pageIsConnected) &&
-                              onReconnect ? (
+                              {needsReconnect && onReconnect ? (
                                 <button
                                   type="button"
-                                  disabled={saving}
-                                  onClick={onReconnect}
+                                  disabled={saving || checkingRetry || retryReadFailed}
+                                  onClick={() => onReconnect(item.pageId)}
                                   className="min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 disabled:opacity-50"
                                 >
                                   {t("facebookRefreshPageConnection")}
@@ -751,7 +921,7 @@ export default function FacebookPublicationHistory({
         </button>
       )}
 
-      {retryPreview && (
+      {retryPreview && previewCurrent && (
         <Dialog
           kicker={t("facebookHistoryTitle")}
           title={t("facebookHistoryRetryConfirmTitle")}
@@ -767,7 +937,33 @@ export default function FacebookPublicationHistory({
               src={retryPreview.details.imageUrl}
               alt={t("facebookHistoryPreviewImageAlt")}
               className="max-h-48 rounded-lg object-contain"
+              onLoad={() => setRetryImage("loaded")}
+              onError={() => setRetryImage("failed")}
             />
+            {retryImage === "loading" && <p role="status">{t("facebookImagePreviewLoading")}</p>}
+            {retryImage === "failed" && (
+              <p role="alert" className="text-sm font-semibold text-red-700">
+                {t("facebookImagePreviewFailed")}
+              </p>
+            )}
+            {retryReadFailed && (
+              <div className="space-y-2">
+                <p role="alert" className="text-sm font-semibold text-amber-900">
+                  {t(readError ? "facebookHistoryRefreshFailed" : "facebookHealthReadFailed")}
+                </p>
+                <button
+                  type="button"
+                  disabled={saving || checkingRetry}
+                  onClick={() => {
+                    if (readError) void controller.historyQuery.refetch();
+                    if (pageReadFailed) void refreshPages();
+                  }}
+                  className="min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold"
+                >
+                  {t("facebookHistoryCheckStatus")}
+                </button>
+              </div>
+            )}
             <p className="text-sm font-semibold text-ink">
               {t("promotionHandoffLanguage")}: {languageLabel(retryPreview.details.language)}
             </p>
@@ -786,7 +982,7 @@ export default function FacebookPublicationHistory({
               </button>
               <button
                 type="button"
-                disabled={saving}
+                disabled={!canConfirmRetry}
                 onClick={() => void confirmRetry()}
                 className="min-h-11 rounded-lg bg-brand-btn px-4 text-sm font-bold text-white disabled:opacity-50"
               >

@@ -185,6 +185,51 @@ async def test_broadcast_uses_approved_revision_destination(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_promotion_product_search_preserves_authority_and_safe_projection(monkeypatch):
+    from app.modules.administration import promotion_service
+    from sqlalchemy.dialects import postgresql
+
+    actor = make_user(user_id=7, role="admin", email="admin@alphatrade.test")
+    db = FakeSession(
+        [
+            FakeResult(
+                rows=[
+                    (481, "Sale 50%_A", "https://cdn.test/item.webp"),
+                    (482, "Sale 50%_A", "javascript:private"),
+                ]
+            )
+        ]
+    )
+    authorize = AsyncMock()
+    monkeypatch.setattr(promotion_service, "_authorize", authorize)
+    products = await business_content_router.get_admin_promotion_products(
+        db, actor, product_search=" 50%_A "
+    )
+
+    authorize.assert_awaited_once_with(db, actor)
+    assert [item.model_dump(by_alias=True) for item in products] == [
+        {"id": 481, "name": "Sale 50%_A", "assetUrl": "https://cdn.test/item.webp"}
+    ]
+    query = db.statements[-1].compile(dialect=postgresql.dialect())
+    assert list(query.params.values()).count(r"%50\%\_A%") == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("product_id,term", [(None, "   "), (None, "\x00"), (23, "item")])
+async def test_promotion_product_search_rejects_invalid_or_conflicting_terms(product_id, term):
+    from fastapi import HTTPException
+
+    actor = make_user(user_id=7, role="admin", email="admin@alphatrade.test")
+    db = FakeSession([])
+    with pytest.raises(HTTPException) as error:
+        await business_content_router.get_admin_promotion_products(
+            db, actor, product_id=product_id, product_search=term
+        )
+    assert error.value.status_code == 422
+    assert db.statements == []
+
+
+@pytest.mark.asyncio
 async def test_exact_promotion_product_lookup_reuses_active_safe_snapshot(monkeypatch):
     from app.modules.administration import promotion_service
 

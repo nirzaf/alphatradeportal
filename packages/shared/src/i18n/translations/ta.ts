@@ -2488,6 +2488,27 @@ export const ta = {
   geminiApiKeyHint:
     "எழுத மட்டுமே இயலும் ரகசிய விசை. இது சேவையகத்தில் மறைகுறியாக்கப்பட்டு வைக்கப்படும்; ஒருபோதும் திரையில் காட்டப்படவோ பதிவுகளில் பதிவு செய்யப்படவோ மாட்டாது.",
   mediaGallery: "ஊடகக் காட்சியகம்",
+  quickBannerHelp:
+    "அங்கீகரிக்கப்பட்ட இணையதளப் பதாகைகளை இங்கே திட்டமிடுங்கள். நீங்கள் உறுதிப்படுத்தும்போது Facebook பதிவுகள் வெளியீட்டுக்காக அனுப்பப்படும்.",
+  quickBannerNone:
+    "இன்னும் அங்கீகரிக்கப்பட்ட விளம்பரங்கள் இல்லை. விளம்பர மதிப்பாய்வுப் பகுதியில் தனி மதிப்பாய்வுக்காக ஒரு வரைவைச் சமர்ப்பிக்கவும்.",
+  quickBannerSelect: "பதாகையைத் திட்டமிட அங்கீகரிக்கப்பட்ட பதிப்பைத் தேர்ந்தெடுக்கவும்.",
+  quickBannerDay: "1 நாள்",
+  quickBannerDays: "{count} நாட்கள்",
+  quickPostCreate: "Facebook பதிவை உருவாக்கு",
+  quickPostSearch: "பெயர் அல்லது SKU மூலம் தேடவும்",
+  quickPostChoose: "தயாரிப்பைத் தேர்ந்தெடுக்கவும்",
+  quickPostLanguage: "பதிவின் மொழி",
+  quickPostOtherCaptions: "மற்ற இரு தலைப்புரைகளையும் சரிபார்க்கவும்",
+  quickPostHint:
+    "உங்கள் பக்கத்திற்கான தயாரிப்பையும் ஒரு மொழியையும் தேர்ந்தெடுக்கவும். வெளியிடும் முன் இறுதிப் பதிவைப் பார்க்கலாம்.",
+  quickPostChangeProduct:
+    "தயாரிப்பை மாற்றி, திருத்திய தலைப்புரைகளுக்குப் பதிலாகப் புதிய பரிந்துரைகளைப் பயன்படுத்தவா?",
+  quickPostSavePreview: "சேமித்து முன்னோட்டம் பார்",
+  quickPostSaved: "Facebook வரைவு சேமிக்கப்பட்டது.",
+  quickPostDraftPreview: "வரைவு முன்னோட்டம்",
+  quickPostEmptyCaption: "உங்கள் தலைப்புரை இங்கே தோன்றும்.",
+  quickPostReasonHint: "உள் பயன்பாட்டிற்கு மட்டும் · 10–500 எழுத்துகள்",
   marketingQuickPublish: "விரைவாக வெளியிடு",
   marketingStartPromotion: "Facebook விளம்பரத்தைத் தொடங்கு",
   marketingProductUnavailable:
@@ -2551,6 +2572,20 @@ export const ta = {
   marketingTemplateTooLong:
     "இந்தப் பரிந்துரை 500 எழுத்து வரம்பை மீறுகிறது. தயாரிப்புப் பெயரைச் சரிபார்த்து, பயன்படுத்துவதற்கு முன் உரையைச் சுருக்கவும்.",
   marketingGenericProduct: "இந்தத் தயாரிப்பு",
+  publicCaptionAdd: "விலை அல்லது சலுகையைச் சேர்க்கவும்",
+  publicCaptionHint:
+    "பொதுவில் பகிரக்கூடிய விலையையும் அதன் விற்பனை அலகையும் அல்லது சலுகையையும் அல்லது இரண்டையும் உள்ளிடவும். நிபந்தனைகள் மற்றும் முடிவுத் தேதி இருந்தால் சேர்க்கவும். ரகசிய மொத்த விலைகள் அல்லது குறிப்பிட்ட வாங்குபவருக்கான நிபந்தனைகளைப் பதிவில் சேர்க்க வேண்டாம்.",
+  publicCaptionPrice: "பொதுவில் பகிரக்கூடிய விலை (LKR)",
+  publicCaptionUnit: "விற்பனை அலகு",
+  publicCaptionUnitHint: "எ.கா. 6 கொண்ட பொதி",
+  publicCaptionOffer: "சலுகை விவரங்கள்",
+  publicCaptionPriceLine: "ரூ. {price} / {unit}",
+  publicCaptionInvalidPrice:
+    "பூஜ்ஜியத்தை விட அதிகமான விலையை 12 இலக்கங்கள் மற்றும் 2 தசம இடங்கள் வரை உள்ளிடவும்.",
+  publicCaptionMissingUnit: "இந்த விலைக்கான விற்பனை அலகை உள்ளிடவும்.",
+  publicCaptionDuplicate:
+    "இந்த விலை அல்லது சலுகை தலைப்புரையில் ஏற்கெனவே உள்ளது. ஏற்கெனவே உள்ள உரையைத் திருத்தவும்.",
+  publicCaptionApply: "தலைப்புரையில் சேர்க்கவும்",
   marketingTemplateNewArrivalName: "புதிய அறிமுக உரை",
   marketingTemplateAvailabilityName: "கிடைப்பை விசாரித்தல்",
   marketingTemplateProductSpotlightName: "தயாரிப்பு அறிமுகம்",
@@ -2598,6 +2633,9 @@ export const ta = {
   facebookPublishingDescription:
     "உறுதிப்படுத்தும் முன் தேர்ந்தெடுத்த பக்கம், மொழி, படம், தலைப்புரை மற்றும் இணைப்பைச் சரிபார்க்கவும்.",
   facebookPageLabel: "இணைக்கப்பட்ட Facebook பக்கம்",
+  quickPageManage: "பக்கங்களை நிர்வகிக்கவும்",
+  quickPageAdd: "மற்றொரு பக்கத்தை இணைக்கவும்",
+  quickPageMissing: "பதிவிட Facebook பக்கத்தை இணைக்கவும். இப்போதும் வரைவைச் சேமிக்கலாம்.",
   facebookChoosePage: "Facebook பக்கத்தைத் தேர்ந்தெடுக்கவும்",
   facebookConnectPage: "Facebook பக்கத்தை இணைக்கவும்",
   facebookDisconnectPage: "பக்க இணைப்பை நீக்கவும்",
@@ -2693,6 +2731,14 @@ export const ta = {
   facebookPendingStorageUnavailable:
     "இந்தத் தாவலில் மீட்பு குறியீட்டைச் சேமிக்க முடியவில்லை. அடுத்த நடவடிக்கைக்கு முன் வெளியீட்டு வரலாற்றைச் சரிபார்க்கவும்; முடிவு உறுதியற்ற நிலையில் மாற்றுப் பதிவைத் தொடங்க வேண்டாம்.",
   facebookHistoryTitle: "Facebook வெளியீட்டு வரலாறு",
+  quickHistoryNoMatch: "இந்த வடிகட்டிகளுக்குப் பொருந்தும் வெளியீட்டு முயற்சிகள் எதுவும் இல்லை.",
+  quickHistoryNewerAttempt: "இந்தப் பக்கத்திற்கும் பதிப்பிற்கும் புதிய முயற்சி உள்ளது.",
+  quickHistoryRelatedAttempts: "இந்தப் பதிவிற்கான முயற்சிகளைக் காண்க",
+  quickHistoryExpired: "இந்த முயற்சியின்போது பக்க இணைப்பு காலாவதியாகியிருந்தது.",
+  quickHistoryDenied: "இந்த முயற்சியின்போது பக்கத்தில் வெளியிட அனுமதி இல்லை.",
+  quickHistoryRateLimit: "இந்த முயற்சியின்போது Facebook கோரிக்கைகளின் எண்ணிக்கையைக் கட்டுப்படுத்தியது.",
+  quickHistoryPreviewFailed:
+    "மறுமுயற்சிக்கான முன்னோட்டத்தை ஏற்ற முடியவில்லை. இந்த முன்னோட்டத்திலிருந்து எந்தப் பதிவும் அனுப்பப்படவில்லை. மீண்டும் மதிப்பாய்வு செய்யவும்.",
   facebookHistoryDescription:
     "ஒவ்வொரு வரியும் ஒரு சேமிக்கப்பட்ட பதிப்பின் முயற்சியைக் காட்டுகிறது. முடிவு உறுதியாகாத முயற்சி தானாக மீண்டும் அனுப்பப்படாது.",
   facebookHistoryEmpty: "Facebook வெளியீட்டு முயற்சிகள் எதுவும் பதிவு செய்யப்படவில்லை.",

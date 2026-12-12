@@ -2474,6 +2474,26 @@ export const en = {
   geminiApiKeyHint:
     "Write-only secret. It is encrypted on the server and never displayed or logged.",
   mediaGallery: "Media gallery",
+  quickBannerHelp:
+    "Schedule approved website banners here. Facebook posts are sent for publication when you confirm them.",
+  quickBannerNone:
+    "No approved promotions yet. Submit a draft for independent review in Promotions and review.",
+  quickBannerSelect: "Select an approved revision to schedule a banner.",
+  quickBannerDay: "1 day",
+  quickBannerDays: "{count} days",
+  quickPostCreate: "Create Facebook post",
+  quickPostSearch: "Search by name or SKU",
+  quickPostChoose: "Choose a product",
+  quickPostLanguage: "Post language",
+  quickPostOtherCaptions: "Review the other two captions",
+  quickPostHint:
+    "Choose a product and one language for your Page. You’ll see the final post before you publish.",
+  quickPostChangeProduct: "Switch products and replace your edited captions with new suggestions?",
+  quickPostSavePreview: "Save & preview",
+  quickPostSaved: "Facebook draft saved.",
+  quickPostDraftPreview: "Draft preview",
+  quickPostEmptyCaption: "Your caption will appear here.",
+  quickPostReasonHint: "Internal only · 10–500 characters",
   marketingQuickPublish: "Quick Publish",
   marketingStartPromotion: "Start Facebook promotion",
   marketingProductUnavailable:
@@ -2537,6 +2557,19 @@ export const en = {
   marketingTemplateTooLong:
     "This suggestion exceeds the 500-character limit. Review the product name and shorten the text before applying it.",
   marketingGenericProduct: "this product",
+  publicCaptionAdd: "Add price or offer",
+  publicCaptionHint:
+    "Enter a public price with its selling unit, an offer, or both. Include any conditions and end date. Keep confidential wholesale prices and buyer-specific terms out of the post.",
+  publicCaptionPrice: "Public price (LKR)",
+  publicCaptionUnit: "Selling unit",
+  publicCaptionUnitHint: "e.g. pack of 6",
+  publicCaptionOffer: "Offer details",
+  publicCaptionPriceLine: "Rs. {price} / {unit}",
+  publicCaptionInvalidPrice: "Enter a positive price with up to 12 digits and 2 decimal places.",
+  publicCaptionMissingUnit: "Enter the selling unit for this price.",
+  publicCaptionDuplicate:
+    "This price or offer is already in the caption. Edit the existing text instead.",
+  publicCaptionApply: "Add to caption",
   marketingTemplateNewArrivalName: "New arrival introduction",
   marketingTemplateAvailabilityName: "Availability enquiry",
   marketingTemplateProductSpotlightName: "Product spotlight",
@@ -2584,6 +2617,9 @@ export const en = {
   facebookPublishingDescription:
     "Review the selected Page, language, image, caption and link before confirming.",
   facebookPageLabel: "Connected Facebook Page",
+  quickPageManage: "Manage Pages",
+  quickPageAdd: "Connect another Page",
+  quickPageMissing: "Connect a Facebook Page to publish. You can still save a draft.",
   facebookChoosePage: "Choose a Facebook Page",
   facebookConnectPage: "Connect Facebook Page",
   facebookDisconnectPage: "Disconnect Page",
@@ -2680,6 +2716,14 @@ export const en = {
   facebookPendingStorageUnavailable:
     "This tab could not save its recovery marker. Check publishing history before taking another action; do not start a replacement post while the result is uncertain.",
   facebookHistoryTitle: "Facebook publishing history",
+  quickHistoryNoMatch: "No publishing attempts match these filters.",
+  quickHistoryNewerAttempt: "A newer attempt exists for this Page and revision.",
+  quickHistoryRelatedAttempts: "View attempts for this post",
+  quickHistoryExpired: "The Page connection had expired at the time of this attempt.",
+  quickHistoryDenied: "This attempt lacked permission to publish to the Page.",
+  quickHistoryRateLimit: "Facebook limited requests at the time of this attempt.",
+  quickHistoryPreviewFailed:
+    "The retry preview could not load. No post was sent from this preview. Try reviewing it again.",
   facebookHistoryDescription:
     "Each row is one saved-revision attempt. An unconfirmed result is never sent again automatically.",
   facebookHistoryEmpty: "No Facebook publication attempts have been recorded.",

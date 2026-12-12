@@ -185,8 +185,17 @@ async def get_admin_promotion_products(
     db: Annotated[AsyncSession, Depends(get_db)],
     admin: Admin,
     product_id: Annotated[int | None, Query(alias="productId", gt=0)] = None,
+    product_search: Annotated[
+        str | None, Query(alias="productSearch", min_length=1, max_length=80)
+    ] = None,
 ) -> list[PromotionProductOption]:
-    return await list_promotion_products(db, admin, product_id=product_id)
+    if product_search is not None:
+        product_search = product_search.strip()
+        if product_id is not None or not product_search or "\x00" in product_search:
+            raise HTTPException(status_code=422, detail="INPUT_INVALID")
+    return await list_promotion_products(
+        db, admin, product_id=product_id, product_search=product_search
+    )
 
 
 @router.get(

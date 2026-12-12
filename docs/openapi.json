@@ -6658,6 +6658,24 @@
               ],
               "title": "Productid"
             }
+          },
+          {
+            "name": "productSearch",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Productsearch"
+            }
           }
         ],
         "responses": {
