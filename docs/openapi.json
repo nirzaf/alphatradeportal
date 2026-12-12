@@ -14917,6 +14917,36 @@
         }
       }
     },
+    "/api/v1/super-admin/facebook/pages": {
+      "get": {
+        "tags": [
+          "super-admin"
+        ],
+        "summary": "Facebook Monitors",
+        "operationId": "facebook_monitors_api_v1_super_admin_facebook_pages_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PageMonitorOut"
+                  },
+                  "type": "array",
+                  "title": "Response Facebook Monitors Api V1 Super Admin Facebook Pages Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
     "/api/v1/super-admin/feedback": {
       "get": {
         "tags": [
@@ -30017,6 +30047,71 @@
           "pageName"
         ],
         "title": "PageChoice"
+      },
+      "PageMonitorOut": {
+        "properties": {
+          "pageId": {
+            "type": "string",
+            "title": "Pageid"
+          },
+          "pageName": {
+            "type": "string",
+            "title": "Pagename"
+          },
+          "connectedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Connectedat"
+          },
+          "connectionUpdatedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connectionupdatedat"
+          },
+          "hasStoredAuthorization": {
+            "type": "boolean",
+            "title": "Hasstoredauthorization",
+            "default": false
+          },
+          "health": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FacebookConnectionHealth"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "verifiedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verifiedat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pageId",
+          "pageName",
+          "connectedAt",
+          "health",
+          "verifiedAt"
+        ],
+        "title": "PageMonitorOut"
       },
       "PagesOut": {
         "properties": {

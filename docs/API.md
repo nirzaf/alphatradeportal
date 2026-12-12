@@ -1006,7 +1006,7 @@ approval are separate outstanding work.
 | POST     | `/api/v1/admin/facebook/oauth/candidates`                                | List eligible Pages for the current OAuth handoff without returning Page tokens                                                                                                                                                                                          |
 | POST     | `/api/v1/admin/facebook/oauth/complete`                                  | Store the chosen Page token encrypted at rest and consume the handoff code                                                                                                                                                                                               |
 | GET      | `/api/v1/admin/facebook/pages`                                           | List connected Pages without credentials and report whether OAuth can be started                                                                                                                                                                                         |
-| POST     | `/api/v1/admin/facebook/pages/{page_id}/check`                           | Read local Facebook configuration and stored-authorization readiness without making a provider request; `Cache-Control: no-store`                                                                                                                                        |
+| POST     | `/api/v1/admin/facebook/pages/{page_id}/check`                           | Check Page identity, token and posting grant with Meta; `Cache-Control: no-store`                                                                                                                                                                                        |
 | DELETE   | `/api/v1/admin/facebook/pages/{page_id}`                                 | Disconnect a Page and clear its stored token; does not revoke Meta-side app permissions                                                                                                                                                                                  |
 | GET      | `/api/v1/admin/facebook/publications/{revision_id}?pageId={page_id}`     | Read publication status for one revision and Page                                                                                                                                                                                                                        |
 | GET      | `/api/v1/admin/facebook/publications`                                    | Read bounded publishing-attempt history with legacy offset and additive filters, stable cursor, attempt counts, and server-derived retry availability                                                                                                                    |
@@ -1049,16 +1049,17 @@ The OAuth callback reports limited Page discovery when Meta indicates more
 results and no eligible Page was found within five responses or the discovery budget. The
 callback continues to use the existing one-time state and handoff contract.
 
-**Facebook connection check:** `POST /api/v1/admin/facebook/pages/{page_id}/check`
-uses the existing `business.settings.manage` and normal-session policy, forbids
-support sessions, accepts no credential or arbitrary provider input, and returns
-`Cache-Control: no-store`. `connectionUpdatedAt` is the local record update time;
-`checkedAt` is when the server evaluated local settings and ciphertext presence.
-The current implementation does not contact Meta: provider identity, token
-validity, scopes and expiry remain `unknown`, so a stored token is never shown as
-verified or ready. The response contains no token, ciphertext, app secret or raw
-provider data. This check does not establish app mode, business verification or
-App Review status.
+**Facebook connections** — Elevated, normal-session Super Admins can read
+`GET /api/v1/super-admin/facebook/pages` for connected Pages, their connection
+timestamps, latest persisted `health` and nullable `verifiedAt`. The existing
+`POST /api/v1/admin/facebook/pages/{page_id}/check` requires the current
+marketing permission, rejects support sessions and accepts no provider input.
+Both responses use `Cache-Control: no-store`. The server can reuse a result for
+one minute on the same connection version. It checks the issuing app, Page
+identity, validity and publishing scope. `expiresAt` and `dataAccessExpiresAt`
+are separate nullable UTC deadlines. A missing date conveys no lifetime promise.
+The check stores only diagnostic facts and notification state. It cannot
+authorize a post or override the publication ledger.
 
 **Direct Facebook confirmation:** The preview returns the Page name and ID, saved
 image URL, caption, link and language. Send its `previewToken` in the existing

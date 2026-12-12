@@ -55,6 +55,7 @@ def _configured_secrets() -> tuple[str, ...]:
         settings.azure_mai_api_key,
         settings.runtime_settings_encryption_key,
         settings.invoice_signing_secret,
+        settings.facebook_app_secret.get_secret_value(),
         settings.whatsapp_owner_approval.get_secret_value(),
         *channel_secrets.get(),
         settings.whatsapp_access_token.get_secret_value(),

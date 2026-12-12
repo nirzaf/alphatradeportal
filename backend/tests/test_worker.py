@@ -30,6 +30,7 @@ class SessionContext:
         (
             "maintenance",
             {
+                "facebook_health",
                 "product_upload",
                 "reservation_expiry",
                 "mail_transaction_cleanup",
@@ -52,6 +53,7 @@ def test_core_worker_role_remains_a_compatibility_alias(monkeypatch):
     assert names == {
         "outbox",
         "campaign_fanout",
+        "facebook_health",
         "product_upload",
         "reservation_expiry",
         "mail_transaction_cleanup",

@@ -817,6 +817,11 @@
     "permissions": [],
     "endpoint": "app.modules.administration.router.list_eligible_orders"
   },
+  "GET /api/v1/super-admin/facebook/pages": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.administration.facebook_publishing_router.facebook_monitors"
+  },
   "GET /api/v1/super-admin/whatsapp": {
     "kind": "fixed_super_admin",
     "permissions": [],

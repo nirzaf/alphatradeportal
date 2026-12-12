@@ -4016,6 +4016,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/super-admin/facebook/pages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Facebook Monitors */
+        get: operations["facebook_monitors_api_v1_super_admin_facebook_pages_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/super-admin/feedback": {
         parameters: {
             query?: never;
@@ -8769,6 +8786,28 @@ export interface components {
             pageId: string;
             /** Pagename */
             pageName: string;
+        };
+        /** PageMonitorOut */
+        PageMonitorOut: {
+            /** Pageid */
+            pageId: string;
+            /** Pagename */
+            pageName: string;
+            /**
+             * Connectedat
+             * Format: date-time
+             */
+            connectedAt: string;
+            /** Connectionupdatedat */
+            connectionUpdatedAt?: string | null;
+            /**
+             * Hasstoredauthorization
+             * @default false
+             */
+            hasStoredAuthorization: boolean;
+            health: components["schemas"]["FacebookConnectionHealth"] | null;
+            /** Verifiedat */
+            verifiedAt: string | null;
         };
         /** PagesOut */
         PagesOut: {
@@ -20815,6 +20854,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    facebook_monitors_api_v1_super_admin_facebook_pages_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageMonitorOut"][];
                 };
             };
         };

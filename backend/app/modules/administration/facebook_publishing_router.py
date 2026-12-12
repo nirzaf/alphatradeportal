@@ -24,24 +24,30 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.administration.facebook_connection_health import (
     FacebookConnectionHealth,
-    local_connection_health,
 )
+from app.modules.administration.facebook_connection_health import (
+    local_connection_health as local_connection_health,
+)
+from app.modules.administration.facebook_monitor import observation, verify_page
 from app.modules.administration.facebook_publishing_models import (
     FacebookOAuthState,
     FacebookPageConnection,
     FacebookPublication,
     FacebookPublicationAttempt,
 )
+from app.modules.administration.facebook_token_inspection import exchange_token
 from app.modules.administration.promotion_models import PromotionRevision
 from app.modules.administration.promotion_service import (
     approved_promotion_revision,
     facebook_draft_revision,
 )
+from app.modules.administration.runtime_settings import SystemSetting
 from app.modules.buyers.public import User
 from app.platform.auth.access import (
     AUTH_SESSIONS,
     SUPER_ADMIN_ELEVATION_TTL_SECONDS,
     Admin,
+    SuperAdmin,
     require_role,
 )
 from app.platform.auth.identity import AuthenticatedUser
@@ -545,34 +551,25 @@ async def facebook_oauth_callback(
         return _admin_redirect(error="not_configured")
     app_id, app_secret = credentials
     version = settings.facebook_graph_api_version
-    token_path = f"https://graph.facebook.com/{version}/oauth/access_token"
     try:
-        token_result = await _graph_json(
-            "GET",
-            token_path,
-            params={
+        short_token = await exchange_token(
+            version,
+            {
                 "client_id": app_id,
                 "client_secret": app_secret,
                 "redirect_uri": settings.meta_facebook_redirect_uri,
                 "code": code,
             },
         )
-        short_token = token_result.get("access_token")
-        if not isinstance(short_token, str) or not short_token:
-            raise RuntimeError("FACEBOOK_PROVIDER_RESPONSE_INVALID")
-        long_token_result = await _graph_json(
-            "GET",
-            token_path,
-            params={
+        user_token = await exchange_token(
+            version,
+            {
                 "grant_type": "fb_exchange_token",
                 "client_id": app_id,
                 "client_secret": app_secret,
                 "fb_exchange_token": short_token,
             },
         )
-        user_token = long_token_result.get("access_token")
-        if not isinstance(user_token, str) or not user_token:
-            raise RuntimeError("FACEBOOK_PROVIDER_RESPONSE_INVALID")
         candidates, partial = await _discover_oauth_pages(version, user_token)
         if not candidates:
             oauth.status = "failed"
@@ -760,14 +757,67 @@ async def check_facebook_page(
     if connection is None or not connection.connected:
         raise HTTPException(status_code=404, detail="FACEBOOK_PAGE_NOT_CONNECTED")
 
-    result = local_connection_health(
-        page_id=connection.page_id,
-        connection_updated_at=connection.updated_at,
-        checked_at=datetime.now(timezone.utc),
-        configuration_present=settings.meta_facebook_credentials is not None,
-        stored_authorization=bool(connection.access_token_ciphertext),
-    )
+    actor_id, role = actor.id, actor.role
+
+    async def authorize_again():
+        current = await db.get(User, actor_id, populate_existing=True)
+        if (
+            not current
+            or current.role != role
+            or current.status != "active"
+            or current.password_change_required
+        ):
+            raise HTTPException(403, "INSUFFICIENT_PERMISSION")
+        await _require_marketing_permission(current, identity, db)
+        await recheck_normal_session(identity, db)
+
+    result = await verify_page(db, connection, reauthorize=authorize_again)
+    if not result:
+        raise HTTPException(404, "FACEBOOK_PAGE_NOT_CONNECTED")
     response.headers["Cache-Control"] = "no-store"
+    return result
+
+
+monitor_router = APIRouter(prefix="/api/v1/super-admin/facebook", tags=["super-admin"])
+
+
+class PageMonitorOut(FacebookPageOut):
+    health: FacebookConnectionHealth | None
+    verified_at: datetime | None = Field(serialization_alias="verifiedAt")
+
+
+@monitor_router.get("/pages")
+async def facebook_monitors(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    actor: SuperAdmin,
+    identity: CurrentIdentity,
+    response: Response,
+) -> list[PageMonitorOut]:
+    if identity.get("support_session_id"):
+        raise HTTPException(403, "SUPPORT_SESSION_NOT_ALLOWED")
+    await recheck_normal_session(identity, db)
+    response.headers["Cache-Control"] = "no-store"
+    rows = await db.execute(
+        select(FacebookPageConnection, SystemSetting)
+        .outerjoin(
+            SystemSetting, SystemSetting.key == "fb_health:" + FacebookPageConnection.page_id
+        )
+        .where(FacebookPageConnection.connected.is_(True))
+    )
+    result = []
+    for page, setting in rows:
+        record = observation(setting, page)
+        result.append(
+            PageMonitorOut(
+                page_id=page.page_id,
+                page_name=page.page_name,
+                connected_at=page.created_at,
+                connection_updated_at=page.updated_at,
+                has_stored_authorization=bool(page.access_token_ciphertext),
+                health=record.health if record else None,
+                verified_at=record.verified_at if record else None,
+            )
+        )
     return result
 
 

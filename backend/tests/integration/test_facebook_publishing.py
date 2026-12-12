@@ -31,6 +31,19 @@ class AcceptedThenTimeout(httpx.ReadTimeout):
         self.provider_post_id = provider_post_id
 
 
+@pytest.fixture(autouse=True)
+def synthetic_exchange(monkeypatch):
+    def exchange(version, path, bearer, params):
+        assert path == "oauth/access_token" and bearer is None
+        if params.get("grant_type") == "fb_exchange_token":
+            assert params["fb_exchange_token"] == "short-user-token"
+            return 200, {"access_token": "long-user-token"}
+        assert params["code"]
+        return 200, {"access_token": "short-user-token"}
+
+    monkeypatch.setattr("app.modules.administration.facebook_token_inspection._read", exchange)
+
+
 class FakeGraphClient:
     def __init__(self):
         self.calls = []
@@ -39,11 +52,8 @@ class FakeGraphClient:
 
     async def request(self, method, url, **kwargs):
         self.calls.append((method, str(url), kwargs))
-        if str(url).endswith("/oauth/access_token"):
-            if kwargs.get("params", {}).get("grant_type") == "fb_exchange_token":
-                return FakeGraphResponse({"access_token": "long-user-token"})
-            return FakeGraphResponse({"access_token": "short-user-token"})
         if str(url).endswith("/me/accounts"):
+            assert kwargs["headers"]["Authorization"] == "Bearer long-user-token"
             return FakeGraphResponse(
                 {
                     "data": [
@@ -213,13 +223,34 @@ async def test_oauth_connects_encrypted_page_and_publishes_only_approved_revisio
     assert page_projection["connectionUpdatedAt"]
     assert page_projection["hasStoredAuthorization"] is True
     graph_calls_before_health = len(graph.calls)
+    from app.modules.administration import facebook_token_inspection as inspection
+
+    reads = []
+
+    def fake_read(version, path, bearer, params):
+        reads.append(path)
+        if path == "debug_token":
+            return 200, {
+                "data": {
+                    "app_id": "test-app-id",
+                    "type": "PAGE",
+                    "is_valid": True,
+                    "scopes": ["pages_manage_posts"],
+                }
+            }
+        return 200, {"id": "123456789"}
+
+    monkeypatch.setattr(inspection, "_read", fake_read)
     health = await api_client.post(
         "/api/v1/admin/facebook/pages/123456789/check", headers=admin_headers
     )
     assert health.status_code == 200, health.text
     assert health.headers["cache-control"] == "no-store"
     health_data = health.json()
-    assert health_data["status"] == "unverified"
+    assert health_data["status"] == "ready"
+    assert reads == ["debug_token", "me"]
+    denied = await api_client.get("/api/v1/super-admin/facebook/pages", headers=admin_headers)
+    assert denied.status_code == 403
     assert health_data["pageId"] == "123456789"
     assert health_data["connectionUpdatedAt"] == page_projection["connectionUpdatedAt"]
     assert health_data["expiresAt"] is None
@@ -865,6 +896,11 @@ async def test_elevated_super_admin_can_connect_page_and_publish_own_draft(api_c
     )
     assert connected.status_code == 200, connected.text
     assert connected.json()["pageId"] == "123456789"
+    monitor = await api_client.get("/api/v1/super-admin/facebook/pages", headers=super_headers)
+    assert monitor.status_code == 200
+    assert monitor.json()[0]["health"] is None
+    assert monitor.headers["cache-control"] == "no-store"
+    assert "page-token-secret" not in monitor.text
 
     created = await api_client.post(
         "/api/v1/admin/promotions",
@@ -909,3 +945,96 @@ async def test_elevated_super_admin_can_connect_page_and_publish_own_draft(api_c
     assert len(graph.calls) == 1
     async with engine.begin() as db:
         assert await db.scalar(text("SELECT count(*) FROM promotion_decisions")) == 0
+
+
+@pytest.mark.asyncio
+async def test_daily_page_health_survives_restart_rotation_and_revocation(monkeypatch, api_client):
+    from app.modules.administration import facebook_monitor as monitor
+    from app.modules.administration import facebook_token_inspection as inspection
+    from app.modules.administration.facebook_publishing_models import FacebookPageConnection
+    from app.modules.administration.runtime_settings import SystemSetting
+    from app.platform.database.database import async_session
+    from app.platform.settings.secrets import encrypt_secret
+
+    monkeypatch.setattr(settings, "facebook_app_id", "test-app-id")
+    monkeypatch.setattr(settings, "facebook_app_secret", SecretStr("test-app-secret"))
+    monkeypatch.setattr(settings, "runtime_settings_encryption_key", "test-encryption-key")
+    now = datetime.now(timezone.utc)
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return now
+
+    monkeypatch.setattr(monitor, "datetime", Clock)
+    state = {
+        "is_valid": True,
+        "type": "PAGE",
+        "app_id": "test-app-id",
+        "scopes": ["pages_manage_posts"],
+        "expires_at": 0,
+    }
+    calls = []
+
+    def read(version, path, bearer, params):
+        if path == "debug_token":
+            calls.append(params["input_token"])
+            return 200, {"data": dict(state)}
+        return 200, {"id": "123456789"}
+
+    monkeypatch.setattr(inspection, "_read", read)
+    async with engine.begin() as conn:
+        await conn.execute(
+            text("""INSERT INTO meta_facebook_page_connections
+        (page_id,page_name,access_token_ciphertext,connected_by) SELECT '123456789','Synthetic',:cipher,id FROM portal_users WHERE auth_user_id='integration-super'"""),
+            {"cipher": encrypt_secret("first-secret")},
+        )
+    await monitor.check_due_pages()
+    await monitor.check_due_pages()
+    assert calls == ["first-secret"]
+    for days in (300, 60):
+        now += timedelta(days=days)
+        await monitor.check_due_pages()
+        async with async_session() as db:
+            record = await db.get(SystemSetting, "fb_health:123456789")
+            assert record.value_json["health"]["status"] == "ready"
+            assert "first-secret" not in str(record.value_json)
+            assert record.value_json["verified_at"] == now.isoformat().replace("+00:00", "Z")
+    assert calls == ["first-secret"] * 3
+    async with async_session() as db:
+        page = await db.get(FacebookPageConnection, "123456789")
+        page.access_token_ciphertext = encrypt_secret("second-secret")
+        await db.commit()
+    state["data_access_expires_at"] = int((now + timedelta(days=30)).timestamp())
+    for advance in (0, 16, 7, 6):
+        now += timedelta(days=advance)
+        await monitor.check_due_pages()
+        await monitor.check_due_pages()
+    assert calls[3:] == ["second-secret"] * 4
+    async with engine.connect() as conn:
+        assert (
+            await conn.scalar(
+                text(
+                    "SELECT count(*) FROM notifications WHERE type='facebook_page_access' AND user_id=(SELECT id FROM portal_users WHERE auth_user_id='integration-super')"
+                )
+            )
+            == 4
+        )
+    now += timedelta(days=1)
+    state["is_valid"] = False
+    await monitor.check_due_pages()
+    async with async_session() as db:
+        record = await db.get(SystemSetting, "fb_health:123456789")
+        assert record.value_json["health"]["status"] == "reconnect_required"
+        assert record.value_json["verified_at"] != record.value_json["health"]["checked_at"]
+        page = await db.get(FacebookPageConnection, "123456789")
+        assert page.connected
+        now += timedelta(days=1)
+
+        async def rotate():
+            async with async_session() as other:
+                target = await other.get(FacebookPageConnection, "123456789")
+                target.access_token_ciphertext = encrypt_secret("third-secret")
+                await other.commit()
+
+        assert await monitor.verify_page(db, page, reauthorize=rotate) is None

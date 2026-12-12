@@ -1,10 +1,4 @@
-"""Safe, local Facebook connection diagnostics.
-
-Meta's documented token-debug contract places both the inspected token and an
-app/developer token in query parameters. Until a credential-safe supported
-transport is verified for the configured Graph version, provider facts remain
-unverified here rather than being inferred from encrypted-token presence.
-"""
+"""Local prerequisites and safe Meta connection health projection."""
 
 from datetime import datetime
 from typing import Literal

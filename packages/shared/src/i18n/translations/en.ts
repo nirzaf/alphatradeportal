@@ -2721,7 +2721,7 @@ export const en = {
     "This check does not confirm app mode, business verification, Advanced Access, or App Review.",
   facebookHealthStale: "This saved status may be out of date. Refresh before publishing.",
   facebookHealthConnectionChanged: "Connection last changed",
-  facebookHealthLastChecked: "Last local status check",
+  facebookHealthLastChecked: "Last connection check",
   facebookHealthChecksLabel: "Connection check details",
   facebookHealthCheckConfiguration: "App configuration",
   facebookHealthCheckStoredAuthorization: "Saved Page authorization",

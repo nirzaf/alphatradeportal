@@ -650,3 +650,12 @@ export const changeWhatsAppSettings = (change: WhatsAppChange) =>
     body: JSON.stringify(change),
     noAutomaticRetry: true,
   });
+
+export type PageMonitor = components["schemas"]["PageMonitorOut"];
+export const facebookMonitors = (signal: AbortSignal) =>
+  request<PageMonitor[]>("/super-admin/facebook/pages", { signal, cache: "no-store" });
+export const verifyFacebookPage = (pageId: string, signal: AbortSignal) =>
+  request<components["schemas"]["FacebookConnectionHealth"]>(
+    `/admin/facebook/pages/${encodeURIComponent(pageId)}/check`,
+    { method: "POST", signal, noAutomaticRetry: true, cache: "no-store" },
+  );

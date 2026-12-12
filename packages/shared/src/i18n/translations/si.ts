@@ -2597,7 +2597,7 @@ export const si = {
     "මෙම පරීක්ෂාවෙන් යෙදුම් මාදිලිය, ව්‍යාපාර සත්‍යාපනය, උසස් ප්‍රවේශය හෝ App Review තහවුරු නොවේ.",
   facebookHealthStale: "මෙම සුරකින ලද තත්ත්වය යල් පැන ගොස් තිබිය හැක. ප්‍රකාශ කිරීමට පෙර නැවුම් කරන්න.",
   facebookHealthConnectionChanged: "සම්බන්ධතාව අවසන් වරට වෙනස් කළේ",
-  facebookHealthLastChecked: "අවසන් දේශීය තත්ත්ව පරීක්ෂාව",
+  facebookHealthLastChecked: "අවසන් සම්බන්ධතා පරීක්ෂාව",
   facebookHealthChecksLabel: "සම්බන්ධතා පරීක්ෂණ විස්තර",
   facebookHealthCheckConfiguration: "යෙදුම් සැකසුම",
   facebookHealthCheckStoredAuthorization: "සුරැකි පිටු අවසරය",

@@ -354,8 +354,14 @@ the receipt endpoint. An absent receipt after an uncertain send leaves the
 operation unresolved. The operator can check the connected Page and use the
 [publication recovery runbook](./DEPLOYMENT.md#facebook-publication-recovery).
 
-The connection check reports stored configuration and authorization presence.
-Meta token validity, grants, and expiry remain unverified by this endpoint.
+The maintenance worker checks Facebook Page health daily, scanning every
+15 minutes and rechecking inconclusive provider results after one hour.
+It releases database locks before Graph reads and rejects late results after
+reconnect or disconnect. In-app notices to active Super Admins cover known
+token and data-access deadlines at 30, 14, 7 and 1 day, expiry and lost access.
+A missed window catches up to the nearest threshold. Reminder state and
+notification commit together. An outage keeps the previous known dates and
+last successful verification without presenting the outage as revocation.
 After OAuth completion, the controller rereads the Page list before restoring
 the saved workspace. When the completion response is lost, a changed
 connection version from fresh reads is required to confirm the result.

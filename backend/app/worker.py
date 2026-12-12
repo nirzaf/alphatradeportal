@@ -7,6 +7,7 @@ from app.modules.administration.public import get_values
 from app.modules.administration.worker import (
     approved_promotion_revision,
     campaign_fanout_worker_loop,
+    facebook_health_loop,
 )
 from app.modules.analytics.worker import catalog_analytics_cleanup_loop
 from app.modules.catalog.worker import (
@@ -61,6 +62,7 @@ def _worker_loops():
         ("product_image", image_enhancement_worker_loop),
         ("image_variants", image_variant_worker_loop),
         ("media", media_enhancement_worker_loop),
+        ("facebook_health", facebook_health_loop),
         ("product_upload", product_upload_worker_loop),
         ("reservation_expiry", reservation_expiry_worker_loop),
         ("invoice_cleanup", invoice_cleanup_worker_loop),
@@ -76,6 +78,7 @@ def _worker_loops():
         "notification": {"outbox", "campaign_fanout", "stock_alert", "task_reminder", "whatsapp"},
         "media": {"product_image", "image_variants", "media", "invoice_cleanup"},
         "maintenance": {
+            "facebook_health",
             "product_upload",
             "reservation_expiry",
             "mail_transaction_cleanup",

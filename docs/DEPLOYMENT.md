@@ -1662,15 +1662,25 @@ credentials, raw provider responses, or private customer data in incident notes.
 
 ### Facebook connection diagnostics
 
-The Admin's saved-connection status check reads local server configuration and
-whether the selected Page connection has encrypted authorization material. It
-does not send a request to Meta. A stored authorization therefore remains
-**unverified** until a credential-safe provider check is supported; this status
-does not prove that the token is valid, the publishing permission is present,
-or the Meta app has passed review or is in Live mode. The check never returns
-credentials and does not mutate the connection. Continue using an explicit
-authorized publish preview and the existing server-side Page, permission,
-revision and attempt checks as the final authority.
+Keep the runtime encryption key stable across hosts and releases. Preserve the
+existing Page connection table, including its ciphertext, on restore. Configure
+the same Facebook app ID, secret and Graph version for the API and maintenance
+worker. Use Super Admin → System settings → Facebook Page connections to inspect
+the last check, last successful verification and separate token and data-access
+deadlines. Check now uses the existing authorized Admin check. After a confirmed
+revocation or lost grant, open Marketing Hub from that panel, choose the same
+Page, and explicitly authorize it again. Investigate local encryption and app
+configuration before replacing a working Page credential.
+
+Meta's [long-lived Page token flow](https://developers.facebook.com/docs/facebook-login/guides/access-tokens/get-long-lived/)
+has no periodic server refresh grant for a saved Page token. Each authorized
+connection exchanges the short-lived User token and discovers the Page token
+again. No User token is retained. The worker never renews browser sessions.
+Avoid outbound URL logging and TLS interception on Graph requests. The
+[debug endpoint](https://developers.facebook.com/docs/graph-api/reference/debug_token/)
+requires a sensitive input parameter. Leave HTTP diagnostics disabled. Never
+paste tokens into a browser or ticket. A successful check cannot prove App
+Review, Live mode or future publishing permission.
 
 For the local Marketing Hub candidate, an unconfirmed OAuth completion
 returns the operator to the Page connection view. Check the current authorized

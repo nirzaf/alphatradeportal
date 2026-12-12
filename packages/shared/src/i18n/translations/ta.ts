@@ -2730,7 +2730,7 @@ export const ta = {
     "இந்தச் சோதனை பயன்பாட்டு முறை, வணிகச் சரிபார்ப்பு, மேம்பட்ட அணுகல் அல்லது App Review-ஐ உறுதிப்படுத்தாது.",
   facebookHealthStale: "சேமித்த இந்த நிலை பழையதாக இருக்கலாம். வெளியிடுவதற்கு முன் புதுப்பிக்கவும்.",
   facebookHealthConnectionChanged: "இணைப்பு கடைசியாக மாற்றப்பட்டது",
-  facebookHealthLastChecked: "கடைசி உள்ளூர் நிலைச் சரிபார்ப்பு",
+  facebookHealthLastChecked: "கடைசி இணைப்புச் சரிபார்ப்பு",
   facebookHealthChecksLabel: "இணைப்புச் சோதனை விவரங்கள்",
   facebookHealthCheckConfiguration: "பயன்பாட்டு அமைப்பு",
   facebookHealthCheckStoredAuthorization: "சேமிக்கப்பட்ட பக்க அனுமதி",
