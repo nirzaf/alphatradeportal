@@ -47,6 +47,33 @@ describe("Admin dashboard deep-link state", () => {
     expect(query).toBe("productId=7&buyerSearch=shop");
   });
 
+  it("[NAV-ADMIN-008] opens Quick Publish directly and keeps legacy history links read-only", () => {
+    for (const suffix of ["", "&marketingTab=promotions", "&marketingTab=templates"]) {
+      const params = new URLSearchParams("section=business-content&marketingProductId=42" + suffix);
+      expect(readAdminQuery(params)).toMatchObject({
+        marketingTab: "quick-publish",
+        marketingProductId: 42,
+      });
+    }
+    const revision = "01234567-89ab-cdef-0123-456789abcdef";
+    expect(
+      readAdminQuery(
+        new URLSearchParams(
+          `section=business-content&marketingTab=promotions&marketingRevisionId=${revision}`,
+        ),
+      ),
+    ).toMatchObject({
+      marketingTab: "history",
+      marketingRevisionId: revision,
+    });
+    const overview = updateAdminQuery(
+      "section=business-content&marketingTab=calendar&marketingView=campaigns",
+      { marketingTab: "overview" },
+    );
+    expect(overview).toBe("section=business-content&marketingTab=overview");
+    expect(readAdminQuery(new URLSearchParams(overview)).marketingTab).toBe("overview");
+  });
+
   it("[NAV-ADMIN-008] validates Marketing Hub tabs, identity, language, filters, and UTC dates", () => {
     const query = readAdminQuery(
       new URLSearchParams(

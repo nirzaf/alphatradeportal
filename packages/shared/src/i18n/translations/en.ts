@@ -2484,17 +2484,18 @@ export const en = {
   quickBannerHelp:
     "Schedule approved website banners here. Facebook posts are sent for publication when you confirm them.",
   quickBannerNone:
-    "No approved promotions yet. Submit a draft for independent review in Promotions and review.",
+    "No approved promotions yet. Open Banner and campaign drafts to request independent approval.",
   quickBannerSelect: "Select an approved revision to schedule a banner.",
   quickBannerDay: "1 day",
   quickBannerDays: "{count} days",
+  quickPostResume: "Open a saved draft or approved post",
   quickPostCreate: "Create Facebook post",
   quickPostSearch: "Search by name or SKU",
   quickPostChoose: "Choose a product",
   quickPostLanguage: "Post language",
   quickPostOtherCaptions: "Review the other two captions",
   quickPostHint:
-    "Choose a product and one language for your Page. You’ll see the final post before you publish.",
+    "Choose a product and language, then preview your Facebook Page post. The post includes a link to the product.",
   quickPostChangeProduct: "Switch products and replace your edited captions with new suggestions?",
   quickPostSavePreview: "Save & preview",
   quickPostSaved: "Facebook draft saved.",
@@ -2511,7 +2512,7 @@ export const en = {
   marketingHub: "Marketing Hub",
   businessContent: "Business content",
   businessContentDescription:
-    "Create and review product promotions, schedule website banners, prepare approved social shares, send approved campaigns, and view aggregate outcomes.",
+    "Publish a Facebook Page post, schedule website banners, send approved campaigns and check results.",
   businessContentTranslations: "Business content translations",
   businessContentTranslationsHint:
     "Edit each language separately. Empty fields fall back to English.",
@@ -2536,7 +2537,7 @@ export const en = {
   unsavedBusinessContentChanges: "You have unsaved business content changes. Discard them?",
   saveBusinessContent: "Save business content",
   businessContentSaved: "Business content saved",
-  promotionWorkflow: "Promotions and review",
+  promotionWorkflow: "Banner and campaign drafts",
   promotionWorkflowHint:
     "Prepare product promotions without customer-specific prices. A different authorized operator must approve each immutable revision before scheduling, sharing or sending it.",
   promotionSaved: "A new immutable promotion revision was saved.",
@@ -2619,7 +2620,7 @@ export const en = {
     "This approved copy and catalog image contain no buyer-specific prices. The product link still requires Buyer sign-in to open the catalog.",
   promotionHandoffLanguage: "Caption language for handoff",
   promotionManualHandoffOnly:
-    "The controls below copy or share the approved material manually. Use Facebook Page publishing to publish directly.",
+    "Use these controls for manual sharing. To post to your Facebook Page, open Quick Publish.",
   facebookPublishingTitle: "Facebook Page publishing",
   facebookPublishingDescription:
     "Review the selected Page, language, image, caption and link before confirming.",

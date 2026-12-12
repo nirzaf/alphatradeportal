@@ -140,6 +140,10 @@ def _destination_url(product_id: int) -> str:
     return f"{settings.buyer_portal_url.rstrip('/')}?product={product_id}"
 
 
+def facebook_product_link(revision: PromotionRevision) -> str:
+    return f"{settings.buyer_portal_url.rstrip('/')}/p/{revision.id}?product={revision.product_id}&source=facebook"
+
+
 def _public_product_asset_url(value: object) -> str | None:
     if not isinstance(value, str) or not value.strip() or any(ord(char) < 32 for char in value):
         return None

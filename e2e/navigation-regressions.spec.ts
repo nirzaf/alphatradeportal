@@ -846,10 +846,12 @@ test("@navigation @regression [NAV-ADMIN-008] Marketing Hub tabs follow browser 
     return route.abort();
   });
   await page.goto(
-    `${ADMIN_URL}/?section=business-content&marketingTab=quick-publish&marketingProductId=${productId}`,
+    `${ADMIN_URL}/?section=business-content&marketingTab=promotions&marketingProductId=${productId}`,
   );
   await expect(page.getByRole("combobox", { name: "Product", exact: true })).toHaveValue(productId);
   const hub = page.getByRole("navigation", { name: "Marketing Hub" });
+  await expect(page).toHaveURL(/marketingTab=quick-publish/);
+  await expect(hub.getByRole("link", { name: "Promotions and review" })).toHaveCount(0);
   const generated = await page.getByLabel("English caption", { exact: true }).inputValue();
   expect(generated).toContain("Synthetic Marketing Hub product");
   await page.getByLabel("English caption", { exact: true }).fill("Preserve this draft");
@@ -891,7 +893,7 @@ test("@navigation @regression [NAV-ADMIN-008] mobile Quick Publish searches the 
     assetUrl: `${ADMIN_URL}/quick-publish-fixture.svg`,
   };
   const revisionId = "3e3c0921-a452-4140-a18a-98e9bb849cf6";
-  const destinationUrl = `${BUYER_URL}/?product=${product.id}`;
+  const destinationUrl = `${BUYER_URL}/p/${revisionId}?product=${product.id}&source=facebook`;
   const connected = {
     pageId: "123456",
     pageName: "Synthetic Tea Page",
@@ -899,7 +901,7 @@ test("@navigation @regression [NAV-ADMIN-008] mobile Quick Publish searches the 
     connectionUpdatedAt: "2026-12-10T00:00:00Z",
     hasStoredAuthorization: true,
   };
-  const postUrl = "https://www.facebook.com/123456_7890";
+  const postUrl = "https://www.facebook.com/123456/posts/7890";
   const previewToken = `${Math.floor(Date.now() / 1000) + 300}.${"a".repeat(64)}`;
   const reason = "";
   const previews: Record<string, string>[] = [];
@@ -937,7 +939,7 @@ test("@navigation @regression [NAV-ADMIN-008] mobile Quick Publish searches the 
       productId: body.productId,
       productName: product.name,
       assetUrl: product.assetUrl,
-      destinationUrl,
+      destinationUrl: `${BUYER_URL}/?product=${product.id}`,
       campaignType: body.campaignType,
       captionEn: body.captionEn,
       captionTa: body.captionTa,
@@ -1015,10 +1017,15 @@ test("@navigation @regression [NAV-ADMIN-008] mobile Quick Publish searches the 
   });
 
   await page.goto(`${ADMIN_URL}/?section=business-content`);
-  await page.getByRole("link", { name: "Create Facebook post" }).click();
+  await expect(page.getByRole("heading", { name: "Create Facebook post" })).toBeVisible();
   await expect(page).toHaveURL(/marketingTab=quick-publish/);
   const tools = page.getByRole("button", { name: "Quick Publish All tools" });
   await tools.click();
+  await expect(page.getByRole("link", { name: "Promotions and review" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Quick Publish" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
   const laterTool = page
     .getByRole("navigation", { name: "Marketing Hub" })
     .getByRole("link", { name: "Facebook connection" });

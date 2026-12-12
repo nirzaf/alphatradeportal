@@ -136,12 +136,14 @@ describe("promotion workflow", () => {
       status: "draft" as const,
     };
     mocks.promotions.mockResolvedValue({ revisions: [], schedules: [], scheduleVersion: 0 });
-    mocks.getRevision.mockResolvedValue(historicalRevision);
+    mocks.getRevision.mockResolvedValue({ ...historicalRevision, createdBy: "1" });
     const onReturnToHistory = vi.fn();
 
     render(
       <LanguageProvider fixedLanguage="en">
         <PromotionWorkflowSection
+          tab="history"
+          publishingLanguage="ta"
           requestedRevisionId={revisionId}
           onReturnToHistory={onReturnToHistory}
         />
@@ -150,6 +152,11 @@ describe("promotion workflow", () => {
 
     expect(await screen.findByText(/Saved revision 1 is open for review/)).toBeTruthy();
     expect(mocks.getRevision).toHaveBeenCalledWith(revisionId, expect.any(AbortSignal));
+    expect(screen.getByText(historicalRevision.captionTa)).toBeTruthy();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Submit for review" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Return to publication history" }));
+    expect(onReturnToHistory).toHaveBeenCalledOnce();
     expect(screen.getByTestId("facebook-page-publishing").textContent).toBe("");
     expect(mocks.create).not.toHaveBeenCalled();
     expect(mocks.update).not.toHaveBeenCalled();
@@ -165,6 +172,8 @@ describe("promotion workflow", () => {
     render(
       <LanguageProvider fixedLanguage="en">
         <PromotionWorkflowSection
+          tab="history"
+          publishingLanguage="ta"
           requestedRevisionId={revisionId}
           onReturnToHistory={onReturnToHistory}
         />
@@ -922,6 +931,32 @@ describe("Facebook Quick Publish", () => {
     return { select, search, onNewQuickDraft, onDirtyChange };
   }
 
+  it.each(["approved", "draft"])(
+    "opens a saved %s post in Quick Publish without starting a new operation",
+    async (status) => {
+      const row = { ...approvedRevision, status, createdBy: status === "draft" ? "1" : "2" };
+      mocks.promotions.mockResolvedValue({
+        revisions: [
+          row,
+          { ...row, revisionId: "superseded", status: "draft", version: 0, createdBy: "1" },
+          { ...row, revisionId: "another", status: "draft", draftId: "another", createdBy: "2" },
+        ],
+        schedules: [],
+        scheduleVersion: 0,
+      });
+      await openQuick();
+      const resume = screen.getByRole("combobox", { name: "Open a saved draft or approved post" });
+      expect(within(resume).getAllByRole("option")).toHaveLength(2);
+      fireEvent.change(resume, { target: { value: row.revisionId } });
+      expect(screen.getByLabelText("English caption")).toHaveProperty("value", row.captionEn);
+      expect(screen.getByTestId("facebook-page-publishing").textContent).toBe(row.revisionId);
+      expect(screen.getByTestId("facebook-page-publishing").dataset.review).toBeUndefined();
+      expect(screen.queryByRole("button", { name: "Submit for review" })).toBeNull();
+      expect(mocks.create).not.toHaveBeenCalled();
+      expect(mocks.submit).not.toHaveBeenCalled();
+    },
+  );
+
   it("finds a product outside the initial list, edits three captions and hands off one confirmed save", async () => {
     mocks.products.mockResolvedValueOnce([]).mockResolvedValueOnce([another]);
     const { search, select } = await openQuick();
@@ -964,7 +999,8 @@ describe("Facebook Quick Publish", () => {
       ...input,
       createdBy: "1",
       status: "draft",
-      revisionId: "first-save",
+      revisionId: "00000000-0000-4000-8000-000000000018",
+      destinationUrl: "https://buyer.example.test?product=345",
       productName: another.name,
     }));
     fireEvent.click(save);
@@ -982,8 +1018,14 @@ describe("Facebook Quick Publish", () => {
       }),
       expect.any(String),
     );
-    expect(screen.getByTestId("facebook-page-publishing").dataset.review).toBe("first-save");
-    expect(screen.getByText(approvedRevision.destinationUrl)).toBeTruthy();
+    expect(screen.getByTestId("facebook-page-publishing").dataset.review).toBe(
+      "00000000-0000-4000-8000-000000000018",
+    );
+    expect(
+      screen.getByText(
+        "https://buyer.example.test/p/00000000-0000-4000-8000-000000000018?product=345&source=facebook",
+      ),
+    ).toBeTruthy();
     expect(mocks.submit).not.toHaveBeenCalled();
     expect(mocks.broadcast).not.toHaveBeenCalled();
   });

@@ -1081,7 +1081,7 @@ describe("admin UI release coverage", () => {
     );
   });
 
-  it("renders business settings and the reviewed promotions workflow", async () => {
+  it("opens Marketing Hub directly in Quick Publish without a second post editor", async () => {
     contentMocks.getBusinessContent.mockResolvedValue({ values, defaults: values });
     promotionMocks.listPromotionProducts.mockResolvedValue([
       { id: 7, name: "Integration tea", assetUrl: "https://cdn.example.test/tea.webp" },
@@ -1099,8 +1099,12 @@ describe("admin UI release coverage", () => {
       </MemoryRouter>,
     );
     expect(await screen.findByRole("heading", { name: "Marketing Hub" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("link", { name: "Promotions and review" }));
-    expect(await screen.findByRole("heading", { name: "Promotions and review" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Promotions and review" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Quick Publish" }).getAttribute("aria-current")).toBe(
+      "page",
+    );
+    expect(await screen.findByRole("heading", { name: "Create Facebook post" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Submit for review" })).toBeNull();
     expect(await screen.findByLabelText("Product")).toBeTruthy();
     expect(screen.queryByRole("textbox", { name: /Promotional Banner Image URL/i })).toBeNull();
     expect(screen.queryByRole("button", { name: /Choose from Media Library/i })).toBeNull();

@@ -28,6 +28,8 @@ endpoint is intentionally retained at the canonical resource path
 `/api/v1/catalog/v2`, not as a global `/api/v2` boundary. The older offset
 `/api/v1/catalog` route is deprecated for compatibility.
 
+Facebook Quick Publish sends a Page feed link post. The public `GET /api/v1/business-content/facebook/{revision_id}?product={id}` serves link metadata only for a matching committed publication intent. It omits withdrawn media and private pricing.
+
 ## Coordinated application updates
 
 `GET /api/v1/app-updates/state` returns the public release target for the

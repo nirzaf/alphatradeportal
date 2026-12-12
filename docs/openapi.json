@@ -11348,6 +11348,55 @@
         ]
       }
     },
+    "/api/v1/business-content/facebook/{revision_id}": {
+      "get": {
+        "tags": [
+          "business-content"
+        ],
+        "summary": "Facebook Link Card",
+        "description": "Public metadata for a single committed publishing intent. No draft text or buyer data.",
+        "operationId": "facebook_link_card_api_v1_business_content_facebook__revision_id__get",
+        "parameters": [
+          {
+            "name": "revision_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Revision Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
     "/api/v1/buyer/dashboard": {
       "get": {
         "tags": [

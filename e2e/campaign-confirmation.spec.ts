@@ -98,8 +98,12 @@ test("@regression promotion requires independent approval before preview, broadc
       response.request().method() === "GET" &&
       response.url().endsWith("/admin/promotions/products"),
   );
-  await page.goto(`${ADMIN_URL}/?section=business-content&marketingTab=promotions`);
-  await expect(page.getByRole("heading", { name: "Promotions and review" })).toBeVisible();
+  const campaignsUrl = `${ADMIN_URL}/?section=business-content&marketingTab=calendar&marketingView=campaigns`;
+  await page.goto(`${ADMIN_URL}/?section=business-content&marketingTab=calendar`);
+  await page.getByRole("link", { name: "Banner and campaign drafts" }).click();
+  await expect(page).toHaveURL(campaignsUrl);
+  await expect(page.getByRole("heading", { name: "Banner and campaign drafts" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Create Facebook post" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Broadcast to selected Buyers" })).toHaveCount(0);
   const productsResponse = await productsResponsePromise;
   expect(productsResponse.status()).toBe(200);
@@ -162,7 +166,7 @@ test("@regression promotion requires independent approval before preview, broadc
       });
     });
     await browserAdminSignIn(reviewer, reviewerEmail);
-    await reviewer.goto(`${ADMIN_URL}/?section=business-content&marketingTab=promotions`);
+    await reviewer.goto(campaignsUrl);
     await selectFixturePromotion(reviewer, productName);
     await expect(reviewer.getByText(/Status: submitted/)).toBeVisible();
     await expect(reviewer.getByRole("button", { name: "Open share options" })).toHaveCount(0);
@@ -296,7 +300,7 @@ test("@regression promotion requires independent approval before preview, broadc
         return { signout: signout.status, replay: replay.status, read: read.status };
       });
       expect(signedOutPrivacy).toEqual({ signout: 200, replay: 401, read: 401 });
-      await reviewer.goto(`${ADMIN_URL}/?section=business-content&marketingTab=promotions`);
+      await reviewer.goto(campaignsUrl);
       await selectFixturePromotion(reviewer, productName);
       await reviewer
         .getByLabel("Reason for this action", { exact: true })
@@ -398,7 +402,7 @@ test("@regression promotion requires independent approval before preview, broadc
       );
       await expect(promotionOutcome(reviewer, "Buyers with confirmed link")).toHaveText("0");
       await expect(promotionOutcome(reviewer, "Registrations submitted")).toHaveText("0");
-      await reviewer.goto(`${ADMIN_URL}/?section=business-content&marketingTab=promotions`);
+      await reviewer.goto(campaignsUrl);
       await selectFixturePromotion(reviewer, productName);
       await reviewer
         .getByLabel("Reason for this action", { exact: true })

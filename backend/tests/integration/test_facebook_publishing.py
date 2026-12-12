@@ -47,7 +47,7 @@ def synthetic_exchange(monkeypatch):
 class FakeGraphClient:
     def __init__(self):
         self.calls = []
-        self.photo_responses = []
+        self.feed_responses = []
         self.provider_accepted_posts = []
 
     async def request(self, method, url, **kwargs):
@@ -66,16 +66,16 @@ class FakeGraphClient:
                     ]
                 }
             )
-        if str(url).endswith("/123456789/photos"):
-            if self.photo_responses:
-                response = self.photo_responses.pop(0)
+        if str(url).endswith("/123456789/feed"):
+            if self.feed_responses:
+                response = self.feed_responses.pop(0)
                 if isinstance(response, AcceptedThenTimeout):
                     self.provider_accepted_posts.append(response.provider_post_id)
                     raise response
                 if isinstance(response, Exception):
                     raise response
                 return response
-            return FakeGraphResponse({"post_id": "123456789_987654321"})
+            return FakeGraphResponse({"id": "123456789_987654321"})
         raise AssertionError(f"Unexpected Meta request: {method} {url}")
 
 
@@ -350,7 +350,7 @@ async def test_oauth_connects_encrypted_page_and_publishes_only_approved_revisio
     )
     assert unapproved.status_code == 409
     assert unapproved.json()["detail"] == "PROMOTION_APPROVAL_REQUIRED"
-    assert not any(url.endswith("/123456789/photos") for _, url, _ in graph.calls)
+    assert not any(url.endswith("/123456789/feed") for _, url, _ in graph.calls)
 
     submitted = await api_client.post(
         "/api/v1/admin/promotions/revisions/submit",
@@ -379,7 +379,7 @@ async def test_oauth_connects_encrypted_page_and_publishes_only_approved_revisio
     )
     assert published.status_code == 200, published.text
     assert published.json()["status"] == "published"
-    assert published.json()["postUrl"] == "https://www.facebook.com/123456789_987654321"
+    assert published.json()["postUrl"] == "https://www.facebook.com/123456789/posts/987654321"
     replay = await api_client.post(
         "/api/v1/admin/facebook/publish",
         headers=admin_headers,
@@ -387,7 +387,7 @@ async def test_oauth_connects_encrypted_page_and_publishes_only_approved_revisio
     )
     assert replay.status_code == 200, replay.text
     assert replay.json()["operationId"] == published.json()["operationId"]
-    assert sum(url.endswith("/123456789/photos") for _, url, _ in graph.calls) == 1
+    assert sum(url.endswith("/123456789/feed") for _, url, _ in graph.calls) == 1
 
     disconnected = await api_client.delete(
         "/api/v1/admin/facebook/pages/123456789", headers=admin_headers
@@ -529,7 +529,7 @@ async def test_admin_draft_preview_binds_confirmed_payload_without_approving(
         "pageName": "AlphaTrade Page",
         "imageUrl": revision["assetUrl"],
         "caption": revision["captionTa"],
-        "link": revision["destinationUrl"],
+        "link": f"{settings.buyer_portal_url.rstrip('/')}/p/{target['revisionId']}?product={revision_body['productId']}&source=facebook",
         "language": "ta",
         "previewToken": details["previewToken"],
     }
@@ -567,19 +567,41 @@ async def test_admin_draft_preview_binds_confirmed_payload_without_approving(
             text("DELETE FROM user_permission_overrides WHERE user_id=:id"), {"id": admin_id}
         )
 
+    card = f"/api/v1/business-content/facebook/{target['revisionId']}?product={revision_body['productId']}"
+    assert (await api_client.get(card)).status_code == 404
     receipts = await asyncio.gather(
         api_client.post(publish, headers=admin, json=confirmation),
         api_client.post(publish, headers=admin, json=confirmation),
     )
     assert all(receipt.status_code in {200, 409} for receipt in receipts)
     published = next(receipt for receipt in receipts if receipt.status_code == 200)
-    assert published.json()["postUrl"] == "https://www.facebook.com/123456789_987654321"
+    assert published.json()["postUrl"] == "https://www.facebook.com/123456789/posts/987654321"
     replay = await api_client.post(publish, headers=admin, json=confirmation)
     assert replay.json() == published.json()
-    assert len(graph.calls) == 1
+    # One Page feed post, including on concurrent confirmation and replay. A
+    # /photos upload would create a different Facebook object.
+    assert [(method, url) for method, url, _ in graph.calls] == [
+        ("POST", f"https://graph.facebook.com/{settings.facebook_graph_api_version}/123456789/feed")
+    ]
+    share = await api_client.get(card)
+    assert share.status_code == 200 and details["imageUrl"] in share.text
+    assert details["caption"] not in share.text and "page-token-secret" not in share.text
+    assert (await api_client.get(card + "&product=1")).status_code == 404
+    async with engine.begin() as db:
+        await db.execute(
+            text("UPDATE products SET active=false WHERE id=:id"),
+            {"id": revision_body["productId"]},
+        )
+    archived = await api_client.get(card)
+    assert archived.status_code == 200 and 'id="product"' in archived.text
+    assert "og:image" not in archived.text and details["imageUrl"] not in archived.text
+    async with engine.begin() as db:
+        await db.execute(
+            text("UPDATE products SET active=true WHERE id=:id"), {"id": revision_body["productId"]}
+        )
     assert graph.calls[0][2]["data"] == {
-        "url": details["imageUrl"],
-        "caption": f"{details['caption']}\n\n{details['link']}",
+        "message": details["caption"],
+        "link": details["link"],
         "published": "true",
     }
 
@@ -621,7 +643,7 @@ async def test_admin_draft_preview_binds_confirmed_payload_without_approving(
     assert first_history_item["pageName"] == "AlphaTrade Page"
     assert first_history_item["language"] == "ta"
     assert first_history_item["submittedBy"] == "Admin"
-    assert first_history_item["postUrl"] == "https://www.facebook.com/123456789_987654321"
+    assert first_history_item["postUrl"] == "https://www.facebook.com/123456789/posts/987654321"
     assert first_history_item["retryAvailability"] == "published"
     assert first_history_item["retryAvailableAt"] is None
     assert first_history_item["productId"] == revision["productId"]
@@ -674,7 +696,7 @@ async def test_admin_draft_preview_binds_confirmed_payload_without_approving(
     retry_preview = await api_client.post(f"{publish}/preview", headers=admin, json=retry_input)
     assert retry_preview.status_code == 200, retry_preview.text
     assert retry_preview.json()["caption"] == "Fresh tea for safe retry"
-    graph.photo_responses.append(
+    graph.feed_responses.append(
         FakeGraphResponse(
             {"error": {"code": 613, "message": "provider secret must not escape"}}, 400
         )
@@ -728,7 +750,7 @@ async def test_admin_draft_preview_binds_confirmed_payload_without_approving(
         )
     retry_preview = await api_client.post(f"{publish}/preview", headers=admin, json=too_soon_input)
     assert retry_preview.status_code == 200, retry_preview.text
-    graph.photo_responses.append(FakeGraphResponse({"post_id": "123456789_987654322"}))
+    graph.feed_responses.append(FakeGraphResponse({"id": "123456789_987654322"}))
     retried = await api_client.post(
         publish,
         headers=admin,
@@ -738,7 +760,7 @@ async def test_admin_draft_preview_binds_confirmed_payload_without_approving(
     assert retried.json()["status"] == "published"
     assert retried.json()["attemptNumber"] == 2
     assert retried.json()["retryOfOperationId"] == rejected_operation
-    assert retried.json()["postUrl"] == "https://www.facebook.com/123456789_987654322"
+    assert retried.json()["postUrl"] == "https://www.facebook.com/123456789/posts/987654322"
     retry_history = await api_client.get(
         "/api/v1/admin/facebook/publications?limit=50", headers=admin
     )
@@ -748,7 +770,7 @@ async def test_admin_draft_preview_binds_confirmed_payload_without_approving(
         if item["revisionId"] == retry_revision["revisionId"]
     ]
     assert {item["status"] for item in retry_items} == {"failed", "published"}
-    assert sum(url.endswith("/123456789/photos") for _, url, _ in graph.calls) == 3
+    assert sum(url.endswith("/123456789/feed") for _, url, _ in graph.calls) == 3
 
     unknown_revision_response = await api_client.put(
         f"{promotions}/{retry_revision['draftId']}",
@@ -770,7 +792,7 @@ async def test_admin_draft_preview_binds_confirmed_payload_without_approving(
     }
     unknown_preview = await api_client.post(f"{publish}/preview", headers=admin, json=unknown_input)
     assert unknown_preview.status_code == 200, unknown_preview.text
-    graph.photo_responses.append(AcceptedThenTimeout("123456789_987654323"))
+    graph.feed_responses.append(AcceptedThenTimeout("123456789_987654323"))
     unknown = await api_client.post(
         publish,
         headers=admin,
@@ -781,16 +803,14 @@ async def test_admin_draft_preview_binds_confirmed_payload_without_approving(
     assert unknown.json()["retryable"] is False
     assert "synthetic transport timeout" not in unknown.text
     assert graph.provider_accepted_posts == ["123456789_987654323"]
-    calls_after_unknown = sum(url.endswith("/123456789/photos") for _, url, _ in graph.calls)
+    calls_after_unknown = sum(url.endswith("/123456789/feed") for _, url, _ in graph.calls)
     exact_replay = await api_client.post(
         publish,
         headers=admin,
         json=unknown_input | {"previewToken": unknown_preview.json()["previewToken"]},
     )
     assert exact_replay.json() == unknown.json()
-    assert (
-        sum(url.endswith("/123456789/photos") for _, url, _ in graph.calls) == calls_after_unknown
-    )
+    assert sum(url.endswith("/123456789/feed") for _, url, _ in graph.calls) == calls_after_unknown
     unknown_history = await api_client.get(
         "/api/v1/admin/facebook/publications?limit=50", headers=admin
     )
@@ -836,9 +856,7 @@ async def test_admin_draft_preview_binds_confirmed_payload_without_approving(
         json=unknown_input | {"previewToken": unknown_preview.json()["previewToken"]},
     )
     assert after_recovery_replay.json()["status"] == "unknown"
-    assert (
-        sum(url.endswith("/123456789/photos") for _, url, _ in graph.calls) == calls_after_unknown
-    )
+    assert sum(url.endswith("/123456789/feed") for _, url, _ in graph.calls) == calls_after_unknown
 
     start = datetime.now(timezone.utc) + timedelta(minutes=10)
     schedule = await api_client.post(
@@ -992,7 +1010,7 @@ async def test_elevated_super_admin_can_connect_page_and_publish_own_draft(api_c
 
     published = await api_client.post(publish, headers=super_headers, json=confirmation)
     assert published.status_code == 200, published.text
-    assert published.json()["postUrl"] == "https://www.facebook.com/123456789_987654321"
+    assert published.json()["postUrl"] == "https://www.facebook.com/123456789/posts/987654321"
     assert len(graph.calls) == 1
     async with engine.begin() as db:
         assert await db.scalar(text("SELECT count(*) FROM promotion_decisions")) == 0

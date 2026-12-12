@@ -1559,5 +1559,10 @@
     "permissions": ["tasks.manage"],
     "endpoint": "app.modules.tasks.router.update_task_context",
     "support_forbidden": true
+  },
+  "GET /api/v1/business-content/facebook/{revision_id}": {
+    "kind": "public",
+    "permissions": [],
+    "endpoint": "app.modules.administration.business_content_router.facebook_link_card"
   }
 }

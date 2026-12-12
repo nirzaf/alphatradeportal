@@ -40,6 +40,7 @@ from app.modules.administration.promotion_models import PromotionRevision
 from app.modules.administration.promotion_service import (
     approved_promotion_revision,
     facebook_draft_revision,
+    facebook_product_link,
 )
 from app.modules.administration.runtime_settings import SystemSetting
 from app.modules.buyers.public import User
@@ -371,6 +372,10 @@ async def _graph_json(method: str, path: str, **kwargs: Any) -> dict:
     error = payload.get("error")
     provider_code = error.get("code") if isinstance(error, dict) else None
     status_code = response.status_code
+    if method == "POST" and (
+        300 <= status_code < 400 or (status_code < 300 and "error" in payload)
+    ):
+        raise FacebookProviderFailure("provider_response_invalid", confirmed_rejection=False)
     if status_code == 408 or status_code >= 500:
         raise FacebookProviderFailure("provider_unavailable", confirmed_rejection=False)
     if status_code == 429 or (
@@ -860,6 +865,9 @@ def _publication_out(
         if row.provider_post_id
         else None
     )
+    if row.provider_post_id and re.fullmatch(r"[1-9][0-9]*_[1-9][0-9]*", row.provider_post_id):
+        page, post = row.provider_post_id.split("_")
+        post_url = f"https://www.facebook.com/{page}/posts/{post}"
     return PublicationOut(
         operation_id=row.operation_id,
         page_id=row.page_id,
@@ -1311,7 +1319,8 @@ def _preview_signature(
     if not key:
         raise HTTPException(status_code=503, detail="FACEBOOK_NOT_CONFIGURED")
     claims = [
-        "facebook-publish-preview:v2",
+        "facebook-publish-preview:feed:v3",
+        settings.buyer_portal_url,
         settings.admin_portal_url,
         actor.id,
         identity["sub"],
@@ -1427,7 +1436,7 @@ async def preview_facebook_draft(
         page_name=connection.page_name,
         image_url=revision.asset_url_snapshot,
         caption=_caption(revision, body.language),
-        link=revision.destination_url,
+        link=facebook_product_link(revision),
         language=body.language,
         preview_token=f"{expires}.{signature}",
     )
@@ -1522,7 +1531,8 @@ async def publish_facebook_page(
     page_token = decrypt_secret(connection.access_token_ciphertext)
     if not page_token:
         raise HTTPException(status_code=503, detail="FACEBOOK_PAGE_TOKEN_UNAVAILABLE")
-    message = f"{_caption(revision, body.language)}\n\n{revision.destination_url}"
+    message = _caption(revision, body.language)
+    link = facebook_product_link(revision)
     publication = await db.scalar(
         select(FacebookPublication)
         .where(
@@ -1608,17 +1618,21 @@ async def publish_facebook_page(
     try:
         result = await _graph_json(
             "POST",
-            f"https://graph.facebook.com/{settings.facebook_graph_api_version}/{body.page_id}/photos",
-            data={"url": revision.asset_url_snapshot, "caption": message, "published": "true"},
+            f"https://graph.facebook.com/{settings.facebook_graph_api_version}/{body.page_id}/feed",
+            data={"link": link, "message": message, "published": "true"},
             headers={"Authorization": f"Bearer {page_token}"},
         )
-        post_id = result.get("post_id") or result.get("id")
-        if not isinstance(post_id, str) or not post_id:
+        post_id = result.get("id")
+        if (
+            not isinstance(post_id, str)
+            or len(post_id) > 128
+            or not re.fullmatch(re.escape(body.page_id) + r"_[1-9][0-9]*", post_id)
+        ):
             attempt.status = "unknown"
             attempt.error_code = "provider_response_invalid"
         else:
             attempt.status = "published"
-            attempt.provider_post_id = post_id[:128]
+            attempt.provider_post_id = post_id
     except FacebookProviderFailure as exc:
         attempt.status = "failed" if exc.confirmed_rejection else "unknown"
         attempt.error_code = exc.code

@@ -212,7 +212,7 @@ type WorkflowProps = {
   requestedRevisionId?: string;
   requestedProductId?: number;
   onReturnToHistory?: () => void;
-  tab?: MarketingTab;
+  tab?: MarketingTab | "campaigns";
   publishingLanguage?: "en" | "ta" | "si";
   onPublishingLanguageChange?: (value: "en" | "ta" | "si") => void;
   websiteDirty?: boolean;
@@ -243,10 +243,11 @@ function PromotionWorkflow({
 }: WorkflowProps & { actorId: number; isAdmin: boolean }) {
   const { t } = useLanguage();
   const quick = tab === "quick-publish";
-  const hasWorkflowHeader =
-    !tab || quick || tab === "promotions" || tab === "templates" || tab === "calendar";
-  const editorVisible = !tab || quick || tab === "promotions" || tab === "templates";
-  const shouldLoadPromotions = editorVisible || tab === "performance" || tab === "calendar";
+  const campaigns = !tab || tab === "campaigns";
+  const editorVisible = campaigns || quick;
+  const hasWorkflowHeader = editorVisible || tab === "calendar";
+  const historyDetail = tab === "history" && Boolean(requestedRevisionId);
+  const shouldLoadPromotions = hasWorkflowHeader || tab === "performance" || historyDetail;
   const [exactProduct, setExactProduct] = useState<{
     id: number;
     option: PromotionProductOption | null;
@@ -339,12 +340,22 @@ function PromotionWorkflow({
         .map((row) => [row.id, row] as const),
     ).values(),
   ];
+  const savedPosts =
+    quick && !productId && !requestedProductId && !requestedRevisionId
+      ? revisions.filter(
+          (row) =>
+            row.status === "approved" ||
+            (row.status === "draft" &&
+              row.createdBy === String(actorId) &&
+              !revisions.some(
+                (other) => other.draftId === row.draftId && other.version > row.version,
+              )),
+        )
+      : [];
   const editorProducts = exactProductRequired && !exactOption ? [] : products;
   const selectedProduct = products.find((product) => String(product.id) === productId) ?? null;
   const openedFromHistory = Boolean(
-    (!tab || tab === "promotions") &&
-    requestedRevisionId &&
-    selectedRevisionId === requestedRevisionId,
+    (!tab || historyDetail) && requestedRevisionId && selectedRevisionId === requestedRevisionId,
   );
   const canPublish = !openedFromHistory && selected?.status === "approved";
   const canReview = !openedFromHistory && selected?.createdBy !== String(actorId);
@@ -1130,11 +1141,43 @@ function PromotionWorkflow({
           )}
         </div>
       )}
-      {openedFromHistory && selected && (
-        <p role="status" className="rounded-xl bg-slate-50 p-3 text-sm text-slate-700">
-          {t("promotionHistoricalRevisionReadOnly", { version: selected.version })}
-        </p>
-      )}
+      {openedFromHistory &&
+        selected &&
+        !requestedRevisionPending &&
+        !requestedRevisionUnavailable && (
+          <div className="max-w-xl space-y-2">
+            <p role="status" className="rounded-xl bg-slate-50 p-3 text-sm text-slate-700">
+              {t("promotionHistoricalRevisionReadOnly", { version: selected.version })}
+            </p>
+            {historyDetail && (
+              <>
+                <QuickPostPreview
+                  historical
+                  product={{
+                    id: selected.productId,
+                    name: selected.productName,
+                    assetUrl: selected.assetUrl,
+                  }}
+                  saved={selected}
+                  caption={
+                    { en: selected.captionEn, ta: selected.captionTa, si: selected.captionSi }[
+                      handoffLanguage
+                    ]
+                  }
+                />
+                {onReturnToHistory && (
+                  <button
+                    type="button"
+                    className="min-h-11 font-semibold text-brand underline"
+                    onClick={onReturnToHistory}
+                  >
+                    {t("promotionReturnToHistory")}
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        )}
       {!loading &&
         !readError &&
         !requestedRevisionPending &&
@@ -1438,10 +1481,7 @@ function PromotionWorkflow({
                   : "space-y-4"
               }
             >
-              <div
-                hidden={tab === "templates"}
-                className="rounded-xl border border-slate-200 bg-slate-50 p-4"
-              >
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
                 <h3 id="promotion-revisions" className="font-bold text-ink">
                   {t("promotionRevisions")}
                 </h3>
@@ -1746,79 +1786,106 @@ function PromotionWorkflow({
         <PromotionOutcomesPanel revisionId={selected.revisionId} />
       )}
       <FacebookPagePublishing
-        tab={tab}
+        tab={tab === "campaigns" ? "calendar" : tab}
         editingRevisionId={quick && revisionHasUnsavedChanges ? selected?.revisionId : undefined}
         quickReview={quickReview}
         onQuickReviewConsumed={consumeQuickReview}
         quickEditor={
           quick && editorReady
             ? (target) => (
-                <QuickPublishEditor
-                  products={editorProducts}
-                  productId={productId}
-                  disabled={!canEditSelected || busy}
-                  busy={busy}
-                  onNew={() => {
-                    if (
-                      !workflowDirty ||
-                      (!busy && window.confirm(t("unsavedBusinessContentChanges")))
-                    )
-                      startNewDraft();
-                  }}
-                  onSelect={chooseQuickProduct}
-                  captions={captions}
-                  template={captionTemplateId}
-                  onTemplate={requestCaptionTemplate}
-                  language={handoffLanguage}
-                  onLanguage={setHandoffLanguage}
-                  invalidField={invalidField}
-                  errorId={errorId}
-                  onChange={(language, value) => {
-                    ({ en: setCaptionEn, ta: setCaptionTa, si: setCaptionSi })[language](value);
-                    clearInvalid(
-                      {
-                        en: "promotionCaptionEnglish",
-                        ta: "promotionCaptionTamil",
-                        si: "promotionCaptionSinhala",
-                      }[language],
-                    );
-                    setCaptionTemplateId("");
-                    setNotice("");
-                  }}
-                >
-                  {showQuickSave && (
-                    <>
-                      {reasonField}
-                      <div className="flex flex-wrap gap-2">
-                        {target && !pendingDraftSave && (
+                <>
+                  {savedPosts.length > 0 && (
+                    <label className="mb-3 block text-sm font-semibold text-ink">
+                      {t("quickPostResume")}
+                      <select
+                        className="mt-1 min-h-11 w-full min-w-0 truncate rounded-xl border border-slate-300 bg-white px-3"
+                        value=""
+                        disabled={busy}
+                        onChange={(event) => {
+                          const post = savedPosts.find(
+                            (row) => row.revisionId === event.target.value,
+                          );
+                          if (!post) return;
+                          selectRevision(post);
+                          onRevisionSaved?.(post);
+                        }}
+                      >
+                        <option value="">{t("promotionNewDraft")}</option>
+                        {savedPosts.map((row) => (
+                          <option key={row.revisionId} value={row.revisionId}>
+                            {row.productName} · v{row.version} · {formatColombo(row.createdAt)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  <QuickPublishEditor
+                    products={editorProducts}
+                    productId={productId}
+                    disabled={!canEditSelected || busy}
+                    busy={busy}
+                    onNew={() => {
+                      if (
+                        !workflowDirty ||
+                        (!busy && window.confirm(t("unsavedBusinessContentChanges")))
+                      )
+                        startNewDraft();
+                    }}
+                    onSelect={chooseQuickProduct}
+                    captions={captions}
+                    template={captionTemplateId}
+                    onTemplate={requestCaptionTemplate}
+                    language={handoffLanguage}
+                    onLanguage={setHandoffLanguage}
+                    invalidField={invalidField}
+                    errorId={errorId}
+                    onChange={(language, value) => {
+                      ({ en: setCaptionEn, ta: setCaptionTa, si: setCaptionSi })[language](value);
+                      clearInvalid(
+                        {
+                          en: "promotionCaptionEnglish",
+                          ta: "promotionCaptionTamil",
+                          si: "promotionCaptionSinhala",
+                        }[language],
+                      );
+                      setCaptionTemplateId("");
+                      setNotice("");
+                    }}
+                  >
+                    {showQuickSave && (
+                      <>
+                        {reasonField}
+                        <div className="flex flex-wrap gap-2">
+                          {target && !pendingDraftSave && (
+                            <button
+                              type="button"
+                              disabled={saving}
+                              onClick={() => void saveDraft(target)}
+                              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand-btn px-4 text-sm font-bold text-white disabled:opacity-50"
+                            >
+                              {t("quickPostSavePreview")}
+                            </button>
+                          )}
                           <button
                             type="button"
                             disabled={saving}
-                            onClick={() => void saveDraft(target)}
-                            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand-btn px-4 text-sm font-bold text-white disabled:opacity-50"
+                            onClick={() => void saveDraft()}
+                            className="min-h-11 rounded-xl border border-slate-300 bg-white px-4 text-sm font-bold text-slate-800 disabled:opacity-50"
                           >
-                            {t("quickPostSavePreview")}
+                            {t(
+                              saving
+                                ? "submitting"
+                                : pendingDraftSave
+                                  ? "retry"
+                                  : "promotionSaveRevision",
+                            )}
                           </button>
-                        )}
-                        <button
-                          type="button"
-                          disabled={saving}
-                          onClick={() => void saveDraft()}
-                          className="min-h-11 rounded-xl border border-slate-300 bg-white px-4 text-sm font-bold text-slate-800 disabled:opacity-50"
-                        >
-                          {t(
-                            saving
-                              ? "submitting"
-                              : pendingDraftSave
-                                ? "retry"
-                                : "promotionSaveRevision",
-                          )}
-                        </button>
-                      </div>
-                    </>
-                  )}
-                  {feedback}
-                </QuickPublishEditor>
+                        </div>
+                      </>
+                    )}
+                    {feedback}
+                  </QuickPublishEditor>
+                </>
               )
             : undefined
         }
@@ -1833,6 +1900,7 @@ function PromotionWorkflow({
           ) : null
         }
         revision={
+          (!tab || quick) &&
           !loading &&
           !requestedRevisionPending &&
           !requestedRevisionUnavailable &&
@@ -1848,7 +1916,7 @@ function PromotionWorkflow({
         hasUnsavedWork={workflowDirty || Boolean(websiteDirty)}
       />
       {(editorVisible || tab === "calendar") && (!quick || !editorReady) && feedback}
-      {broadcastJob && (
+      {campaigns && broadcastJob && (
         <p
           role={broadcastJob.status === "failed" ? "alert" : "status"}
           className="rounded-xl bg-slate-50 p-3 text-sm text-slate-800"
@@ -1903,7 +1971,7 @@ function PromotionWorkflow({
           </div>
         </Dialog>
       )}
-      {(!tab || tab === "promotions") && showBroadcastConfirm && selected && canPublish && (
+      {campaigns && showBroadcastConfirm && selected && canPublish && (
         <Dialog
           kicker={t("promotionApprovedHandoff")}
           title={t("promotionConfirmBroadcastTitle")}

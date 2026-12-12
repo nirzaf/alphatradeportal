@@ -5,7 +5,6 @@ import {
   CalendarDays,
   ChartColumn,
   ChevronDown,
-  FileText,
   History,
   LayoutGrid,
   Link2,
@@ -50,12 +49,10 @@ type Props = {
 const tabLabels = {
   overview: "overview",
   "quick-publish": "marketingQuickPublish",
-  promotions: "promotionWorkflow",
   calendar: "promotionSchedule",
   history: "facebookHistoryTitle",
   performance: "promotionMetricsTitle",
   connections: "facebookConnectionCentreTitle",
-  templates: "marketingCaptionTemplate",
   whatsapp: "whatsappChannelTitle",
   "website-content": "businessContent",
 } as const;
@@ -63,12 +60,10 @@ const tabLabels = {
 const tabIcons = {
   overview: LayoutGrid,
   "quick-publish": Send,
-  promotions: Megaphone,
   calendar: CalendarDays,
   history: History,
   performance: ChartColumn,
   connections: Link2,
-  templates: FileText,
   whatsapp: MessageCircle,
   "website-content": PanelsTopLeft,
 };
@@ -125,11 +120,9 @@ export default function BusinessContentSection({
     pathname: location.pathname,
     search: updateAdminQuery(location.search, {
       marketingTab,
-      ...(marketingTab === "quick-publish" && tab !== "quick-publish"
+      marketingView: undefined,
+      ...(marketingTab !== tab && ["quick-publish", "calendar", "history"].includes(marketingTab)
         ? { marketingRevisionId: undefined, marketingProductId: undefined }
-        : {}),
-      ...(marketingTab === "promotions" && tab === "history"
-        ? { marketingRevisionId: undefined }
         : {}),
     }),
   });
@@ -406,7 +399,7 @@ export default function BusinessContentSection({
         </button>
         <div
           id={toolsId}
-          className={`min-w-0 grid-cols-2 gap-1.5 sm:grid-cols-3 lg:mt-0 lg:grid lg:grid-cols-5 ${toolsOpen ? "mt-2 grid" : "hidden"}`}
+          className={`min-w-0 grid-cols-2 gap-1.5 sm:grid-cols-3 lg:mt-0 lg:grid lg:grid-cols-4 ${toolsOpen ? "mt-2 grid" : "hidden"}`}
         >
           {MARKETING_TABS.filter((item) => item !== "whatsapp" || normalMarketingAccess).map(
             (item) => {
@@ -528,8 +521,23 @@ export default function BusinessContentSection({
             </>
           );
         })()}
+      {tab === "calendar" && (
+        <Link
+          className="inline-flex min-h-11 items-center font-semibold text-brand underline"
+          to={{
+            pathname: location.pathname,
+            search: updateAdminQuery(location.search, {
+              marketingView: marketing.campaignDrafts ? undefined : "campaigns",
+              marketingRevisionId: undefined,
+              marketingProductId: undefined,
+            }),
+          }}
+        >
+          {t(marketing.campaignDrafts ? "promotionSchedule" : "promotionWorkflow")}
+        </Link>
+      )}
       <PromotionWorkflowSection
-        tab={tab}
+        tab={marketing.campaignDrafts ? "campaigns" : tab}
         requestedProductId={
           savedQuickRevision === undefined ? (marketing.marketingProductId ?? undefined) : undefined
         }

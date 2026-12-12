@@ -35,30 +35,24 @@ export const WHATSAPP_VIEWS = [
 ] as const;
 export type WhatsAppView = (typeof WHATSAPP_VIEWS)[number];
 
-export type MarketingTab =
-  | "overview"
-  | "quick-publish"
-  | "promotions"
-  | "calendar"
-  | "history"
-  | "performance"
-  | "connections"
-  | "templates"
-  | "whatsapp"
-  | "website-content";
-
-export const MARKETING_TABS: readonly MarketingTab[] = [
-  "overview",
+export const MARKETING_TABS = [
   "quick-publish",
-  "promotions",
-  "calendar",
   "history",
-  "performance",
   "connections",
-  "templates",
+  "overview",
+  "calendar",
+  "performance",
   "whatsapp",
   "website-content",
-];
+] as const;
+export type MarketingTab = (typeof MARKETING_TABS)[number];
+
+function resolveMarketingTab(tab: string | null, revisionId: string | null): MarketingTab {
+  // Links from the retired editor's history must remain read-only.
+  if (tab === "promotions" && revisionId) return "history";
+  if (!tab || tab === "promotions" || tab === "templates") return "quick-publish";
+  return MARKETING_TABS.find((item) => item === tab) ?? "overview";
+}
 
 const PUBLICATION_STATUSES = ["publishing", "published", "failed", "unknown"] as const;
 const MARKETING_LANGUAGES = ["en", "ta", "si"] as const;
@@ -105,6 +99,8 @@ export function readAdminQuery(params = new URLSearchParams(window.location.sear
   const requestedSection = params.get("section");
   const requestedActivity = params.get("catalogActivity");
   const requestedMarketingTab = params.get("marketingTab");
+  const revisionId = canonicalUuid(params.get("marketingRevisionId"));
+  const marketingTab = resolveMarketingTab(requestedMarketingTab, revisionId);
   const requestedWhatsAppView = params.get("whatsappView") as WhatsAppView;
   const whatsappActive =
     requestedSection === "business-content" && requestedMarketingTab === "whatsapp";
@@ -120,9 +116,8 @@ export function readAdminQuery(params = new URLSearchParams(window.location.sear
     taskId: locationIdentity(params.get("taskId")),
     taskReturn: params.get("taskReturn") === "true",
     taskOverdue: params.get("taskOverdue") === "true",
-    marketingTab: MARKETING_TABS.includes(requestedMarketingTab as MarketingTab)
-      ? (requestedMarketingTab as MarketingTab)
-      : "overview",
+    marketingTab,
+    campaignDrafts: marketingTab === "calendar" && params.get("marketingView") === "campaigns",
     whatsappView,
     whatsappCampaignPage:
       whatsappActive && whatsappView === "campaigns"
@@ -144,7 +139,7 @@ export function readAdminQuery(params = new URLSearchParams(window.location.sear
         ? canonicalUuid(params.get("whatsappConversationId"))
         : null,
     marketingProductId: parsePositiveInteger(params.get("marketingProductId")),
-    marketingRevisionId: canonicalUuid(params.get("marketingRevisionId")),
+    marketingRevisionId: revisionId,
     marketingLanguage: MARKETING_LANGUAGES.includes(
       params.get("marketingLanguage") as (typeof MARKETING_LANGUAGES)[number],
     )
@@ -275,7 +270,6 @@ export function updateAdminQuery(
       (key === "inventoryTab" && value === "locations") ||
       (key === "whatsappCampaignPage" && value === 1) ||
       (key === "whatsappView" && value === "overview") ||
-      (key === "marketingTab" && value === "overview") ||
       (key === "marketingLanguage" && value === "en");
     if (empty) params.delete(key);
     else params.set(key, String(value));
@@ -298,6 +292,8 @@ export function updateAdminQuery(
       params.delete(key);
     }
   }
+  if (params.get("marketingTab") !== "calendar" || params.get("marketingView") !== "campaigns")
+    params.delete("marketingView");
   if (params.get("section") !== "business-content" || params.get("marketingTab") !== "whatsapp") {
     params.delete("whatsappView");
     params.delete("whatsappConversationId");

@@ -4,7 +4,9 @@ import hashlib
 import json
 import re
 from datetime import datetime, timezone
+from html import escape
 from typing import Annotated, Any
+from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
 from fastapi import (
@@ -17,7 +19,7 @@ from fastapi import (
     Request,
     status,
 )
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -30,6 +32,8 @@ from app.modules.administration.campaigns import (
     serialize_campaign,
 )
 from app.modules.administration.content_schemas import BusinessContentPatch, CampaignAudienceRequest
+from app.modules.administration.facebook_publishing_models import FacebookPublication
+from app.modules.administration.promotion_models import PromotionRevision
 from app.modules.administration.promotion_schemas import (
     PromotionActionIn,
     PromotionListOut,
@@ -48,6 +52,7 @@ from app.modules.administration.promotion_service import (
     cancel_promotion_banner_schedule,
     create_promotion_revision,
     effective_public_banner,
+    facebook_product_link,
     get_promotion_revision,
     list_promotion_products,
     list_promotions,
@@ -63,6 +68,7 @@ from app.modules.administration.runtime_settings import (
     get_values,
     invalidate_settings_cache,
 )
+from app.modules.catalog.public import Product, ProductCategory, effective_category_condition
 from app.modules.whatsapp.public import (
     CampaignCommit,
     campaign_audience,
@@ -116,6 +122,67 @@ PUBLIC_CONTENT_KEYS = (
 
 def _content(values: dict[str, Any]) -> dict[str, Any]:
     return {key: values[key] for key in PUBLIC_CONTENT_KEYS}
+
+
+def _visible_product():
+    return (
+        Product.active.is_(True)
+        & select(ProductCategory.id)
+        .where(ProductCategory.name == Product.category, effective_category_condition())
+        .exists()
+    )
+
+
+def _referral_image(value: object) -> str | None:
+    """Never serve a signed/private media query in public metadata or pending previews."""
+    try:
+        url = _public_product_asset_url(value)
+        if not url:
+            return None
+        parts = urlsplit(url)
+    except ValueError:
+        return None
+    return None if parts.query or parts.fragment else url
+
+
+@router.get("/business-content/facebook/{revision_id}", response_class=HTMLResponse)
+async def facebook_link_card(
+    revision_id: UUID, request: Request, db: Annotated[AsyncSession, Depends(get_db)]
+) -> HTMLResponse:
+    """Public metadata for a single committed publishing intent. No draft text or buyer data."""
+    row = (
+        await db.execute(
+            select(PromotionRevision, _visible_product())
+            .join(Product, Product.id == PromotionRevision.product_id)
+            .where(
+                PromotionRevision.id == str(revision_id),
+                select(FacebookPublication.operation_id)
+                .where(
+                    FacebookPublication.revision_id == PromotionRevision.id,
+                    FacebookPublication.status.in_(("publishing", "published", "unknown")),
+                )
+                .exists(),
+            )
+        )
+    ).one_or_none()
+    if not row or request.query_params.getlist("product") != [str(row[0].product_id)]:
+        raise HTTPException(404, detail="PROMOTION_PRODUCT_NOT_FOUND")
+    revision, visible = row
+    # An archived product still routes to the buyer's unavailable-item recovery,
+    # but must no longer advertise the withdrawn media.
+    image = _referral_image(revision.asset_url_snapshot) if visible else None
+    image_tag = f'<meta property="og:image" content="{escape(image)}">' if image else ""
+    link = escape(facebook_product_link(revision))
+    return HTMLResponse(
+        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width,initial-scale=1">'
+        '<title>Alpha Trade Centre</title><meta property="og:type" content="website">'
+        '<meta property="og:title" content="Alpha Trade Centre">'
+        f'{image_tag}<meta property="og:url" content="{link}">'
+        '<script defer src="/assets/facebook-product-452319d18259.js"></script></head><body>'
+        f'<a id="product" href="/?product={revision.product_id}&amp;source=facebook">Alpha Trade Centre</a></body></html>',
+        headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex"},
+    )
 
 
 @router.get("/business-content")

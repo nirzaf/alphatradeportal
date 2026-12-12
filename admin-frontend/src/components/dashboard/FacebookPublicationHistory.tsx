@@ -480,6 +480,7 @@ export default function FacebookPublicationHistory({
                     pathname: location.pathname,
                     search: updateAdminQuery(location.search, {
                       marketingTab: "history",
+                      marketingRevisionId: undefined,
                       marketingHistoryStatus: status,
                     }),
                   }}
@@ -880,7 +881,9 @@ export default function FacebookPublicationHistory({
                                   pathname: location.pathname,
                                   search: `?${updateAdminQuery(location.search, {
                                     section: "business-content",
-                                    marketingTab: "promotions",
+                                    marketingTab: "history",
+                                    marketingProductId: undefined,
+                                    marketingLanguage: item.language,
                                     marketingRevisionId: item.revisionId,
                                   })}`,
                                 }}

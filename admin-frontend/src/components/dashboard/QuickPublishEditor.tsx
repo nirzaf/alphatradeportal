@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { facebookPostLink } from "./facebookPostLink";
 import { Globe2, Search, Sparkles, X } from "lucide-react";
 import PublicOfferCaption from "./PublicOfferCaption";
 import { useLanguage, type Language } from "@alphatrade/shared";
@@ -352,11 +353,13 @@ export function QuickPostPreview({
   product,
   caption,
   saved,
+  historical = false,
 }: {
   pageName?: string;
   product: PromotionProductOption;
   caption: string;
   saved: PromotionRevision | null;
+  historical?: boolean;
 }) {
   const { t } = useLanguage();
   const [failed, setFailed] = useState("");
@@ -384,7 +387,11 @@ export function QuickPostPreview({
         <p className="whitespace-pre-wrap break-words text-sm leading-6 text-ink">
           {caption.trim() || t("quickPostEmptyCaption")}
         </p>
-        {saved && <p className="break-all text-sm text-slate-600">{saved.destinationUrl}</p>}
+        {saved && (
+          <p className="break-all text-sm text-slate-600">
+            {historical ? saved.destinationUrl : facebookPostLink(saved)}
+          </p>
+        )}
       </div>
       {failed === url ? (
         <p role="status" className="p-3 text-sm text-amber-900">

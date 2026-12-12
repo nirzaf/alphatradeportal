@@ -430,7 +430,7 @@ describe("Facebook Page publishing", () => {
     expect(
       within(history).getByRole("link", { name: "Review saved revisions" }).getAttribute("href"),
     ).toBe(
-      `/?section=business-content&marketingTab=promotions&marketingRevisionId=${revision.revisionId}`,
+      `/?section=business-content&marketingTab=history&marketingRevisionId=${revision.revisionId}`,
     );
     expect(within(history).queryByRole("button", { name: "Review and prepare retry" })).toBeNull();
     expect(mocks.publish).not.toHaveBeenCalled();
@@ -1411,7 +1411,11 @@ describe("Facebook Page publishing", () => {
     const dialog = await screen.findByRole("dialog", { name: "Publish this approved post?" });
     expect(within(dialog).getByText("Fresh tea")).toBeTruthy();
     markReviewedImageLoaded(dialog);
-    expect(within(dialog).getByText(revision.destinationUrl)).toBeTruthy();
+    expect(
+      within(dialog).getByText(
+        `${new URL(revision.destinationUrl).origin}/p/${revision.revisionId}?product=7&source=facebook`,
+      ),
+    ).toBeTruthy();
     expect(mocks.publish).not.toHaveBeenCalled();
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));

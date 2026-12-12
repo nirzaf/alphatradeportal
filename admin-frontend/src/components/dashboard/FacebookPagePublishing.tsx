@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { facebookPostLink } from "./facebookPostLink";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { AccessState, Dialog, useLanguage } from "@alphatrade/shared";
 import { RequestError } from "@alphatrade/shared/api";
@@ -79,7 +80,7 @@ export default function FacebookPagePublishing({
     ? { en: revision.captionEn, ta: revision.captionTa, si: revision.captionSi }[language]
     : "";
   const quick = tab === "quick-publish";
-  const showComposer = !tab || quick || tab === "promotions";
+  const showComposer = !tab || quick;
   const showHistory = !tab || tab === "history";
   const showOverview = tab === "overview";
   const showConnection = !tab || tab === "connections";
@@ -691,7 +692,7 @@ export default function FacebookPagePublishing({
         scopedPublicationLookup.status === "present" &&
         publication?.status === "published")),
   );
-  const compactConnection = quick || tab === "promotions";
+  const compactConnection = quick;
   const needsReconnect =
     health?.status === "reconnect_required" || health?.status === "permission_missing";
   const panel = (
@@ -1142,6 +1143,8 @@ export default function FacebookPagePublishing({
                   search: updateAdminQuery(location.search, {
                     section: "business-content",
                     marketingTab: "history",
+                    marketingRevisionId: undefined,
+                    marketingProductId: undefined,
                     marketingHistoryPageId: pageId,
                     marketingHistoryRevisionId: lookupRevisionId,
                     marketingHistoryProductId: undefined,
@@ -1215,7 +1218,7 @@ export default function FacebookPagePublishing({
                 {confirmedDraft?.details.caption ?? caption}
               </p>
               <p className="break-all px-4 pb-3 text-sm text-slate-600">
-                {confirmedDraft?.details.link ?? revision.destinationUrl}
+                {confirmedDraft?.details.link ?? facebookPostLink(revision)}
               </p>
               <img
                 key={imageAttempt}
