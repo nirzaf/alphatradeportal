@@ -31,7 +31,9 @@ async def get_runtime_values(db: AsyncSession) -> dict[str, Any]:
     if _settings_provider is not None:
         return await _settings_provider(db)
 
-    stmt = select(_system_settings_table)
+    stmt = select(_system_settings_table).where(
+        _system_settings_table.c.key != "whatsapp_control_secret"
+    )
     result = await db.execute(stmt)
     rows = result.mappings().all()
     values: dict[str, Any] = {

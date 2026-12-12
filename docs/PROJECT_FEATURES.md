@@ -1222,6 +1222,11 @@ production opening and legacy writer conversion remain unverified/pending.
 
 ## 22. Implementation-Status Matrix
 
+Super Admin WhatsApp settings are local and disabled by default. Encrypted
+configuration, utility mapping checks and pilot receipts are separate from
+the Admin inbox. Live mode requires version-bound deployment approval and
+verified pilot evidence. Marketing stays disabled for this configuration.
+
 The [WhatsApp commerce implementation](./WHATSAPP_COMMERCE.md) is local and disabled by default. The verified slice includes signed provider ingress, Buyer linking, shared catalogue and cart operations, and explicit checkout. The local Admin tab includes diagnostics, pilot-message review, cursor-paged inbox history and aggregate reporting. The local Flow transport is implemented. Full three-language browser acceptance, reviewed campaigns and production qualification remain open.
 
 Migration 079 supplies storage, not activation: action context and exact link instance,
@@ -2029,6 +2034,12 @@ provider outages do not break ordering.
 ---
 
 ## 24. Codebase Navigation Guide
+
+Super Admin → System settings → WhatsApp ordering opens
+[WhatsAppSettingsPanel](../super-admin-frontend/src/components/WhatsAppSettingsPanel.tsx).
+The [fixed Super Admin routes](../backend/app/modules/whatsapp/control_router.py)
+and [channel controls](../backend/app/modules/whatsapp/control.py) enforce
+current authority, configuration versions, delivery evidence and expiry.
 
 For the Buyer storefront, start at `App.tsx` and `components/layout/Header.tsx` for masthead search, then `components/catalog/CatalogView.tsx` for URL-backed browse state and `CatalogDiscovery.tsx` for offer and category previews. The masthead brings search onto the primary row at 768px; offer previews and result cards reuse `CatalogProductImage.tsx` for owned image renditions and fallback. Filters, pagination and product/cart drawers use their existing owners.
 

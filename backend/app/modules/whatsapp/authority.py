@@ -19,6 +19,8 @@ from app.platform.auth.policy import policy_lock
 from app.platform.settings.config import Settings, settings
 from app.platform.settings.secrets import decrypt_secret, encrypt_secret
 
+from .control import current as current_config
+from .control import still_current
 from .models import (
     WhatsAppAction,
     WhatsAppBuyerLink,
@@ -45,12 +47,11 @@ def _unavailable() -> HTTPException:
 
 
 def require_sender(conversation: WhatsAppConversation, sender: str) -> None:
+    config = current_config(settings)
     if (
-        not settings.whatsapp_recipient_allowed(sender)
-        or conversation.phone_number_id != settings.whatsapp_phone_number_id
-        or not hmac.compare_digest(
-            conversation.sender_digest, sender_digest(sender, config=settings)
-        )
+        not config.whatsapp_recipient_allowed(sender)
+        or conversation.phone_number_id != config.whatsapp_phone_number_id
+        or not hmac.compare_digest(conversation.sender_digest, sender_digest(sender, config=config))
         or decrypt_secret(conversation.sender_ciphertext) != sender
     ):
         raise _unavailable()
@@ -253,13 +254,16 @@ async def unlink_sender(db: AsyncSession, conversation: WhatsAppConversation, se
 async def verified_buyer_phone(
     db: AsyncSession, buyer: AuthenticatedUser, identity: dict[str, Any], *, lock: bool
 ) -> tuple[str, datetime]:
-    if settings.whatsapp_configuration_issue is not None:
+    config = current_config(settings)
+    if config.whatsapp_configuration_issue is not None:
         raise _unavailable()
     if lock:
         await policy_lock(db)
         await lock_normal_session(identity, db)
     else:
         await recheck_normal_session(identity, db)
+    if not await still_current(db):
+        raise _unavailable()
     query = """
         SELECT a.phone_number, s.expires_at
         FROM portal_users p
@@ -284,7 +288,7 @@ async def verified_buyer_phone(
         or not re.fullmatch(r"\+[1-9][0-9]{1,14}", row.phone_number)
     ):
         raise _unavailable()
-    if not settings.whatsapp_recipient_allowed(row.phone_number):
+    if not config.whatsapp_recipient_allowed(row.phone_number):
         raise _unavailable()
     if lock:
         await recheck_normal_session(identity, db)
@@ -299,6 +303,7 @@ async def inspect_or_link(
     *,
     confirm: bool,
 ) -> tuple[datetime, str]:
+    config = current_config(settings)
     if confirm:
         await policy_lock(db)
     phone, _ = await verified_buyer_phone(db, buyer, identity, lock=False)
@@ -326,10 +331,8 @@ async def inspect_or_link(
         or challenge.consumed_at is not None
         or challenge.expires_at <= now
         or conversation is None
-        or conversation.phone_number_id != settings.whatsapp_phone_number_id
-        or not hmac.compare_digest(
-            conversation.sender_digest, sender_digest(phone, config=settings)
-        )
+        or conversation.phone_number_id != config.whatsapp_phone_number_id
+        or not hmac.compare_digest(conversation.sender_digest, sender_digest(phone, config=config))
         or decrypt_secret(conversation.sender_ciphertext) != phone
     ):
         raise _unavailable()
@@ -417,6 +420,7 @@ async def linked_buyer_authority(
     expected_link_id: UUID | None = None,
 ) -> BuyerCommerceAuthority:
     """Resolve a delegated grant from an already verified channel command."""
+    config = current_config(settings)
     require_sender(conversation, verified_sender)
     if lock:
         await policy_lock(db)
@@ -442,7 +446,7 @@ async def linked_buyer_authority(
         "sender": verified_sender,
         "digest": conversation.sender_digest,
         "conversation": conversation.id,
-        "number": settings.whatsapp_phone_number_id,
+        "number": config.whatsapp_phone_number_id,
         "bound_sender": conversation.sender_ciphertext,
         "bound_session": link.session_ciphertext,
     }
@@ -485,7 +489,7 @@ async def linked_buyer_authority(
     """)
 
     async def read(session_db: AsyncSession):
-        if not settings.whatsapp_recipient_allowed(verified_sender):
+        if not config.whatsapp_recipient_allowed(verified_sender):
             raise _unavailable()
         row = (await session_db.execute(current, parameters)).one_or_none()
         if row is None:

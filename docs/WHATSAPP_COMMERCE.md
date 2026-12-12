@@ -2,7 +2,66 @@
 
 This register records local implementation and verification. AlphaTrade has no active WhatsApp commerce channel from this work.
 
-## Continuation evidence — December 11, 2026
+## Super Admin ordering controls — local candidate
+
+The fixed Super Admin routes are separate from Admin → Marketing Hub.
+Support sessions cannot use them. Super Admin → System settings → WhatsApp
+ordering requires current elevation, with recent verification for changes
+and provider checks. Save replaces all credentials while disabled and resets
+pilot evidence. The encrypted record in system settings is versioned and
+excluded from public settings. Credentials and recipients are write-only.
+Disable the channel before rotating the connection or replacing mappings.
+Refresh saved state after any interrupted change. No action retries a send.
+
+**Templates.** Use the versioned JSON format shown in the form. Map each
+of `pilot_test`, `submitted`, `approved`, `rejected`, `processing`,
+`dispatched`, `delivered` and `cancelled` to distinct approved UTILITY
+name and language pairs for en, ta and si. Use body-only positional templates.
+The pilot has no variables. Other mappings permit `order_reference`,
+`order_status` and `portal_link` in their reviewed order. Submit and
+approve templates in Meta. The portal reads approval metadata only.
+
+**Pilot and launch.** Confirm the exact deployment, webhook, consent,
+three-language checkout, order and inventory, tracking, notification, billing,
+business, app and operational evidence. The operator must independently
+review and retain that evidence before granting time-limited approval. The
+server requires a processed signed inbound message, delivered pilot utility,
+attributed order and delivered update for its transition on the same linked
+conversation during this pilot. A test fixture is never production evidence.
+The owner binds the displayed review ID and a UTC Unix expiry to the
+deployment via `WHATSAPP_OWNER_APPROVAL=<review-id>:<expiry-seconds>` and
+the two deployment switches. Expiry cannot exceed seven days from pilot
+start. The authorized Super Admin then checks the connection and explicitly
+confirms LIVE. The worker verifies provider membership, templates and any
+enabled Flow before processing. Configuration changes, a different release
+or an expired approval block live operations. Disable and repeat qualification
+for a new pilot. A disabled record overrides environment credentials. If the
+record is unreadable, keep deployment switches off and recover the original
+encryption key without deleting evidence.
+
+**Verification boundaries.** Disposable PostgreSQL coverage in
+`backend/tests/integration/test_whatsapp_control.py` covers encrypted
+persistence, version races, step-up, receipt matching and expiry. Chromium
+in `e2e/whatsapp-settings.spec.ts` covers the Super Admin form and cancellation.
+The signed synthetic buyer journeys in `e2e/whatsapp-commerce.spec.ts` cover
+English, Tamil and Sinhala. The real business app association, provider
+approval, paid delivery and production pilot require separate evidence.
+
+## Release evidence — December 12, 2026
+
+Local and remote main reached `c287e2d0094ba73e41da7bd2e8c858d09add12d3` after the approved push. [Release Gate](https://github.com/nirzaf/alphatradeportal/actions/runs/48887056025) passed all four jobs. Hosted coverage measured 88.41% lines, 74.99% branches and 85% changed lines. Browser jobs passed 18 PWA, 133 desktop and 108 responsive cases with one existing skip. [Security Checks](https://github.com/nirzaf/alphatradeportal/actions/runs/48887056136) passed. [Production CD](https://github.com/nirzaf/alphatradeportal/actions/runs/48888833314) stopped at `high_risk_automatic_release` for both 078 and 079. The host reported release `22c69f44f0cf54a7e1503d929410282e7c3442ad`, schema `077_facebook_publication_history` and no activation marker. The public storefront returned HTTP 200.
+
+The last local zero-retry CI run passed 3,206 backend unit tests, 1,706 PostgreSQL cases, 18 PWA cases and 241 Playwright cases with one existing skip. Backend branches reached 75.00% and changed lines reached 85%. The synthetic media filename constant was renamed before commit and the native rehearsal was repeated. The hosted runs above qualify the committed source.
+
+**WC-027 remains partial.** The committed native recovery probe and 456 recovery, operator and migration policy tests passed. Separate isolated Docker rehearsals built backend, auth and auth migration images from a Git archive of the candidate for ARM64 and AMD64. Both restored a synthetic PostgreSQL 18.7 dump to a separate database, ran 077 → 078 → 079, verified the schema guards and compared retained row counts and content hashes. With auth unavailable, readiness returned 503 and the workers stayed stopped. The same candidate restarted at 079 without another migration. Readiness and public business content returned 200, anonymous catalog access returned 401, and notification, media and maintenance heartbeats advanced. The AMD64 rehearsal also verified the maintenance nginx configuration returned 503 for storefront, auth and API paths. The internal network had no published ports. These checks used synthetic data and disabled WhatsApp.
+
+At the c287e2d0 deployment check, the installed host policy lacked a 079 profile. In that candidate, `recovery_release_plan.validate_evidence` rejects profile 6 for activation, and `recovery-controlled-release.sh` excludes it from trusted builds and activation. A reviewed root runner must bind candidate images, a release-specific database and media checkpoint, live writer fencing, forward recovery, restart and marker clearance. Isolated checks cannot authorize that transition. Preserve 077 and keep WhatsApp disabled until those requirements pass.
+
+### WC-027 follow-up qualification
+
+[Profile 7](./DEPLOYMENT.md#profile-7-for-the-whatsapp-release-from-077-through-079) separates the candidate-only root release from profile 6. The new image runner checks the approved image graph, synthetic restore, 077 → 079 upgrade, 078 receipt retention, private outage and restart. The operator requires hosted evidence, a verified checkpoint, disabled channel settings, root review and the existing writer fence. Current local rehearsal results cover the application and auth images built from c287e2d0, with independent synthetic PostgreSQL and nginx. The complete protected host image set and live recovery evidence remain required. No pilot or live delivery is authorized by this work.
+
+## Historical intake — December 11, 2026
 
 Local `main`, `origin/main`, and `git ls-remote origin refs/heads/main` agreed at
 `3a0a068e5995d4c8f8f66b9e1e0c4a8c104ff351`. The single worktree was clean;
@@ -79,11 +138,11 @@ account check was performed. Do not activate this worktree.
 
 ## December 11 local worktree audit
 
-Both local and remote main resolve to `3a0a068e5995d4c8f8f66b9e1e0c4a8c104ff351`. At intake Git showed 66 modified tracked paths and 32 untracked paths; the continuation is uncommitted, with no local commits ahead of remote. References below are relative to the repository. The backend integration evidence is the four passing shards from the latest local CI; the browser evidence is the separate blocking Chromium run with stubbed WhatsApp link/provider-facing UI responses.
+At intake both local and remote main resolved to `3a0a068e5995d4c8f8f66b9e1e0c4a8c104ff351`. At intake Git showed 66 modified tracked paths and 32 untracked paths; the continuation was uncommitted, with no local commits ahead of remote. References below are relative to the repository. The backend integration evidence is the four passing shards from the latest local CI; the browser evidence is the separate blocking Chromium run with stubbed WhatsApp link/provider-facing UI responses.
 
 | Task   | Disposition | Current implementation and verification boundary                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | ------ | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| WC-001 | Implemented | Git and hosted evidence reconciled; tracked and untracked source reviewed against the register. The hosted pass belongs to the base SHA only.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| WC-001 | Implemented | Git and hosted evidence reconciled; tracked and untracked source reviewed against the register. The later approved push and exact candidate checks are recorded above.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | WC-002 | Implemented | `079_whatsapp_completion.py` and `models.py` add reviewed context and immutable identity; `test_retained_schema_and_receipts` and `test_postgres_enforces_review_bounds_and_immutable_digest` passed on PostgreSQL.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | WC-003 | Implemented | `authority.py:linked_buyer_authority`, `actions.py`; `test_old_link_even_same_version_and_public_context_cannot_authorize_private_action` and `test_private_catalog_rereads_authority_after_actual_pricing_wait` passed.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | WC-004 | Implemented | `buyer_router.py:_preferences`, signed STOP processing in `worker.py`; `test_patch_stop_and_relink_are_serialized` and `test_expired_link_stop_cancels_only_optional_unsent_and_does_not_recall` passed.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
@@ -109,7 +168,7 @@ Both local and remote main resolve to `3a0a068e5995d4c8f8f66b9e1e0c4a8c104ff351`
 | WC-024 | Partial     | Buyer hash flow, settings and `GET /api/v1/business-content` gated contact projection; Real Buyer login and signed fake-provider linking passed in en/ta/si; the forwarded-link browser case verified no unauthorized link. The header now includes only the verified business destination and a localized greeting recognized by the chat handler. Seven HeaderSearch component tests passed, including all three languages, invalid destinations, disappearance of eligibility and URL privacy. Live public entry remains unqualified.                                                                                                                                                                                                                                                                                                                                                     |
 | WC-025 | Partial     | All three scoped Chromium journeys passed with the test-only Compose app, signed ingress, disposable PostgreSQL and fake Meta transport. Each case covered linking, catalogue search, cart synchronization and clearing, confirmation replay, one order and reservation, tracking, Admin delivery, staff reply and release, opt-in, campaign review/send/cancel, STOP and unlink. All three Chromium journeys subsequently passed staff transfer and release by the receiving account. The encrypted Flow lifecycle passed separately over HTTP and disposable PostgreSQL. The forwarded-link Chromium case passed: a different verified Buyer could not inspect or consume the challenge or create a link. The remaining negative browser cases and live provider qualification remain open.                                                                                                |
 | WC-026 | Implemented | Exact route inventory and generated client pass contract checks. Migration safety retains published 078. Full local CI and the separate zero-retry blocking browser gate passed, as recorded below.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| WC-027 | Partial     | Recovery profile 6 and `recovery-forward-runtime-077-to-079.py` passed a fresh synthetic PostgreSQL and media restore rehearsal through 079. Evidence explicitly leaves production fallback and host resume unqualified.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| WC-027 | Partial     | Recovery profile 6 and `recovery-forward-runtime-077-to-079.py` passed a fresh synthetic PostgreSQL and media restore rehearsal through 079. Candidate-only restart passed on isolated ARM64 and AMD64 images. Root activation, host resume and marker clearance remain unqualified.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | WC-028 | Partial     | This local audit and existing owner runbook record observed evidence. Final acceptance, production recovery qualification, and authoritative Meta readiness remain open.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 
 The subsequent CI snapshot passed 3,205 backend unit and 1,693 PostgreSQL integration tests and stopped at 43.32% branch coverage (45% required). That run measured unit branches at the aggregate floor: Docker integration XML was used only for changed-line coverage. The updated runner combines actual unit and PostgreSQL branch arcs before checking the unchanged floor. The updated runner passed 3,206 unit and 1,699 PostgreSQL integration tests and measured 87.99% lines and 74.41% branches. The full run stopped at 79% changed-line coverage against the unchanged 80% floor. Focused Admin tests now exercise explicit pilot review, exact replay, isolated template reads, and inbox pagination serialization. Recomputing changed-line coverage with the refreshed Admin report and the prior reports measured 2,318 of 2,863 lines (80.96%) and passed the 80% gate. The subsequent full run passed the changed-line gate at 81% and started browser tests. It predates staff transfer. Earlier local evidence: `check:phase` passed; `test:ci` passed 3,203 backend unit cases and 1,690 PostgreSQL integration cases before stopping at 43.51% branch coverage against 45%. The independent blocking desktop Chromium suite passed 128 cases with one existing skip and no retries; it does not clear the aggregate CI gate. No production activation was attempted.
@@ -227,12 +286,14 @@ Migration 078 adds empty channel-owned tables. Source rollback must retain the s
    contact verification or App Review in Meta. Use the Admin membership check
    as independent WABA evidence. The membership check does not verify
    messaging grants or app mode.
-2. After separate release approval, supply `WHATSAPP_WABA_ID`,
-   `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_APP_SECRET`
-   and `WHATSAPP_WEBHOOK_VERIFY_TOKEN` using the existing server-side
-   deployment secret mechanism. Use the intended scoped app credential and
-   keep logs and browsers free of secret values. Populate
-   `WHATSAPP_PILOT_RECIPIENTS` only with opted-in operator test numbers.
+2. Keep all channel switches off through the controlled release. After owner
+   approval, use Super Admin → System settings → WhatsApp ordering to save
+   the complete connection with ordering disabled. Enter credentials only
+   in the protected form. Set a dedicated runtime encryption key first.
+   Leave legacy credentials and marketing off. Use **Test connection** to
+   compare WABA membership and the public number. A successful check sends
+   no message. Set the outer pilot switch only after release verification.
+   Start the pilot with an explicit list of consenting numbers.
 3. The subscription callback is
    `https://api.<BASE_DOMAIN>/api/v1/webhooks/whatsapp`. In the WhatsApp
    product, verify the callback and subscribe that WABA to the messages
@@ -240,11 +301,9 @@ Migration 078 adds empty channel-owned tables. Source rollback must retain the s
    before recording successful subscription. The Flow callback
    `https://api.<BASE_DOMAIN>/api/v1/webhooks/whatsapp/flows` is implemented locally. Keep Flows disabled until the deployed endpoint,
    protected key registration and published Flow are verified.
-4. Review each proposed utility and marketing template in WhatsApp Manager.
+4. Review each proposed utility template in WhatsApp Manager.
    Record the approved name, category, exact locale, variable definitions
-   and date for English, Tamil and Sinhala. Keep campaign and optional
-   utility delivery off pending application-side template mapping and send-time
-   verification. Confirm the current provider rates before enabling a chargeable
+   and date for English, Tamil and Sinhala. Keep marketing disabled. Check utility mappings against approved provider metadata before sending. Confirm the current provider rates before enabling a chargeable
    pilot. [Meta pricing](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing/)
 5. The local test suite uses a fake provider and separate PostgreSQL data.
    For a separately authorized production pilot, keep global live mode off

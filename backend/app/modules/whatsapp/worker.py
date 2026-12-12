@@ -28,6 +28,8 @@ from .authority import (
 )
 from .campaigns import fanout_campaign_batch
 from .campaigns import register_campaign_promotion_reader as register_campaign_promotion_reader
+from .control import channel_context, still_current
+from .control import current as current_config
 from .conversation import Chat, Reply, command_for
 from .dispatch import dispatch_service_replies
 from .messages import error_key, portal_origin
@@ -59,8 +61,9 @@ _UPGRADES = {
 async def _queue_link_challenge(
     db: AsyncSession, event: WhatsAppInboundEvent, conversation: WhatsAppConversation
 ) -> None:
+    config = current_config(settings)
     now = datetime.now(UTC)
-    portal = portal_origin(settings)
+    portal = portal_origin(config)
     if not portal or conversation.human_mode or event.provider_at <= now - timedelta(hours=24):
         return
     await db.execute(
@@ -92,7 +95,7 @@ async def _queue_link_challenge(
         purpose="service",
         payload_kind="text",
         payload_ciphertext=encrypt_secret(payload.model_dump_json()),
-        payload_digest=payload_digest(payload, config=settings),
+        payload_digest=payload_digest(payload, config=config),
         expires_at=expires,
     )
 
@@ -100,9 +103,10 @@ async def _queue_link_challenge(
 async def _store_message(
     db: AsyncSession, event: WhatsAppInboundEvent, payload: dict[str, str]
 ) -> None:
+    config = current_config(settings)
     await policy_lock(db)
     sender = payload["sender"]
-    digest = sender_digest(sender, config=settings)
+    digest = sender_digest(sender, config=config)
     await db.execute(
         insert(WhatsAppConversation)
         .values(
@@ -160,7 +164,7 @@ async def _store_message(
     elif content and command_for(content.strip()) == "unlink":
         await unlink_sender(db, conversation, sender)
         if event.provider_at > datetime.now(UTC) - timedelta(hours=24):
-            chat = Chat(db, conversation, sender, settings)
+            chat = Chat(db, conversation, sender, config)
             await _queue_reply(
                 db, event, conversation, chat.say(chat.t("unlink_ack"), "opt_out_ack")
             )
@@ -174,6 +178,7 @@ async def _withdraw_optional_messages(
     # _store_message owns the verified sender's conversation FOR UPDATE. Even
     # after session/lease expiry the retained grant history identifies the sender;
     # never infer a buyer from a portal phone or choose between different owners.
+    config = current_config(settings)
     require_sender(conversation, decrypt_secret(conversation.sender_ciphertext) or "")
     scope = (
         WhatsAppBuyerLink.conversation_id == conversation.id,
@@ -219,7 +224,7 @@ async def _withdraw_optional_messages(
         purpose="opt_out_ack",
         payload_kind="text",
         payload_ciphertext=encrypt_secret(ack.model_dump_json()),
-        payload_digest=payload_digest(ack, config=settings),
+        payload_digest=payload_digest(ack, config=config),
         expires_at=expires,
     )
 
@@ -230,10 +235,11 @@ async def _apply_commerce_command(
     conversation: WhatsAppConversation,
     inbound: dict[str, str],
 ) -> None:
+    config = current_config(settings)
     now = datetime.now(UTC)
     if event.provider_at <= now - timedelta(hours=24):
         return
-    chat = Chat(db, conversation, inbound["sender"], settings)
+    chat = Chat(db, conversation, inbound["sender"], config)
     try:
         async with db.begin_nested():
             reply = await chat.route(inbound)
@@ -255,6 +261,7 @@ async def _apply_commerce_command(
 
 
 async def _queue_reply(db, event, conversation, reply):
+    config = current_config(settings)
     if reply.scope in {"service", "checkout_receipt"}:
         return await _queue_linked_reply(db, event, conversation, reply)
     message = reply.message
@@ -267,7 +274,7 @@ async def _queue_reply(db, event, conversation, reply):
         purpose=reply.scope,
         payload_kind=message.kind,
         payload_ciphertext=encrypt_secret(message.model_dump_json()),
-        payload_digest=payload_digest(message, config=settings),
+        payload_digest=payload_digest(message, config=config),
         expires_at=reply.expires,
     )
 
@@ -278,6 +285,7 @@ async def _queue_linked_reply(
     conversation: WhatsAppConversation,
     reply: Reply,
 ) -> None:
+    config = current_config(settings)
     authority = await linked_buyer_authority(
         db, conversation, decrypt_secret(conversation.sender_ciphertext) or "", lock=True
     )
@@ -309,7 +317,7 @@ async def _queue_linked_reply(
         purpose=reply.scope,
         payload_kind=message.kind,
         payload_ciphertext=encrypt_secret(message.model_dump_json()),
-        payload_digest=payload_digest(message, config=settings),
+        payload_digest=payload_digest(message, config=config),
         expires_at=min(reply.expires, link.expires_at),
     )
 
@@ -317,6 +325,7 @@ async def _queue_linked_reply(
 async def _apply_status(
     db: AsyncSession, event: WhatsAppInboundEvent, payload: dict[str, str]
 ) -> bool:
+    config = current_config(settings)
     destination = _STATUS.get(payload["type"])
     if destination is None:
         return False
@@ -336,7 +345,7 @@ async def _apply_status(
                 WhatsAppConversation.phone_number_id == event.phone_number_id,
                 identity,
                 WhatsAppConversation.sender_digest
-                == sender_digest(payload["sender"], config=settings),
+                == sender_digest(payload["sender"], config=config),
             )
             .with_for_update(of=WhatsAppOutbox)
         )
@@ -380,7 +389,11 @@ def _finish_event(event: WhatsAppInboundEvent, outcome: str, now: datetime) -> N
 
 
 async def _apply_one(event_id: UUID, lease: UUID) -> None:
+    config = current_config(settings)
     async with async_session() as db, db.begin():
+        await policy_lock(db)
+        if not await still_current(db):
+            return
         event = (
             await db.scalars(
                 select(WhatsAppInboundEvent)
@@ -403,8 +416,8 @@ async def _apply_one(event_id: UUID, lease: UUID) -> None:
                 ):
                     raise ValueError("invalid event")
                 if (
-                    event.phone_number_id != settings.whatsapp_phone_number_id
-                    or not settings.whatsapp_recipient_allowed(payload["sender"])
+                    event.phone_number_id != config.whatsapp_phone_number_id
+                    or not config.whatsapp_recipient_allowed(payload["sender"])
                 ):
                     outcome = "discarded"
                 elif event.event_type == "message":
@@ -454,7 +467,8 @@ async def _apply_one(event_id: UUID, lease: UUID) -> None:
 
 
 async def process_whatsapp_batch() -> int:
-    if settings.whatsapp_configuration_issue is not None:
+    config = current_config(settings)
+    if config.whatsapp_configuration_issue is not None:
         return 0
     lease = uuid4()
     async with async_session() as db, db.begin():
@@ -463,7 +477,7 @@ async def process_whatsapp_batch() -> int:
             await db.scalars(
                 select(WhatsAppInboundEvent)
                 .where(
-                    WhatsAppInboundEvent.phone_number_id == settings.whatsapp_phone_number_id,
+                    WhatsAppInboundEvent.phone_number_id == config.whatsapp_phone_number_id,
                     WhatsAppInboundEvent.processed_at.is_(None),
                     or_(
                         WhatsAppInboundEvent.lease_expires_at.is_(None),
@@ -489,10 +503,10 @@ async def process_whatsapp_batch() -> int:
             row.lease_expires_at = now + timedelta(seconds=120)
             row.attempts += 1
             event_ids.append(row.id)
-    if event_ids and settings.whatsapp_flow_configuration_valid:
+    if event_ids and config.whatsapp_flow_configuration_valid:
         # The worker is a separate process: never depend on an Admin API cache
         # to show a qualified Flow. Metadata reads precede business transactions.
-        await refresh_evidence(settings)
+        await refresh_evidence(config)
     for event_id in event_ids:
         try:
             await _apply_one(event_id, lease)
@@ -513,10 +527,11 @@ async def whatsapp_worker_loop() -> None:
         try:
             # Local erasure is independent of sending and of bad inbound work.
             await _retire_expired_rows()
-            if settings.whatsapp_configuration_issue is None:
-                await process_whatsapp_batch()
-                await fanout_campaign_batch()
-                await dispatch_service_replies()
+            async with channel_context():
+                if current_config(settings).whatsapp_configuration_issue is None:
+                    await process_whatsapp_batch()
+                    await fanout_campaign_batch()
+                    await dispatch_service_replies()
         except asyncio.CancelledError:
             raise
         except Exception as exc:

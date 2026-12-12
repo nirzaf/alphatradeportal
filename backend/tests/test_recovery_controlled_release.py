@@ -3425,3 +3425,106 @@ def test_public_release_never_accepts_incomplete_health(operator, monkeypatch, f
     with pytest.raises(ValueError, match="maintenance retained"):
         operator.wait_public_release("candidate", "example.test")
     assert sleeps == [2] * 29
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        "WHATSAPP_ENABLED",
+        "WHATSAPP_LIVE_ENABLED",
+        "WHATSAPP_MARKETING_ENABLED",
+        "WHATSAPP_FLOWS_ENABLED",
+        "WHATSAPP_PILOT_RECIPIENTS",
+        "WHATSAPP_OWNER_APPROVAL",
+    ],
+)
+def test_079_activation_rechecks_disabled_channel_without_leaking_values(
+    operator, monkeypatch, key
+):
+    services = {
+        name: {"environment": {}}
+        for name in ("app", "worker", "worker-media", "worker-maintenance")
+    }
+    monkeypatch.setattr(operator, "compose", lambda *args: json.dumps({"services": services}))
+    operator.verify_079_disabled(None, None)
+    services["worker"]["environment"][key] = "synthetic-secret"
+    with pytest.raises(ValueError, match="WhatsApp off") as raised:
+        operator.verify_079_disabled(None, None)
+    assert "synthetic-secret" not in str(raised.value)
+
+
+def test_079_fenced_resume_and_clear_marker_only_for_exact_candidate(
+    operator, monkeypatch, tmp_path
+):
+    plan, result, stage, prior_state, _, _ = make_resume_fixture(
+        operator, tmp_path, monkeypatch, post_schema=True
+    )
+    original = json.loads(operator.PENDING_MARKER.read_text())
+    plan.update(
+        version=7,
+        pre_schema="077_facebook_publication_history",
+        target_schema="079_whatsapp_completion",
+        source_images={"candidate": {"app": "sha256:" + "1" * 64}},
+        recovery_point={"id": "RP-20261211-120000"},
+    )
+    original["target_schema"] = plan["target_schema"]
+    operator.PENDING_MARKER.write_text(json.dumps(original))
+    path = operator.ROOT / ("prepared-" + original["plan_sha256"]) / "prepared.json"
+    prepared = json.loads(path.read_text())
+    prepared["target_schema"] = plan["target_schema"]
+    path.write_text(json.dumps(prepared))
+    with pytest.raises(ValueError, match="original candidate"):
+        operator.prepare_activation_resume(plan, result, stage)
+    plan["approved_candidate_sha"] = original["candidate_sha"]
+    with pytest.raises(ValueError, match="candidate images"):
+        operator.prepare_activation_resume(plan, result, stage)
+    prepared["sources"]["candidate"]["images"] = plan["source_images"]["candidate"]
+    path.write_text(json.dumps(prepared))
+    prior_sql = operator.sql
+    schema = "078_whatsapp_commerce"
+    monkeypatch.setattr(
+        operator,
+        "sql",
+        lambda db, q: schema if q.startswith("SELECT version_num") else prior_sql(db, q),
+    )
+    with pytest.raises(ValueError):
+        operator.prepare_activation_resume(plan, result, stage)
+    assert json.loads(operator.PENDING_MARKER.read_text()) == original
+    schema = plan["target_schema"]
+    assert (
+        json.loads(operator.prepare_activation_resume(plan, result, stage).read_text())
+        == prior_state
+    )
+    assert (
+        operator.verify_post_schema_resume(plan, result, "db-id", stage)["migration_head"] == schema
+    )
+    operator.clear_pending_activation_marker(plan, result)
+    assert not operator.PENDING_MARKER.exists()
+
+
+def test_079_requires_protected_checkpoint_bytes_and_actual_media_policy(operator, tmp_path):
+    metadata = {
+        "recoveryPointId": "RP-20261211-120000",
+        "createdAt": "2026-12-11T12:00:00Z",
+        "database": {"completedAt": "2026-12-11T11:59:00Z"},
+        "media": {"completedAt": "2026-12-11T11:58:00Z", "appendPreserving": True},
+        "verification": {"backupMode": "size"},
+    }
+    path = tmp_path / "checkpoint.json"
+    path.write_text(json.dumps(metadata))
+    rp = {
+        "id": metadata["recoveryPointId"],
+        "metadata_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+        "created_at": metadata["createdAt"],
+        "database_completed_at": metadata["database"]["completedAt"],
+        "media_completed_at": metadata["media"]["completedAt"],
+        "verification_mode": "size",
+    }
+    operator.verify_079_checkpoint(rp, metadata, path)
+    metadata["media"]["appendPreserving"] = False
+    path.write_text(json.dumps(metadata))
+    with pytest.raises(ValueError, match="protected checkpoint"):
+        operator.verify_079_checkpoint(rp, metadata, path)
+    rp["metadata_sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+    with pytest.raises(ValueError, match="protected checkpoint"):
+        operator.verify_079_checkpoint(rp, metadata, path)

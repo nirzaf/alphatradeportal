@@ -23,6 +23,8 @@ from app.platform.settings.secrets import decrypt_secret, encrypt_secret
 
 from .analytics import ChannelAnalytics, channel_analytics
 from .authority import linked_buyer_authority
+from .control import bind_channel, still_current
+from .control import current as current_config
 from .inbox_cursor import inbox_scope, page_token, read_anchor
 from .models import (
     WhatsAppAction,
@@ -40,7 +42,9 @@ from .schemas import Payload, TextMessage
 from .staff_dispatch import seal_staff_reply
 from .templates import configured_mappings, current_inventory, select_template, template_inventory
 
-router = APIRouter(prefix="/api/v1/admin/whatsapp", tags=["admin"])
+router = APIRouter(
+    dependencies=[Depends(bind_channel)], prefix="/api/v1/admin/whatsapp", tags=["admin"]
+)
 ReadDb = Annotated[AsyncSession, Depends(get_db)]
 WriteDb = Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")]
 Status = Literal[
@@ -171,20 +175,24 @@ async def _authorize(
         raise HTTPException(403, detail="ACCESS_POLICY_INVALID")
     await require_role("admin")(policy["user"], identity, db)
     await require_permissions(admin, db, "business.settings.manage", *extra)
+    if current_config(settings).whatsapp_enabled and not await still_current(db):
+        raise HTTPException(409, detail="WHATSAPP_CONFIGURATION_CHANGED")
 
 
 def _configuration_status() -> Status:
-    if not settings.whatsapp_enabled:
+    config = current_config(settings)
+    if not config.whatsapp_enabled:
         return "disabled"
-    return "not_configured" if settings.whatsapp_configuration_issue else "not_verified"
+    return "not_configured" if config.whatsapp_configuration_issue else "not_verified"
 
 
 async def _connection(db, admin, identity, inventory=None):
+    config = current_config(settings)
     status = _configuration_status()
-    evidence = current_evidence(settings)
+    evidence = current_evidence(config)
     member = evidence.member if evidence else None
     checked = evidence.checked_at if evidence else None
-    inventory = inventory or current_inventory(settings)
+    inventory = inventory or current_inventory(config)
     checks = []
 
     def check(name, value, next_action):
@@ -212,10 +220,10 @@ async def _connection(db, admin, identity, inventory=None):
     mappings_ok = None
     if inventory and inventory.status == "not_verified":
         try:
-            mappings = configured_mappings(settings)
+            mappings = configured_mappings(config)
             for purpose, locales in mappings.purposes.items():
                 for locale in locales:
-                    select_template(settings, inventory, purpose=purpose, locale=locale)
+                    select_template(config, inventory, purpose=purpose, locale=locale)
             mappings_ok = True
         except ValueError:
             mappings_ok = False
@@ -223,7 +231,7 @@ async def _connection(db, admin, identity, inventory=None):
     check(
         "flow",
         verdict(evidence.flow if evidence else None)
-        if settings.whatsapp_flows_enabled
+        if config.whatsapp_flows_enabled
         else "not_applicable",
         "verify_published_flow_and_key",
     )
@@ -232,9 +240,9 @@ async def _connection(db, admin, identity, inventory=None):
         row = await db.scalar(
             select(WhatsAppOutbox)
             .where(
-                WhatsAppOutbox.phone_number_id == settings.whatsapp_phone_number_id,
+                WhatsAppOutbox.phone_number_id == config.whatsapp_phone_number_id,
                 WhatsAppOutbox.purpose == "pilot_test",
-                WhatsAppOutbox.payload_digest.startswith(evidence_scope(settings).hex()[:24]),
+                WhatsAppOutbox.payload_digest.startswith(evidence_scope(config).hex()[:24]),
             )
             .order_by(WhatsAppOutbox.due_at.desc(), WhatsAppOutbox.id.desc())
             .limit(1)
@@ -249,10 +257,16 @@ async def _connection(db, admin, identity, inventory=None):
     check("app_review", "unknown", "verify_owner_app_review")
     check("app_mode", "unknown", "verify_owner_app_mode")
     check("business_verification", "unknown", "verify_owner_business")
-    check("live_authorization", "unknown", "obtain_separate_release_approval")
+    check(
+        "live_authorization",
+        "passed"
+        if config.whatsapp_live_enabled and config.whatsapp_configuration_issue is None
+        else "unknown",
+        "obtain_separate_release_approval",
+    )
     return ConnectionStatus(
         status=evidence.status if evidence else status,
-        pilot=not settings.whatsapp_live_enabled,
+        pilot=not config.whatsapp_live_enabled,
         checked_at=checked,
         phone_belongs_to_account=member,
         checks=checks,
@@ -270,13 +284,14 @@ async def read_connection(admin: Admin, identity: CurrentIdentity, db: ReadDb, r
 
 @router.post("/connection/check", response_model=ConnectionStatus)
 async def check_connection(admin: Admin, identity: CurrentIdentity, db: ReadDb, response: Response):
+    config = current_config(settings)
     await _authorize(admin, identity, db)
     response.headers["Cache-Control"] = "no-store"
     if _configuration_status() != "not_verified":
         return await _connection(db, admin, identity)
     await db.rollback()
-    await refresh_evidence(settings)
-    inventory = await template_inventory(settings)
+    await refresh_evidence(config)
+    inventory = await template_inventory(config)
     async with async_session() as fresh:
         await _authorize(admin, identity, fresh)
         return await _connection(fresh, admin, identity, inventory)
@@ -284,13 +299,14 @@ async def check_connection(admin: Admin, identity: CurrentIdentity, db: ReadDb, 
 
 @router.get("/templates", response_model=TemplateInventory)
 async def read_templates(admin: Admin, identity: CurrentIdentity, db: ReadDb, response: Response):
+    config = current_config(settings)
     await _authorize(admin, identity, db)
     response.headers["Cache-Control"] = "no-store"
     status = _configuration_status()
     if status != "not_verified":
         return TemplateInventory(status=status, items=[])
     await db.rollback()
-    snapshot = await template_inventory(settings)
+    snapshot = await template_inventory(config)
     async with async_session() as fresh:
         await _authorize(admin, identity, fresh)
         return TemplateInventory(
@@ -309,10 +325,11 @@ async def read_templates(admin: Admin, identity: CurrentIdentity, db: ReadDb, re
 async def queue_pilot_message(
     body: PilotRequest, admin: Admin, identity: CurrentIdentity, db: WriteDb, response: Response
 ):
+    config = current_config(settings)
     await _authorize(admin, identity, db)
     response.headers["Cache-Control"] = "no-store"
     # Enqueue uses only the recent review/metadata snapshot. No provider requests.
-    return await enqueue_pilot(db, admin, identity, body, current_inventory(settings))
+    return await enqueue_pilot(db, admin, identity, body, current_inventory(config))
 
 
 @router.get("/analytics", response_model=ChannelAnalytics)
@@ -323,12 +340,13 @@ async def read_analytics(
     response: Response,
     days: Annotated[int, Query(ge=1, le=90)] = 30,
 ) -> ChannelAnalytics:
+    config = current_config(settings)
     await _authorize(admin, identity, db, "reports.read", "orders.read", "buyers.read")
     response.headers["Cache-Control"] = "no-store"
     until = datetime.now(UTC)
     since = until - timedelta(days=days)
     return await channel_analytics(
-        db, number=settings.whatsapp_phone_number_id, since=since, until=until
+        db, number=config.whatsapp_phone_number_id, since=since, until=until
     )
 
 
@@ -344,6 +362,7 @@ async def read_conversations(
     cursor: Annotated[str | None, Query(min_length=1, max_length=1024)] = None,
     assignment: Literal["mine", "unassigned"] | None = None,
 ) -> list[InboxConversation] | ConversationPage:
+    config = current_config(settings)
     await _authorize(admin, identity, db, "buyers.read")
     response.headers["Cache-Control"] = "no-store"
     statement = (
@@ -366,7 +385,7 @@ async def read_conversations(
                 User.status == "active",
             ),
         )
-        .where(WhatsAppConversation.phone_number_id == settings.whatsapp_phone_number_id)
+        .where(WhatsAppConversation.phone_number_id == config.whatsapp_phone_number_id)
     )
     if human_mode is not None:
         statement = statement.where(WhatsAppConversation.human_mode == human_mode)
@@ -375,7 +394,7 @@ async def read_conversations(
     elif assignment == "unassigned":
         statement = statement.where(WhatsAppConversation.assignee_id.is_(None))
     scope = inbox_scope(
-        settings, admin.id, identity.get("session_id", ""), "inbox", human_mode, assignment, limit
+        config, admin.id, identity.get("session_id", ""), "inbox", human_mode, assignment, limit
     )
     if cursor:
         if not paged:
@@ -415,14 +434,15 @@ async def read_messages(
     limit: Annotated[int, Query(ge=1, le=50)] = 50,
     cursor: Annotated[str | None, Query(min_length=1, max_length=1024)] = None,
 ) -> list[InboxMessage] | MessagePage:
+    config = current_config(settings)
     await _authorize(admin, identity, db, "buyers.read")
     response.headers["Cache-Control"] = "no-store"
     conversation = await db.get(WhatsAppConversation, conversation_id)
-    if conversation is None or conversation.phone_number_id != settings.whatsapp_phone_number_id:
+    if conversation is None or conversation.phone_number_id != config.whatsapp_phone_number_id:
         raise HTTPException(404, detail="WHATSAPP_CONVERSATION_UNAVAILABLE")
     statement = select(WhatsAppMessage).where(WhatsAppMessage.conversation_id == conversation_id)
     scope = inbox_scope(
-        settings, admin.id, identity.get("session_id", ""), "messages", str(conversation_id), limit
+        config, admin.id, identity.get("session_id", ""), "messages", str(conversation_id), limit
     )
     if cursor:
         if not paged:
@@ -469,10 +489,11 @@ async def change_mode(
     db: WriteDb,
     response: Response,
 ) -> InboxConversation:
+    config = current_config(settings)
     await _authorize(admin, identity, db, "buyers.read", "orders.manage")
     response.headers["Cache-Control"] = "no-store"
     row = await db.get(WhatsAppConversation, conversation_id, with_for_update=True)
-    if row is None or row.phone_number_id != settings.whatsapp_phone_number_id:
+    if row is None or row.phone_number_id != config.whatsapp_phone_number_id:
         raise HTTPException(404, detail="WHATSAPP_CONVERSATION_UNAVAILABLE")
     await _authorize(admin, identity, db, "buyers.read", "orders.manage")
     if row.version != body.expected_version:
@@ -544,18 +565,19 @@ async def assign_conversation(
     db: WriteDb,
     response: Response,
 ) -> InboxConversation:
+    config = current_config(settings)
     await _authorize(admin, identity, db, "buyers.read", "orders.manage")
     response.headers["Cache-Control"] = "no-store"
     await db.execute(
         select(func.pg_advisory_xact_lock(18720, func.hashtext(str(body.operation_id))))
     )
     row = await db.get(WhatsAppConversation, conversation_id, with_for_update=True)
-    if row is None or row.phone_number_id != settings.whatsapp_phone_number_id:
+    if row is None or row.phone_number_id != config.whatsapp_phone_number_id:
         raise HTTPException(404, detail="WHATSAPP_CONVERSATION_UNAVAILABLE")
     await _authorize(admin, identity, db, "buyers.read", "orders.manage")
 
     fingerprint = hmac.digest(
-        settings.runtime_settings_encryption_key.encode(),
+        config.runtime_settings_encryption_key.encode(),
         b"whatsapp-assignment/v1\0"
         + str(conversation_id).encode()
         + body.model_dump_json().encode(),
@@ -631,10 +653,11 @@ async def send_staff_reply(
     db: WriteDb,
     response: Response,
 ) -> StaffReplyReceipt:
+    config = current_config(settings)
     await _authorize(admin, identity, db, "buyers.read", "orders.manage")
     response.headers["Cache-Control"] = "no-store"
     row = await db.get(WhatsAppConversation, conversation_id, with_for_update=True)
-    if row is None or row.phone_number_id != settings.whatsapp_phone_number_id:
+    if row is None or row.phone_number_id != config.whatsapp_phone_number_id:
         raise HTTPException(404, detail="WHATSAPP_CONVERSATION_UNAVAILABLE")
     await _authorize(admin, identity, db, "buyers.read", "orders.manage")
     if not row.human_mode or row.assignee_id != admin.id:
@@ -644,10 +667,8 @@ async def send_staff_reply(
     message = TextMessage(body=body.text)
     if existing is not None:
         if existing.payload_digest is not None:
-            matches = bool(
-                settings.runtime_settings_encryption_key.strip()
-            ) and hmac.compare_digest(
-                existing.payload_digest, payload_digest(message, config=settings)
+            matches = bool(config.runtime_settings_encryption_key.strip()) and hmac.compare_digest(
+                existing.payload_digest, payload_digest(message, config=config)
             )
         else:
             prior = await db.scalar(
@@ -666,7 +687,7 @@ async def send_staff_reply(
     now = datetime.now(UTC)
     expires = row.last_inbound_at + timedelta(hours=24) if row.last_inbound_at else now
     recipient = decrypt_secret(row.sender_ciphertext)
-    if expires <= now or not settings.whatsapp_recipient_allowed(recipient or ""):
+    if expires <= now or not config.whatsapp_recipient_allowed(recipient or ""):
         raise HTTPException(409, detail="WA_SERVICE_WINDOW_CLOSED")
     if recipient is None:
         raise HTTPException(409, detail="WA_SERVICE_WINDOW_CLOSED")
@@ -685,7 +706,7 @@ async def send_staff_reply(
         conversation_id=row.id,
         link_id=active_link.id if active_link is not None else None,
         purpose="staff",
-        payload_digest=payload_digest(message, config=settings),
+        payload_digest=payload_digest(message, config=config),
         payload_kind="text",
         payload_ciphertext=seal_staff_reply(row, admin, identity, message),
         expires_at=expires,

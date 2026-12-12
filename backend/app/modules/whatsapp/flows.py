@@ -32,6 +32,7 @@ from .actions import (
 )
 from .authority import linked_buyer_authority
 from .checkout import CheckoutDetails, prepare_checkout, reviewed_order
+from .control import current as current_config
 from .flow_crypto import FlowExchange, has_recipient_proof
 from .messages import text
 from .models import WhatsAppAction, WhatsAppCheckoutIntent, WhatsAppConversation
@@ -86,13 +87,14 @@ async def _cart(db, grant, locale):
 
 
 async def launch_checkout_flow(db, conversation, sender) -> FlowMessage | None:
-    if not flow_checkout_available(settings) or not _live_window(conversation):
+    config = current_config(settings)
+    if not flow_checkout_available(config) or not _live_window(conversation):
         return None
     grant = await linked_buyer_authority(db, conversation, sender, lock=True)
     cart, quote, _, _ = await _cart(db, grant, conversation.locale)
     # All older screen tokens and pending reviews become stale; never mutate cart here.
     await advance_conversation(db, conversation, state="checkout_flow")
-    initial = {"screen": "INIT", "scope": evidence_scope(settings).hex(), "cart": cart.version}
+    initial = {"screen": "INIT", "scope": evidence_scope(config).hex(), "cart": cart.version}
     token = await issue_action(
         db,
         conversation,
@@ -109,11 +111,12 @@ async def launch_checkout_flow(db, conversation, sender) -> FlowMessage | None:
 
 
 async def _resolve(db, conversation, sender, token):
-    if not flow_checkout_available(settings) or not _live_window(conversation):
+    config = current_config(settings)
+    if not flow_checkout_available(config) or not _live_window(conversation):
         raise _closed()
     action = await resolve_action(db, conversation, sender, token, purpose="flow_checkout")
     state = json.loads(action.context.get("flow_state", "null"))
-    if not isinstance(state, dict) or state.get("scope") != evidence_scope(settings).hex():
+    if not isinstance(state, dict) or state.get("scope") != evidence_scope(config).hex():
         raise _closed()
     return action, state
 
@@ -137,10 +140,9 @@ def _response(screen, data, token):
 
 
 async def handle_flow_exchange(db, request: FlowExchange) -> dict:
+    config = current_config(settings)
     token = request.flow_token
-    if not token or not has_recipient_proof(
-        request, settings.whatsapp_app_secret.get_secret_value()
-    ):
+    if not token or not has_recipient_proof(request, config.whatsapp_app_secret.get_secret_value()):
         raise _closed()
     await policy_lock(db)
     conversation = await db.scalar(
@@ -149,7 +151,7 @@ async def handle_flow_exchange(db, request: FlowExchange) -> dict:
         .where(
             WhatsAppAction.action_hash == hashlib.sha256(token.encode()).hexdigest(),
             WhatsAppAction.purpose == "flow_checkout",
-            WhatsAppConversation.phone_number_id == settings.whatsapp_phone_number_id,
+            WhatsAppConversation.phone_number_id == config.whatsapp_phone_number_id,
         )
         .with_for_update(of=WhatsAppConversation)
     )

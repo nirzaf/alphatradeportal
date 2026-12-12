@@ -1,6 +1,5 @@
 """Order transaction retains an event, never calls Meta. Dispatch owns delivery."""
 
-import hashlib
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlencode
 from uuid import uuid4
@@ -14,6 +13,9 @@ from app.modules.orders.public import Order, OrderStatusHistory
 from app.platform.settings.config import settings
 from app.platform.settings.secrets import decrypt_secret, encrypt_secret
 
+from .control import current as current_config
+from .control import order_config
+from .control import order_delivery_key as _delivery_key
 from .messages import portal_origin, tracking_text
 from .models import WhatsAppBuyerLink, WhatsAppConsent, WhatsAppConversation
 from .receipts import enqueue_with_history
@@ -37,12 +39,9 @@ class OrderEvent(Payload):
     approved: TemplateSelection | None = None
 
 
-def _delivery_key(history_id, link_id):
-    return hashlib.sha256(f"order-update:{history_id}:{link_id}".encode()).hexdigest()
-
-
 async def enqueue_order_update(db: AsyncSession, *, order: Order, history: OrderStatusHistory):
-    if settings.whatsapp_configuration_issue is not None:
+    config = await order_config(db, settings)
+    if config.whatsapp_configuration_issue is not None:
         return
     await db.flush()
     now = datetime.now(UTC)
@@ -61,7 +60,7 @@ async def enqueue_order_update(db: AsyncSession, *, order: Order, history: Order
                 WhatsAppBuyerLink.buyer_id == order.buyer_id,
                 WhatsAppBuyerLink.revoked_at.is_(None),
                 WhatsAppBuyerLink.expires_at > now,
-                WhatsAppConversation.phone_number_id == settings.whatsapp_phone_number_id,
+                WhatsAppConversation.phone_number_id == config.whatsapp_phone_number_id,
                 WhatsAppConsent.purpose == "order_updates",
                 WhatsAppConsent.revoked_at.is_(None),
                 WhatsAppConsent.granted_at <= history.created_at,
@@ -77,7 +76,7 @@ async def enqueue_order_update(db: AsyncSession, *, order: Order, history: Order
         or order.status != history.to_status
         or history.order_id != order.id
         or conversation.locale not in ("en", "ta", "si")
-        or not settings.whatsapp_recipient_allowed(
+        or not config.whatsapp_recipient_allowed(
             decrypt_secret(conversation.sender_ciphertext) or ""
         )
     ):
@@ -93,7 +92,7 @@ async def enqueue_order_update(db: AsyncSession, *, order: Order, history: Order
     ):
         kind = "order_preflight"
         try:
-            mappings = configured_mappings(settings)
+            mappings = configured_mappings(config)
             mapping = next(
                 mapping
                 for purpose, locales in mappings.purposes.items()
@@ -127,6 +126,7 @@ async def enqueue_order_update(db: AsyncSession, *, order: Order, history: Order
 
 
 async def render_order_update(db, row, conversation, grant, *, inventory=None):
+    config = current_config(settings)
     try:
         ref = OrderEvent.model_validate_json(decrypt_secret(row.payload_ciphertext) or "")
     except ValidationError:
@@ -171,7 +171,7 @@ async def render_order_update(db, row, conversation, grant, *, inventory=None):
         )
     ):
         return None
-    portal = portal_origin(settings)
+    portal = portal_origin(config)
     url = (
         f"{portal}/?"
         + urlencode({"view": "buyer", "buyerSection": "orders", "buyerOrder": order.order_number})
@@ -191,9 +191,7 @@ async def render_order_update(db, row, conversation, grant, *, inventory=None):
     if inventory is None or not ref.mapping:
         raise HTTPException(409, detail="WA_TEMPLATE_UNAVAILABLE")
     try:
-        approved = select_template(
-            settings, inventory, purpose=history.to_status, locale=ref.locale
-        )
+        approved = select_template(config, inventory, purpose=history.to_status, locale=ref.locale)
         if (
             approved.category != "UTILITY"
             or approved.mapping_version != ref.mapping_version

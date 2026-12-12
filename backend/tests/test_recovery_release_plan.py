@@ -1248,3 +1248,158 @@ def test_existing_profile_cannot_retarget_older_evidence_to_073(plan, version):
         policy.validate_plan(candidate, now=NOW)
     with pytest.raises(policy.PlanError):
         policy.validate_evidence(candidate, receipt, artifacts, now=NOW)
+
+
+@pytest.fixture
+def candidate_079(local_079_plan):
+    return {**local_079_plan, "version": 7, "forward_only_authorization": "APPROVE AND RELEASE"}
+
+
+def observations_079(plan):
+    import runpy
+    from pathlib import Path
+
+    module = runpy.run_path(
+        str(Path(policy.__file__).with_name("recovery-forward-probe-077-to-079.py"))
+    )
+    rows = {
+        name: {
+            "count": 2 if name == "whatsapp_outbox" else 1,
+            "sha256": hashlib.sha256(name.encode()).hexdigest(),
+        }
+        for name in module["PRE_TABLES"] + module["WA_TABLES"]
+    }
+    old = {name: rows[name] for name in module["PRE_TABLES"]}
+    target = plan["target_schema"]
+    return {
+        "migration": {
+            "chain": [plan["pre_schema"], "078_whatsapp_commerce", target],
+            "single_transaction_head": target,
+        },
+        "maintenance": {
+            phase: [503, 503, 503] for phase in ("before", "outage", "restored_private")
+        },
+        "resume": {
+            "unavailable_auth": 503,
+            "active_peers": ["api", "db", "ingress"],
+            "schema": target,
+            "candidate_sha": plan["approved_candidate_sha"],
+        },
+        "service_restoration": {
+            "ready": 200,
+            "anonymous_catalogue": 401,
+            "public_content": 200,
+            "advancing_workers": ["maintenance", "media", "notification"],
+            "schema": target,
+        },
+        "data_preservation": {
+            "original": old,
+            "restored": copy.deepcopy(old),
+            "at_078": rows,
+            "at_079": copy.deepcopy(rows),
+            "after_outage": copy.deepcopy(rows),
+            "after_restart": copy.deepcopy(rows),
+            "media_sha256": "a" * 64,
+            "restored_media_sha256": "a" * 64,
+        },
+    }
+
+
+def bind_079(plan, observations):
+    receipt, _ = evidence_077(plan)
+    receipt.update(
+        runner="recovery-rehearsal-v7",
+        isolation="disposable_docker",
+        rehearsal_project="recovery-rehearsal-079-test",
+        completed_at="2026-10-29T11:59:00Z",
+        outputs={},
+    )
+    artifacts = {}
+    for name, facts in observations.items():
+        raw = json.dumps(
+            dict(
+                check=name,
+                plan_sha256=policy.digest(plan),
+                source_images_sha256=policy.digest(plan["source_images"]),
+                exit_code=0,
+                observations=facts,
+            )
+        ).encode()
+        receipt["outputs"][name] = hashlib.sha256(raw).hexdigest()
+        artifacts[name] = raw
+    return receipt, artifacts
+
+
+@pytest.mark.parametrize("resume", [False, True])
+def test_079_evidence_and_resume_bind_exact_source_and_images(candidate_079, resume):
+    if resume:
+        candidate_079.update(resume_post_schema=True)
+        candidate_079["recovery_point"]["migration_head"] = candidate_079["target_schema"]
+    prepared = policy.prepare_validation(candidate_079, now=NOW)
+    assert prepared["review_action"] == (
+        "RECOVERY_CONTROLLED_RELEASE_079_POST_SCHEMA_RESUME"
+        if resume
+        else "RECOVERY_CONTROLLED_RELEASE_077_TO_079"
+    )
+    assert prepared["fallback_qualified"] is False
+    assert prepared["live_activation_gates_verified"] is False
+    receipt, artifacts = bind_079(candidate_079, observations_079(candidate_079))
+    assert (
+        policy.validate_evidence(candidate_079, receipt, artifacts, now=NOW)["evidence_status"]
+        == "validated_isolated_outputs"
+    )
+    for role in ("candidate", "post_schema_fallback"):
+        candidate_079["source_images"][role]["worker"] = "sha256:" + "2" * 64
+    with pytest.raises(policy.PlanError, match="receipt plan/image mismatch"):
+        policy.validate_evidence(candidate_079, receipt, artifacts, now=NOW)
+
+
+@pytest.mark.parametrize(
+    "path,value",
+    [
+        (("maintenance", "outage"), [503, 200, 503]),
+        (("migration", "chain"), ["077_facebook_publication_history", "079_whatsapp_completion"]),
+        (("migration", "single_transaction_head"), "078_whatsapp_commerce"),
+        (("resume", "active_peers"), ["api", "db", "ingress", "worker"]),
+        (("resume", "candidate_sha"), policy.PRE_CHANGE_077_SHA),
+        (("service_restoration", "advancing_workers"), ["notification"]),
+        (("service_restoration", "anonymous_catalogue"), 200),
+        (("data_preservation", "restored_media_sha256"), "e" * 64),
+        (("data_preservation", "original", "orders", "count"), 2),
+        (("data_preservation", "after_restart", "whatsapp_outbox", "count"), 3),
+        (("data_preservation", "after_outage", "whatsapp_messages", "sha256"), "b" * 64),
+        (("data_preservation", "at_079", "meta_facebook_publication_attempts", "sha256"), "f" * 64),
+        (("data_preservation", "at_078", "whatsapp_outbox", "count"), 1),
+    ],
+)
+def test_079_rejects_resigned_unsafe_observations(candidate_079, path, value):
+    observations = observations_079(candidate_079)
+    item = observations
+    for name in path[:-1]:
+        item = item[name]
+    item[path[-1]] = value
+    receipt, artifacts = bind_079(candidate_079, observations)
+    with pytest.raises(policy.PlanError):
+        policy.validate_evidence(candidate_079, receipt, artifacts, now=NOW)
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("forward_only_authorization", "LOCAL REHEARSAL ONLY"),
+        ("pre_schema", "078_whatsapp_commerce"),
+        ("pre_change_sha", "f" * 40),
+        ("resume_post_schema", True),
+        ("post_schema_fallback_sha", policy.PRE_CHANGE_077_SHA),
+    ],
+)
+def test_079_refuses_unapproved_activation(candidate_079, field, value):
+    candidate_079[field] = value
+    with pytest.raises(policy.PlanError):
+        policy.prepare_validation(candidate_079, now=NOW)
+
+
+def test_079_expired_media_requires_fresh_checkpoint(candidate_079):
+    candidate_079["recovery_point"]["media_completed_at"] = STAMP
+    with pytest.raises(policy.PlanError, match="stale 079 checkpoint"):
+        policy.prepare_validation(candidate_079, now=NOW)

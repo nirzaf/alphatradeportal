@@ -15,6 +15,7 @@ from app.platform.settings.config import settings
 from app.platform.settings.secrets import decrypt_secret, encrypt_secret
 
 from .authority import linked_buyer_authority, sender_digest
+from .control import current as current_config
 from .models import WhatsAppBuyerLink, WhatsAppConsent, WhatsAppConversation, WhatsAppOutbox
 from .qualification import current_evidence, evidence_scope
 from .receipts import enqueue_with_history
@@ -52,15 +53,17 @@ class _Bound(Payload):
 
 
 def _review_id(admin_id, session, link, consent, template):
+    config = current_config(settings)
     material = f"{admin_id}:{session}:{link.id}:{link.version}:{consent.version}:{template.model_dump_json()}".encode()
-    return hmac.digest(evidence_scope(settings), b"wa-pilot-review/v1\0" + material, "sha256").hex()
+    return hmac.digest(evidence_scope(config), b"wa-pilot-review/v1\0" + material, "sha256").hex()
 
 
 def _request_digest(admin_id, body):
+    config = current_config(settings)
     return (
-        evidence_scope(settings).hex()[:24]
+        evidence_scope(config).hex()[:24]
         + hmac.digest(
-            settings.runtime_settings_encryption_key.encode(),
+            config.runtime_settings_encryption_key.encode(),
             f"wa-pilot-request/v1:{admin_id}:{body.model_dump_json()}".encode(),
             "sha256",
         ).hex()[:40]
@@ -68,10 +71,11 @@ def _request_digest(admin_id, body):
 
 
 def _authorized_targets():
+    config = current_config(settings)
     recipients = [
         n.strip()
-        for n in settings.whatsapp_pilot_recipients.get_secret_value().split(",")
-        if settings.whatsapp_recipient_allowed(n.strip())
+        for n in config.whatsapp_pilot_recipients.get_secret_value().split(",")
+        if config.whatsapp_recipient_allowed(n.strip())
     ]
     return (
         select(WhatsAppBuyerLink, WhatsAppConversation, WhatsAppConsent)
@@ -82,9 +86,9 @@ def _authorized_targets():
             & (WhatsAppConsent.sender_digest == WhatsAppBuyerLink.sender_digest),
         )
         .where(
-            WhatsAppConversation.phone_number_id == settings.whatsapp_phone_number_id,
+            WhatsAppConversation.phone_number_id == config.whatsapp_phone_number_id,
             WhatsAppConversation.sender_digest.in_(
-                [sender_digest(n, config=settings) for n in recipients]
+                [sender_digest(n, config=config) for n in recipients]
             ),
             WhatsAppConversation.sender_digest == WhatsAppBuyerLink.sender_digest,
             WhatsAppConversation.human_mode.is_(False),
@@ -98,13 +102,15 @@ def _authorized_targets():
 
 
 def _require_evidence():
-    evidence = current_evidence(settings)
-    if not evidence or not evidence.member or settings.whatsapp_live_enabled:
+    config = current_config(settings)
+    evidence = current_evidence(config)
+    if not evidence or not evidence.member or config.whatsapp_live_enabled:
         raise HTTPException(409, "WA_PILOT_UNAVAILABLE")
 
 
 async def pilot_options(db, admin, identity, inventory):
-    evidence = current_evidence(settings)
+    config = current_config(settings)
+    evidence = current_evidence(config)
     if inventory is None or not evidence or not evidence.member:
         return []
     options = []
@@ -118,7 +124,7 @@ async def pilot_options(db, admin, identity, inventory):
             )
             await grant.require_current(db)
             selection = select_template(
-                settings, inventory, purpose="pilot_test", locale=conversation.locale
+                config, inventory, purpose="pilot_test", locale=conversation.locale
             )
             item = next(
                 (
@@ -181,9 +187,10 @@ async def _target(db, link_id):
 
 
 def _selection(inventory, locale):
+    config = current_config(settings)
     if inventory is not None:
         try:
-            return select_template(settings, inventory, purpose="pilot_test", locale=locale)
+            return select_template(config, inventory, purpose="pilot_test", locale=locale)
         except ValueError:
             pass
     raise HTTPException(409, "WA_TEMPLATE_UNAVAILABLE")

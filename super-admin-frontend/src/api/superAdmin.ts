@@ -632,3 +632,21 @@ export async function exportLogs(filters: LogFilters): Promise<boolean> {
   }
   return true;
 }
+
+export type WhatsAppSettings = components["schemas"]["WhatsAppSettingsStatus"];
+export type WhatsAppChange = components["schemas"]["WhatsAppSettingsChange"];
+const whatsappRoute = "/super-admin/whatsapp";
+export const whatsappSettings = (signal: AbortSignal) =>
+  request<WhatsAppSettings>(whatsappRoute, { signal, cache: "no-store" });
+export const testWhatsAppConnection = (signal: AbortSignal) =>
+  request<WhatsAppSettings>(whatsappRoute + "/check", {
+    method: "POST",
+    signal,
+    noAutomaticRetry: true,
+  });
+export const changeWhatsAppSettings = (change: WhatsAppChange) =>
+  request<WhatsAppSettings>(whatsappRoute, {
+    method: "PATCH",
+    body: JSON.stringify(change),
+    noAutomaticRetry: true,
+  });

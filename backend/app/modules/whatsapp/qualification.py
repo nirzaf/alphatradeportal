@@ -20,6 +20,8 @@ def evidence_scope(config: Settings) -> bytes:
     values = (
         config.environment,
         config.base_domain,
+        config.release_sha,
+        config.whatsapp_webhook_verify_token.get_secret_value(),
         config.whatsapp_phone_number_id,
         config.whatsapp_public_business_number,
         config.whatsapp_live_enabled,

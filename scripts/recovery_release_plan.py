@@ -420,6 +420,19 @@ PLAN_PROFILES[6] = {
     "writer_services": PLAN_PROFILES[5]["writer_services"],
     "compatible_source_diff_allowlist": (),
 }
+# The local worktree rehearsal (6) can never supply an activation receipt.
+PLAN_PROFILES[7] = {
+    **PLAN_PROFILES[6],
+    "name": "schema-077-to-079-candidate-only",
+    "runner": "recovery-rehearsal-v7",
+    "review_action": "RECOVERY_CONTROLLED_RELEASE_077_TO_079",
+    "required_live_activation_gates": (
+        "candidate_image_identity_matches_079_plan",
+        "whatsapp_disabled_and_pilot_empty",
+        "candidate_ready_before_ingress",
+        "failed_candidate_keeps_all_writers_fenced",
+    ),
+}
 INCOMPATIBLE_REVISIONS = PLAN_PROFILES[1]["incompatible_revisions"]
 PROJECT = "ckc"
 OPTIONAL_WRITERS = frozenset({"migrate", "auth-migrate", "rustfs-init"})
@@ -451,6 +464,16 @@ DATA_PRESERVATION_CHECK = "data_preservation"
 def checks_for_version(version: Any) -> frozenset[str]:
     """Keep legacy receipts stable while requiring row proofs for schema 069."""
     profile = plan_profile(version)
+    if version == 7:
+        return frozenset(
+            {
+                "migration",
+                DATA_PRESERVATION_CHECK,
+                "maintenance",
+                "resume",
+                "service_restoration",
+            }
+        )
     if version == 6:
         return CHECKS | {
             DATA_PRESERVATION_CHECK,
@@ -644,7 +667,7 @@ def validate_plan(plan: Any, *, now: datetime | None = None) -> dict[str, Any]:
     if (
         type(plan) is dict
         and type(plan.get("version")) is int
-        and plan["version"] == 5
+        and plan["version"] in (5, 7)
         and "resume_post_schema" in plan
     ):
         plan_fields.add("resume_post_schema")
@@ -653,8 +676,8 @@ def validate_plan(plan: Any, *, now: datetime | None = None) -> dict[str, Any]:
     resume_post_schema = p.get("resume_post_schema", False)
     require(
         type(resume_post_schema) is bool
-        and (not resume_post_schema or p["version"] == 5),
-        "post-schema continuation is valid only as an explicit schema-077 resume",
+        and (not resume_post_schema or p["version"] in (5, 7)),
+        "post-schema continuation is valid only as an explicit candidate-only resume",
     )
     require(
         p["recovery_mode"] == "forward_only_no_database_restore",
@@ -665,7 +688,7 @@ def validate_plan(plan: Any, *, now: datetime | None = None) -> dict[str, Any]:
         if p["version"] == 6
         else {
             "APPROVE AND RELEASE"
-            if p["version"] == 5
+            if p["version"] in (5, 7)
             else "no need to restore from backups, just fix the issues occurs during release and release it"
         }
     )
@@ -676,7 +699,7 @@ def validate_plan(plan: Any, *, now: datetime | None = None) -> dict[str, Any]:
     fresh(p["created_at"], now)
     for name in ("approved_candidate_sha", "pre_change_sha"):
         token(p[name], r"[0-9a-f]{40}", name)
-    if p["version"] in (5, 6):
+    if p["version"] in (5, 6, 7):
         token(
             p["post_schema_fallback_sha"],
             r"[0-9a-f]{40}",
@@ -694,7 +717,7 @@ def validate_plan(plan: Any, *, now: datetime | None = None) -> dict[str, Any]:
         "schema boundary mismatch",
     )
     require(
-        p["version"] in (5, 6)
+        p["version"] in (5, 6, 7)
         or p["post_schema_fallback_sha"] == profile["post_schema_fallback_sha"],
         "unapproved post-schema fallback",
     )
@@ -740,7 +763,7 @@ def validate_plan(plan: Any, *, now: datetime | None = None) -> dict[str, Any]:
         fields(image_set, expected_services, role + " image set")
         for value in image_set.values():
             token(value, r"sha256:[0-9a-f]{64}", "immutable image digest")
-    if p["version"] in (5, 6):
+    if p["version"] in (5, 6, 7):
         require(
             images["candidate"] == images["post_schema_fallback"],
             "recovery images must bind only the exact candidate source",
@@ -755,7 +778,7 @@ def validate_plan(plan: Any, *, now: datetime | None = None) -> dict[str, Any]:
         "media_manifest_checksum",
         "archive_available",
     }
-    if p["version"] in (5, 6):
+    if p["version"] in (5, 6, 7):
         recovery_point_fields |= {
             "evidence_scope",
             "schema_version",
@@ -786,7 +809,7 @@ def validate_plan(plan: Any, *, now: datetime | None = None) -> dict[str, Any]:
     )
     for name in ("database_checksum", "media_manifest_checksum"):
         token(rp[name], r"[0-9a-f]{64}", name)
-    if p["version"] in (5, 6):
+    if p["version"] in (5, 6, 7):
         require(
             rp["evidence_scope"] == "release_checkpoint"
             and rp["schema_version"] == 2
@@ -813,7 +836,12 @@ def validate_plan(plan: Any, *, now: datetime | None = None) -> dict[str, Any]:
                 completed_at <= fresh(rp["created_at"], now),
                 "release Recovery Point component predates an invalid checkpoint",
             )
-    if p["version"] == 6:
+    if p["version"] == 7:
+        require(
+            fresh(p["created_at"], now) >= fresh(rp["created_at"], now),
+            "079 plan predates checkpoint",
+        )
+    if p["version"] in (6, 7):
         require(
             p["approved_candidate_sha"] != p["pre_change_sha"]
             and rp["media_manifest_checksum"] == rp["verification_manifest_sha256"],
@@ -1104,7 +1132,9 @@ def validate_evidence(
         type(r["version"]) is int and r["version"] == 1, "unsupported receipt version"
     )
     require(
-        r["runner"] == profile["runner"] and r["isolation"] == "disposable_compose",
+        r["runner"] == profile["runner"]
+        and r["isolation"]
+        == ("disposable_docker" if plan["version"] == 7 else "disposable_compose"),
         "not an isolated runner",
     )
     token(
@@ -1221,6 +1251,31 @@ def validate_evidence(
     }
     if plan["version"] >= 3:
         expected["security"]["low_stock_ungranted_status"] = 403
+    if plan["version"] == 7:
+        expected = {
+            "migration": {
+                "chain": list(profile["migration_chain"]),
+                "single_transaction_head": profile["target_schema"],
+            },
+            "maintenance": {
+                "before": [503] * 3,
+                "outage": [503] * 3,
+                "restored_private": [503] * 3,
+            },
+            "resume": {
+                "unavailable_auth": 503,
+                "active_peers": ["api", "db", "ingress"],
+                "schema": profile["target_schema"],
+                "candidate_sha": plan["approved_candidate_sha"],
+            },
+            "service_restoration": {
+                "ready": 200,
+                "anonymous_catalogue": 401,
+                "public_content": 200,
+                "advancing_workers": ["maintenance", "media", "notification"],
+                "schema": profile["target_schema"],
+            },
+        }
     if plan["version"] == 5:
         expected = {"migration": expected["migration"]}
     # Canonical JSON comparison distinguishes true from 1 and false from 0.
@@ -1230,7 +1285,9 @@ def validate_evidence(
             f"{check}: observations failed",
         )
     if DATA_PRESERVATION_CHECK in required_checks:
-        if plan["version"] == 5:
+        if plan["version"] == 7:
+            _validate_079_data_preservation(observations[DATA_PRESERVATION_CHECK])
+        elif plan["version"] == 5:
             _validate_077_data_preservation(observations[DATA_PRESERVATION_CHECK])
         else:
             _validate_data_preservation(observations[DATA_PRESERVATION_CHECK])
@@ -1264,6 +1321,68 @@ def validate_evidence(
         "receipt_sha256": digest(receipt),
         "provenance": "caller_must_authenticate_runner",
     }
+
+
+def _validate_079_data_preservation(value: Any) -> None:
+    legacy = {
+        "audit_events",
+        "meta_facebook_publication_attempts",
+        "orders",
+        "media_assets",
+    }
+    tables = legacy | {
+        "whatsapp_" + table
+        for table in (
+            "conversations",
+            "buyer_links",
+            "link_challenges",
+            "consents",
+            "actions",
+            "inbound_events",
+            "checkout_intents",
+            "order_attributions",
+            "messages",
+            "outbox",
+            "campaigns",
+            "campaign_recipients",
+        )
+    }
+    proof = fields(
+        value,
+        {
+            "original",
+            "restored",
+            "at_078",
+            "at_079",
+            "after_outage",
+            "after_restart",
+            "media_sha256",
+            "restored_media_sha256",
+        },
+        "079 proof",
+    )
+    token(proof["media_sha256"], r"[0-9a-f]{64}", "fixture media digest")
+    require(
+        proof["media_sha256"] == proof["restored_media_sha256"], "079 media mismatch"
+    )
+    reference = fields(proof["at_078"], tables, "078 rows")
+    for table, row in reference.items():
+        fields(row, {"count", "sha256"}, "079 row")
+        require(
+            type(row["count"]) is int
+            and row["count"] == (2 if table == "whatsapp_outbox" else 1),
+            "079 unexpected row count",
+        )
+        token(row["sha256"], r"[0-9a-f]{64}", "079 row digest")
+    for key in ("original", "restored"):
+        require(
+            digest(proof[key]) == digest({table: reference[table] for table in legacy}),
+            "077 restore or migration drift",
+        )
+    for key in ("at_079", "after_outage", "after_restart"):
+        require(
+            digest(proof[key]) == digest(reference), "079 receipt or recovery drift"
+        )
 
 
 def _validate_077_data_preservation(value: Any) -> None:
@@ -2322,25 +2441,27 @@ def prepare_validation(plan: Any, *, now: datetime | None = None) -> dict[str, A
             ),
             future_restore_procedure="unqualified",
         )
-    if plan["version"] == 5:
+    if plan["version"] in (5, 7):
+        start = profile["pre_schema"].split("_")[0]
+        target = profile["target_schema"].split("_")[0]
         resume_post_schema = plan.get("resume_post_schema", False)
         result.update(
             profile_status=(
-                "isolated_077_receipt_and_activation_only_resume_review_required"
+                f"isolated_{target}_receipt_and_activation_only_resume_review_required"
                 if resume_post_schema
-                else "isolated_077_receipt_and_root_review_required"
+                else f"isolated_{target}_receipt_and_root_review_required"
             ),
             fallback_qualified=False,
             post_schema_recovery=(
                 "exact_candidate_only; if candidate health fails, retain maintenance and all writer fences"
             ),
             resume_mode=(
-                "verify_existing_077_without_rerunning_main_migration"
+                f"verify_existing_{target}_without_rerunning_main_migration"
                 if resume_post_schema
-                else "forward_migration_from_076"
+                else f"forward_migration_from_{start}"
             ),
             review_action=(
-                "RECOVERY_CONTROLLED_RELEASE_077_POST_SCHEMA_RESUME"
+                f"RECOVERY_CONTROLLED_RELEASE_{target}_POST_SCHEMA_RESUME"
                 if resume_post_schema
                 else profile["review_action"]
             ),

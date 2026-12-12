@@ -4520,6 +4520,41 @@ export interface paths {
         patch: operations["update_user_status_api_v1_super_admin_users__user_id__status_patch"];
         trace?: never;
     };
+    "/api/v1/super-admin/whatsapp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whatsapp Settings */
+        get: operations["whatsapp_settings_api_v1_super_admin_whatsapp_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change Whatsapp Settings */
+        patch: operations["change_whatsapp_settings_api_v1_super_admin_whatsapp_patch"];
+        trace?: never;
+    };
+    "/api/v1/super-admin/whatsapp/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check Whatsapp Settings */
+        post: operations["check_whatsapp_settings_api_v1_super_admin_whatsapp_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/logs/{correlation_id}": {
         parameters: {
             query?: never;
@@ -6410,6 +6445,37 @@ export interface components {
             handoffCode: string;
             /** Pageid */
             pageId: string;
+        };
+        /** Connection */
+        Connection: {
+            /** Waba Id */
+            waba_id: string;
+            /** Phone Number Id */
+            phone_number_id: string;
+            /** Public Number */
+            public_number: string;
+            /**
+             * Access Token
+             * Format: password
+             */
+            access_token: string;
+            /**
+             * App Secret
+             * Format: password
+             */
+            app_secret: string;
+            /**
+             * Verify Token
+             * Format: password
+             */
+            verify_token: string;
+            /**
+             * Recipients
+             * Format: password
+             */
+            recipients: string;
+            /** Mappings */
+            mappings: string;
         };
         /** ConnectionCheck */
         ConnectionCheck: {
@@ -12647,6 +12713,65 @@ export interface components {
             templates: {
                 [key: string]: string;
             };
+        };
+        /** WhatsAppSettingsChange */
+        WhatsAppSettingsChange: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "save" | "pilot" | "disable" | "live";
+            /** Expected Version */
+            expected_version: number;
+            /** Confirmation */
+            confirmation: string;
+            connection?: components["schemas"]["Connection"] | null;
+        };
+        /** WhatsAppSettingsStatus */
+        WhatsAppSettingsStatus: {
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "disabled" | "pilot" | "live";
+            /** Version */
+            version: number;
+            /** Encryption Ready */
+            encryption_ready: boolean;
+            /** Deployment Enabled */
+            deployment_enabled: boolean;
+            /** Release Matches */
+            release_matches: boolean;
+            /** Phone Suffix */
+            phone_suffix: string | null;
+            /** Pilot Size */
+            pilot_size: number;
+            /** Signed Message At */
+            signed_message_at: string | null;
+            /** Pilot Delivered */
+            pilot_delivered: boolean;
+            /** Order Confirmed */
+            order_confirmed: boolean;
+            /** Notification Delivered */
+            notification_delivered: boolean;
+            /** Review Id */
+            review_id: string | null;
+            /** Owner Approved Until */
+            owner_approved_until: string | null;
+            /** Checked At */
+            checked_at?: string | null;
+            /** Number Verified */
+            number_verified?: boolean | null;
+            /** Templates Verified */
+            templates_verified?: boolean | null;
+            /** Provider Status */
+            provider_status?: string | null;
+            /** Approved Utilities */
+            approved_utilities?: string[];
+            /** Flow Verified */
+            flow_verified?: boolean | null;
+            /** Mappings */
+            mappings: string;
         };
         /** ProductCreate */
         app__modules__catalog__products_router__ProductCreate: {
@@ -21791,6 +21916,79 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    whatsapp_settings_api_v1_super_admin_whatsapp_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WhatsAppSettingsStatus"];
+                };
+            };
+        };
+    };
+    change_whatsapp_settings_api_v1_super_admin_whatsapp_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WhatsAppSettingsChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WhatsAppSettingsStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_whatsapp_settings_api_v1_super_admin_whatsapp_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WhatsAppSettingsStatus"];
                 };
             };
         };

@@ -115,6 +115,7 @@ const ImageEnhancementAuditPanel = lazy(loadImageEnhancementAuditPanel);
 const CommunicationUsagePanel = lazy(loadCommunicationUsagePanel);
 const MailTransactionsPanel = lazy(loadMailTransactionsPanel);
 const RecoveryPanel = lazy(loadRecoveryPanel);
+const WhatsAppSettingsPanel = lazy(() => import("@/components/WhatsAppSettingsPanel"));
 const FeedbackPanel = lazy(loadFeedbackPanel);
 const McpAccessPanel = lazy(loadMcpAccessPanel);
 const CockpitOverview = lazy(loadCockpitOverview);
@@ -2349,6 +2350,9 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                   {t("saveSettings")}
                 </button>
               </form>
+            )}
+            {section === "settings" && settingsReady && !queryDenied && (
+              <WhatsAppSettingsPanel key={user.id} onStepUpRequired={onStepUpRequired} />
             )}
             {section === "settings" && !settingsReady && !queryDenied && (
               <p role="status" aria-live="polite" className="mb-5 text-sm text-ink-muted">

@@ -1,7 +1,8 @@
 import re
+import time
 from urllib.parse import urlsplit
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import Field, PrivateAttr, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -51,6 +52,10 @@ class Settings(BaseSettings):
     facebook_graph_api_version: str = "v26.0"
     whatsapp_enabled: bool = False
     whatsapp_live_enabled: bool = False
+    # Deployment-supplied owner approval, independent of the portal. Never set
+    # by a configuration request. A settings copy must also pass runtime checks.
+    whatsapp_owner_approval: SecretStr = SecretStr("")
+    _whatsapp_authorized_until: float = PrivateAttr(default=0)
     whatsapp_public_business_number: str = ""
     whatsapp_waba_id: str = ""
     whatsapp_phone_number_id: str = ""
@@ -263,10 +268,9 @@ class Settings(BaseSettings):
             self.base_domain,
         ):
             return "invalid_public_domain"
-        # This candidate has no release-bound live authorization evidence. A
-        # deployment flag is a request, not proof of consent/owner approval;
-        # deny the whole live configuration rather than falling back to pilot.
-        if self.whatsapp_live_enabled:
+        if self.whatsapp_live_enabled and (
+            self.whatsapp_marketing_enabled or time.time() >= self._whatsapp_authorized_until
+        ):
             return "live_authorization_unverified"
         return None
 
@@ -276,7 +280,7 @@ class Settings(BaseSettings):
             r"\+[1-9][0-9]{1,14}", recipient
         ):
             return False
-        return recipient in {
+        return self.whatsapp_live_enabled or recipient in {
             number.strip()
             for number in self.whatsapp_pilot_recipients.get_secret_value().split(",")
         }

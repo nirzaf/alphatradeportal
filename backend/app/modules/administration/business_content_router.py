@@ -7,7 +7,16 @@ from datetime import datetime, timezone
 from typing import Annotated, Any
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    Header,
+    HTTPException,
+    Query,
+    Request,
+    status,
+)
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
@@ -121,7 +130,10 @@ async def get_public_business_content(
     content["promo_banner_next_change_at"] = (
         next_change_at.isoformat() if next_change_at is not None else None
     )
-    content["whatsapp_contact_number"] = public_contact_number(whatsapp_settings)
+    background = BackgroundTasks()
+    content["whatsapp_contact_number"] = await public_contact_number(
+        whatsapp_settings, db, background
+    )
     payload = {"content": content}
     encoded = json.dumps(
         payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
@@ -135,8 +147,8 @@ async def get_public_business_content(
         max_age = min(max_age, seconds_until_change)
     headers = {"ETag": etag, "Cache-Control": f"public, max-age={max_age}, must-revalidate"}
     if request.headers.get("if-none-match") == etag:
-        return Response(status_code=304, headers=headers)
-    return JSONResponse(payload, headers=headers)
+        return Response(status_code=304, headers=headers, background=background)
+    return JSONResponse(payload, headers=headers, background=background)
 
 
 @router.get("/admin/business-content")

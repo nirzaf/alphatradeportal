@@ -12,10 +12,11 @@ from pydantic import StringConstraints
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.platform.settings.config import Settings
+from app.platform.settings.config import Settings, settings
 from app.platform.settings.secrets import encrypt_secret
 
 from .campaign_review import ReviewedRecipient, verify_review
+from .control import current as current_config
 from .models import WhatsAppCampaign, WhatsAppCampaignRecipient, WhatsAppOutbox
 from .receipts import finish_outbox
 from .schemas import Payload
@@ -273,7 +274,8 @@ async def campaign_detail(db: AsyncSession, campaign_id: UUID):
 async def _reviewed_delivery(db, campaign, recipient, conversation, sender, inventory):
     from pydantic import ValidationError
 
-    from app.platform.settings.config import settings
+    config = current_config(settings)
+
     from app.platform.settings.secrets import decrypt_secret
 
     from .authority import consent_enabled, consent_rows, linked_buyer_authority
@@ -281,7 +283,7 @@ async def _reviewed_delivery(db, campaign, recipient, conversation, sender, inve
     from .templates import select_template
 
     if (
-        not settings.whatsapp_marketing_enabled
+        not config.whatsapp_marketing_enabled
         or _read_promotion is None
         or inventory is None
         or campaign.status == "cancelled"
@@ -311,7 +313,7 @@ async def _reviewed_delivery(db, campaign, recipient, conversation, sender, inve
         evidence = json.loads(decrypt_secret(campaign.review_ciphertext) or "")
         reviewed = TemplateSelection.model_validate(evidence["templates"][recipient.locale])
         current = select_template(
-            settings, inventory, purpose="marketing_promotion", locale=conversation.locale
+            config, inventory, purpose="marketing_promotion", locale=conversation.locale
         )
         if reviewed != current:
             raise ValueError
@@ -339,14 +341,15 @@ def register_campaign_promotion_reader(reader):
 async def fanout_campaign_batch() -> int:
     from app.platform.auth.policy import policy_lock
     from app.platform.database.database import async_session
-    from app.platform.settings.config import settings
     from app.platform.settings.secrets import decrypt_secret
+
+    config = current_config(settings)
 
     from .models import WhatsAppBuyerLink, WhatsAppConversation
     from .receipts import enqueue_with_history
     from .templates import template_inventory
 
-    if not settings.whatsapp_marketing_enabled or settings.whatsapp_configuration_issue:
+    if not config.whatsapp_marketing_enabled or config.whatsapp_configuration_issue:
         return 0
     active_campaigns = select(WhatsAppCampaign).where(
         WhatsAppCampaign.status.in_(("queued", "processing")),
@@ -372,7 +375,7 @@ async def fanout_campaign_batch() -> int:
         needs_inventory = await db.scalar(
             select(active_campaigns.where(has_queued_recipient).exists())
         )
-    inventory = await template_inventory(settings) if needs_inventory else None
+    inventory = await template_inventory(config) if needs_inventory else None
     if needs_inventory and (inventory is None or inventory.status != "not_verified"):
         return 0
     async with async_session() as db, db.begin():

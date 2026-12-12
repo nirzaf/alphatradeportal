@@ -1,6 +1,7 @@
 """Central sensitive-value redaction for logs, audit data, and diagnostics."""
 
 import re
+from contextvars import ContextVar
 from typing import Any
 
 SENSITIVE_KEY_FRAGMENTS = (
@@ -39,6 +40,9 @@ _EMAIL = re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.IGNORECASE)
 _PHONE = re.compile(r"(?<!\d)(?:\+?94|0)7\d{8}(?!\d)")
 
 
+channel_secrets: ContextVar[tuple[str, ...]] = ContextVar("channel_secrets", default=())
+
+
 def _configured_secrets() -> tuple[str, ...]:
     from app.platform.settings.config import settings
 
@@ -51,6 +55,8 @@ def _configured_secrets() -> tuple[str, ...]:
         settings.azure_mai_api_key,
         settings.runtime_settings_encryption_key,
         settings.invoice_signing_secret,
+        settings.whatsapp_owner_approval.get_secret_value(),
+        *channel_secrets.get(),
         settings.whatsapp_access_token.get_secret_value(),
         settings.whatsapp_app_secret.get_secret_value(),
         settings.whatsapp_webhook_verify_token.get_secret_value(),

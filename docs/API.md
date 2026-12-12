@@ -2268,6 +2268,21 @@ is versioned and audited. The public business-content response exposes only
 the effective approved banner and its next transition time; its cache lifetime
 is bounded by that transition.
 
+### WhatsApp ordering controls
+
+`GET /api/v1/super-admin/whatsapp` returns the saved mode, version, masked
+number, pilot size, utility mappings and observed receipt evidence. There
+is no credential readback. A normal elevated Super Admin session is required.
+`POST /api/v1/super-admin/whatsapp/check` reads the configured account and
+approved template metadata. After provider I/O the service rechecks actor,
+session, elevation and connection version. It never sends a message.
+`PATCH /api/v1/super-admin/whatsapp` requires an exact `expected_version`,
+`action` (save, pilot, disable or live) and uppercase `confirmation`. Only
+save accepts the complete replacement `connection`. Check and change require
+recent elevation and reject support sessions. A stale version returns 409.
+Read status again after an ambiguous response. Successful responses use
+`Cache-Control: no-store`. See [pilot requirements](./WHATSAPP_COMMERCE.md).
+
 ### WhatsApp provider ingress
 
 `GET /api/v1/webhooks/whatsapp` verifies a configured Meta subscription with

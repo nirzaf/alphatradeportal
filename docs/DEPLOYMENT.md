@@ -1154,6 +1154,69 @@ check their candidate application and migration images against the same profile.
 Changing these scripts changes their reviewed hashes and requires a fresh
 rehearsal; these checks do not create a recovery profile for schema 072 or 073.
 
+#### Profile 7 for the WhatsApp release from 077 through 079
+
+Leave `WHATSAPP_OWNER_APPROVAL` empty and the pilot allowlist empty. All
+four WhatsApp switches must remain false on every writer. The root operator
+rejects a pre-existing grant. After independent release verification follow
+the [Super Admin commissioning procedure](./WHATSAPP_COMMERCE.md). Existing
+settings are encrypted with the deployed runtime key. Preserve that key.
+Never include channel credentials in a release plan or rehearsal report.
+
+Use this profile only from deployed source
+`22c69f44f0cf54a7e1503d929410282e7c3442ad` at
+`077_facebook_publication_history`. The only approved chain passes through
+`078_whatsapp_commerce` and ends at `079_whatsapp_completion`. Automatic CD
+must continue to reject this change. Never use a 077 or 078 writer after
+079 commits. Keep the original source and images for pre-change recovery.
+After the change, use the exact qualified candidate or retain the fence.
+
+1. Obtain the successful hosted Release Gate for the candidate SHA. Before
+   maintenance, review and stage that exact source, the root operator, policy,
+   writer collector, 077-to-079 probe and image runner. Under the standard
+   root locks, run the operator's `build` phase with `profile_version: 7`.
+   Retain the three pre-change image IDs. Bind all nine candidate IDs from
+   the protected build manifest to both candidate and post-schema image sets.
+   Verify linux/amd64 and source labels. Stage the pinned PostgreSQL and
+   nginx bases before rehearsal. Do not overwrite existing evidence.
+2. Obtain a new schema-2 release checkpoint for the observed release and
+   schema. Verify the PostgreSQL archive, append-preserving media, size
+   verification and media references against the same manifest. Bind the
+   protected checkpoint file's SHA-256 and exact timestamps in the plan.
+   Keep the 90-minute database and 30-minute media limits. Obtain a validated
+   metadata job and record its restore limitation. Renew expired evidence
+   with a new plan and receipt. Keep the Neon mirror separately fenced.
+3. Run `prepare` and the following command with a private, new output
+   directory. Use the same Docker daemon as the protected image build.
+   The runner uses temporary synthetic PostgreSQL and media fixtures,
+   an internal Docker network and no published ports.
+
+   ```bash
+   python3 scripts/recovery-forward-images-077-to-079.py --plan "$PLAN" --output "$NEW_EVIDENCE"
+   ```
+
+4. Inspect the five measured outputs. Check the restored 077 rows, pre-change
+   failure, direct upgrade to head, staged 078 receipts, constraints, auth
+   outage, maintenance responses, disabled-channel restart and advancing
+   worker heartbeats. Import the receipt, outputs and exact runner sources
+   under root custody, with mode 0600. Run `validate`. Review the protected
+   hosted Gate record and exact code, plan and receipt hashes. The review
+   action is `RECOVERY_CONTROLLED_RELEASE_077_TO_079`. The rehearsal grants
+   no authority and proves no production restore.
+5. Only with the explicit forward-only authorization and root review, run
+   `activate`. Verify the WhatsApp flags are false and the pilot list empty.
+   Keep all existing host, publisher, storage, writer and ingress checks.
+   On failure preserve the marker and original snapshot. A fenced 077 can
+   resume before migration. A fenced 079 requires a new matching checkpoint,
+   `resume_post_schema: true`, the same candidate and images, reviewed
+   `RECOVERY_CONTROLLED_RELEASE_079_POST_SCHEMA_RESUME` and `resume`.
+   Never resume at 078 or rerun the main upgrade on 079.
+6. Verify exact live release and schema, worker heartbeats, health and
+   private/public access, restored jobs, retained records and automatic
+   marker clearance. Create the post-release checkpoint. Review Neon DDL
+   and synchronization separately. Leave WhatsApp delivery disabled pending
+   independent channel approval.
+
 #### Profile 6: local rehearsal from schema 077 through 079
 
 Profile 6 binds the reviewed schema chain from `077_facebook_publication_history`
@@ -1244,7 +1307,7 @@ restart policies plus the full original database listener configuration). For
 that exact restored state, the locked activation path re-establishes maintenance
 and writer fencing before migration.
 
-The `resume_post_schema` mode is narrower: it is accepted only by profile 5's
+For the 076-to-077 release, `resume_post_schema` applies only to profile 5's
 guarded `resume` command, with the database already at 077, the original
 deployment marker and service inventory intact, the same database container,
 all application containers stopped, the PostgreSQL listener restricted to

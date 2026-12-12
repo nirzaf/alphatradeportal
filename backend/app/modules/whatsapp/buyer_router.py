@@ -29,10 +29,14 @@ from .authority import (
     sender_digest,
     verified_buyer_phone,
 )
+from .control import bind_channel
+from .control import current as current_config
 from .models import WhatsAppBuyerLink, WhatsAppConsent, WhatsAppConversation
 from .schemas import Payload
 
-router = APIRouter(prefix="/api/v1/buyer/whatsapp", tags=["buyer-whatsapp"])
+router = APIRouter(
+    dependencies=[Depends(bind_channel)], prefix="/api/v1/buyer/whatsapp", tags=["buyer-whatsapp"]
+)
 Buyer = Annotated[AuthenticatedUser, Depends(require_buyer_owner)]
 WriteDb = Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")]
 ReadDb = Annotated[AsyncSession, Depends(get_db)]
@@ -70,6 +74,7 @@ async def confirm_link(
 async def read_link(
     buyer: Buyer, identity: CurrentIdentity, db: ReadDb, response: Response
 ) -> LinkStatus:
+    config = current_config(settings)
     phone, _ = await verified_buyer_phone(db, buyer, identity, lock=False)
     result = await db.scalar(
         select(WhatsAppBuyerLink)
@@ -77,10 +82,10 @@ async def read_link(
         .where(
             WhatsAppBuyerLink.buyer_id == buyer.id,
             WhatsAppBuyerLink.auth_subject == identity["sub"],
-            WhatsAppBuyerLink.sender_digest == sender_digest(phone, config=settings),
+            WhatsAppBuyerLink.sender_digest == sender_digest(phone, config=config),
             WhatsAppBuyerLink.revoked_at.is_(None),
             WhatsAppBuyerLink.expires_at > func.clock_timestamp(),
-            WhatsAppConversation.phone_number_id == settings.whatsapp_phone_number_id,
+            WhatsAppConversation.phone_number_id == config.whatsapp_phone_number_id,
             WhatsAppConversation.sender_digest == WhatsAppBuyerLink.sender_digest,
         )
     )
@@ -138,12 +143,13 @@ async def _preferences(
 ) -> ConsentRead:
     # STOP/dispatch/relink serialize on this conversation before link, consent,
     # outbox, and campaign recipient rows. Also locks absence of a consent row.
+    config = current_config(settings)
     if update is not None:
         await policy_lock(db)
         await recheck_normal_session(identity, db)
         await lock_owner_conversations(db, buyer.id)
     phone, _ = await verified_buyer_phone(db, buyer, identity, lock=update is not None)
-    digest = sender_digest(phone, config=settings)
+    digest = sender_digest(phone, config=config)
     query = select(WhatsAppBuyerLink).where(
         WhatsAppBuyerLink.buyer_id == buyer.id,
         WhatsAppBuyerLink.auth_subject == identity["sub"],

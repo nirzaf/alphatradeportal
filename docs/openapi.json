@@ -17115,6 +17115,102 @@
         }
       }
     },
+    "/api/v1/super-admin/whatsapp": {
+      "get": {
+        "tags": [
+          "super-admin"
+        ],
+        "summary": "Whatsapp Settings",
+        "operationId": "whatsapp_settings_api_v1_super_admin_whatsapp_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WhatsAppSettingsStatus"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "super-admin"
+        ],
+        "summary": "Change Whatsapp Settings",
+        "operationId": "change_whatsapp_settings_api_v1_super_admin_whatsapp_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WhatsAppSettingsChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WhatsAppSettingsStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/super-admin/whatsapp/check": {
+      "post": {
+        "tags": [
+          "super-admin"
+        ],
+        "summary": "Check Whatsapp Settings",
+        "operationId": "check_whatsapp_settings_api_v1_super_admin_whatsapp_check_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WhatsAppSettingsStatus"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
     "/api/v1/system/logs/{correlation_id}": {
       "get": {
         "tags": [
@@ -22864,6 +22960,74 @@
           "pageId"
         ],
         "title": "ConnectPageIn"
+      },
+      "Connection": {
+        "properties": {
+          "waba_id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,31}$",
+            "title": "Waba Id"
+          },
+          "phone_number_id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,31}$",
+            "title": "Phone Number Id"
+          },
+          "public_number": {
+            "type": "string",
+            "pattern": "^\\+[1-9][0-9]{1,14}$",
+            "title": "Public Number"
+          },
+          "access_token": {
+            "type": "string",
+            "maxLength": 4096,
+            "minLength": 16,
+            "format": "password",
+            "title": "Access Token",
+            "writeOnly": true
+          },
+          "app_secret": {
+            "type": "string",
+            "maxLength": 512,
+            "minLength": 16,
+            "format": "password",
+            "title": "App Secret",
+            "writeOnly": true
+          },
+          "verify_token": {
+            "type": "string",
+            "maxLength": 512,
+            "minLength": 16,
+            "format": "password",
+            "title": "Verify Token",
+            "writeOnly": true
+          },
+          "recipients": {
+            "type": "string",
+            "maxLength": 1600,
+            "format": "password",
+            "title": "Recipients",
+            "writeOnly": true
+          },
+          "mappings": {
+            "type": "string",
+            "maxLength": 16384,
+            "title": "Mappings"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "waba_id",
+          "phone_number_id",
+          "public_number",
+          "access_token",
+          "app_secret",
+          "verify_token",
+          "recipients",
+          "mappings"
+        ],
+        "title": "Connection"
       },
       "ConnectionCheck": {
         "properties": {
@@ -40978,6 +41142,225 @@
           "templates"
         ],
         "title": "WhatsAppCampaignPreviewOut"
+      },
+      "WhatsAppSettingsChange": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "save",
+              "pilot",
+              "disable",
+              "live"
+            ],
+            "title": "Action"
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Expected Version"
+          },
+          "confirmation": {
+            "type": "string",
+            "maxLength": 24,
+            "title": "Confirmation"
+          },
+          "connection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Connection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "action",
+          "expected_version",
+          "confirmation"
+        ],
+        "title": "WhatsAppSettingsChange"
+      },
+      "WhatsAppSettingsStatus": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "disabled",
+              "pilot",
+              "live"
+            ],
+            "title": "Mode"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "encryption_ready": {
+            "type": "boolean",
+            "title": "Encryption Ready"
+          },
+          "deployment_enabled": {
+            "type": "boolean",
+            "title": "Deployment Enabled"
+          },
+          "release_matches": {
+            "type": "boolean",
+            "title": "Release Matches"
+          },
+          "phone_suffix": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone Suffix"
+          },
+          "pilot_size": {
+            "type": "integer",
+            "title": "Pilot Size"
+          },
+          "signed_message_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signed Message At"
+          },
+          "pilot_delivered": {
+            "type": "boolean",
+            "title": "Pilot Delivered"
+          },
+          "order_confirmed": {
+            "type": "boolean",
+            "title": "Order Confirmed"
+          },
+          "notification_delivered": {
+            "type": "boolean",
+            "title": "Notification Delivered"
+          },
+          "review_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Id"
+          },
+          "owner_approved_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Approved Until"
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
+          },
+          "number_verified": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number Verified"
+          },
+          "templates_verified": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Templates Verified"
+          },
+          "provider_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Status"
+          },
+          "approved_utilities": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Approved Utilities"
+          },
+          "flow_verified": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flow Verified"
+          },
+          "mappings": {
+            "type": "string",
+            "title": "Mappings"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mode",
+          "version",
+          "encryption_ready",
+          "deployment_enabled",
+          "release_matches",
+          "phone_suffix",
+          "pilot_size",
+          "signed_message_at",
+          "pilot_delivered",
+          "order_confirmed",
+          "notification_delivered",
+          "review_id",
+          "owner_approved_until",
+          "mappings"
+        ],
+        "title": "WhatsAppSettingsStatus"
       },
       "app__modules__catalog__products_router__ProductCreate": {
         "properties": {

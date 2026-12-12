@@ -20,6 +20,8 @@ from app.platform.settings.secrets import decrypt_secret
 from .actions import resolve_action
 from .authority import linked_buyer_authority, sender_digest
 from .campaigns import render_campaign_delivery
+from .control import current as current_config
+from .control import dispatch_current, still_current
 from .flows import validate_flow_launch
 from .messages import text as message_text
 from .messages import validate_public_reply
@@ -74,9 +76,8 @@ async def _check_prompt(db, row, conversation, recipient, payload):
 
 
 async def _authorized_payload(db: AsyncSession, row, conversation, recipient, *, inventory=None):
-    if not hmac.compare_digest(
-        conversation.sender_digest, sender_digest(recipient, config=settings)
-    ):
+    config = current_config(settings)
+    if not hmac.compare_digest(conversation.sender_digest, sender_digest(recipient, config=config)):
         raise HTTPException(403)
     if row.purpose != "opt_out_ack" and conversation.human_mode != (
         row.purpose in {"staff", "handover_ack"}
@@ -121,9 +122,7 @@ async def _authorized_payload(db: AsyncSession, row, conversation, recipient, *,
             payload = TextMessage.model_validate_json(raw)
         elif row.purpose == "public_menu":
             payload = _ServicePayload.validate_json(raw)
-            if row.link_id is not None or not validate_public_reply(
-                conversation, payload, settings
-            ):
+            if row.link_id is not None or not validate_public_reply(conversation, payload, config):
                 raise HTTPException(403)
             await _check_prompt(db, row, conversation, recipient, payload)
         elif row.purpose == "handover_ack":
@@ -148,9 +147,7 @@ async def _authorized_payload(db: AsyncSession, row, conversation, recipient, *,
             await _check_prompt(db, row, conversation, recipient, payload)
         if payload.kind != row.payload_kind or (
             row.payload_digest is not None
-            and not hmac.compare_digest(
-                row.payload_digest, payload_digest(payload, config=settings)
-            )
+            and not hmac.compare_digest(row.payload_digest, payload_digest(payload, config=config))
         ):
             raise ValueError("stored payload identity mismatch")
     if grant is not None:
@@ -159,7 +156,8 @@ async def _authorized_payload(db: AsyncSession, row, conversation, recipient, *,
 
 
 async def _dispatch_one(provider: WhatsAppProviderClient) -> bool:
-    if settings.whatsapp_configuration_issue is not None:
+    config = current_config(settings)
+    if config.whatsapp_configuration_issue is not None:
         return False
     async with async_session() as db, db.begin():
         await policy_lock(db)
@@ -167,7 +165,7 @@ async def _dispatch_one(provider: WhatsAppProviderClient) -> bool:
         cooling = (
             select(WhatsAppOutbox.id)
             .where(
-                WhatsAppOutbox.phone_number_id == settings.whatsapp_phone_number_id,
+                WhatsAppOutbox.phone_number_id == config.whatsapp_phone_number_id,
                 # Literal fixed predicate matches the partial index even on a
                 # PostgreSQL generic plan. The number and clock stay bound.
                 text("status='failed' AND error_code='rate_limited'"),
@@ -175,14 +173,14 @@ async def _dispatch_one(provider: WhatsAppProviderClient) -> bool:
             )
             .exists()
         )
-        if await db.scalar(select(cooling)):
+        if not await still_current(db) or await db.scalar(select(cooling)):
             return False
         # Peek without holding any transaction over read-only provider I/O.
         statement = (
             select(WhatsAppOutbox)
             .join(WhatsAppConversation, WhatsAppConversation.id == WhatsAppOutbox.conversation_id)
             .where(
-                WhatsAppOutbox.phone_number_id == settings.whatsapp_phone_number_id,
+                WhatsAppOutbox.phone_number_id == config.whatsapp_phone_number_id,
                 WhatsAppOutbox.purpose.in_(
                     (
                         "service",
@@ -211,17 +209,17 @@ async def _dispatch_one(provider: WhatsAppProviderClient) -> bool:
             return False
         candidate_id, kind, purpose = candidate.id, candidate.payload_kind, candidate.purpose
     inventory = None
-    test_provider = provider if settings.environment.lower() == "test" else None
+    test_provider = provider if config.environment.lower() == "test" else None
     if purpose in ("pilot_test", "marketing") or (
         purpose == "order_updates" and kind in ("order_preflight", "order_template")
     ):
-        inventory = await template_inventory(settings, test_provider=test_provider, fresh=True)
+        inventory = await template_inventory(config, test_provider=test_provider, fresh=True)
     if purpose == "pilot_test" or kind == "flow":
-        await refresh_evidence(settings, test_provider=test_provider)
+        await refresh_evidence(config, test_provider=test_provider)
     async with async_session() as db, db.begin():
         await policy_lock(db)
         now = (await db.execute(select(func.clock_timestamp()))).scalar_one()
-        if await db.scalar(select(cooling)):
+        if not await still_current(db) or await db.scalar(select(cooling)):
             return False
         row = await db.scalar(
             statement.where(WhatsAppOutbox.id == candidate_id).with_for_update(
@@ -252,7 +250,7 @@ async def _dispatch_one(provider: WhatsAppProviderClient) -> bool:
             )
             or row.expires_at <= now
             or row.attempts >= 5
-            or not settings.whatsapp_recipient_allowed(recipient or "")
+            or not config.whatsapp_recipient_allowed(recipient or "")
             or recipient is None
         ):
             await finish_outbox(db, row, "cancelled", "service_window_or_access")
@@ -296,9 +294,10 @@ async def _dispatch_one(provider: WhatsAppProviderClient) -> bool:
     # leaves it fenced for terminal unknown recovery, never eligible for retry.
     try:
         if (
-            settings.whatsapp_phone_number_id != number
-            or not settings.whatsapp_recipient_allowed(recipient)
-            or (purpose == "marketing" and not settings.whatsapp_marketing_enabled)
+            not await dispatch_current()
+            or config.whatsapp_phone_number_id != number
+            or not config.whatsapp_recipient_allowed(recipient)
+            or (purpose == "marketing" and not config.whatsapp_marketing_enabled)
         ):
             result = SendResult("confirmed_rejection", error="recipient_not_authorized")
         else:
@@ -339,11 +338,12 @@ async def _finalize(row_id: UUID, attempt: UUID, result: SendResult) -> None:
 
 
 async def dispatch_service_replies(*, test_provider: WhatsAppProviderClient | None = None) -> int:
-    if settings.whatsapp_configuration_issue is not None:
+    config = current_config(settings)
+    if config.whatsapp_configuration_issue is not None:
         return 0
-    if test_provider is not None and settings.environment.lower() != "test":
+    if test_provider is not None and config.environment.lower() != "test":
         raise ValueError("WhatsApp test dispatch requires the test environment")
-    provider = test_provider or WhatsAppProviderClient(settings)
+    provider = test_provider or WhatsAppProviderClient(config)
     completed = 0
     for _ in range(25):
         if not await _dispatch_one(provider):
