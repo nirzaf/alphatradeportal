@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { Megaphone, Save } from "lucide-react";
@@ -118,11 +118,11 @@ export default function BusinessContentSection({
       reason.trim()),
   );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     onDirtyChange?.(dirty || promotionDirty || whatsappDirty);
   }, [dirty, onDirtyChange, promotionDirty, whatsappDirty]);
 
-  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
+  useLayoutEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
   useEffect(() => {
     if (!savedQuickRevision || tab !== "quick-publish" || dirty || promotionDirty) return;

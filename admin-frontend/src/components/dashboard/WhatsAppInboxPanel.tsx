@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Dialog, useLanguage } from "@alphatrade/shared";
 import { RequestError } from "@alphatrade/shared/api";
@@ -67,10 +67,11 @@ export default function WhatsAppInboxPanel({
   const [transferCommand, setTransferCommand] = useState<WhatsAppStaffAssignment | null>(null);
   const busy = useRef(false);
   const dirty = Boolean(reply.trim() || reviewedReply || pending || transferOpen);
-  useEffect(() => {
+  // Complete the navigation guard update before the closed takeover dialog paints.
+  useLayoutEffect(() => {
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
-  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
+  useLayoutEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
   const conversations = list.data?.pages.flatMap((page) => page.items) ?? [];
   const history = messages.data?.pages.flatMap((page) => page.items) ?? [];
   const row = conversations.find((item) => item.id === selection);
