@@ -1,3 +1,4 @@
+import { productReturnPath } from "@/productIntent";
 import { useState } from "react";
 import {
   authClient,
@@ -52,7 +53,7 @@ export default function ResetPasswordScreen() {
           <div className="flex items-center justify-between mb-5">
             <a
               className="flex items-center gap-2.5 no-underline text-ink"
-              href="/"
+              href={productReturnPath()}
               aria-label="ALPHA TRADE CENTRE"
             >
               <BrandLogo />
@@ -116,7 +117,7 @@ export default function ResetPasswordScreen() {
           </form>
           <div className="flex justify-center mt-6 pt-4 border-t border-slate-100 text-xs">
             <a
-              href="/"
+              href={productReturnPath()}
               className="min-h-11 inline-flex items-center text-brand font-bold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded-md px-2"
             >
               {t("backToSignIn")}

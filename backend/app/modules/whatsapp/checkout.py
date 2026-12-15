@@ -108,6 +108,8 @@ async def prepare_checkout(
 ) -> tuple[WhatsAppCheckoutIntent, PriceQuoteOut]:
     authority = await linked_buyer_authority(db, conversation, verified_sender, lock=True)
     buyer = authority.buyer
+    if not (buyer.contact_name or "").strip():
+        raise HTTPException(409, detail="WHATSAPP_RECIPIENT_REQUIRED")
     cart = await read_draft_cart(db, buyer.id)
     if not cart.items or cart.notices:
         raise HTTPException(409, detail="WHATSAPP_CART_REVIEW_REQUIRED")

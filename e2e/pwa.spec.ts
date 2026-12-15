@@ -134,6 +134,7 @@ for (const portal of portals) {
         "/api/v1/invoices/private-test-token",
         "/health",
         "/invoices/private-test-token",
+        "/p/acebac12-3bb2-41fa-b35c-9c16ba8a25ad?product=1&source=facebook",
       ]) {
         const denied = await context.newPage();
         await expect(denied.goto(origin + path)).rejects.toThrow();

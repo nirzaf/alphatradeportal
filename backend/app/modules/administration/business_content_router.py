@@ -33,7 +33,7 @@ from app.modules.administration.campaigns import (
 )
 from app.modules.administration.content_schemas import BusinessContentPatch, CampaignAudienceRequest
 from app.modules.administration.facebook_publishing_models import FacebookPublication
-from app.modules.administration.promotion_models import PromotionRevision
+from app.modules.administration.promotion_models import PromotionDecision, PromotionRevision
 from app.modules.administration.promotion_schemas import (
     PromotionActionIn,
     PromotionListOut,
@@ -68,6 +68,7 @@ from app.modules.administration.runtime_settings import (
     get_values,
     invalidate_settings_cache,
 )
+from app.modules.buyers.public import CurrentUser
 from app.modules.catalog.public import Product, ProductCategory, effective_category_condition
 from app.modules.whatsapp.public import (
     CampaignCommit,
@@ -82,7 +83,7 @@ from app.modules.whatsapp.public import (
     public_contact_number,
     review_expires_at,
 )
-from app.platform.auth.access import Admin, CatalogManager
+from app.platform.auth.access import Admin, CatalogManager, require_buyer_owner
 from app.platform.auth.jwt_verifier import CurrentIdentity
 from app.platform.auth.normal_session import recheck_normal_session
 from app.platform.auth.policy import current_policy, policy_lock, require_permissions
@@ -122,6 +123,11 @@ PUBLIC_CONTENT_KEYS = (
 
 def _content(values: dict[str, Any]) -> dict[str, Any]:
     return {key: values[key] for key in PUBLIC_CONTENT_KEYS}
+
+
+class ProductPreview(BaseModel):
+    name: str
+    image_url: str
 
 
 def _visible_product():
@@ -183,6 +189,52 @@ async def facebook_link_card(
         f'<a id="product" href="/?product={revision.product_id}&amp;source=facebook">Alpha Trade Centre</a></body></html>',
         headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex"},
     )
+
+
+@router.get("/business-content/product-preview/{product_id}", response_model=ProductPreview)
+async def pending_product_preview(
+    product_id: int,
+    user: CurrentUser,
+    identity: CurrentIdentity,
+    response: Response,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> ProductPreview:
+    await require_buyer_owner(user, identity)
+    if user.status not in {"pending", "pending_approval", "email_unverified", "active"}:
+        raise HTTPException(403, detail="INSUFFICIENT_PERMISSION")
+    if not 0 < product_id <= 2147483647:
+        raise HTTPException(404, detail="PROMOTION_PRODUCT_NOT_FOUND")
+    published = (
+        select(FacebookPublication.operation_id)
+        .where(
+            FacebookPublication.revision_id == PromotionRevision.id,
+            FacebookPublication.status == "published",
+        )
+        .exists()
+    )
+    decision = (
+        select(PromotionDecision.action)
+        .where(PromotionDecision.revision_id == PromotionRevision.id)
+        .order_by(PromotionDecision.id.desc())
+        .limit(1)
+        .scalar_subquery()
+    )
+    row = (
+        await db.execute(
+            select(Product.name, PromotionRevision.asset_url_snapshot)
+            .join(PromotionRevision, PromotionRevision.product_id == Product.id)
+            .where(
+                Product.id == product_id, _visible_product(), published | (decision == "approved")
+            )
+            .order_by(PromotionRevision.created_at.desc(), PromotionRevision.id.desc())
+            .limit(1)
+        )
+    ).one_or_none()
+    image = _referral_image(row[1]) if row else None
+    if not row or not image:
+        raise HTTPException(404, detail="PROMOTION_PRODUCT_NOT_FOUND")
+    response.headers["Cache-Control"] = "private, no-store"
+    return ProductPreview(name=row[0], image_url=image)
 
 
 @router.get("/business-content")

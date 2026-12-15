@@ -24,6 +24,7 @@ from app.modules.buyers.lifecycle import (
     revoke_buyer_sessions_after_commit,
     transition_buyer_account,
 )
+from app.modules.buyers.locations import validate_sri_lankan_location
 from app.modules.buyers.models import (
     BuyerNotificationPreference,
     DraftCart,
@@ -35,6 +36,7 @@ from app.modules.buyers.models import (
 from app.modules.buyers.sales_assignment import (
     authorize_sales_write,
     capture_sales_snapshot,
+    normalize_business_type,
     require_sales_owner,
 )
 from app.modules.buyers.schemas import BuyerListResponse, BuyerOut, BuyerStatusUpdate
@@ -59,6 +61,7 @@ __all__ = [
     "write_draft_cart",
     "authorize_sales_write",
     "capture_sales_snapshot",
+    "normalize_business_type",
     "require_sales_owner",
     "BuyerListResponse",
     "BuyerOut",
@@ -71,6 +74,7 @@ __all__ = [
     "BUYER_TRANSITIONS",
     "CurrentBuyerModel",
     "CurrentUser",
+    "validate_sri_lankan_location",
     "User",
     "UserRole",
     "UserStatus",

@@ -2,7 +2,7 @@
 
 > **Status:** Verified locally; production rollout not performed
 > **Source review:** 2026-10-29, existing `main` worktree, baseline `fad70ddc`
-> **Backend migration head:** `079_whatsapp_completion`
+> **Backend migration head:** `080_buyer_optional_names`
 > **Documentation map:** [Handbook](./README.md)
 
 This document owns the Group 1 staff authorization contract, implementation

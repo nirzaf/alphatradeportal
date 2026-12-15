@@ -224,7 +224,9 @@ describe("auth client error metadata", () => {
   it("marks all local phone errors as validation and exercises both reset SDK calls", async () => {
     const invalidPhone = await Promise.all([
       Promise.resolve()
-        .then(() => registerBuyer({ name: "Buyer", phoneNumber: "invalid", password: "secret" }))
+        .then(() =>
+          registerBuyer({ email: "buyer@example.org", phoneNumber: "invalid", password: "secret" }),
+        )
         .catch((error: unknown) => error),
       verifyPhoneOtp("invalid", "123456").catch((error: unknown) => error),
       requestPhonePasswordReset("invalid").catch((error: unknown) => error),

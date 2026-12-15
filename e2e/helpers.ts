@@ -224,7 +224,10 @@ export async function latestOtp(
   existingMessageIds?: ReadonlySet<string>,
 ): Promise<string> {
   const deadline = Date.now() + 10_000;
-  if (normalizedSource === "logs") {
+  if (
+    normalizedSource === "logs" ||
+    (purpose === "buyer-phone-verification" && recipient.startsWith("+94"))
+  ) {
     while (Date.now() < deadline) {
       try {
         const code = latestOtpFromLogs(recipient, requestedAfter, purpose);

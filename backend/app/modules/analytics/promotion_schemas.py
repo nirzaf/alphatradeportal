@@ -1,8 +1,29 @@
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 MAX_OBSERVATION_AGE_MS = 30 * 24 * 60 * 60 * 1000
+
+
+ReferralStage = Literal[
+    "facebook_product_visit",
+    "registration_started",
+    "otp_completed",
+    "registration_completed",
+    "product_reopened",
+    "referral_cart_added",
+    "referral_checkout_started",
+    "delivery_completed",
+    "referral_order_submitted",
+]
+
+
+class ReferralProgress(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    journey_id: UUID
+    product_id: int = Field(strict=True, gt=0, le=2147483647)
+    stages: list[ReferralStage] = Field(min_length=1, max_length=9)
 
 
 class PromotionConsentUpdate(BaseModel):

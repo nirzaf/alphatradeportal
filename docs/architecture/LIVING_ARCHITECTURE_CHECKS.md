@@ -9,7 +9,7 @@ mapping by [system model evidence](./SYSTEM_MODEL_EVIDENCE.md).
 >
 > **Last code audit:** 2026-09-03
 >
-> **Backend migration head:** `079_whatsapp_completion`
+> **Backend migration head:** `080_buyer_optional_names`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)
@@ -85,7 +85,7 @@ This suite is the executable architecture contract. It verifies:
 - legacy horizontal packages and active imports remain absent.
 
 For Group 2, the exact facade additions are Buyers'
-`authorize_sales_write`, `capture_sales_snapshot`, `require_sales_owner`, and
+`authorize_sales_write`, `capture_sales_snapshot`, `normalize_business_type`, `require_sales_owner`, and
 Orders' `SalesPerformanceAdjustment`. Reporting adds no export or DAG edge.
 Reporting owns goals, so its write invariant narrowly permits SalesTarget
 create/patch ORM calls and exact sales-router target-create/update/export commits;

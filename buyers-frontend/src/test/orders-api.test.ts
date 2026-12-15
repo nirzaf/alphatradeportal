@@ -59,6 +59,7 @@ describe("buyer order API", () => {
 
     expect(request).toHaveBeenCalledWith("/orders", {
       method: "POST",
+      noAutomaticRetry: true,
       headers: { "Idempotency-Key": "buyer-order-test-key" },
       body: JSON.stringify({ items: [{ product_id: 7, quantity: 2 }] }),
     });

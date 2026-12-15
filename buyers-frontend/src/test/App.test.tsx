@@ -252,6 +252,9 @@ vi.mock("@/components/common/TrackingDrawer", () => ({
   ),
 }));
 vi.mock("@/components/layout/MobileTabBar", () => ({ default: () => null }));
+vi.mock("@/components/auth/LoginScreen", () => ({
+  default: ({ initialMode }: { initialMode: string }) => <h1>{initialMode}</h1>,
+}));
 vi.mock("@/components/landing/PublicLandingPage", () => ({
   default: () => <div>Public landing</div>,
 }));
@@ -535,7 +538,8 @@ describe("Buyer app workflow navigation", () => {
     appUser = null;
     window.history.replaceState({}, "", "/?product=42");
     render(<App />);
-    await screen.findByText("Public landing");
+    await screen.findByText("register");
+    expect(window.location.search).toBe("?product=42");
     expect(mockedUseCatalogProduct).toHaveBeenLastCalledWith(null);
   });
 

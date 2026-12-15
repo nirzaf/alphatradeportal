@@ -159,3 +159,16 @@ export function deletePromotionObservation(observationId: string, consentEpoch: 
     noAutomaticRetry: true,
   });
 }
+
+export type ReferralProgress = components["schemas"]["ReferralProgress"];
+export type ReferralStage = ReferralProgress["stages"][number];
+
+export function recordReferralProgress(progress: ReferralProgress, epoch: string) {
+  return request<void>("/analytics/referral-progress", {
+    method: "POST",
+    headers: epochHeader(epoch),
+    body: JSON.stringify(progress),
+    noAutomaticRetry: true,
+    suppressUnauthorizedRedirect: true,
+  });
+}

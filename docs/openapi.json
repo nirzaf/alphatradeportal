@@ -11251,6 +11251,57 @@
         }
       }
     },
+    "/api/v1/analytics/referral-progress": {
+      "post": {
+        "tags": [
+          "promotion analytics"
+        ],
+        "summary": "Post Referral Progress",
+        "operationId": "post_referral_progress_api_v1_analytics_referral_progress_post",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Promotion-Consent-Epoch",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "X-Promotion-Consent-Epoch"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReferralProgress"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/app-updates/request": {
       "post": {
         "tags": [
@@ -11395,6 +11446,53 @@
             "bearerAuth": []
           }
         ]
+      }
+    },
+    "/api/v1/business-content/product-preview/{product_id}": {
+      "get": {
+        "tags": [
+          "business-content"
+        ],
+        "summary": "Pending Product Preview",
+        "operationId": "pending_product_preview_api_v1_business_content_product_preview__product_id__get",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Product Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductPreview"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/buyer/dashboard": {
@@ -24416,6 +24514,79 @@
         "type": "object",
         "title": "DeliveryCounts"
       },
+      "DeliveryDetails": {
+        "properties": {
+          "recipient_name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Recipient Name"
+          },
+          "street_address": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Street Address"
+          },
+          "province": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Province"
+          },
+          "district": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "District"
+          },
+          "city": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "City"
+          },
+          "business_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 160
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Name"
+          },
+          "business_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Type"
+          },
+          "save_for_future": {
+            "type": "boolean",
+            "title": "Save For Future",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "recipient_name",
+          "street_address",
+          "province",
+          "district",
+          "city"
+        ],
+        "title": "DeliveryDetails"
+      },
       "DeliveryQueue": {
         "properties": {
           "pending": {
@@ -28789,15 +28960,29 @@
       "OnboardingProfile": {
         "properties": {
           "business_name": {
-            "type": "string",
-            "maxLength": 160,
-            "minLength": 1,
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 160,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Business Name"
           },
           "contact_name": {
-            "type": "string",
-            "maxLength": 120,
-            "minLength": 1,
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Contact Name"
           },
           "province": {
@@ -28813,15 +28998,29 @@
             "title": "Province"
           },
           "district": {
-            "type": "string",
-            "maxLength": 80,
-            "minLength": 1,
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "District"
           },
           "city": {
-            "type": "string",
-            "maxLength": 120,
-            "minLength": 1,
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "City"
           },
           "street_address": {
@@ -28859,13 +29058,8 @@
             "default": "en"
           }
         },
+        "additionalProperties": false,
         "type": "object",
-        "required": [
-          "business_name",
-          "contact_name",
-          "district",
-          "city"
-        ],
         "title": "OnboardingProfile"
       },
       "OnboardingStatus": {
@@ -29011,6 +29205,16 @@
       },
       "OrderCreate": {
         "properties": {
+          "delivery": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeliveryDetails"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/OrderItemCreate"
@@ -32392,6 +32596,24 @@
         "type": "object",
         "title": "ProductPatch"
       },
+      "ProductPreview": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "image_url": {
+            "type": "string",
+            "title": "Image Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "image_url"
+        ],
+        "title": "ProductPreview"
+      },
       "ProductReplace": {
         "properties": {
           "sku": {
@@ -33010,6 +33232,7 @@
             "title": "Language Preference"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "title": "ProfileUpdate",
         "description": "Buyer self-service profile fields."
@@ -34909,6 +35132,49 @@
           "rto"
         ],
         "title": "RecoverySummaryOut"
+      },
+      "ReferralProgress": {
+        "properties": {
+          "journey_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Journey Id"
+          },
+          "product_id": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Product Id"
+          },
+          "stages": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "facebook_product_visit",
+                "registration_started",
+                "otp_completed",
+                "registration_completed",
+                "product_reopened",
+                "referral_cart_added",
+                "referral_checkout_started",
+                "delivery_completed",
+                "referral_order_submitted"
+              ]
+            },
+            "type": "array",
+            "maxItems": 9,
+            "minItems": 1,
+            "title": "Stages"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "journey_id",
+          "product_id",
+          "stages"
+        ],
+        "title": "ReferralProgress"
       },
       "ReleaseTarget": {
         "properties": {

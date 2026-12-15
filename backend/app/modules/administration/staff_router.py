@@ -79,7 +79,7 @@ class StaffOut(BaseModel):
 def staff_out(user: User) -> StaffOut:
     return StaffOut(
         id=user.id,
-        name=user.contact_name,
+        name=user.contact_name or f"#{user.id}",
         email=user.email,
         status=user.status,
         password_change_required=bool(user.password_change_required),

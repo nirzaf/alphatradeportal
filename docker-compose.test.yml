@@ -186,7 +186,11 @@ services:
     build:
       context: .
       dockerfile: auth-service/Dockerfile
-    environment: *auth-environment
+    volumes:
+      - test-sms:/tmp
+    environment:
+      <<: *auth-environment
+      OTP_TRACE_LOG_PATH: /tmp/otp.jsonl
     depends_on:
       test-seed:
         condition: service_completed_successfully
@@ -317,6 +321,8 @@ services:
   # namespace, so published host ports are not reliably reachable from the
   # runner process even when the containers are healthy.
   test-e2e:
+    volumes:
+      - test-sms:/test-sms:ro
     build:
       context: .
       dockerfile: e2e/Dockerfile
@@ -330,6 +336,7 @@ services:
       E2E_MOBILE: ${E2E_MOBILE:-true}
       E2E_RESPONSIVE_ONLY: ${E2E_RESPONSIVE_ONLY:-false}
       E2E_RUN_PWA: ${E2E_RUN_PWA:-true}
+      OTP_TRACE_LOG_FILE: /test-sms/otp.jsonl
       TEST_AUTH_URL: http://test-auth:3000
       TEST_APP_URL: http://test-app:8000
       TEST_MAILPIT_URL: http://test-mailpit:8025
@@ -355,3 +362,6 @@ services:
     depends_on:
       test-app:
         condition: service_healthy
+
+volumes:
+  test-sms:

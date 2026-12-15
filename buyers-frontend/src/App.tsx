@@ -1,3 +1,5 @@
+import { useReferralJourney } from "@/analytics/useReferralJourney";
+import { buyerProductIntent } from "./productIntent";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { BrowserRouter, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@alphatrade/shared/auth";
@@ -185,11 +187,7 @@ export function AppContent() {
   }, [location.pathname, user]);
   const [searchQuery, setSearchQueryState] = useState(() => searchParams.get("q") ?? "");
   const rawProductId = searchParams.get("product");
-  const parsedProductId = Number(rawProductId);
-  const productId =
-    rawProductId && Number.isInteger(parsedProductId) && parsedProductId > 0
-      ? parsedProductId
-      : null;
+  const productId = buyerProductIntent(searchParams);
   const pendingPromotionRevision = promotionAttribution.pending?.revisionId;
   const pendingPromotionEncounter = promotionAttribution.pending?.encounteredAt;
   const productDetailQuery = useCatalogProduct(canLoadBuyerPortal ? productId : null);
@@ -217,6 +215,21 @@ export function AppContent() {
     productId === null || productReadFailed
       ? null
       : (productDetailQuery.data ?? (selectedProduct?.id === productId ? selectedProduct : null));
+  const milestone = useReferralJourney(
+    searchParams.get("source") === "facebook" || searchParams.has("fbclid") ? productId : null,
+    user?.role === "buyer" && user.status !== "profile_required" && user.id > 0
+      ? user.id
+      : undefined,
+    promotionAttribution.referralEpoch,
+    activeProduct?.id,
+    Boolean(
+      user &&
+      (user.role !== "buyer" ||
+        !["profile_required", "active", "pending", "pending_approval", "email_unverified"].includes(
+          user.status,
+        )),
+    ),
+  );
   const productDrawerPending =
     productId !== null &&
     (productDetailQuery.isFetching || Boolean(activeProduct) || productReadFailed);
@@ -251,6 +264,20 @@ export function AppContent() {
     },
     [setSearchParams],
   );
+
+  const previousBuyer = useRef<number | null>(null);
+  useEffect(() => {
+    if (authLoading || authReadState !== "ready") return;
+    const current = user?.role === "buyer" && user.id > 0 ? user.id : null;
+    const changed = previousBuyer.current !== null && previousBuyer.current !== current;
+    previousBuyer.current = current;
+    if (changed) {
+      setShowProfileModal(false);
+      updateQuery({ product: undefined, source: undefined, auth: undefined });
+    } else if (user && searchParams.has("auth") && (!rawProductId || productId !== null)) {
+      updateQuery({ auth: undefined });
+    }
+  }, [authLoading, authReadState, user, searchParams, rawProductId, productId, updateQuery]);
 
   const setView = useCallback(
     (next: "catalog" | "buyer") => {
@@ -608,10 +635,19 @@ export function AppContent() {
           </main>
         }
       >
-        {searchParams.get("auth") === "register" ? (
-          <LoginScreen initialMode="register" />
+        {searchParams.get("auth") === "register" ||
+        (productId !== null && searchParams.get("auth") !== "login" && !whatsAppChallenge) ? (
+          <LoginScreen
+            onModeChange={(auth) => updateQuery({ auth })}
+            initialMode="register"
+            onMilestone={milestone}
+          />
         ) : searchParams.get("auth") === "login" || whatsAppChallenge ? (
-          <LoginScreen initialMode="login" />
+          <LoginScreen
+            onModeChange={(auth) => updateQuery({ auth })}
+            initialMode="login"
+            onMilestone={milestone}
+          />
         ) : (
           <PublicLandingPage />
         )}
@@ -627,6 +663,11 @@ export function AppContent() {
     return (
       <Suspense fallback={null}>
         <ProfileSetupScreen
+          automatic={
+            user.role === "buyer" &&
+            user.phone_verified === true &&
+            !getAccessTokenClaims()?.support_session_id
+          }
           onSwitchToSignIn={logout}
           promotionAttribution={promotionAttribution}
           promotionUser={user}
@@ -636,7 +677,20 @@ export function AppContent() {
   if (user.status !== "active")
     return (
       <Suspense fallback={null}>
+        {showProfileModal &&
+          user.role === "buyer" &&
+          ["pending", "pending_approval", "email_unverified"].includes(user.status) &&
+          !getAccessTokenClaims()?.support_session_id && (
+            <ProfileModal user={user} onClose={() => setShowProfileModal(false)} />
+          )}
         <AccountStatusScreen
+          onProfile={
+            user.role === "buyer" && !getAccessTokenClaims()?.support_session_id
+              ? () => setShowProfileModal(true)
+              : undefined
+          }
+          onMilestone={milestone}
+          productId={productId}
           status={user.status}
           reason={user.status_reason}
           changedAt={user.status_changed_at}
@@ -658,6 +712,7 @@ export function AppContent() {
 
   return (
     <CartProvider
+      onMilestone={milestone}
       key={`${user.role}:${user.id ?? "unknown"}`}
       products={catalogProductCache}
       buyerId={user.role === "buyer" ? user.id : undefined}
@@ -811,11 +866,21 @@ export function AppContent() {
 
             {cartOpen && (
               <CartDrawer
+                onMilestone={milestone}
                 products={catalogProductCache}
                 user={user}
                 onClose={() => setCartOpen(false)}
                 showToast={showToast}
                 onViewOrder={onViewOrderFromReceipt}
+                // ui-feedback-ignore: The order is committed. AuthContext reports profile refresh errors separately.
+                onDeliverySaved={() => void refreshUser().catch(() => undefined)}
+                freeDeliveryThreshold={
+                  sourceIsSuccess &&
+                  sourceContent?.free_delivery_enabled &&
+                  sourceContent.delivery_enabled
+                    ? sourceContent.delivery_free_threshold
+                    : undefined
+                }
                 paymentDisclaimer={resolveLocalizedText(
                   businessContent.localized?.payment_disclaimer ??
                     businessContent.payment_disclaimer,
@@ -833,7 +898,20 @@ export function AppContent() {
             )}
             {productReadFailed && (
               <Dialog title={t("productReadFailed")} closeLabel={t("close")} onClose={closeProduct}>
-                <p role="alert">{t("productReadFailedDescription")}</p>
+                <p role="alert">
+                  {t(
+                    (productDetailQuery.error as { status?: number })?.status === 404
+                      ? "errorProductNotFound"
+                      : "productReadFailedDescription",
+                  )}
+                </p>
+                <button
+                  type="button"
+                  onClick={closeProduct}
+                  className="min-h-11 rounded-lg bg-brand-btn px-4 text-white font-bold"
+                >
+                  {t("allProducts")}
+                </button>
                 <button
                   type="button"
                   className="min-h-11 rounded-md px-3 font-bold underline"

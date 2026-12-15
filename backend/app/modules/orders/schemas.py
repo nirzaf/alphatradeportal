@@ -2,7 +2,16 @@ from datetime import date
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, Field, StrictInt, StrictStr, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    StrictInt,
+    StrictStr,
+    field_validator,
+    model_validator,
+)
 
 from app.modules.catalog.public import PriceUnit
 
@@ -38,7 +47,32 @@ class OrderItemCreate(BaseModel):
         return self
 
 
+class DeliveryDetails(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    recipient_name: StrictStr = Field(min_length=1, max_length=120)
+    street_address: StrictStr = Field(min_length=1, max_length=255)
+    province: StrictStr = Field(min_length=1, max_length=80)
+    district: StrictStr = Field(min_length=1, max_length=80)
+    city: StrictStr = Field(min_length=1, max_length=120)
+    business_name: StrictStr | None = Field(default=None, max_length=160)
+    business_type: StrictStr | None = Field(default=None, max_length=80)
+    save_for_future: StrictBool = False
+
+    @field_validator("business_name", "business_type")
+    @classmethod
+    def optional_business(cls, value: str | None) -> str | None:
+        return cls.printable(value) if value else None
+
+    @field_validator("recipient_name", "street_address", "province", "district", "city")
+    @classmethod
+    def printable(cls, value: str) -> str:
+        if not value.isprintable() and any(ord(ch) < 32 or ord(ch) == 127 for ch in value):
+            raise ValueError("Invalid delivery detail")
+        return value
+
+
 class OrderCreate(BaseModel):
+    delivery: DeliveryDetails | None = None
     items: list[OrderItemCreate] = Field(min_length=1, max_length=100)
     # Optional buyer-supplied snapshot fields (§8.3); defaults fall back to the buyer profile
     po_reference: str | None = Field(default=None, max_length=80)

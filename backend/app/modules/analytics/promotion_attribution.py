@@ -8,16 +8,69 @@ its wait for this optional lock and proceeds if analytics is unavailable.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Literal
-from uuid import UUID, uuid4
+from typing import Any, Literal, get_args
+from uuid import UUID, uuid4, uuid5
 
 from sqlalchemy import text
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.analytics import promotion_intents
+from app.modules.analytics.models import CatalogAnalyticsEvent
 from app.modules.analytics.promotion_intents import InvalidPromotionIntent
+from app.modules.analytics.promotion_schemas import ReferralProgress, ReferralStage
 from app.platform.auth.normal_session import lock_normal_session, recheck_normal_session
 from app.platform.observability.observability import log_event
+
+REFERRAL_STAGES = get_args(ReferralStage)
+
+
+async def record_referral_progress(
+    db: AsyncSession,
+    subject: str,
+    identity: dict[str, Any],
+    epoch: UUID,
+    progress: ReferralProgress,
+) -> bool:
+    """Optional telemetry. No effect on campaign credit, approval, or order state."""
+    await lock_subject(db, subject)
+    await lock_normal_session(identity, db)
+    if await consent_epoch(db, subject) != epoch:
+        return False
+    buyer_id = await db.scalar(
+        text("""
+        SELECT u.id FROM portal_users u WHERE u.auth_user_id=:subject AND u.role='buyer'
+        AND u.status IN ('pending','pending_approval','email_unverified','active')
+    """),
+        {"subject": subject},
+    )
+    if not buyer_id:
+        return False
+    if not await db.scalar(
+        text("SELECT 1 FROM products WHERE id=:product"), {"product": progress.product_id}
+    ):
+        # Unknown IDs must not turn telemetry into a product-existence oracle.
+        return True
+    # Scope the random tab ID to this particular opt-in, even across re-consent.
+    journey = uuid5(epoch, f"{progress.journey_id}:{progress.product_id}")
+    rows = [
+        {
+            "event_id": uuid5(journey, stage),
+            "buyer_id": buyer_id,
+            "product_id": progress.product_id,
+            "session_id": journey,
+            "event_type": stage,
+            "metadata_json": {},
+        }
+        for stage in sorted(set(progress.stages))
+    ]
+    await db.execute(
+        insert(CatalogAnalyticsEvent)
+        .values(rows)
+        .on_conflict_do_nothing(index_elements=["event_id"])
+    )
+    await recheck_normal_session(identity, db)
+    return True
 
 
 async def lock_subject(db: AsyncSession, subject: str, *, wait: bool = True) -> bool:
@@ -164,6 +217,14 @@ async def set_consent(
         await db.execute(
             text("DELETE FROM promotion_attribution_consents WHERE subject=:subject"),
             {"subject": subject},
+        )
+        await db.execute(
+            text("""
+            DELETE FROM catalog_analytics_events
+            WHERE buyer_id=(SELECT id FROM portal_users WHERE auth_user_id=:subject)
+            AND event_type=ANY(CAST(:stages AS text[]))
+        """),
+            {"subject": subject, "stages": list(REFERRAL_STAGES)},
         )
         epoch = None
     # The upsert/cascade may itself have waited. Any expiry rolls back the

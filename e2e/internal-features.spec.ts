@@ -18,6 +18,7 @@ function provision({ lowStockAlerts = false }: { lowStockAlerts?: boolean } = {}
   const secondId = randomUUID();
   const buyerId = randomUUID();
   const firstBuyerId = randomUUID();
+  const deliveryPhone = `+9476${String(parseInt(seed.slice(0, 8), 16) % 10_000_000).padStart(7, "0")}`;
   const first = `t060a_${seed}@e2e.example.com`;
   const second = `t060b_${seed}@e2e.example.com`;
   const buyer = `t060buyer_${seed}@e2e.example.com`;
@@ -53,6 +54,10 @@ function provision({ lowStockAlerts = false }: { lowStockAlerts?: boolean } = {}
     INSERT INTO portal_users(auth_user_id,business_name,contact_name,email,role,status)
       VALUES ('${buyerId}','T060 Buyer','T060 Buyer','${buyer}','buyer','active'),
              ('${firstBuyerId}','T060 First Buyer','T060 First Buyer','${firstBuyer}','buyer','active');
+    UPDATE auth_users SET phone_number='${deliveryPhone}',phone_number_verified=true
+      WHERE id='${firstBuyerId}';
+    UPDATE portal_users SET phone='${deliveryPhone}',province='Western',district='Colombo',
+      city='Fort',street_address='Test Road' WHERE auth_user_id='${firstBuyerId}';
     COMMIT;`;
   execFileSync("psql", ["-X", "-v", "ON_ERROR_STOP=1", "-q", "-d", "alphatrade_test", "-c", sql], {
     env: {

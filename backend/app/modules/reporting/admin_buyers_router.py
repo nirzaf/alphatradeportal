@@ -74,8 +74,8 @@ async def list_buyers(
     buyers = [
         {
             "id": r.id,
-            "business": r.business,
-            "contact": r.contact,
+            "business": r.business or r.contact or f"#{r.id}",
+            "contact": r.contact or "—",
             "district": r.district,
             "type": r.type,
             "status": r.status,

@@ -109,7 +109,9 @@ async def seed_077(db):
         )
 
 
-async def seed_078(db):
+async def seed_078(db, *, after_review_migration=False):
+    campaign_state = "completed" if after_review_migration else "unreviewed_legacy"
+    recipient_state = "delivered" if after_review_migration else "legacy"
     # Explicit identifiers exist only inside a newly initialized, private cluster.
     conv, link, intent, job, event, campaign = [str(UUID(int=i)) for i in range(1, 7)]
     async with db.transaction():
@@ -132,9 +134,9 @@ async def seed_078(db):
             INSERT INTO whatsapp_messages(id,conversation_id,phone_number_id,direction,message_type,outbox_id,status)
                 VALUES(gen_random_uuid(),'{conv}','test','outbound','text','{job}','unknown');
             INSERT INTO whatsapp_campaigns(id,revision_id,revision_hash,template_name,template_locale,operator_id,preview_digest,status)
-                VALUES('{campaign}','probe-revision','test','test','ta',927,'test','unreviewed_legacy');
+                VALUES('{campaign}','probe-revision','test','test','ta',927,'test','{campaign_state}');
             INSERT INTO whatsapp_campaign_recipients(campaign_id,buyer_id,link_id,link_version,status)
-                VALUES('{campaign}',927,'{link}',1,'legacy');
+                VALUES('{campaign}',927,'{link}',1,'{recipient_state}');
         """)
 
 
@@ -222,3 +224,46 @@ async def media_reference(db, folder):
         (len(data), hashlib.sha256(data).hexdigest()) == (row[1], row[2]),
         "restored media mismatch",
     )
+
+
+async def buyer_profiles(db, action):
+    """Profile 8 runs only in the private synthetic cluster."""
+    import asyncpg
+
+    async def buyer_row(key):
+        row = await db.fetchval(
+            "SELECT to_jsonb(u) FROM portal_users u WHERE id=$1", key
+        )
+        require(row is not None, "missing synthetic buyer")
+        return {"count": 1, "sha256": hashlib.sha256(row.encode()).hexdigest()}
+
+    result: dict[str, object] = {"legacy_buyer": await buyer_row(927)}
+    if action in ("seed079", "baseline079"):
+        return result
+    await check_structure(db)
+    if action == "check080":
+        await db.execute(
+            "INSERT INTO portal_users(id,role,status) VALUES (928,'buyer','pending_approval')"
+        )
+    require(
+        await db.fetchval("""SELECT role='buyer' AND status='pending_approval'
+        AND business_name IS NULL AND contact_name IS NULL FROM portal_users WHERE id=928"""),
+        "incomplete buyer lost or modified",
+    )
+    for role in ("admin", "super_admin", "catalog_staff"):
+        for column in ("business_name", "contact_name"):
+            try:
+                async with db.transaction():
+                    await db.execute(
+                        f"INSERT INTO portal_users(id,role,status,{column}) VALUES(929,$1,'active','Staff')",
+                        role,
+                    )
+                    raise ValueError("missing staff name accepted")
+            except asyncpg.CheckViolationError as exc:
+                require(
+                    getattr(exc, "constraint_name", None) == "staff_names_required",
+                    "wrong staff safeguard",
+                )
+    result["staff_guard"] = True
+    result["incomplete_buyer"] = await buyer_row(928)
+    return result

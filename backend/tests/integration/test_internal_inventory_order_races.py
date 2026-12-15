@@ -23,7 +23,12 @@ async def buyer_headers(ledger_virtual_locations, monkeypatch):
     async with engine.begin() as db:
         await db.execute(
             text(
-                "INSERT INTO auth_users(id,name,email,email_verified) VALUES ('integration-buyer','Buyer','buyer@example.com',true)"
+                "INSERT INTO auth_users(id,name,email,email_verified,phone_number,phone_number_verified) VALUES ('integration-buyer','Buyer','buyer@example.com',true,'+94770000001',true)"
+            )
+        )
+        await db.execute(
+            text(
+                "UPDATE portal_users SET phone='+94770000001',street_address='Test Road',city='Fort',district='Colombo',province='Western' WHERE auth_user_id='integration-buyer'"
             )
         )
         await db.execute(
@@ -92,7 +97,12 @@ async def test_concurrent_checkout_last_units_only_one_succeeds(
         )
         await db.execute(
             text(
-                "INSERT INTO auth_users(id,name,email,email_verified) VALUES ('second-buyer','Second','second@example.test',true)"
+                "INSERT INTO auth_users(id,name,email,email_verified,phone_number,phone_number_verified) VALUES ('second-buyer','Second','second@example.test',true,'+94770000002',true)"
+            )
+        )
+        await db.execute(
+            text(
+                "UPDATE portal_users SET phone='+94770000002',street_address='Test Road',city='Fort',district='Colombo',province='Western' WHERE auth_user_id='second-buyer'"
             )
         )
         await db.execute(

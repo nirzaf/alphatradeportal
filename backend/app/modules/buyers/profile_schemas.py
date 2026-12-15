@@ -6,6 +6,8 @@ from pydantic import BaseModel, Field, field_validator
 class ProfileUpdate(BaseModel):
     """Buyer self-service profile fields."""
 
+    model_config = {"extra": "forbid"}
+
     business_name: str | None = Field(default=None, min_length=1, max_length=160)
     contact_name: str | None = Field(default=None, min_length=1, max_length=120)
     province: str | None = Field(default=None, max_length=80)

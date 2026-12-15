@@ -7,7 +7,7 @@ triage guide ([Debugging](./DEBUGGING.md)).
 
 > **Status:** Current implemented guarantees and known gaps
 > **Last code audit:** 2026-09-03
-> **Backend migration head:** `079_whatsapp_completion`
+> **Backend migration head:** `080_buyer_optional_names`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Diagnosis:** [Debugging guide](./DEBUGGING.md)
 
@@ -181,7 +181,7 @@ The migration graph must have one head:
 PYTHONPATH=backend python3 scripts/migration_head.py
 ```
 
-The current repository head is `079_whatsapp_completion`; this command output does not establish the live database revision.
+The current repository head is `080_buyer_optional_names`; this command output does not establish the live database revision.
 
 Product price-unit checks admit legacy `each`, `10pc`, `12pc`, `24pc`, `40pc`,
 `60pc` and configurable `pcs`, `card`, `case`, `box`, `bottle`, `pack`,
@@ -347,6 +347,18 @@ Mail-transaction retention is configured only on the worker process through
 transaction. A later-batch failure therefore cannot roll back earlier commits.
 
 ## Facebook publication and connection recovery
+
+The buyer referral funnel measures consenting sessions only. Steps before opt-in
+stay in memory in that tab. Closing the page can lose unreported progress.
+For aggregate drop-off group `catalog_analytics_events` by `session_id` within
+a fixed observation window. For each adjacent pair, count journeys with the
+first event and no next event, divided by journeys with the first (unavailable
+when zero). Use `facebook_product_visit`, `registration_started`, `otp_completed`,
+`registration_completed`, `product_reopened`, `referral_cart_added`,
+`referral_checkout_started`, `delivery_completed` and `referral_order_submitted`.
+Separate returning buyers who skip registration. Count each stage once per
+journey. Missing steps can reflect consent, a page reload or lost telemetry.
+These client signals cannot establish total Facebook traffic or order revenue.
 
 Publication requires a successful lookup for the selected saved revision and
 Page. An uncertain send retains its operation identity and is checked through

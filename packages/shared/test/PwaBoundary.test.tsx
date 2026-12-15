@@ -7,7 +7,7 @@ import { PwaBoundary } from "../src/pwa/index";
 import { beginUpdateWrite, releaseUpdateQuiescence } from "../src/pwa/update-registry";
 import { en } from "../src/i18n/translations/en";
 const state = vi.hoisted(() => ({
-  user: null as { id: number } | null,
+  user: null as { id: number; status: string } | null,
   loading: false,
   authReadState: "ready" as "ready" | "unavailable",
   refreshUser: vi.fn().mockResolvedValue(undefined),
@@ -276,9 +276,24 @@ it("automatically checks a stale offline hint and keeps the portal blocked on au
   );
 });
 
+it.each(["pending_approval", "suspended", "disabled", "rejected"])(
+  "keeps updates local for a %s account without polling the active-user API",
+  async (status) => {
+    const worker = waitingWorker();
+    state.user = { id: 9, status };
+    mount();
+    const local = await screen.findByRole("button", { name: en.pwaUpdateThisApp });
+    act(() => window.dispatchEvent(new Event("atc:app-update-state-check")));
+    expect(state.getAppUpdateState).not.toHaveBeenCalled();
+    fireEvent.click(local);
+    await waitFor(() => expect(worker.postMessage).toHaveBeenCalledTimes(1));
+    expect(state.requestAppUpdate).not.toHaveBeenCalled();
+  },
+);
+
 it("marks a different server release target as a mismatch without requesting it", async () => {
   const worker = waitingWorker();
-  state.user = { id: 9 };
+  state.user = { id: 9, status: "active" };
   state.getAppUpdateState.mockResolvedValue({
     target: { ...state.workerIdentity, deploymentGeneration: "different-generation" },
     request: null,
@@ -298,7 +313,7 @@ it("marks a different server release target as a mismatch without requesting it"
 
 it("clears an API/manifest mismatch after a fresh exact identity match without reloading", async () => {
   waitingWorker();
-  state.user = { id: 9 };
+  state.user = { id: 9, status: "active" };
   mount();
   await screen.findByRole("button", { name: en.pwaUpdateNow });
   state.getAppUpdateState.mockResolvedValueOnce({
@@ -320,7 +335,7 @@ it("clears an API/manifest mismatch after a fresh exact identity match without r
 
 it("clears a stale mismatch when the running bundle already matches the release manifest", async () => {
   waitingWorker();
-  state.user = { id: 9 };
+  state.user = { id: 9, status: "active" };
   state.serviceWorker = Object.assign(new EventTarget(), {
     controller: { postMessage: vi.fn() },
   });
@@ -357,7 +372,7 @@ it("clears a stale mismatch when the running bundle already matches the release 
 
 it("resumes a server-requested update after an API/manifest mismatch converges", async () => {
   const worker = waitingWorker();
-  state.user = { id: 9 };
+  state.user = { id: 9, status: "active" };
   mount();
   await screen.findByRole("button", { name: en.pwaUpdateNow });
   state.getAppUpdateState.mockResolvedValueOnce({
@@ -382,7 +397,7 @@ it("resumes a server-requested update after an API/manifest mismatch converges",
 
 it("does not clear a worker mismatch when API and manifest identities agree", async () => {
   const worker = waitingWorker();
-  state.user = { id: 9 };
+  state.user = { id: 9, status: "active" };
   state.getAppUpdateState.mockResolvedValue({ target: state.workerIdentity, request: null });
   mount();
   await screen.findByRole("button", { name: en.pwaUpdateNow });
@@ -407,7 +422,7 @@ it("does not clear a worker mismatch when API and manifest identities agree", as
 
 it("ignores an older API identity response that arrives after a newer matching response", async () => {
   waitingWorker();
-  state.user = { id: 9 };
+  state.user = { id: 9, status: "active" };
   mount();
   await screen.findByRole("button", { name: en.pwaUpdateNow });
   type ApiState = {
@@ -453,7 +468,7 @@ it("does not roll the release target back when an older manifest fetch completes
     .mockImplementationOnce(() => newerManifest.promise)
     .mockImplementation(async () => ({ ok: true, json: async () => newerTarget }) as Response);
   vi.stubGlobal("fetch", fetchManifest);
-  state.user = { id: 9 };
+  state.user = { id: 9, status: "active" };
   waitingWorker();
   mount();
   await waitFor(() => expect(fetchManifest).toHaveBeenCalledTimes(1));
@@ -543,7 +558,7 @@ describe("PWA safety boundary", () => {
 
   it("hides the dismissed update control while update activation is disabled", async () => {
     waitingWorker();
-    state.user = { id: 9 };
+    state.user = { id: 9, status: "active" };
     mount();
     await screen.findByRole("button", { name: en.pwaUpdateNow });
     fireEvent.click(screen.getByRole("button", { name: en.pwaLater }));
@@ -580,7 +595,7 @@ describe("PWA safety boundary", () => {
 
 it("lets a signed-in user refresh once an exclusive safe-window grant is available", async () => {
   const worker = waitingWorker();
-  state.user = { id: 1 };
+  state.user = { id: 1, status: "active" };
   mount(true, "");
   const search = document.createElement("input");
   search.type = "search";
@@ -598,12 +613,12 @@ it("lets a signed-in user refresh once an exclusive safe-window grant is availab
   );
   expect(state.requestAppUpdate).toHaveBeenCalledWith("test-generation", expect.any(AbortSignal));
   expect(state.reload).not.toHaveBeenCalled();
-  expect(state.user).toEqual({ id: 1 });
+  expect(state.user).toEqual({ id: 1, status: "active" });
   expect(state.refreshUser).not.toHaveBeenCalled();
 });
 it("continues a safe local update when cross-session notification fails", async () => {
   const worker = waitingWorker();
-  state.user = { id: 2 };
+  state.user = { id: 2, status: "active" };
   state.requestAppUpdate.mockRejectedValue(new Error("request unavailable"));
   mount(true, "");
   fireEvent.click(await screen.findByRole("button", { name: en.pwaUpdateNow }));

@@ -2114,3 +2114,80 @@ async def test_migration_downgrade_and_reupgrade_preserve_rows():
             assert await connection.scalar(text("SELECT id FROM existing_073_fact")) == 73
         finally:
             await transaction.rollback()
+
+
+@pytest.mark.usefixtures("legacy_buyer_session")
+async def test_referral_stages_never_accept_contacts_and_follow_consent(api_client):
+    route = "/api/v1/analytics/referral-progress"
+    payload = {
+        "journey_id": str(uuid4()),
+        "product_id": 1,
+        "stages": [
+            "facebook_product_visit",
+            "registration_started",
+            "otp_completed",
+            "registration_completed",
+            "product_reopened",
+            "referral_cart_added",
+            "referral_checkout_started",
+            "delivery_completed",
+            "referral_order_submitted",
+        ],
+    }
+    headers = {**BUYER_HEADERS, "X-Promotion-Consent-Epoch": str(uuid4())}
+    assert (await api_client.post(route, headers=headers, json=payload)).status_code == 409
+    assert (
+        await api_client.post(
+            route, headers=headers, json={**payload, "password": "must-not-enter-analytics"}
+        )
+    ).status_code == 422
+    grant = (await change_consent(api_client, BUYER_HEADERS, True)).json()
+    headers["X-Promotion-Consent-Epoch"] = grant["consent_epoch"]
+    for _ in range(2):
+        assert (await api_client.post(route, headers=headers, json=payload)).status_code == 204
+    statement = "SELECT count(*) FROM catalog_analytics_events WHERE product_id=1"
+    assert await scalar(statement) == 9
+    assert (
+        await scalar(
+            "SELECT count(DISTINCT session_id) FROM catalog_analytics_events WHERE product_id=1"
+        )
+        == 1
+    )
+    await change_consent(api_client, BUYER_HEADERS, False)
+    assert await scalar(statement) == 0
+    await change_consent(api_client, BUYER_HEADERS, True)
+    assert (await api_client.post(route, headers=headers, json=payload)).status_code == 409
+    assert await scalar(statement) == 0
+
+
+async def test_minimal_profile_concurrent_replay_and_pending_self_edit(api_client, monkeypatch):
+    headers = await add_preprofile(monkeypatch)
+    path = "/api/v1/onboarding/profile"
+    first, second = await asyncio.gather(
+        *(api_client.post(path, headers=headers, json={}) for _ in range(2))
+    )
+    assert first.status_code == second.status_code == 201
+    assert first.json()["status"] == second.json()["status"] == "pending_approval"
+    assert (
+        await scalar(
+            "SELECT count(*) FROM portal_users WHERE auth_user_id='fresh-buyer' AND contact_name IS NULL AND business_name IS NULL AND email IS NULL"
+        )
+        == 1
+    )
+    assert (
+        await scalar(
+            "SELECT count(*) FROM auth_audit_logs WHERE auth_user_id='fresh-buyer' AND event_type='buyer_application_received'"
+        )
+        == 1
+    )
+    assert (await api_client.get("/api/v1/users/active", headers=headers)).status_code == 403
+    edit = "/api/v1/users/me/profile"
+    for field in ("role", "status", "phone", "email", "pricing"):
+        assert (
+            await api_client.patch(edit, headers=headers, json={field: "changed"})
+        ).status_code == 422
+    response = await api_client.patch(edit, headers=headers, json={"contact_name": "Recipient"})
+    assert response.status_code == 200
+    assert response.json()["contact_name"] == "Recipient"
+    assert response.json()["status"] == "pending_approval"
+    assert (await api_client.post(path, headers=headers, json={})).status_code == 201

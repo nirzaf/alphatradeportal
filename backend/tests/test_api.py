@@ -38,6 +38,18 @@ def valid_identity(monkeypatch):
     monkeypatch.setattr("app.platform.auth.jwt_verifier.verify_access_token", fake_verify)
 
 
+@pytest.mark.parametrize("email", [None, "", "  ", "phone-local@phone.invalid"])
+def test_users_me_phone_only_identity_is_never_a_contact_email(client, valid_identity, email):
+    user = make_user()
+    user.email = email
+    queue_session(client, FakeResult(user))
+    response = client.get("/api/users/me", headers={"Authorization": "Bearer valid-token"})
+    assert response.status_code == 200
+    assert response.json()["email"] is None
+    assert response.json()["email_verified"] is False
+    assert response.json()["phone_verified"] is True
+
+
 def test_users_me_returns_linked_portal_user(client, valid_identity):
     user = make_user()
     user.status = "suspended"
@@ -360,7 +372,7 @@ def test_users_me_returns_saved_language_preference(client, valid_identity):
 
 def test_profile_update_persists_language_preference(client, valid_identity):
     user = make_user()
-    queue_session(client, FakeResult(user))
+    queue_session(client, FakeResult(user), FakeResult(user))
 
     response = client.patch(
         "/api/users/me/profile",

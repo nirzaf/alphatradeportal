@@ -191,6 +191,16 @@ describe("coordinated service worker", () => {
     };
     workerState.handlers.get("fetch")?.(legal);
     expect(legal.respondWith).not.toHaveBeenCalled();
+
+    const share = {
+      request: {
+        url: "https://portal.example.test/p/acebac12-3bb2-41fa-b35c-9c16ba8a25ad?product=1&source=facebook",
+        mode: "navigate",
+      },
+      respondWith: vi.fn(),
+    };
+    workerState.handlers.get("fetch")?.(share);
+    expect(share.respondWith).not.toHaveBeenCalled();
   });
 
   it("falls back to network and only caches same-origin precached assets", async () => {

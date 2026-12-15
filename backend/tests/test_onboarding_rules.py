@@ -141,3 +141,19 @@ def test_existing_profile_does_not_publish_another_buyer_application(client, val
     assert response.json()["status"] == "pending_approval"
     assert session.added == []
     assert len(session.statements) == 1
+
+
+def test_verified_minimal_profile_has_no_invented_identity_or_address(client, valid_identity):
+    session = FakeSession([FakeResult(value=None), FakeResult(value=None), FakeResult(rows=[])])
+    client.sessions.append(session)
+    response = post_profile(client, {"language_preference": "ta"})
+    assert response.status_code == 201
+    assert response.json()["status"] == "pending_approval"
+    user = session.added[0]
+    assert user.business_name is None and user.contact_name is None
+    assert user.city is user.province is user.street_address is user.district is None
+    assert user.language_preference == "ta"
+    replay = FakeSession([FakeResult(user)])
+    client.sessions.append(replay)
+    assert post_profile(client, {}).status_code == 201
+    assert replay.added == []

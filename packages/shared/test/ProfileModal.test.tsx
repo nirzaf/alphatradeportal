@@ -141,8 +141,26 @@ describe("profile draft and OTP recovery", () => {
     expect(mocks.verifyPhoneOtp).not.toHaveBeenCalled();
   });
 
+  it("lets a newly registered buyer keep both deferred names empty", () => {
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <ProfileModal user={{ ...buyer, business_name: "", contact_name: "" }} onClose={vi.fn()} />
+      </LanguageProvider>,
+    );
+    const business = screen.getByLabelText(/Business name/i);
+    fireEvent.submit(business.closest("form")!);
+    expect(business.hasAttribute("required")).toBe(false);
+    expect(screen.getByLabelText(/Contact name/i).hasAttribute("required")).toBe(false);
+    expect(screen.queryByText("Business name is required.")).toBeNull();
+    expect(mocks.updateProfile).not.toHaveBeenCalled();
+  });
+
   it("associates field errors with the first invalid profile field and focuses it", () => {
-    const invalidBuyer = { ...buyer, business_name: "", contact_name: "" };
+    const invalidBuyer = {
+      ...buyer,
+      business_name: "Existing company",
+      contact_name: "Existing recipient",
+    };
     render(
       <LanguageProvider fixedLanguage="en">
         <ProfileModal user={invalidBuyer} onClose={vi.fn()} />
@@ -150,6 +168,8 @@ describe("profile draft and OTP recovery", () => {
     );
 
     const profileForm = screen.getByLabelText(/Business name/i).closest("form")!;
+    fireEvent.change(screen.getByLabelText(/Business name/i), { target: { value: " " } });
+    fireEvent.change(screen.getByLabelText(/Contact name/i), { target: { value: "" } });
     fireEvent.submit(profileForm);
 
     const businessName = screen.getByLabelText(/Business name/i);

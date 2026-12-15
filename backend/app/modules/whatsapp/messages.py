@@ -194,6 +194,11 @@ _COPY = {
         "අනුමැතිය සඳහා යැවීමට තහවුරු කරන්න. මෙය අනුමත ඇණවුමක් නොවේ.",
     ),
     "submitted": ("Submitted for approval", "ஒப்புதலுக்குச் சமர்ப்பிக்கப்பட்டது", "අනුමැතියට යවා ඇත"),
+    "need_recipient": (
+        "Save your full name in your buyer profile before ordering here.",
+        "இங்கு ஆர்டர் செய்வதற்கு முன் உங்கள் முழுப் பெயரை வாங்குபவர் சுயவிவரத்தில் சேமிக்கவும்.",
+        "මෙහි ඇණවුම් කිරීමට පෙර ඔබේ ගැනුම්කරු පැතිකඩේ සම්පූර්ණ නම සුරකින්න.",
+    ),
     "need_address": (
         "Enter delivery and billing addresses, then review again.",
         "விநியோக மற்றும் பில் முகவரிகளை உள்ளிட்டு மீண்டும் பார்க்கவும்.",
@@ -219,6 +224,7 @@ _COPY = {
 
 _ERROR_KEYS = {
     "REQUESTED_DELIVERY_DATE_IN_PAST": "future_date",
+    "WHATSAPP_RECIPIENT_REQUIRED": "need_recipient",
     "WHATSAPP_DELIVERY_ADDRESS_REQUIRED": "need_address",
     "WHATSAPP_LINK_UNAVAILABLE": "relink",
     "WA_ACTION_STALE": "stale",

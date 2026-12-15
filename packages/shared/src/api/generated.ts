@@ -3020,6 +3020,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/analytics/referral-progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Referral Progress */
+        post: operations["post_referral_progress_api_v1_analytics_referral_progress_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/app-updates/request": {
         parameters: {
             query?: never;
@@ -3086,6 +3103,23 @@ export interface paths {
          * @description Public metadata for a single committed publishing intent. No draft text or buyer data.
          */
         get: operations["facebook_link_card_api_v1_business_content_facebook__revision_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business-content/product-preview/{product_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pending Product Preview */
+        get: operations["pending_product_preview_api_v1_business_content_product_preview__product_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6988,6 +7022,28 @@ export interface components {
              */
             unknown: number;
         };
+        /** DeliveryDetails */
+        DeliveryDetails: {
+            /** Recipient Name */
+            recipient_name: string;
+            /** Street Address */
+            street_address: string;
+            /** Province */
+            province: string;
+            /** District */
+            district: string;
+            /** City */
+            city: string;
+            /** Business Name */
+            business_name?: string | null;
+            /** Business Type */
+            business_type?: string | null;
+            /**
+             * Save For Future
+             * @default false
+             */
+            save_for_future: boolean;
+        };
         /** DeliveryQueue */
         DeliveryQueue: {
             /** Pending */
@@ -8440,15 +8496,15 @@ export interface components {
         /** OnboardingProfile */
         OnboardingProfile: {
             /** Business Name */
-            business_name: string;
+            business_name?: string | null;
             /** Contact Name */
-            contact_name: string;
+            contact_name?: string | null;
             /** Province */
             province?: string | null;
             /** District */
-            district: string;
+            district?: string | null;
             /** City */
-            city: string;
+            city?: string | null;
             /** Street Address */
             street_address?: string | null;
             /** Business Type */
@@ -8505,6 +8561,7 @@ export interface components {
         };
         /** OrderCreate */
         OrderCreate: {
+            delivery?: components["schemas"]["DeliveryDetails"] | null;
             /** Items */
             items: components["schemas"]["OrderItemCreate"][];
             /** Po Reference */
@@ -9583,6 +9640,13 @@ export interface components {
                 };
             } | null;
         };
+        /** ProductPreview */
+        ProductPreview: {
+            /** Name */
+            name: string;
+            /** Image Url */
+            image_url: string;
+        };
         /** ProductReplace */
         ProductReplace: {
             /** Sku */
@@ -10523,6 +10587,18 @@ export interface components {
             rto: {
                 [key: string]: string;
             };
+        };
+        /** ReferralProgress */
+        ReferralProgress: {
+            /**
+             * Journey Id
+             * Format: uuid
+             */
+            journey_id: string;
+            /** Product Id */
+            product_id: number;
+            /** Stages */
+            stages: ("facebook_product_visit" | "registration_started" | "otp_completed" | "registration_completed" | "product_reopened" | "referral_cart_added" | "referral_checkout_started" | "delivery_completed" | "referral_order_submitted")[];
         };
         /** ReleaseTarget */
         ReleaseTarget: {
@@ -18946,6 +19022,39 @@ export interface operations {
             };
         };
     };
+    post_referral_progress_api_v1_analytics_referral_progress_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Promotion-Consent-Epoch": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReferralProgress"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     request_update_api_v1_app_updates_request_post: {
         parameters: {
             query?: never;
@@ -19037,6 +19146,37 @@ export interface operations {
                 };
                 content: {
                     "text/html": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pending_product_preview_api_v1_business_content_product_preview__product_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                product_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductPreview"];
                 };
             };
             /** @description Validation Error */

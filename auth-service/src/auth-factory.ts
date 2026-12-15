@@ -537,7 +537,7 @@ export function createAuthService(options: AuthFactoryOptions) {
                 password: pendingRegistration.passwordHash,
               });
             const updatedUser = await ctx!.context.internalAdapter.updateUser(user.id, {
-              name: pendingRegistration.name,
+              name: pendingRegistration.name || "Buyer",
               email: pendingRegistration.email,
               emailVerified: false,
             });

@@ -1,3 +1,5 @@
+import type { ReferralMilestone } from "@/analytics/useReferralJourney";
+import { DeliveryForm, deliveryLine, deliveryReady, profileDelivery } from "./DeliveryForm";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { queryKeys, RecoveryGuidance } from "@alphatrade/shared";
@@ -31,7 +33,10 @@ import {
 
 type Props = {
   products: Product[];
-  user?: Pick<User, "street_address" | "city" | "district" | "province">;
+  user?: Partial<User>;
+  freeDeliveryThreshold?: number;
+  onMilestone?: ReferralMilestone;
+  onDeliverySaved?: () => void;
   onClose: () => void;
   showToast: (msg: string) => void;
   paymentDisclaimer?: string;
@@ -76,6 +81,9 @@ export default function CartDrawer({
   onClose,
   showToast,
   paymentDisclaimer,
+  freeDeliveryThreshold,
+  onMilestone,
+  onDeliverySaved,
   onViewOrder = () => undefined,
 }: Props) {
   const queryClient = useQueryClient();
@@ -107,6 +115,12 @@ export default function CartDrawer({
   const effectivePaymentDisclaimer = paymentDisclaimer ?? t("paymentSeparately");
   const submitAction = useAsyncAction();
   useUpdateBlocker(Boolean(pendingSubmission || checkoutLocked), "outcome_unknown", "checkout");
+  const [editingDelivery, setEditingDelivery] = useState(false);
+  const [deliveryError, setDeliveryError] = useState<string>();
+  const delivery = checkoutDraft.delivery ?? profileDelivery(user ?? {});
+  const structured = !!user?.id;
+  const finalAddress = structured ? deliveryLine(delivery) : checkoutDraft.deliveryAddress.trim();
+  const reviewing = useRef<HTMLDivElement>(null);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [stockRecovery, setStockRecovery] = useState<StockRecoveryState | null>(null);
   const [focusCartProductId, setFocusCartProductId] = useState<number | null>(null);
@@ -306,6 +320,14 @@ export default function CartDrawer({
     }
     if (cartCount === 0) return;
     if (
+      structured &&
+      user &&
+      (!deliveryReady(delivery, user) || (!sameAddress && !billingAddress.trim()))
+    ) {
+      setEditingDelivery(true);
+      return;
+    }
+    if (
       !quote ||
       !priceQuote ||
       acceptedQuoteKey.current !== currentQuoteKey ||
@@ -339,8 +361,8 @@ export default function CartDrawer({
       po_reference: poReference.trim() || undefined,
       payment_terms: paymentTerms.trim() || undefined,
       requested_delivery_date: requestedDeliveryDate || undefined,
-      delivery_address: deliveryAddress.trim() || undefined,
-      billing_address: (sameAddress ? deliveryAddress : billingAddress).trim() || undefined,
+      ...(structured ? { delivery } : { delivery_address: finalAddress || undefined }),
+      billing_address: (sameAddress ? finalAddress : billingAddress).trim() || undefined,
       notes: notes.trim() || undefined,
     };
     const fingerprint = JSON.stringify(payload);
@@ -371,10 +393,15 @@ export default function CartDrawer({
       setPendingSubmission(null);
       setCheckoutLocked(false);
       setOrderReceipt(res.order_number);
+      onMilestone?.(
+        "referral_order_submitted",
+        submission.payload.items.map((line) => Number(line.product_id)),
+      );
       setReviewOpen(false);
       setRemovalProduct(null);
       clear();
       showToast(t("orderSubmitted", { id: res.order_number }));
+      if (submission.payload.delivery?.save_for_future) onDeliverySaved?.();
     } catch (cause) {
       if (
         cause instanceof RequestError &&
@@ -419,7 +446,11 @@ export default function CartDrawer({
           feedback.requested_delivery_date = { key: "deliveryDateInPast", values: {} };
         }
         for (const { field, code } of cause.fieldErrors) {
-          if (field === "requested_delivery_date") {
+          if (structured && field.startsWith("delivery.")) {
+            setDeliveryError(field.split(".")[1]);
+            setEditingDelivery(true);
+            feedback[field] = { key: "catalogInvalidField", values: {} };
+          } else if (field === "requested_delivery_date") {
             feedback[field] = { key: "checkoutDateInvalid", values: {} };
           } else if (Object.hasOwn(checkoutTextLimits, field)) {
             const target = sameAddress && field === "billing_address" ? "delivery_address" : field;
@@ -613,6 +644,35 @@ export default function CartDrawer({
     }
   }
 
+  useEffect(() => {
+    const summary = reviewing.current;
+    if (!reviewOpen || editingDelivery || !summary) return;
+    // Both steps share a scrollable dialog. Start review at the quote, even after
+    // the buyer scrolled to the end of the delivery form on a phone.
+    if (summary.parentElement) summary.parentElement.scrollTop = 0;
+    summary.focus({ preventScroll: true });
+  }, [reviewOpen, editingDelivery]);
+  useEffect(() => {
+    if (
+      reviewOpen &&
+      structured &&
+      !editingDelivery &&
+      !pendingSubmission &&
+      user &&
+      deliveryReady(delivery, user)
+    )
+      onMilestone?.("delivery_completed", Object.keys(cart).map(Number));
+  }, [
+    reviewOpen,
+    structured,
+    editingDelivery,
+    pendingSubmission,
+    user,
+    delivery,
+    onMilestone,
+    cart,
+  ]);
+
   function openReview() {
     if (pendingSubmission && !submitAction.isPending) {
       setOrderError("");
@@ -621,6 +681,16 @@ export default function CartDrawer({
     }
     if (cartCount > 0 && !submitAction.isPending && !quoteInFlight.current) {
       setOrderError("");
+      onMilestone?.("referral_checkout_started", Object.keys(cart).map(Number));
+      setEditingDelivery(
+        !!(
+          structured &&
+          user &&
+          (!deliveryReady(delivery, user) ||
+            deliveryError ||
+            (!sameAddress && !billingAddress.trim()))
+        ),
+      );
       setReviewOpen(true);
       void refreshQuote();
     }
@@ -630,7 +700,7 @@ export default function CartDrawer({
     <Dialog
       variant="drawer"
       className="sm:max-w-[530px]"
-      kicker={t("yourOrder")}
+      kicker={structured ? t("checkoutStep", { step: 1 }) : t("yourOrder")}
       title={t("shoppingCart")}
       closeLabel={t("close")}
       onClose={requestDrawerClose}
@@ -876,359 +946,425 @@ export default function CartDrawer({
       )}
       {reviewOpen && !orderReceipt && (
         <Dialog
-          title={t("reviewOrder")}
+          title={editingDelivery ? t("deliveryAddress") : t("reviewOrder")}
           className="md:w-[min(944px,calc(100%-30px))]"
           contentClassName="bg-surface-muted p-3 sm:p-5"
-          kicker={t("yourOrder")}
+          kicker={
+            structured ? t("checkoutStep", { step: editingDelivery ? 2 : 3 }) : t("yourOrder")
+          }
           closeLabel={t("close")}
           onClose={requestReviewClose}
         >
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,0.85fr)] md:items-start [overflow-wrap:anywhere]">
-            <div className="space-y-3 rounded-lg bg-white p-3 shadow-card md:col-start-2 md:row-start-1">
-              <p
-                className="rounded-md bg-brand-soft p-3 text-sm font-bold text-brand-dark"
-                role={
-                  pendingSubmission?.uncertainOutcome
-                    ? "alert"
-                    : quotePending
-                      ? "status"
-                      : undefined
-                }
-              >
-                {pendingSubmission
-                  ? pendingSubmission.uncertainOutcome?.requestId
-                    ? t("orderOutcomeUnknownWithReference", {
-                        requestId: pendingSubmission.uncertainOutcome.requestId,
-                      })
-                    : t("orderOutcomeUnknown")
-                  : priceQuote && quoteIsCurrent
-                    ? t("reviewOrderDescription", {
-                        amount: formatCurrency(Number(priceQuote.total)),
-                      })
-                    : t("quoteCalculating")}
-              </p>
-              {quote && quoteIsCurrent && (
-                <ul className="max-h-48 md:max-h-80 divide-y divide-border overflow-y-auto text-sm">
-                  {quote.map((product) => {
-                    const quantity = cart[product.id] ?? 0;
-                    const line = quotedLinesById.get(String(product.id))!;
-                    const quantityError = checkoutFeedback[`quantity-${product.id}`];
-                    const name = resolveLocalizedProductField(
-                      product.localized,
-                      language,
-                      "name",
-                      product.name,
-                    );
-                    return (
-                      <li
-                        key={product.id}
-                        className="flex flex-wrap items-start justify-between gap-2 py-2"
-                      >
-                        <span className="min-w-0">
-                          <b className="block text-ink">{name}</b>
-                          {quantityError && (
-                            <span className="block text-red-700">
-                              {t(quantityError.key, quantityError.values)}
-                            </span>
-                          )}
-                          <span className="text-slate-500">
-                            {formatCurrency(product.price)} /{" "}
-                            {sellingUnitLabel(
-                              product.priceUnit,
-                              product.piecesPerUnit,
-                              product.customUnitLabel,
-                              t,
-                              formatNumber,
-                            )}{" "}
-                            · {formatNumber(quantity)} ×{" "}
-                            {sellingUnitLabel(
-                              product.priceUnit,
-                              product.piecesPerUnit,
-                              product.customUnitLabel,
-                              t,
-                              formatNumber,
-                            )}
-                          </span>
-                          <span className="block text-slate-600">
-                            {t(
-                              (
-                                {
-                                  base: "quoteSourceBase",
-                                  offer: "quoteSourceOffer",
-                                  category_rule: "quoteSourceCategory",
-                                  buyer_rule: "quoteSourceBuyer",
-                                } as const
-                              )[line.price_source],
-                            )}
-                          </span>
-                        </span>
-                        <b className="shrink-0 tabular-nums text-ink">
-                          {formatCurrency(Number(line.line_total))}
-                        </b>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-              {quoteIsCurrent && quoteChanges.length > 0 && (
-                <ul
-                  className="space-y-1 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950"
-                  aria-label={t("checkoutPriceChanged")}
-                >
-                  {quoteChanges.map((change) => {
-                    const product = quotedProductsById.get(change.id);
-                    const name = product
-                      ? resolveLocalizedProductField(
-                          product.localized,
-                          language,
-                          "name",
-                          product.name,
-                        )
-                      : String(change.id);
-                    return (
-                      <li key={change.id}>
-                        <b>{name}: </b>
-                        {formatCurrency(change.oldPrice)} /{" "}
-                        {sellingUnitLabel(
-                          change.oldUnit,
-                          change.oldPieces,
-                          change.oldCustomLabel,
-                          t,
-                          formatNumber,
-                        )}
-                        {" → "}
-                        {formatCurrency(change.newPrice)} /{" "}
-                        {sellingUnitLabel(
-                          change.newUnit,
-                          change.newPieces,
-                          change.newCustomLabel,
-                          t,
-                          formatNumber,
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-              <dl className="grid grid-cols-2 gap-3 p-3.5 rounded-xl border border-slate-200 bg-slate-50 text-xs">
-                <div>
-                  <dt className="text-slate-600 font-bold uppercase text-[10px]">
-                    {t("products")}
-                  </dt>
-                  <dd className="font-extrabold text-ink mt-0.5 tabular-nums">
-                    {formatNumber(productCount)}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-slate-600 font-bold uppercase text-[10px]">
-                    {t("sellingUnits")}
-                  </dt>
-                  <dd className="font-extrabold text-ink mt-0.5 tabular-nums">
-                    {formatNumber(cartCount)}
-                  </dd>
-                </div>
-              </dl>
-            </div>
-            <div className="space-y-3 rounded-lg bg-white p-3 shadow-card md:col-start-1 md:row-start-1">
-              <h3 className="font-display text-sm font-extrabold text-ink">
-                {t("checkoutDetails")}
-              </h3>
-              <label className="block text-xs font-bold text-slate-700">
-                {t("deliveryAddress")}
-                <textarea
-                  className="mt-1 block min-h-20 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-                  {...checkoutFieldProps("delivery_address")}
-                  value={deliveryAddress}
-                  disabled={checkoutLocked || submitAction.isPending}
-                  onChange={(event) =>
-                    updateCheckoutDraft({
-                      deliveryAddress: event.target.value,
-                      ...(sameAddress ? { billingAddress: event.target.value } : {}),
-                    })
-                  }
-                  aria-label={t("deliveryAddress")}
-                />
-                {checkoutFieldMessage("delivery_address")}
-              </label>
-              <label className="flex min-h-11 items-center gap-2 text-xs font-bold text-slate-700">
-                <input
-                  type="checkbox"
-                  checked={sameAddress}
-                  disabled={checkoutLocked || submitAction.isPending}
-                  onChange={(event) => {
-                    updateCheckoutDraft({
-                      sameAddress: event.target.checked,
-                      ...(event.target.checked ? { billingAddress: deliveryAddress } : {}),
-                    });
-                  }}
-                  className="size-4 accent-brand"
-                />
-                {t("billingSameAsDelivery")}
-              </label>
-              {!sameAddress && (
-                <label className="block text-xs font-bold text-slate-700">
-                  {t("billingAddress")}
-                  <textarea
-                    className="mt-1 block min-h-20 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-                    {...checkoutFieldProps("billing_address")}
-                    value={billingAddress}
-                    disabled={checkoutLocked || submitAction.isPending}
-                    onChange={(event) =>
-                      updateCheckoutDraft({ billingAddress: event.target.value })
-                    }
-                    aria-label={t("billingAddress")}
-                  />
-                  {checkoutFieldMessage("billing_address")}
-                </label>
-              )}
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="block text-xs font-bold text-slate-700">
-                  {t("poReference")}{" "}
-                  <span className="font-normal text-slate-500">({t("optional")})</span>
-                  <input
-                    className="mt-1 block min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-                    {...checkoutFieldProps("po_reference")}
-                    value={poReference}
-                    disabled={checkoutLocked || submitAction.isPending}
-                    onChange={(event) => updateCheckoutDraft({ poReference: event.target.value })}
-                  />
-                  {checkoutFieldMessage("po_reference")}
-                </label>
-                <label className="block text-xs font-bold text-slate-700">
-                  {t("requestedDeliveryDate")}{" "}
-                  <span className="font-normal text-slate-500">({t("optional")})</span>
-                  <input
-                    type="date"
-                    min={today}
-                    className="mt-1 block min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-                    {...checkoutFieldProps("requested_delivery_date")}
-                    value={requestedDeliveryDate}
-                    disabled={checkoutLocked || submitAction.isPending}
-                    onChange={(event) =>
-                      updateCheckoutDraft({ requestedDeliveryDate: event.target.value })
-                    }
-                  />
-                  {checkoutFieldMessage("requested_delivery_date")}
-                </label>
-              </div>
-              <label className="block text-xs font-bold text-slate-700">
-                {t("paymentTerms")}{" "}
-                <span className="font-normal text-slate-500">({t("optional")})</span>
-                <input
-                  className="mt-1 block min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-                  {...checkoutFieldProps("payment_terms")}
-                  value={paymentTerms}
-                  disabled={checkoutLocked || submitAction.isPending}
-                  onChange={(event) => updateCheckoutDraft({ paymentTerms: event.target.value })}
-                />
-                {checkoutFieldMessage("payment_terms")}
-              </label>
-              <label className="block text-xs font-bold text-slate-700">
-                {t("orderNotes")}{" "}
-                <span className="font-normal text-slate-500">({t("optional")})</span>
-                <textarea
-                  className="mt-1 block min-h-20 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-                  {...checkoutFieldProps("notes")}
-                  value={notes}
-                  disabled={checkoutLocked || submitAction.isPending}
-                  onChange={(event) => updateCheckoutDraft({ notes: event.target.value })}
-                />
-                {checkoutFieldMessage("notes")}
-              </label>
-            </div>
-            <div className="space-y-3 rounded-lg bg-white p-3 shadow-card md:col-span-2">
-              <p className="text-xs text-slate-600">{effectivePaymentDisclaimer}</p>
-              {orderError && (
+          {editingDelivery && user && !pendingSubmission ? (
+            <DeliveryForm
+              user={user}
+              value={delivery}
+              draft={checkoutDraft}
+              update={updateCheckoutDraft}
+              invalid={deliveryError}
+              onClear={() => setDeliveryError(undefined)}
+              onReview={() => {
+                setEditingDelivery(false);
+                setDeliveryError(undefined);
+                if (deliveryError) setOrderError("");
+              }}
+            />
+          ) : (
+            <div
+              ref={reviewing}
+              tabIndex={-1}
+              role="group"
+              aria-label={t("reviewOrder")}
+              className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,0.85fr)] md:items-start [overflow-wrap:anywhere]"
+            >
+              <div className="space-y-3 rounded-lg bg-white p-3 shadow-card md:col-start-2 md:row-start-1">
                 <p
-                  className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-semibold leading-6 text-red-800"
-                  role="alert"
-                  aria-live="assertive"
-                >
-                  {typeof orderError === "string"
-                    ? orderError
-                    : t(orderError.key, orderError.values)}
-                </p>
-              )}
-              {currentStockRecovery && (
-                <RecoveryGuidance
-                  titleKey="checkoutStockRecoveryTitle"
-                  descriptionKey="checkoutStockRecoveryDescription"
-                  severity="error"
-                  defaultExpanded
-                  requestId={currentStockRecovery.requestId}
-                  steps={[
-                    {
-                      key: currentStockRecovery.productId
-                        ? "checkoutStockRecoveryStepIdentified"
-                        : "checkoutStockRecoveryStepReviewAll",
-                      values: currentStockRecovery.productId
-                        ? {
-                            productName: resolveLocalizedProductField(
-                              getProduct(currentStockRecovery.productId)?.localized,
-                              language,
-                              "name",
-                              getProduct(currentStockRecovery.productId)?.name ?? "",
-                            ),
-                          }
-                        : undefined,
-                    },
-                    { key: "checkoutStockRecoveryStepAdjust" },
-                    { key: "checkoutStockRecoveryStepConfirm" },
-                  ]}
-                  note={{ key: "checkoutStockRecoveryNote" }}
-                  actions={[
-                    {
-                      id: "review-cart",
-                      type: "button",
-                      labelKey: "checkoutStockRecoveryReviewCart",
-                      primary: true,
-                      onClick: () => {
-                        setFocusCartProductId(currentStockRecovery.productId);
-                        setReviewOpen(false);
-                      },
-                    },
-                    {
-                      id: "refresh-availability",
-                      type: "button",
-                      labelKey: "checkoutStockRecoveryRefresh",
-                      pending: quotePending,
-                      disabled: quotePending,
-                      onClick: () => refreshQuote(true, currentStockRecovery.requestId),
-                    },
-                  ]}
-                />
-              )}
-              <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
-                <button
-                  type="button"
-                  className="min-h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
-                  onClick={requestReviewClose}
-                  disabled={submitAction.isPending}
-                >
-                  {pendingSubmission ? t("close") : t("cancel")}
-                </button>
-                <AsyncButton
-                  type="button"
-                  className="min-h-11 px-5 rounded-lg bg-brand-btn hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors"
-                  pending={submitAction.isPending || quotePending}
-                  pendingLabel={
-                    currentStockRecovery && quotePending ? t("quoteCalculating") : t("submitting")
+                  className="rounded-md bg-brand-soft p-3 text-sm font-bold text-brand-dark"
+                  role={
+                    pendingSubmission?.uncertainOutcome
+                      ? "alert"
+                      : quotePending
+                        ? "status"
+                        : undefined
                   }
-                  onClick={() => {
-                    if (pendingSubmission) void submitStoredSubmission(pendingSubmission);
-                    else if (!quote) void refreshQuote();
-                    else void handleSubmitOrder();
-                  }}
                 >
                   {pendingSubmission
-                    ? t("retryExactOrder")
-                    : currentStockRecovery && !quote
-                      ? t("checkoutStockRecoveryRefresh")
-                      : t("confirmSubmitOrder")}
-                </AsyncButton>
+                    ? pendingSubmission.uncertainOutcome?.requestId
+                      ? t("orderOutcomeUnknownWithReference", {
+                          requestId: pendingSubmission.uncertainOutcome.requestId,
+                        })
+                      : t("orderOutcomeUnknown")
+                    : priceQuote && quoteIsCurrent
+                      ? t("reviewOrderDescription", {
+                          amount: formatCurrency(Number(priceQuote.total)),
+                        })
+                      : t("quoteCalculating")}
+                </p>
+                {quote && quoteIsCurrent && (
+                  <ul className="max-h-48 md:max-h-80 divide-y divide-border overflow-y-auto text-sm">
+                    {quote.map((product) => {
+                      const quantity = cart[product.id] ?? 0;
+                      const line = quotedLinesById.get(String(product.id))!;
+                      const quantityError = checkoutFeedback[`quantity-${product.id}`];
+                      const name = resolveLocalizedProductField(
+                        product.localized,
+                        language,
+                        "name",
+                        product.name,
+                      );
+                      return (
+                        <li
+                          key={product.id}
+                          className="flex flex-wrap items-start justify-between gap-2 py-2"
+                        >
+                          <span className="min-w-0">
+                            <b className="block text-ink">{name}</b>
+                            {quantityError && (
+                              <span className="block text-red-700">
+                                {t(quantityError.key, quantityError.values)}
+                              </span>
+                            )}
+                            <span className="text-slate-500">
+                              {formatCurrency(product.price)} /{" "}
+                              {sellingUnitLabel(
+                                product.priceUnit,
+                                product.piecesPerUnit,
+                                product.customUnitLabel,
+                                t,
+                                formatNumber,
+                              )}{" "}
+                              · {formatNumber(quantity)} ×{" "}
+                              {sellingUnitLabel(
+                                product.priceUnit,
+                                product.piecesPerUnit,
+                                product.customUnitLabel,
+                                t,
+                                formatNumber,
+                              )}
+                            </span>
+                            <span className="block text-slate-600">
+                              {t(
+                                (
+                                  {
+                                    base: "quoteSourceBase",
+                                    offer: "quoteSourceOffer",
+                                    category_rule: "quoteSourceCategory",
+                                    buyer_rule: "quoteSourceBuyer",
+                                  } as const
+                                )[line.price_source],
+                              )}
+                            </span>
+                          </span>
+                          <b className="shrink-0 tabular-nums text-ink">
+                            {formatCurrency(Number(line.line_total))}
+                          </b>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+                {quoteIsCurrent && quoteChanges.length > 0 && (
+                  <ul
+                    className="space-y-1 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950"
+                    aria-label={t("checkoutPriceChanged")}
+                  >
+                    {quoteChanges.map((change) => {
+                      const product = quotedProductsById.get(change.id);
+                      const name = product
+                        ? resolveLocalizedProductField(
+                            product.localized,
+                            language,
+                            "name",
+                            product.name,
+                          )
+                        : String(change.id);
+                      return (
+                        <li key={change.id}>
+                          <b>{name}: </b>
+                          {formatCurrency(change.oldPrice)} /{" "}
+                          {sellingUnitLabel(
+                            change.oldUnit,
+                            change.oldPieces,
+                            change.oldCustomLabel,
+                            t,
+                            formatNumber,
+                          )}
+                          {" → "}
+                          {formatCurrency(change.newPrice)} /{" "}
+                          {sellingUnitLabel(
+                            change.newUnit,
+                            change.newPieces,
+                            change.newCustomLabel,
+                            t,
+                            formatNumber,
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+                <dl className="grid grid-cols-2 gap-3 p-3.5 rounded-xl border border-slate-200 bg-slate-50 text-xs">
+                  <div>
+                    <dt className="text-slate-600 font-bold uppercase text-[10px]">
+                      {t("products")}
+                    </dt>
+                    <dd className="font-extrabold text-ink mt-0.5 tabular-nums">
+                      {formatNumber(productCount)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-slate-600 font-bold uppercase text-[10px]">
+                      {t("sellingUnits")}
+                    </dt>
+                    <dd className="font-extrabold text-ink mt-0.5 tabular-nums">
+                      {formatNumber(cartCount)}
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+              <div className="space-y-3 rounded-lg bg-white p-3 shadow-card md:col-start-1 md:row-start-1">
+                <h3 className="font-display text-sm font-extrabold text-ink">
+                  {structured ? t("deliveryAddress") : t("checkoutDetails")}
+                </h3>
+                {structured ? (
+                  <section className="space-y-1 text-sm">
+                    <p className="font-bold">
+                      {delivery.recipient_name} · {user?.phone}
+                    </p>
+                    <p>{finalAddress}</p>
+                    <p>
+                      {[delivery.business_name, delivery.business_type].filter(Boolean).join(" · ")}
+                    </p>
+                    {!sameAddress && (
+                      <p>
+                        {t("billingAddress")} · {billingAddress}
+                      </p>
+                    )}
+                    {checkoutFieldMessage("billing_address")}
+                    {!pendingSubmission && (
+                      <button
+                        type="button"
+                        className="min-h-11 underline font-bold text-brand-dark"
+                        onClick={() => setEditingDelivery(true)}
+                      >
+                        {t("editDelivery")}
+                      </button>
+                    )}
+                  </section>
+                ) : (
+                  <>
+                    <label className="block text-xs font-bold text-slate-700">
+                      {t("deliveryAddress")}
+                      <textarea
+                        className="mt-1 block min-h-20 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                        {...checkoutFieldProps("delivery_address")}
+                        value={deliveryAddress}
+                        disabled={checkoutLocked || submitAction.isPending}
+                        onChange={(event) =>
+                          updateCheckoutDraft({
+                            deliveryAddress: event.target.value,
+                            ...(sameAddress ? { billingAddress: event.target.value } : {}),
+                          })
+                        }
+                        aria-label={t("deliveryAddress")}
+                      />
+                      {checkoutFieldMessage("delivery_address")}
+                    </label>
+                    <label className="flex min-h-11 items-center gap-2 text-xs font-bold text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={sameAddress}
+                        disabled={checkoutLocked || submitAction.isPending}
+                        onChange={(event) => {
+                          updateCheckoutDraft({
+                            sameAddress: event.target.checked,
+                            ...(event.target.checked ? { billingAddress: deliveryAddress } : {}),
+                          });
+                        }}
+                        className="size-4 accent-brand"
+                      />
+                      {t("billingSameAsDelivery")}
+                    </label>
+                    {!sameAddress && (
+                      <label className="block text-xs font-bold text-slate-700">
+                        {t("billingAddress")}
+                        <textarea
+                          className="mt-1 block min-h-20 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                          {...checkoutFieldProps("billing_address")}
+                          value={billingAddress}
+                          disabled={checkoutLocked || submitAction.isPending}
+                          onChange={(event) =>
+                            updateCheckoutDraft({ billingAddress: event.target.value })
+                          }
+                          aria-label={t("billingAddress")}
+                        />
+                        {checkoutFieldMessage("billing_address")}
+                      </label>
+                    )}
+                  </>
+                )}
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="block text-xs font-bold text-slate-700">
+                    {t("poReference")}{" "}
+                    <span className="font-normal text-slate-500">({t("optional")})</span>
+                    <input
+                      className="mt-1 block min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                      {...checkoutFieldProps("po_reference")}
+                      value={poReference}
+                      disabled={checkoutLocked || submitAction.isPending}
+                      onChange={(event) => updateCheckoutDraft({ poReference: event.target.value })}
+                    />
+                    {checkoutFieldMessage("po_reference")}
+                  </label>
+                  <label className="block text-xs font-bold text-slate-700">
+                    {t("requestedDeliveryDate")}{" "}
+                    <span className="font-normal text-slate-500">({t("optional")})</span>
+                    <input
+                      type="date"
+                      min={today}
+                      className="mt-1 block min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                      {...checkoutFieldProps("requested_delivery_date")}
+                      value={requestedDeliveryDate}
+                      disabled={checkoutLocked || submitAction.isPending}
+                      onChange={(event) =>
+                        updateCheckoutDraft({ requestedDeliveryDate: event.target.value })
+                      }
+                    />
+                    {checkoutFieldMessage("requested_delivery_date")}
+                  </label>
+                </div>
+                <label className="block text-xs font-bold text-slate-700">
+                  {t("paymentTerms")}{" "}
+                  <span className="font-normal text-slate-500">({t("optional")})</span>
+                  <input
+                    className="mt-1 block min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                    {...checkoutFieldProps("payment_terms")}
+                    value={paymentTerms}
+                    disabled={checkoutLocked || submitAction.isPending}
+                    onChange={(event) => updateCheckoutDraft({ paymentTerms: event.target.value })}
+                  />
+                  {checkoutFieldMessage("payment_terms")}
+                </label>
+                <label className="block text-xs font-bold text-slate-700">
+                  {t("orderNotes")}{" "}
+                  <span className="font-normal text-slate-500">({t("optional")})</span>
+                  <textarea
+                    className="mt-1 block min-h-20 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                    {...checkoutFieldProps("notes")}
+                    value={notes}
+                    disabled={checkoutLocked || submitAction.isPending}
+                    onChange={(event) => updateCheckoutDraft({ notes: event.target.value })}
+                  />
+                  {checkoutFieldMessage("notes")}
+                </label>
+              </div>
+              <div className="space-y-3 rounded-lg bg-white p-3 shadow-card md:col-span-2">
+                {structured && priceQuote && quoteIsCurrent && (
+                  <div className="flex flex-wrap gap-2 justify-between items-center">
+                    <span className="text-sm">
+                      {freeDeliveryThreshold !== undefined &&
+                      Number(priceQuote.total) >= freeDeliveryThreshold
+                        ? t("freeDelivery")
+                        : t("deliveryChargePending")}
+                    </span>
+                    <strong className="text-base">
+                      {t("checkoutAmount", { amount: formatCurrency(Number(priceQuote.total)) })}
+                    </strong>
+                  </div>
+                )}
+                <p className="text-xs text-slate-600">{effectivePaymentDisclaimer}</p>
+                {orderError && (
+                  <p
+                    className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-semibold leading-6 text-red-800"
+                    role="alert"
+                    aria-live="assertive"
+                  >
+                    {typeof orderError === "string"
+                      ? orderError
+                      : t(orderError.key, orderError.values)}
+                  </p>
+                )}
+                {currentStockRecovery && (
+                  <RecoveryGuidance
+                    titleKey="checkoutStockRecoveryTitle"
+                    descriptionKey="checkoutStockRecoveryDescription"
+                    severity="error"
+                    defaultExpanded
+                    requestId={currentStockRecovery.requestId}
+                    steps={[
+                      {
+                        key: currentStockRecovery.productId
+                          ? "checkoutStockRecoveryStepIdentified"
+                          : "checkoutStockRecoveryStepReviewAll",
+                        values: currentStockRecovery.productId
+                          ? {
+                              productName: resolveLocalizedProductField(
+                                getProduct(currentStockRecovery.productId)?.localized,
+                                language,
+                                "name",
+                                getProduct(currentStockRecovery.productId)?.name ?? "",
+                              ),
+                            }
+                          : undefined,
+                      },
+                      { key: "checkoutStockRecoveryStepAdjust" },
+                      { key: "checkoutStockRecoveryStepConfirm" },
+                    ]}
+                    note={{ key: "checkoutStockRecoveryNote" }}
+                    actions={[
+                      {
+                        id: "review-cart",
+                        type: "button",
+                        labelKey: "checkoutStockRecoveryReviewCart",
+                        primary: true,
+                        onClick: () => {
+                          setFocusCartProductId(currentStockRecovery.productId);
+                          setReviewOpen(false);
+                        },
+                      },
+                      {
+                        id: "refresh-availability",
+                        type: "button",
+                        labelKey: "checkoutStockRecoveryRefresh",
+                        pending: quotePending,
+                        disabled: quotePending,
+                        onClick: () => refreshQuote(true, currentStockRecovery.requestId),
+                      },
+                    ]}
+                  />
+                )}
+                <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
+                  <button
+                    type="button"
+                    className="min-h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+                    onClick={requestReviewClose}
+                    disabled={submitAction.isPending}
+                  >
+                    {pendingSubmission ? t("close") : t("cancel")}
+                  </button>
+                  <AsyncButton
+                    type="button"
+                    className="min-h-11 px-5 rounded-lg bg-brand-btn hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors"
+                    pending={submitAction.isPending || quotePending}
+                    pendingLabel={
+                      currentStockRecovery && quotePending ? t("quoteCalculating") : t("submitting")
+                    }
+                    onClick={() => {
+                      if (pendingSubmission) void submitStoredSubmission(pendingSubmission);
+                      else if (!quote) void refreshQuote();
+                      else void handleSubmitOrder();
+                    }}
+                  >
+                    {pendingSubmission
+                      ? t("retryExactOrder")
+                      : currentStockRecovery && !quote
+                        ? t("checkoutStockRecoveryRefresh")
+                        : t("confirmSubmitOrder")}
+                  </AsyncButton>
+                </div>
               </div>
             </div>
-          </div>
+          )}
         </Dialog>
       )}
       {removalProduct && (

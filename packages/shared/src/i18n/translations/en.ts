@@ -957,12 +957,30 @@ export const en = {
   passwordResetSentNotice:
     "If that email is registered, a password reset link will arrive shortly.",
   mobileNumber: "Mobile number",
+  registrationEmailInvalid: "Enter a valid email address.",
+  registrationPasswordLength: "Use {min} to {max} characters.",
+  registrationProductReturn: "We’ll take you back to product #{id} after verification.",
+  onboardingQuick:
+    "We’ll send your account for approval. Your delivery details can wait until checkout.",
+  addTradeDetails: "Add business details (optional)",
+  pendingPreviewUnavailable:
+    "The product preview is unavailable. You can still check your account status.",
+  pendingPreviewHint: "Prices and ordering unlock after approval. We’ll open your product here.",
+  checkBuyerApproval: "Check approval status",
+  checkoutStep: "Step {step} of 3",
+  deliveryRecipient: "Recipient’s full name",
+  checkoutPhoneRequired: "Verify your mobile number in your account before placing an order.",
+  deliveryInstructions: "Delivery instructions",
+  rememberDelivery: "Save this name and delivery address to my profile for future orders",
+  editDelivery: "Edit delivery details",
+  deliveryChargePending: "Delivery charges are confirmed separately.",
+  checkoutAmount: "Order total {amount}",
   optionalEmail: "Email (optional)",
   emailOrMobile: "Email or mobile number",
   mobileVerification: "MOBILE VERIFICATION",
   verifyMobileNumber: "Verify your mobile number",
   mobileRegistrationDesc:
-    "Register with a Sri Lankan mobile number. If you add an email, the same verification code will be sent there when available.",
+    "Enter your details to continue shopping. Add your delivery address at checkout.",
   enterSmsOtp: "Enter the six-digit code sent to your mobile number or supplied email.",
   smsResetDesc: "Enter the SMS code and choose a new password.",
   resetIdentifierDesc: "Enter your email or Sri Lankan mobile number to recover your account.",
@@ -1016,9 +1034,9 @@ export const en = {
   approvalPendingTitle: "Approval is pending",
   accessUnavailableTitle: "Portal access is unavailable",
   approvalPendingDesc:
-    "Your buyer registration and business profile are complete. An ALPHA TRADE CENTRE administrator is reviewing your application; you will be notified when access is approved.",
+    "Your registration is complete. An ALPHA TRADE CENTRE administrator will review your application before you can see prices and place orders.",
   buyerApprovalPendingDesc:
-    "Your buyer registration and business profile are complete. An ALPHA TRADE CENTRE administrator is reviewing your application; you will be notified when access is approved.",
+    "Your registration is complete. An ALPHA TRADE CENTRE administrator will review your application before you can see prices and place orders.",
   accessUnavailableDesc:
     "Your portal account is currently unavailable. Contact an administrator if you believe this is incorrect.",
   applicationRejectedTitle: "Application not approved",
@@ -3779,7 +3797,7 @@ export const en = {
   promotionConfirmTitle: "Confirm this promotion link",
   promotionAccount: "Buyer account: {account}",
   promotionConsentExplanation:
-    "With your permission, we use your most recently confirmed approved promotion link to understand registrations and orders for 30 days. Observations and outcomes are kept for 30 days. You can withdraw consent here; withdrawal deletes these records. This is separate from communication preferences.",
+    "With your permission, we use your most recently confirmed approved promotion link to understand registrations and orders for 30 days. Observations and outcomes are kept for 30 days. You can withdraw consent here; withdrawal deletes these records. This is separate from communication preferences. We also measure which steps you complete from a Facebook product link through registration and checkout. We never collect contact details in these measurements.",
   promotionConfirmCheckbox: "I agree to link this promotion to my buyer account.",
   promotionConfirm: "Confirm link",
   promotionRetry: "Retry",

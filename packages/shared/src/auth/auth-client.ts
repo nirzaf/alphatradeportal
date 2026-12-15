@@ -154,7 +154,7 @@ async function authRequest<T>(
 }
 
 export function registerBuyer(input: {
-  name: string;
+  name?: string;
   phoneNumber: string;
   password: string;
   email?: string;
@@ -167,7 +167,7 @@ export function registerBuyer(input: {
     {
       ...input,
       phoneNumber,
-      email: input.email?.trim().toLowerCase() || undefined,
+      email: input.email?.trim().toLowerCase(),
     },
   );
 }

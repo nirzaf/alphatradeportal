@@ -23,7 +23,21 @@ from app.platform.observability.audit import AuditEvent
 from app.platform.settings.config import settings
 from sqlalchemy.exc import IntegrityError
 
-from .conftest import FakeResult, FakeSession, make_user
+from .conftest import FakeResult, FakeSession
+from .conftest import make_user as make_profile
+
+
+def make_user(**kwargs):
+    buyer = make_profile(**kwargs)
+    if buyer.role == "buyer":
+        buyer.street_address, buyer.province, buyer.district, buyer.city = (
+            "Test Road",
+            "Western",
+            "Colombo",
+            "Fort",
+        )
+        buyer.phone = "+94770000001"
+    return buyer
 
 
 @pytest.fixture(autouse=True)
@@ -59,6 +73,9 @@ def buyer_identity(monkeypatch):
     # This fixture already substitutes JWT verification; real post-fence live
     # session checks run with signed tokens in the PostgreSQL pricing cohort.
     monkeypatch.setattr("app.modules.orders.router.validate_normal_session", AsyncMock())
+    monkeypatch.setattr(
+        "app.modules.orders.router._verified_delivery_phone", AsyncMock(return_value="+94770000001")
+    )
     monkeypatch.setattr(
         "app.modules.orders.router.load_pricing_context", AsyncMock(return_value=None)
     )

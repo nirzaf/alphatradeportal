@@ -3453,17 +3453,24 @@ def test_079_activation_rechecks_disabled_channel_without_leaking_values(
     assert "synthetic-secret" not in str(raised.value)
 
 
+@pytest.mark.parametrize(
+    "version,source,target",
+    [
+        (7, "077_facebook_publication_history", "079_whatsapp_completion"),
+        (8, "079_whatsapp_completion", "080_buyer_optional_names"),
+    ],
+)
 def test_079_fenced_resume_and_clear_marker_only_for_exact_candidate(
-    operator, monkeypatch, tmp_path
+    operator, monkeypatch, tmp_path, version, source, target
 ):
     plan, result, stage, prior_state, _, _ = make_resume_fixture(
         operator, tmp_path, monkeypatch, post_schema=True
     )
     original = json.loads(operator.PENDING_MARKER.read_text())
     plan.update(
-        version=7,
-        pre_schema="077_facebook_publication_history",
-        target_schema="079_whatsapp_completion",
+        version=version,
+        pre_schema=source,
+        target_schema=target,
         source_images={"candidate": {"app": "sha256:" + "1" * 64}},
         recovery_point={"id": "RP-20261211-120000"},
     )

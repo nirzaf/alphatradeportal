@@ -141,8 +141,10 @@ function AccountProfileModal({ user, onClose, channelSettings }: Props) {
     if (saving || savingRef.current) return;
     clearFeedback();
     const nextFieldErrors: Partial<Record<RequiredProfileField, string>> = {};
-    if (!form.business_name.trim()) nextFieldErrors.business_name = t("businessNameRequired");
-    if (!form.contact_name.trim()) nextFieldErrors.contact_name = t("contactNameRequired");
+    if (initialForm.business_name.trim() && !form.business_name.trim())
+      nextFieldErrors.business_name = t("businessNameRequired");
+    if (initialForm.contact_name.trim() && !form.contact_name.trim())
+      nextFieldErrors.contact_name = t("contactNameRequired");
     setFieldErrors(nextFieldErrors);
     if (Object.keys(nextFieldErrors).length) {
       if (nextFieldErrors.business_name) businessNameRef.current?.focus();
@@ -349,7 +351,7 @@ function AccountProfileModal({ user, onClose, channelSettings }: Props) {
                 <input
                   name="business-name"
                   id="profile-business-name"
-                  required
+                  required={!!initialForm.business_name.trim()}
                   autoComplete="organization"
                   value={form.business_name}
                   onChange={setField("business_name")}
@@ -376,7 +378,7 @@ function AccountProfileModal({ user, onClose, channelSettings }: Props) {
                 <input
                   name="contact-name"
                   id="profile-contact-name"
-                  required
+                  required={!!initialForm.contact_name.trim()}
                   autoComplete="name"
                   value={form.contact_name}
                   onChange={setField("contact_name")}

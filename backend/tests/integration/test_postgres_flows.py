@@ -818,3 +818,132 @@ async def test_catalog_search_uses_the_deployed_gin_expression_index():
 async def test_inactive_buyers_are_rejected_with_valid_identity(api_client, token):
     response = await api_client.get("/api/portal", headers={"Authorization": f"Bearer {token}"})
     assert response.status_code == 403
+
+
+@pytest.mark.usefixtures("ledger_buyer_session")
+@pytest.mark.parametrize("save", [False, True])
+async def test_first_checkout_snapshot_replay_and_explicit_consent(api_client, save):
+    async with async_session.begin() as db:
+        await db.execute(
+            text(
+                "UPDATE portal_users SET contact_name=NULL,business_name=NULL,street_address=NULL,province=NULL,city=NULL,district=NULL WHERE auth_user_id='integration-buyer'"
+            )
+        )
+    body = {"items": [{"product_id": await product_id(), "quantity": 2}]}
+    headers = {**BUYER_HEADERS, "Idempotency-Key": "buyer-order-delivery-test"}
+
+    async def send(payload):
+        return await api_client.post("/api/v1/orders", headers=headers, json=payload)
+
+    assert (await send(body)).status_code == 422
+    details = {
+        "recipient_name": "Recipient",
+        "business_name": "Delivery Shop",
+        "business_type": "Retail",
+        "street_address": "10 Test Road",
+        "province": "Western",
+        "district": "Colombo",
+        "city": "Fort",
+        "save_for_future": save,
+    }
+    for field, value in [
+        ("district", "Kandy"),
+        ("city", "No such town"),
+        ("street_address", "  "),
+        ("recipient_name", ""),
+    ]:
+        rejected = await send({**body, "delivery": {**details, field: value}})
+        assert rejected.status_code == 422 and "delivery." + field in rejected.text, rejected.text
+    assert await scalar("SELECT COUNT(*) FROM orders") == 0
+    body["delivery"] = details
+    first, second = await asyncio.gather(send(body), send(body))
+    assert first.status_code == 200, first.text
+    assert first.json() == second.json()
+    assert await scalar("SELECT COUNT(*) FROM orders") == 1
+    assert await scalar("SELECT reserved_stock FROM products WHERE sku='INT-TEA'") == 2
+    assert await scalar("SELECT business_name FROM orders") == "Delivery Shop"
+    assert await scalar("SELECT business_type_snapshot FROM orders") == "Retail"
+    assert await scalar(
+        "SELECT business_name FROM portal_users WHERE auth_user_id='integration-buyer'"
+    ) == ("Delivery Shop" if save else None)
+    assert (
+        await send({**body, "delivery": {**details, "business_type": "Other"}})
+    ).status_code == 409
+    assert await scalar(
+        "SELECT street_address FROM portal_users WHERE auth_user_id='integration-buyer'"
+    ) == ("10 Test Road" if save else None)
+    assert await scalar(
+        "SELECT contact_name FROM portal_users WHERE auth_user_id='integration-buyer'"
+    ) == ("Recipient" if save else None)
+    assert (
+        await send({**body, "delivery": {**details, "save_for_future": not save}})
+    ).status_code == 409
+    async with async_session.begin() as db:
+        await db.execute(
+            text(
+                "UPDATE portal_users SET contact_name='Later',street_address='Later' WHERE auth_user_id='integration-buyer'"
+            )
+        )
+        await db.execute(
+            text("UPDATE auth_users SET phone_number_verified=false WHERE id='integration-buyer'")
+        )
+    assert (await send(body)).json() == first.json()
+    assert await scalar("SELECT contact_name FROM orders") == "Recipient"
+    assert await scalar("SELECT phone FROM orders") == "+94770000001"
+    assert (
+        await scalar("SELECT delivery_address FROM orders")
+        == "10 Test Road, Fort, Colombo, Western"
+    )
+    headers["Idempotency-Key"] = "buyer-order-delivery-new"
+    rejected = await send(body)
+    assert rejected.status_code == 422 and "delivery.phone" in rejected.text
+    assert await scalar("SELECT COUNT(*) FROM orders") == 1
+    assert (
+        await scalar("SELECT contact_name FROM portal_users WHERE auth_user_id='integration-buyer'")
+        == "Later"
+    )
+
+
+async def test_optional_name_migration_preserves_legacy_rows_and_staff_invariant():
+    import importlib
+
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+
+    migration = importlib.import_module("app.migrations.versions.080_buyer_optional_names")
+    assert migration.down_revision == "079_whatsapp_completion"
+    assert migration.migration_safety["previous_release_compatible"] is False
+
+    def upgrade(connection):
+        with Operations.context(MigrationContext.configure(connection)):
+            migration.upgrade()
+
+    async with async_session() as db:
+        # Temporary table shadows the production-shaped table only on this connection.
+        await db.execute(
+            text("""CREATE TEMP TABLE portal_users (
+            role text NOT NULL, business_name varchar(160) NOT NULL,
+            contact_name varchar(120) NOT NULL) ON COMMIT DROP""")
+        )
+        await db.execute(
+            text(
+                "INSERT INTO portal_users VALUES ('buyer','Shop','Recipient'),('admin','Office','Staff')"
+            )
+        )
+        await (await db.connection()).run_sync(upgrade)
+        assert (await db.execute(text("SELECT * FROM portal_users ORDER BY role"))).all() == [
+            ("admin", "Office", "Staff"),
+            ("buyer", "Shop", "Recipient"),
+        ]
+        await db.execute(text("INSERT INTO portal_users(role) VALUES ('buyer')"))
+        for role in ("admin", "catalog_staff", "super_admin"):
+            for missing in ("business_name", "contact_name"):
+                with pytest.raises(IntegrityError) as error:
+                    async with db.begin_nested():
+                        await db.execute(
+                            text(
+                                f"INSERT INTO portal_users(role, {missing}) VALUES (:role, 'Staff')"
+                            ),
+                            {"role": role},
+                        )
+                assert "staff_names_required" in str(error.value)

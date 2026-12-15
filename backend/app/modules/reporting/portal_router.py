@@ -177,7 +177,7 @@ async def _build_portal_data(
                    o.total_amount AS amount,
                    o.status,
                    COALESCE(SUM(oi.quantity), 0) AS items,
-                   u.contact_name AS buyer,
+                   COALESCE(NULLIF(o.contact_name,''),NULLIF(u.contact_name,''),'#' || o.buyer_id::text) AS buyer,
                    (o.status IN ('approved','processing','dispatched','delivered') AND o.invoice_generated_at IS NOT NULL AND o.invoice_asset_id IS NOT NULL AND o.invoice_revoked_at IS NULL AND o.invoice_version > 0) AS invoice_available,
                    o.invoice_generated_at::text AS invoice_generated_at
             FROM orders o
@@ -195,7 +195,7 @@ async def _build_portal_data(
                    o.total_amount AS amount,
                    o.status,
                    COALESCE(SUM(oi.quantity), 0) AS items,
-                   u.contact_name AS buyer,
+                   COALESCE(NULLIF(o.contact_name,''),NULLIF(u.contact_name,''),'#' || o.buyer_id::text) AS buyer,
                    (o.status IN ('approved','processing','dispatched','delivered') AND o.invoice_generated_at IS NOT NULL AND o.invoice_asset_id IS NOT NULL AND o.invoice_revoked_at IS NULL AND o.invoice_version > 0) AS invoice_available,
                    o.invoice_generated_at::text AS invoice_generated_at
             FROM orders o
@@ -387,7 +387,7 @@ async def get_admin_retention(
                     WHERE o.created_at < :as_of_utc
                     GROUP BY o.buyer_id
                 )
-                SELECT p.id, p.business_name AS business, p.contact_name AS contact, p.status,
+                SELECT p.id, COALESCE(NULLIF(p.business_name,''),NULLIF(p.contact_name,''),'#' || p.id::text) AS business, COALESCE(NULLIF(p.contact_name,''),'—') AS contact, p.status,
                        TO_CHAR(p.last_active_at, 'DD Mon YYYY') AS "lastActive",
                        p.last_active_at AS "lastActiveAt",
                        a.latest_order_at AS "lastOrderAt",

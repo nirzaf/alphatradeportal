@@ -1,3 +1,4 @@
+import type { ReferralMilestone } from "@/analytics/useReferralJourney";
 import { AccountSecurityPanel } from "@alphatrade/shared";
 import { useAuth } from "@alphatrade/shared/auth";
 import {
@@ -7,13 +8,18 @@ import {
   localeForLanguage,
   useLanguage,
 } from "@alphatrade/shared";
-import { useState } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { getPromotedPreview } from "@/api/buyerFeatures";
 import type { User } from "@alphatrade/shared";
 import type { PromotionAttribution } from "@/analytics/usePromotionAttribution";
 import PromotionConsentControl from "@/components/common/PromotionConsentControl";
 
 type AccountStatusProps = {
   status: string;
+  onProfile?: () => void;
+  onMilestone?: ReferralMilestone;
+  productId?: number | null;
   reason?: string | null;
   changedAt?: string | null;
   promotionAttribution?: PromotionAttribution;
@@ -22,6 +28,9 @@ type AccountStatusProps = {
 
 export default function AccountStatusScreen({
   status,
+  onProfile,
+  onMilestone,
+  productId,
   reason,
   changedAt,
   promotionAttribution,
@@ -69,6 +78,14 @@ export default function AccountStatusScreen({
           {content.title}
         </h1>
         <p className="text-sm text-slate-600 mb-4 leading-relaxed">{content.description}</p>
+        {pending && productId && promotionUser?.role === "buyer" && (
+          <PendingProduct
+            onMilestone={onMilestone}
+            key={productId}
+            productId={productId}
+            buyerId={promotionUser.id}
+          />
+        )}
         {reason && (
           <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-4">
             <strong className="block text-xs text-amber-950 mb-1">
@@ -81,6 +98,16 @@ export default function AccountStatusScreen({
           <p className="text-xs text-slate-500 mb-4">
             {t("accountStatusChangedLabel")}: {formattedChangedAt}
           </p>
+        )}
+        {pending && <ApprovalCheck />}
+        {pending && onProfile && (
+          <button
+            type="button"
+            className="min-h-11 font-semibold text-brand underline"
+            onClick={onProfile}
+          >
+            {t("manageProfile")}
+          </button>
         )}
         {!pending && (
           <p className="text-sm text-slate-600 mb-6 leading-relaxed">
@@ -109,5 +136,112 @@ export default function AccountStatusScreen({
         </AsyncButton>
       </section>
     </main>
+  );
+}
+
+function PendingProduct({
+  productId,
+  buyerId,
+  onMilestone,
+}: {
+  onMilestone?: ReferralMilestone;
+  productId: number;
+  buyerId: number;
+}) {
+  const { t } = useLanguage();
+  const query = useQuery({
+    queryKey: ["pending-product", buyerId, productId],
+    queryFn: ({ signal }) => getPromotedPreview(productId, signal),
+    retry: false,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  });
+  useEffect(() => {
+    if (query.isSuccess) onMilestone?.("product_reopened", [productId]);
+  }, [onMilestone, productId, query.isSuccess]);
+  const [failedImage, setFailedImage] = useState<string>();
+  return (
+    <section className="mb-4 rounded-2xl border border-border p-3 space-y-3">
+      {query.isPending ? (
+        <div
+          aria-label={t("loadingPortal")}
+          role="status"
+          className="h-28 rounded-xl bg-surface-muted motion-safe:animate-pulse"
+        />
+      ) : query.isError ? (
+        <div>
+          <p role="status" className="text-sm">
+            {t("pendingPreviewUnavailable")}
+          </p>
+          <button
+            type="button"
+            className="min-h-11 font-bold text-brand-dark"
+            disabled={query.isFetching}
+            onClick={() => void query.refetch()}
+          >
+            {t("retry")}
+          </button>
+        </div>
+      ) : (
+        <div className="flex items-start gap-3 [overflow-wrap:anywhere]">
+          {query.data.image_url && failedImage !== query.data.image_url ? (
+            <img
+              className="size-24 shrink-0 rounded-xl object-contain"
+              alt=""
+              referrerPolicy="no-referrer"
+              src={query.data.image_url}
+              onError={() => setFailedImage(query.data.image_url)}
+            />
+          ) : (
+            <span className="grid min-h-24 w-24 shrink-0 place-items-center rounded-xl bg-surface-subtle p-2 text-center text-xs text-ink-muted">
+              {t("imageUnavailable")}
+            </span>
+          )}
+          <div>
+            <h2 className="text-base font-bold">{query.data.name}</h2>
+          </div>
+        </div>
+      )}
+      <p className="text-sm">{t("pendingPreviewHint")}</p>
+    </section>
+  );
+}
+
+function ApprovalCheck() {
+  const { refreshUser } = useAuth();
+  const { t } = useLanguage();
+  const checking = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const check = useCallback(async () => {
+    if (checking.current || document.hidden) return;
+    checking.current = true;
+    setBusy(true);
+    // ui-feedback-ignore: The session boundary owns read failures.
+    try {
+      await refreshUser();
+    } catch {
+      // The next visible session check is still safe.
+    } finally {
+      checking.current = false;
+      setBusy(false);
+    }
+  }, [refreshUser]);
+  useEffect(() => {
+    const timer = window.setInterval(check, 30000);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [check]);
+  return (
+    <button
+      type="button"
+      className="min-h-11 w-full rounded-xl bg-brand-btn text-white font-bold"
+      disabled={busy}
+      onClick={() => void check()}
+    >
+      {t("checkBuyerApproval")}
+    </button>
   );
 }

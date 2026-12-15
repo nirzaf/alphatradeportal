@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run a disposable 077-to-079 migration rehearsal and emit non-authorizing evidence."""
+"""Run profile 7 or 8 in disposable Docker and emit non-authorizing evidence."""
 
 from __future__ import annotations
 
@@ -116,7 +116,8 @@ def maintenance_ready(response: str) -> bool:
 
 def rehearse(plan, policy, folder, prefix):
     sha = plan["approved_candidate_sha"]
-    chain = list(policy.plan_profile(7)["migration_chain"])
+    chain = list(policy.plan_profile(plan["version"])["migration_chain"])
+    buyer_upgrade = plan["version"] == 8
     ids = plan["source_images"]["candidate"]
     pg = POSTGRES_IMAGE
     for image in set(plan["source_images"]["pre_change"].values()):
@@ -255,6 +256,9 @@ async def run():
   action="""
                 + repr(action)
                 + """
+  if action=='seed079':
+   await seed_077(db)
+   await seed_078(db, after_review_migration=True)
   if action=='seed077': await seed_077(db)
   if action=='seed078': await seed_078(db)
   if action=='check': await check_structure(db)
@@ -262,7 +266,9 @@ async def run():
    (Path(folder)/MEDIA_FILENAME).write_bytes(bytes.fromhex(os.environ['MEDIA_FIXTURE_HEX']))
    await media_reference(db,Path(folder))
   result=await snapshot(db,PRE_TABLES)
-  if not rev.startswith('077'): result.update(await snapshot(db,WA_TABLES,advanced=rev.startswith('079')))
+  if not rev.startswith('077'): result.update(await snapshot(db,WA_TABLES,advanced=rev.startswith(('079','080'))))
+  if action in ('seed079','baseline079','check080','verify080'):
+   result.update(await buyer_profiles(db, action))
   print(json.dumps(result))
  finally: await db.close()
 asyncio.run(run())
@@ -374,7 +380,7 @@ except urllib.error.HTTPError as e: print(e.code)
             ids["auth-migrate"],
             {**auth, "AUTH_DATABASE_URL": dsn + "original"},
         )
-        baseline = measure("seed077", original)
+        baseline = measure("seed079" if buyer_upgrade else "seed077", original)
         sql("create database restored", "original")
         docker(
             "exec",
@@ -399,7 +405,7 @@ except urllib.error.HTTPError as e: print(e.code)
             "restored",
             "/tmp/checkpoint.dump",
         )
-        recovered = measure("verify")
+        recovered = measure("baseline079" if buyer_upgrade else "verify")
         check(revision() == chain[0] and baseline == recovered, "restored baseline")
         print("restored", flush=True)
         run(
@@ -435,21 +441,26 @@ except urllib.error.HTTPError as e: print(e.code)
         sql("ALTER DATABASE atomic RESET default_transaction_read_only", "original")
         migrate("head", atomic)
         atomic_head = sql("select version_num from alembic_version", "atomic")
-        check(atomic_head == chain[2], "single-step migration failed")
+        check(atomic_head == chain[-1], "single-step migration failed")
         migrate(chain[1])
-        at78 = measure("seed078")
-        check(
-            revision() == chain[1] and baseline.items() <= at78.items(),
-            "078 preservation",
-        )
-        migrate(chain[2])
+        if not buyer_upgrade:
+            staged = measure("seed078")
+            check(
+                revision() == chain[1] and baseline.items() <= staged.items(),
+                "078 preservation",
+            )
+            migrate(chain[2])
         run("migrateauth", ids["auth-migrate"], auth)
-        at79 = measure("check")
+        target_rows = measure("check080" if buyer_upgrade else "check")
         observations["migration"] = {
             "chain": chain,
             "single_transaction_head": atomic_head,
         }
-        check(revision() == chain[2] and at79 == at78, "079 preservation")
+        check(revision() == chain[-1], "target revision")
+        if buyer_upgrade:
+            check(baseline.items() <= target_rows.items(), "080 preservation")
+        else:
+            check(target_rows == staged, "079 preservation")
         start_api()
         wait(lambda: http("health/ready") == "503", "unavailable auth")
         verify_hold("outage")
@@ -466,9 +477,12 @@ except urllib.error.HTTPError as e: print(e.code)
             "candidate_sha": sha,
         }
         stop("api")
-        after_outage = measure("verify")
-        check(revision() == chain[2] and after_outage == at78, "post-failure drift")
-        print("079 outage and writer hold verified", flush=True)
+        after_outage = measure("verify080" if buyer_upgrade else "verify")
+        check(
+            revision() == chain[-1] and after_outage == target_rows,
+            "post-failure drift",
+        )
+        print("Candidate outage and writer hold verified", flush=True)
         run("auth", ids["auth-service"], auth, daemon=True)
         start_api()
         wait(lambda: http("health/ready") == "200", "private readiness")
@@ -503,10 +517,10 @@ except urllib.error.HTTPError as e: print(e.code)
             ),
             "advancing heartbeat",
         )
-        after_restart = measure("verify")
+        after_restart = measure("verify080" if buyer_upgrade else "verify")
         check(
-            revision() == chain[2]
-            and after_restart == at78
+            revision() == chain[-1]
+            and after_restart == target_rows
             and http("health/ready") == "200",
             "post-restart drift",
         )
@@ -528,8 +542,11 @@ except urllib.error.HTTPError as e: print(e.code)
         observations["data_preservation"] = {
             "original": baseline,
             "restored": recovered,
-            "at_078": at78,
-            "at_079": at79,
+            **(
+                {"at_080": target_rows}
+                if buyer_upgrade
+                else {"at_078": staged, "at_079": target_rows}
+            ),
             "after_outage": after_outage,
             "after_restart": after_restart,
             "media_sha256": hashlib.sha256(media.read_bytes()).hexdigest(),
@@ -563,14 +580,15 @@ def run_rehearsal(plan_path: Path, output: Path) -> dict[str, Any]:
     check(plan_path.stat().st_size <= policy.MAX_BYTES, "oversized plan")
     plan = json.loads(plan_path.read_bytes(), object_pairs_hook=policy._unique_object)
     profile = policy.prepare_validation(plan)
-    if plan["version"] != 7:
-        raise RuntimeError("the 077-to-079 runner accepts only recovery profile 7")
+    if plan["version"] not in (7, 8):
+        raise RuntimeError("expected recovery profile 7 or 8")
     if output.exists() or output.is_symlink():
         raise RuntimeError("output directory must be new")
     if not output.parent.is_dir():
         raise RuntimeError("output parent directory must already exist")
 
-    network = "recovery-rehearsal-079-" + uuid4().hex[:12]
+    target = plan["target_schema"].split("_")[0]
+    network = f"recovery-rehearsal-{target}-" + uuid4().hex[:12]
     with tempfile.TemporaryDirectory(prefix=network) as temporary:
         observations = rehearse(plan, policy, Path(temporary), network)
     expected_checks = set(profile["required_checks"])
@@ -617,7 +635,7 @@ def run_rehearsal(plan_path: Path, output: Path) -> dict[str, Any]:
         output,
         "summary.json",
         {
-            "status": "passed_isolated_079_migration_rehearsal",
+            "status": f"passed_isolated_{target}_migration_rehearsal",
             "activation_authorized": False,
             "evidence": validated["evidence_status"],
             "migration": profile["migration_chain"],
@@ -649,7 +667,7 @@ def main() -> int:
         return 0
     except Exception as exc:
         detail = str(exc) if isinstance(exc, RehearsalFailure) else type(exc).__name__
-        print(f"079 isolated rehearsal failed: {detail}", file=sys.stderr)
+        print(f"Isolated rehearsal failed: {detail}", file=sys.stderr)
         return 1
 
 

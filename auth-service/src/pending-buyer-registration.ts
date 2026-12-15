@@ -100,7 +100,7 @@ export function openPendingBuyerRegistration(
     if (
       !registration ||
       typeof registration !== "object" ||
-      typeof (registration as PendingBuyerRegistration).name !== "string" ||
+      ("name" in registration && typeof registration.name !== "string") ||
       typeof (registration as PendingBuyerRegistration).email !== "string" ||
       typeof (registration as PendingBuyerRegistration).passwordHash !== "string" ||
       ((registration as PendingBuyerRegistration).authUserId !== undefined &&
@@ -108,8 +108,8 @@ export function openPendingBuyerRegistration(
     )
       return null;
     const pending = registration as PendingBuyerRegistration;
+    pending.name ??= "";
     if (
-      pending.name.length < 1 ||
       pending.name.length > 120 ||
       pending.email.length > 320 ||
       pending.passwordHash.length < 16 ||

@@ -147,7 +147,8 @@ function EnabledPwaBoundary({
   const { user, loading, refreshUser, authReadState } = useAuth();
   const client = useQueryClient();
   const mutationCount = useIsMutating();
-  const supportSession = isSupportSession();
+  // Both coordination endpoints require an active account in its own portal.
+  const updateUserId = user?.status === "active" && !isSupportSession() ? user.id : undefined;
   const bundleIdentity = useMemo<ReleaseIdentity>(
     () => ({
       portal,
@@ -198,7 +199,7 @@ function EnabledPwaBoundary({
     authReadState,
     mutationCount,
     client,
-    userId: user?.id,
+    userId: updateUserId,
   });
   latest.current = {
     bundleIdentity,
@@ -209,7 +210,7 @@ function EnabledPwaBoundary({
     authReadState,
     mutationCount,
     client,
-    userId: user?.id,
+    userId: updateUserId,
   };
 
   const currentBlockers = useCallback(() => {
@@ -308,10 +309,10 @@ function EnabledPwaBoundary({
   );
 
   const checkRemoteRequest = useCallback(async () => {
-    if (!user?.id || supportSession || !target || !navigator.onLine) return;
+    if (!updateUserId || !target || !navigator.onLine) return;
     const sequence = ++remoteRequestSequence.current;
     const checkedTarget = target;
-    const checkedUserId = user.id;
+    const checkedUserId = updateUserId;
     try {
       const state = await getAppUpdateState();
       if (
@@ -362,7 +363,7 @@ function EnabledPwaBoundary({
     } catch {
       // REST polling is a recovery path; a local update can still proceed if it fails.
     }
-  }, [beginUpdate, bundleIdentity, localPending, supportSession, target, user?.id]);
+  }, [beginUpdate, bundleIdentity, localPending, target, updateUserId]);
 
   const verifyAndReload = useCallback(async (expected: ReleaseIdentity) => {
     const controller = navigator.serviceWorker?.controller;
@@ -770,7 +771,7 @@ function EnabledPwaBoundary({
   }, [beginUpdate, localPending, status, target, visibleBlockers.length, waitingIdentity]);
 
   useEffect(() => {
-    if (!user?.id || supportSession) return;
+    if (!updateUserId) return;
     let busy = false;
     let timer: number | undefined;
     const check = async () => {
@@ -806,7 +807,7 @@ function EnabledPwaBoundary({
       window.removeEventListener("focus", wake);
       document.removeEventListener("visibilitychange", wake);
     };
-  }, [checkRemoteRequest, supportSession, user?.id]);
+  }, [checkRemoteRequest, updateUserId]);
 
   const retry = useCallback(async () => {
     if (checking) return;
@@ -847,7 +848,7 @@ function EnabledPwaBoundary({
     setStatus("requested");
     automaticAttempted.current = null;
     setRequestingIntent(true);
-    if (user && !supportSession) {
+    if (updateUserId) {
       const controller = new AbortController();
       const timeout = window.setTimeout(() => controller.abort(), REMOTE_REQUEST_TIMEOUT_MS);
       try {
@@ -1015,7 +1016,7 @@ function EnabledPwaBoundary({
               type="button"
               variant="secondary"
               aria-describedby={statusText ? "pwa-update-status" : undefined}
-              aria-label={t(user && !supportSession ? "pwaUpdateNow" : "pwaUpdateThisApp")}
+              aria-label={t(updateUserId ? "pwaUpdateNow" : "pwaUpdateThisApp")}
               leftIcon={<RefreshCw className="size-4" aria-hidden="true" />}
               className="whitespace-nowrap"
               onClick={() => void requestUpdate()}

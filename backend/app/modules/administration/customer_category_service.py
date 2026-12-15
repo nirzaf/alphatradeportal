@@ -457,7 +457,10 @@ async def list_pricing_buyers(
         )
     ).all()
     return PricingBuyerPage(
-        rows=[PricingBuyerOption(id=str(identity), business_name=name) for identity, name in rows],
+        rows=[
+            PricingBuyerOption(id=str(identity), business_name=name or f"#{identity}")
+            for identity, name in rows
+        ],
         total_count=total or 0,
         page=page,
         limit=limit,

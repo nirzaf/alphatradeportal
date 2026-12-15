@@ -1131,7 +1131,7 @@ async def test_rule_and_catalog_write_wait_before_target_and_product_locks(api_c
 
 
 async def test_rule_update_and_checkout_share_one_fence_order(
-    api_client, actors, ledger_virtual_locations, monkeypatch
+    api_client, verified_checkout_buyer, actors, ledger_virtual_locations, monkeypatch
 ):
     from app.modules.inventory.bootstrap import initialize_product_inventory, read_opening_products
     from app.platform.database.database import async_session
@@ -1141,11 +1141,6 @@ async def test_rule_update_and_checkout_share_one_fence_order(
     await assign_role(PRICING_PERMISSIONS)
     token = install_real_verifier(monkeypatch)
     async with engine.begin() as db:
-        await db.execute(
-            text(
-                "INSERT INTO auth_users(id,name,email,email_verified) VALUES ('integration-buyer','Buyer','buyer@example.com',true)"
-            )
-        )
         await db.execute(
             text(
                 "INSERT INTO auth_sessions(id,user_id,token,expires_at,updated_at) VALUES ('integration-buyer-session','integration-buyer','synthetic-fenced-checkout',NOW()+INTERVAL '1 day',NOW())"

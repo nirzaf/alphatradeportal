@@ -422,7 +422,8 @@ test("@navigation @regression Admin checks Buyer status after an unconfirmed rea
     }
     await route.fulfill({ response, json: data });
   });
-  await page.goto(`${ADMIN_URL}/?section=buyers`);
+  // Earlier registration and operator journeys may push this buyer beyond page one.
+  await page.goto(`${ADMIN_URL}/?section=buyers&buyerSearch=E2E%20Disabled%20Buyer`);
   const row = page.getByRole("row").filter({ hasText: "E2E Disabled Buyer" });
   const reactivate = row.getByRole("button", { name: /Reactivate/ });
   await reactivate.click();

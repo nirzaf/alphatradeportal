@@ -983,6 +983,12 @@
     "endpoint": "app.modules.analytics.promotion_router.delete_promotion_observation",
     "support_forbidden": true
   },
+  "POST /api/v1/analytics/referral-progress": {
+    "kind": "self",
+    "permissions": [],
+    "endpoint": "app.modules.analytics.promotion_router.post_referral_progress",
+    "support_forbidden": true
+  },
   "GET /api/v1/admin/analytics/promotions/{revision_id}": {
     "kind": "staff",
     "permissions": ["reports.read"],
@@ -1564,5 +1570,11 @@
     "kind": "public",
     "permissions": [],
     "endpoint": "app.modules.administration.business_content_router.facebook_link_card"
+  },
+  "GET /api/v1/business-content/product-preview/{product_id}": {
+    "kind": "self",
+    "permissions": [],
+    "support_forbidden": true,
+    "endpoint": "app.modules.administration.business_content_router.pending_product_preview"
   }
 }

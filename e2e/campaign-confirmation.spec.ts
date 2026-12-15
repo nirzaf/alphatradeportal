@@ -313,7 +313,7 @@ test("@regression promotion requires independent approval before preview, broadc
     try {
       const buyer = await newBuyerContext.newPage();
       const phone = `077${randomInt(1_000_000, 10_000_000)}`;
-      const email = `promotion-buyer-${randomUUID()}@e2e.example.com`;
+
       const privacyEvents: string[] = [];
       let promotionWritesBeforeConsent = 0;
       let consentSelected = false;
@@ -337,26 +337,18 @@ test("@regression promotion requires independent approval before preview, broadc
           privacyEvents.push("observation-response");
       });
       await buyer.goto(`${BUYER_URL}/?product=${productId}#promotion=${revisionId}`);
-      await buyer.getByRole("link", { name: "Create buyer account" }).first().click();
-      await buyer.getByLabel("Contact name").fill("Promotion Buyer");
+      await expect(buyer.locator("form input")).toHaveCount(2);
       await buyer.getByLabel("Mobile number").fill(phone);
-      await buyer.getByLabel("Email (optional)").fill(email);
+
       await buyer.getByLabel("Password", { exact: true }).fill("TestingPassword12!");
       const requestedAfter = Date.now() - 1_000;
-      await buyer.getByRole("button", { name: "Send verification code" }).click();
+      await buyer.getByRole("button", { name: "Continue" }).click();
       await expect(buyer.getByLabel("Verification code", { exact: true })).toBeVisible();
       await buyer
         .getByLabel("Verification code", { exact: true })
-        .fill(await latestOtp(email, requestedAfter, "buyer-phone-verification"));
+        .fill(await latestOtp("+94" + phone.slice(1), requestedAfter, "buyer-phone-verification"));
       await buyer.getByRole("button", { name: "Verify and continue" }).click();
-      await expect(
-        buyer.getByRole("heading", { name: "Complete your trade profile" }),
-      ).toBeVisible();
-      await buyer.getByLabel("Business name").fill("Promotion Buyer Shop");
-      await buyer.getByLabel("Contact name").fill("Promotion Buyer");
-      await buyer.getByLabel("Province").selectOption("Western");
-      await buyer.getByLabel("District").selectOption("Colombo");
-      await buyer.getByLabel("City").selectOption("Fort");
+      await expect(buyer.getByRole("button", { name: "Submit for approval" })).toBeVisible();
       expect(privacyEvents).toEqual([]);
       expect(promotionWritesBeforeConsent).toBe(0);
       await buyer
@@ -381,6 +373,8 @@ test("@regression promotion requires independent approval before preview, broadc
         "profile-request",
       ]);
       await expect(buyer.getByRole("heading", { name: "Approval is pending" })).toBeVisible();
+      await expect(buyer.getByRole("heading", { name: productName, exact: true })).toBeVisible();
+      await expect(buyer.getByRole("button", { name: "Add to cart" })).toHaveCount(0);
 
       await reviewer.goto(
         `${ADMIN_URL}/?section=business-content&marketingTab=performance&marketingRevisionId=${revisionId}`,

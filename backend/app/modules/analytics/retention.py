@@ -8,6 +8,7 @@ from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.analytics.models import CatalogAnalyticsEvent
+from app.modules.analytics.promotion_attribution import REFERRAL_STAGES
 
 
 async def cleanup_catalog_analytics_batch(
@@ -17,12 +18,19 @@ async def cleanup_catalog_analytics_batch(
     batch_size: int = 500,
     now: datetime | None = None,
 ) -> int:
-    cutoff = (now or datetime.now(timezone.utc)) - timedelta(days=retention_days)
+    current = now or datetime.now(timezone.utc)
+    cutoff = current - timedelta(days=retention_days)
     ids = (
         (
             await db.execute(
                 select(CatalogAnalyticsEvent.id)
-                .where(CatalogAnalyticsEvent.created_at < cutoff)
+                .where(
+                    (CatalogAnalyticsEvent.created_at < cutoff)
+                    | (
+                        CatalogAnalyticsEvent.event_type.in_(REFERRAL_STAGES)
+                        & (CatalogAnalyticsEvent.created_at <= current - timedelta(days=30))
+                    )
+                )
                 .order_by(CatalogAnalyticsEvent.id)
                 .limit(max(1, batch_size))
                 .with_for_update(skip_locked=True)

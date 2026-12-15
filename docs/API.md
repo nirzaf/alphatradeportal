@@ -445,13 +445,35 @@ access.
 
 ### Users & onboarding
 
-| Method | Path                         | Purpose                                                                                                                                                                                                                                                                                                         |
-| ------ | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GET    | `/api/v1/users/me`           | Current user profile, including `language_preference`, `status_reason`, and `status_changed_at`                                                                                                                                                                                                                 |
-| GET    | `/api/v1/users/active`       | Whether the current account is active                                                                                                                                                                                                                                                                           |
-| PATCH  | `/api/v1/users/me/profile`   | Update own non-identity profile fields; mobile changes require auth-service OTP verification                                                                                                                                                                                                                    |
-| GET    | `/api/v1/onboarding/status`  | Onboarding/business-account state with additive `status_reason` and `status_changed_at` for pending/rejected/suspended/disabled screens                                                                                                                                                                         |
-| POST   | `/api/v1/onboarding/profile` | Submit business onboarding after mobile verification; backend-required fields are `business_name`, `contact_name`, `district`, and `city`; `province`, `street_address`, and `business_type` are optional in the API schema; phone is copied from trusted JWT claims and supplied location values are validated |
+| Method | Path                         | Purpose                                                                                                                                                  |
+| ------ | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/api/v1/users/me`           | Current user profile, including `language_preference`, `status_reason`, and `status_changed_at`                                                          |
+| GET    | `/api/v1/users/active`       | Whether the current account is active                                                                                                                    |
+| PATCH  | `/api/v1/users/me/profile`   | Active users and verified pending buyers can edit only their own profile fields. Phone and email identity require separate verification.                 |
+| GET    | `/api/v1/onboarding/status`  | Onboarding/business-account state with additive `status_reason` and `status_changed_at` for pending/rejected/suspended/disabled screens                  |
+| POST   | `/api/v1/onboarding/profile` | Create the pending profile of a verified buyer. Empty input or language alone is valid. Optional business, contact and location fields remain supported. |
+
+### Product referrals and checkout
+
+- `GET /api/v1/business-content/facebook/{revision_id}?product={id}` renders
+  public Open Graph metadata for an eligible committed publishing intent.
+  The storefront routes `/p/{revision_id}` here and uses the matching numeric
+  product for the same-origin return. It never accepts an external destination.
+- `GET /api/v1/business-content/product-preview/{product_id}` returns only
+  `name` and `image_url` to an eligible pending buyer. It requires
+  a current normal session and returns a private non-cacheable response.
+- `POST /api/v1/orders` accepts `delivery` containing `recipient_name`,
+  `province`, `district`, `city` and `street_address`. Optional fields are
+  `business_name`, `business_type` and `save_for_future` (default false).
+  Legacy complete profile delivery remains available. A verified
+  phone and complete address are required before submission. Use the same exact
+  request and idempotency key if the write result is uncertain.
+- `POST /api/v1/analytics/referral-progress` requires a current buyer and
+  `X-Promotion-Consent-Epoch`. A `journey_id` UUID, integer `product_id` and
+  one to nine allowed `stages` yield 204. Stale consent is rejected. The
+  browser sends no contact details, URL, credentials, addresses or free text.
+  Withdrawal deletes these records. Retention is bounded by 30 days and the
+  existing catalog cleanup policy. This does not credit a campaign or prove a sale.
 
 ### Portal & catalog
 
@@ -935,19 +957,19 @@ always describes the whole current-user inbox.
 
 ### Auth — Buyer mobile (auth-service)
 
-| Method   | Path                                            | Purpose                                                                                              |
-| -------- | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| POST     | `/api/auth/buyer/register`                      | Stage an encrypted buyer registration and send one verification OTP by SMS and, when supplied, email |
-| POST     | `/api/auth/phone-number/send-otp`               | Send or resend the mobile verification code by SMS and the registered real email when available      |
-| POST     | `/api/auth/phone-number/verify`                 | Verify ownership; optionally update an authenticated buyer's number                                  |
-| POST     | `/api/auth/sign-in/phone-number`                | Sign in with verified mobile number and password                                                     |
-| POST     | `/api/auth/phone-number/request-password-reset` | Send a password-recovery SMS OTP without account enumeration                                         |
-| POST     | `/api/auth/phone-number/reset-password`         | Consume the SMS OTP and set a new password                                                           |
-| POST     | `/api/auth/request-password-reset`              | Send an email recovery link only when the real contact email is verified                             |
-| POST     | `/api/auth/buyer/add-email`                     | Send a verification link for an active phone-verified buyer to add a real email                      |
-| POST/GET | `/api/auth/verify-email`                        | Confirm an add-email verification token; GET redirects to the buyer portal                           |
+| Method   | Path                                            | Purpose                                                                                         |
+| -------- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| POST     | `/api/auth/buyer/register`                      | Stage a registration with phone and password. SMS acceptance is mandatory.                      |
+| POST     | `/api/auth/phone-number/send-otp`               | Send or resend the mobile verification code by SMS and the registered real email when available |
+| POST     | `/api/auth/phone-number/verify`                 | Verify ownership; optionally update an authenticated buyer's number                             |
+| POST     | `/api/auth/sign-in/phone-number`                | Sign in with verified mobile number and password                                                |
+| POST     | `/api/auth/phone-number/request-password-reset` | Send a password-recovery SMS OTP without account enumeration                                    |
+| POST     | `/api/auth/phone-number/reset-password`         | Consume the SMS OTP and set a new password                                                      |
+| POST     | `/api/auth/request-password-reset`              | Send an email recovery link only when the real contact email is verified                        |
+| POST     | `/api/auth/buyer/add-email`                     | Send a verification link for an active phone-verified buyer to add a real email                 |
+| POST/GET | `/api/auth/verify-email`                        | Confirm an add-email verification token; GET redirects to the buyer portal                      |
 
-`POST /api/auth/buyer/register` keeps its success response as
+`POST /api/auth/buyer/register` requires `phoneNumber` and `password`. Legacy `email` and `name` are optional. Existing phone-only accounts can still sign in. The success response remains
 `{ otpRequired: true, maskedPhoneNumber, expiresIn }`. It stores only a
 short-lived encrypted pending record and a password hash; it does not create or
 bind a user or credential before the phone OTP is verified. SMS and optional

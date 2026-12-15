@@ -315,7 +315,23 @@ async def initialized_inventory_ledger(ledger_virtual_locations):
 
 
 @pytest.fixture
-async def legacy_buyer_session(reset_database, monkeypatch):
+async def verified_checkout_buyer(reset_database):
+    """Verified phone and complete saved delivery details, with no implicit session."""
+    async with engine.begin() as db:
+        await db.execute(
+            text(
+                "INSERT INTO auth_users(id,name,email,email_verified,phone_number,phone_number_verified) VALUES ('integration-buyer','Buyer','buyer@example.com',true,'+94770000001',true)"
+            )
+        )
+        await db.execute(
+            text(
+                "UPDATE portal_users SET phone='+94770000001',street_address='Test Road',city='Fort',district='Colombo',province='Western' WHERE auth_user_id='integration-buyer'"
+            )
+        )
+
+
+@pytest.fixture
+async def legacy_buyer_session(verified_checkout_buyer, monkeypatch):
     """Opt-in live Buyer session for older bearer-fixture lifecycle journeys.
 
     Keep the existing mock-token transport, while the new reservation boundary
@@ -327,11 +343,6 @@ async def legacy_buyer_session(reset_database, monkeypatch):
 
     original = jwt_verifier.verify_access_token
     async with engine.begin() as db:
-        await db.execute(
-            text(
-                "INSERT INTO auth_users(id,name,email,email_verified) VALUES ('integration-buyer','Buyer','buyer@example.com',true)"
-            )
-        )
         await db.execute(
             text(
                 "INSERT INTO auth_sessions(id,user_id,token,expires_at,updated_at) VALUES ('legacy-ledger-buyer-session','integration-buyer','synthetic-legacy-ledger-session',NOW()+INTERVAL '1 day',NOW())"

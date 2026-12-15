@@ -3,19 +3,25 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { LanguageProvider as BaseLanguageProvider, QueryProvider } from "@alphatrade/shared";
 import AccountStatusScreen from "../components/auth/AccountStatusScreen";
 
-const { logout } = vi.hoisted(() => ({ logout: vi.fn().mockResolvedValue(undefined) }));
+const { logout, refreshUser, preview } = vi.hoisted(() => ({
+  refreshUser: vi.fn(),
+  preview: vi.fn(),
+  logout: vi.fn().mockResolvedValue(undefined),
+}));
 
 vi.mock("@alphatrade/shared/auth", () => ({
   useAuth: () => ({
     logout,
+    refreshUser,
     user: { status: "pending_approval" },
   }),
 }));
 
+vi.mock("@/api/buyerFeatures", () => ({ getPromotedPreview: preview }));
 const pendingMessages = {
-  en: "Your buyer registration and business profile are complete. An ALPHA TRADE CENTRE administrator is reviewing your application; you will be notified when access is approved.",
-  ta: "உங்கள் வாங்குபவர் பதிவும் வணிகச் சுயவிவரமும் முடிந்துவிட்டன. ALPHA TRADE CENTRE நிர்வாகி உங்கள் விண்ணப்பத்தை மதிப்பாய்வு செய்கிறார்; அணுகல் அங்கீகரிக்கப்பட்டதும் உங்களுக்கு அறிவிக்கப்படும்.",
-  si: "ඔබගේ ගැනුම්කරු ලියාපදිංචිය සහ ව්‍යාපාරික පැතිකඩ සම්පූර්ණයි. ALPHA TRADE CENTRE පරිපාලකයෙකු ඔබගේ අයදුම්පත සමාලෝචනය කරමින් සිටී; ප්‍රවේශය අනුමත වූ විට ඔබට දැනුම් දෙනු ලැබේ.",
+  en: "Your registration is complete. An ALPHA TRADE CENTRE administrator will review your application before you can see prices and place orders.",
+  ta: "உங்கள் பதிவு முடிந்தது. ALPHA TRADE CENTRE நிர்வாகி உங்கள் விண்ணப்பத்தை மதிப்பாய்வு செய்து ஒப்புதல் அளித்த பிறகு விலைகளைப் பார்க்கவும் ஆர்டர் செய்யவும் முடியும்.",
+  si: "ඔබේ ලියාපදිංචිය සම්පූර්ණයි. ALPHA TRADE CENTRE පරිපාලකවරයෙකු ඔබේ අයදුම්පත සමාලෝචනය කර අනුමත කළ පසු ඔබට මිල ගණන් බලා ඇණවුම් කළ හැකිය.",
 } as const;
 
 describe("pending approval messaging", () => {
@@ -35,6 +41,36 @@ describe("pending approval messaging", () => {
       expect(screen.getByText(message)).toBeTruthy();
     });
   }
+
+  it("recovers a pending promoted preview with no purchase controls and rechecks approval", async () => {
+    const onMilestone = vi.fn();
+    preview
+      .mockRejectedValueOnce(new Error("internal"))
+      .mockResolvedValueOnce({ name: "Green tea", image_url: "/tea.png", description: "Leaf tea" });
+    render(
+      <LanguageProvider>
+        <AccountStatusScreen
+          status="pending_approval"
+          productId={23}
+          promotionUser={{ id: 4, role: "buyer" } as import("@alphatrade/shared").User}
+          onMilestone={onMilestone}
+        />
+      </LanguageProvider>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("heading", { name: "Green tea" })).toBeTruthy();
+    const image = screen.getByAltText("");
+    expect(image.getAttribute("referrerpolicy")).toBe("no-referrer");
+    fireEvent.error(image);
+    expect(screen.getByText("Image unavailable")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Green tea" })).toBeTruthy();
+    expect(screen.queryByText("internal")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add to cart" })).toBeNull();
+    expect(preview).toHaveBeenCalledWith(23, expect.any(AbortSignal));
+    await waitFor(() => expect(onMilestone).toHaveBeenCalledWith("product_reopened", [23]));
+    fireEvent.click(screen.getByRole("button", { name: "Check approval status" }));
+    await waitFor(() => expect(refreshUser).toHaveBeenCalledTimes(1));
+  });
 
   it.each([
     ["rejected", "Application not approved"],

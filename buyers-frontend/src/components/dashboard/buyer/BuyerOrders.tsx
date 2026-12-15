@@ -384,7 +384,7 @@ export default function BuyerOrders({
                   <Link
                     to={orderDestination(order.id)}
                     aria-label={`${t("viewOrder")} #${order.id}`}
-                    className="font-bold text-brand hover:text-brand-dark underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                    className="inline-flex min-h-11 items-center break-all font-bold text-brand hover:text-brand-dark underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                   >
                     #{order.id}
                   </Link>

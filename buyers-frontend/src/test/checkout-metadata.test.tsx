@@ -35,10 +35,12 @@ function Checkout({
   street,
   catalog = products,
   refreshProduct,
+  deliveryProfile,
 }: {
   street: string;
   catalog?: Product[];
   refreshProduct?: Product;
+  deliveryProfile?: Partial<import("@alphatrade/shared").User>;
 }) {
   const cart = useCart();
   return (
@@ -51,7 +53,14 @@ function Checkout({
       )}
       <CartDrawer
         products={catalog}
-        user={{ street_address: street, city: "Colombo", district: "Colombo", province: "Western" }}
+        user={
+          deliveryProfile ?? {
+            street_address: street,
+            city: "Colombo",
+            district: "Colombo",
+            province: "Western",
+          }
+        }
         onClose={vi.fn()}
         showToast={vi.fn()}
       />
@@ -63,11 +72,13 @@ function View({
   catalog = products,
   buyerId,
   refreshProduct,
+  deliveryProfile,
 }: {
   street?: string;
   catalog?: Product[];
   buyerId?: number;
   refreshProduct?: Product;
+  deliveryProfile?: Partial<import("@alphatrade/shared").User>;
 }) {
   return (
     <LanguageProvider>
@@ -77,7 +88,12 @@ function View({
           buyerId={buyerId}
           checkoutDefaults={{ deliveryAddress: street, billingAddress: street }}
         >
-          <Checkout street={street} catalog={catalog} refreshProduct={refreshProduct} />
+          <Checkout
+            deliveryProfile={deliveryProfile}
+            street={street}
+            catalog={catalog}
+            refreshProduct={refreshProduct}
+          />
         </CartProvider>
       </QueryProvider>
     </LanguageProvider>
@@ -572,4 +588,92 @@ it("clears another buyer's quote and unresolved submission on identity change", 
   );
   expect(screen.queryByText("Standard price")).toBeNull();
   expect(submitOrder).toHaveBeenCalledTimes(1);
+});
+
+const firstTime = {
+  id: 8,
+  phone: "+94770000001",
+  phone_verified: true,
+  email: "first@example.test",
+  contact_name: "",
+};
+it("asks only for missing delivery data, cascades locations, and sends the reviewed snapshot once", async () => {
+  vi.mocked(submitOrder).mockResolvedValue({
+    ok: true,
+    order_number: "AT-CHECKOUT",
+    total: "10",
+    items: 1,
+    priceWarnings: [],
+  });
+  render(<View deliveryProfile={firstTime} />);
+  fireEvent.click(screen.getByText("Seed"));
+  fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
+  expect(screen.getByText(firstTime.email)).toBeTruthy();
+  const review = screen.getByRole("button", { name: "Review your order" }) as HTMLButtonElement;
+  expect(review.disabled).toBe(true);
+  const fill = (name: string, value: string) =>
+    fireEvent.change(document.querySelector('[name="' + name + '"]')!, { target: { value } });
+  fill("recipient_name", " Test Recipient ");
+  fill("province", "Western");
+  fill("district", "Colombo");
+  fill("city", "Fort");
+  fill("province", "Central");
+  expect((document.querySelector('[name="district"]') as HTMLSelectElement).value).toBe("");
+  fill("province", "Western");
+  fill("district", "Colombo");
+  fill("city", "Fort");
+  fill("street_address", "Main Street");
+  expect(review.disabled).toBe(false);
+  const consent = screen.getByRole("checkbox", { name: /save this name/i }) as HTMLInputElement;
+  expect(consent.checked).toBe(false);
+  fireEvent.click(consent);
+  const step = review.closest("form")!.parentElement!;
+  step.scrollTop = 140;
+  fireEvent.click(review);
+  expect(step.scrollTop).toBe(0);
+  expect(document.activeElement).toBe(screen.getByRole("group", { name: "Review your order" }));
+  expect(screen.getByText("Main Street, Fort, Colombo, Western")).toBeTruthy();
+  expect(submitOrder).not.toHaveBeenCalled();
+  const confirm = (await screen.findByRole("button", {
+    name: "Confirm and submit order",
+  })) as HTMLButtonElement;
+  await waitFor(() => expect(confirm.disabled).toBe(false));
+  fireEvent.click(confirm);
+  fireEvent.click(confirm);
+  await screen.findByText(/submitted successfully/i);
+  expect(submitOrder).toHaveBeenCalledTimes(1);
+  const payload = vi.mocked(submitOrder).mock.calls[0][0];
+  expect(payload).toMatchObject({
+    delivery: {
+      recipient_name: "Test Recipient",
+      street_address: "Main Street",
+      province: "Western",
+      district: "Colombo",
+      city: "Fort",
+      save_for_future: true,
+    },
+  });
+  expect(JSON.stringify(payload)).not.toContain(firstTime.phone);
+});
+it("takes a saved recipient straight to editable review with no automatic profile write", async () => {
+  render(
+    <View
+      deliveryProfile={{
+        ...firstTime,
+        contact_name: "First Buyer",
+        province: "Western",
+        city: "Fort",
+        district: "Colombo",
+        street_address: "Original",
+      }}
+    />,
+  );
+  fireEvent.click(screen.getByText("Seed"));
+  fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
+  fireEvent.click(await screen.findByRole("button", { name: /edit delivery details/i }));
+  expect((screen.getByLabelText("Street address") as HTMLInputElement).value).toBe("Original");
+  expect(
+    (screen.getByRole("checkbox", { name: /save this name/i }) as HTMLInputElement).checked,
+  ).toBe(false);
+  expect(submitOrder).not.toHaveBeenCalled();
 });

@@ -178,6 +178,30 @@ test("@regression password toggle keeps keyboard focus across a pending selectio
   }
 });
 
+test("@regression @navigation referral registration keeps each tab on its own product", async ({
+  page,
+  context,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto(`${BUYER_URL}/?product=1&source=facebook&redirect=https%3A%2F%2Finvalid.example`);
+  await expect(page.getByRole("heading", { name: "Create buyer account" })).toBeVisible();
+  await expect(page.getByLabel("Email address")).toHaveCount(0);
+  await expect(page.getByLabel("Mobile number")).toBeVisible();
+  await expect(page.getByText(/product #1 after verification/)).toBeVisible();
+  await expect(page.locator("input[autocomplete=name]")).toHaveCount(0);
+  await page.getByRole("button", { name: "Back to sign in" }).click();
+  await expect(page.getByRole("button", { name: "Sign in to portal" })).toBeVisible();
+  const second = await context.newPage();
+  await second.goto(`${BUYER_URL}/?product=2`);
+  await expect(second.getByText(/product #2 after verification/)).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Sign in to portal" })).toBeVisible();
+  await expect(page.getByText(/product #1 after verification/)).toBeVisible();
+  expect(new URL(page.url()).origin).toBe(new URL(BUYER_URL).origin);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await second.close();
+});
+
 test("@regression buyer verifies a mandatory SMS OTP before mobile-number login", async ({
   page,
 }, testInfo) => {
@@ -191,17 +215,14 @@ test("@regression buyer verifies a mandatory SMS OTP before mobile-number login"
     .padStart(7, "0");
   const phoneNumber = `077${identityNumber}`;
   const normalizedPhoneNumber = `+94${phoneNumber.slice(1)}`;
-  const projectSlug = testInfo.project.name.replace(/[^a-z0-9]+/gi, "-").toLowerCase();
-  const email = `mobile-buyer-${projectSlug}-${testInfo.retry}@e2e.example.com`;
 
   await page.goto(BUYER_URL);
   await page.locator('a[href="/?auth=register"]:visible').first().click();
-  await page.getByLabel("Contact name").fill("E2E Mobile Buyer");
   await page.getByLabel("Mobile number").fill(phoneNumber);
-  await page.getByLabel("Email (optional)").fill(email);
+
   await page.getByLabel("Password", { exact: true }).fill("TestingPassword12!");
   const buyerOtpRequestedAfter = Date.now() - 1_000;
-  await page.getByRole("button", { name: "Send verification code" }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
 
   await expect(page.getByLabel("Verification code", { exact: true })).toBeVisible();
   await expect(page.getByRole("status")).toContainText(`+9477****${phoneNumber.slice(-2)}`);
@@ -214,22 +235,17 @@ test("@regression buyer verifies a mandatory SMS OTP before mobile-number login"
   }, AUTH_URL);
   expect(tokenStatusBeforeVerification).toBe(401);
 
-  const code = await latestOtp(email, buyerOtpRequestedAfter, "buyer-phone-verification");
+  const code = await latestOtp(
+    normalizedPhoneNumber,
+    buyerOtpRequestedAfter,
+    "buyer-phone-verification",
+  );
   await page.getByLabel("Verification code", { exact: true }).fill(code);
   await page.getByRole("button", { name: "Verify and continue" }).click();
-  await expect(page.getByRole("heading", { name: "Complete your trade profile" })).toBeVisible();
-
-  await page.getByLabel("Business name").fill("E2E Mobile Buyer Business");
-  await page.getByLabel("Contact name").fill("E2E Mobile Buyer");
-  await page.getByLabel("Province").selectOption("Western");
-  await page.getByLabel("District").selectOption("Colombo");
-  await page.getByLabel("City").selectOption("Fort");
-  await page.getByLabel("Business type").fill("Retailer");
-  await page.getByRole("button", { name: "Submit for approval" }).click();
   await expect(page.getByRole("heading", { name: "Approval is pending" })).toBeVisible();
 
   await page.getByRole("button", { name: "Logout" }).click();
-  await page.getByRole("button", { name: "Back to sign in" }).click();
+  await page.locator('a[href="/?auth=login"]:visible').first().click();
   await page.getByLabel("Email or mobile number").fill(normalizedPhoneNumber);
   await page.getByLabel("Password", { exact: true }).fill("TestingPassword12!");
   await page.getByRole("button", { name: "Sign in to portal" }).click();

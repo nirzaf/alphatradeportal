@@ -40,6 +40,22 @@ function fillRequiredProfile() {
 }
 
 describe("buyer profile setup", () => {
+  it("submits only the language once during automatic verified onboarding", async () => {
+    mocks.createOnboardingProfile.mockResolvedValueOnce({});
+    mocks.refreshUser.mockResolvedValueOnce(undefined);
+    const screenTree = (
+      <LanguageProvider>
+        <ProfileSetupScreen automatic onSwitchToSignIn={vi.fn()} />
+      </LanguageProvider>
+    );
+    const { rerender } = render(screenTree);
+    await waitFor(() => expect(mocks.refreshUser).toHaveBeenCalledTimes(1));
+    rerender(screenTree);
+    expect(mocks.createOnboardingProfile).toHaveBeenCalledExactlyOnceWith({
+      language_preference: "en",
+    });
+    expect(document.querySelector("input[name=business-name]")).toBeNull();
+  });
   it("validates the mandatory profile fields and moves focus to the first missing value", () => {
     render(
       <LanguageProvider>

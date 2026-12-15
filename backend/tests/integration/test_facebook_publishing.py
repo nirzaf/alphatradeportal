@@ -568,7 +568,10 @@ async def test_admin_draft_preview_binds_confirmed_payload_without_approving(
         )
 
     card = f"/api/v1/business-content/facebook/{target['revisionId']}?product={revision_body['productId']}"
+    preview_path = f"/api/v1/business-content/product-preview/{revision_body['productId']}"
     assert (await api_client.get(card)).status_code == 404
+    assert (await api_client.get(preview_path)).status_code == 401
+    assert (await api_client.get(preview_path, headers=admin)).status_code == 403
     receipts = await asyncio.gather(
         api_client.post(publish, headers=admin, json=confirmation),
         api_client.post(publish, headers=admin, json=confirmation),
@@ -585,6 +588,28 @@ async def test_admin_draft_preview_binds_confirmed_payload_without_approving(
     ]
     share = await api_client.get(card)
     assert share.status_code == 200 and details["imageUrl"] in share.text
+    buyer_headers = {"Authorization": "Bearer buyer-token"}
+    async with engine.begin() as db:
+        await db.execute(
+            text(
+                "UPDATE portal_users SET status='pending_approval' WHERE auth_user_id='integration-buyer'"
+            )
+        )
+    limited = await api_client.get(preview_path, headers=buyer_headers)
+    assert limited.status_code == 200, limited.text
+    assert set(limited.json()) == {"name", "image_url"}
+    assert limited.headers["cache-control"] == "private, no-store"
+    assert (
+        await api_client.get(preview_path, headers={"Authorization": "Bearer suspended-token"})
+    ).status_code == 403
+    assert (
+        await api_client.get(preview_path, headers={"Authorization": "Bearer disabled-token"})
+    ).status_code == 403
+    assert (
+        await api_client.get(
+            "/api/v1/business-content/product-preview/2147483647", headers=buyer_headers
+        )
+    ).status_code == 404
     assert details["caption"] not in share.text and "page-token-secret" not in share.text
     assert (await api_client.get(card + "&product=1")).status_code == 404
     async with engine.begin() as db:
@@ -595,6 +620,7 @@ async def test_admin_draft_preview_binds_confirmed_payload_without_approving(
     archived = await api_client.get(card)
     assert archived.status_code == 200 and 'id="product"' in archived.text
     assert "og:image" not in archived.text and details["imageUrl"] not in archived.text
+    assert (await api_client.get(preview_path, headers=buyer_headers)).status_code == 404
     async with engine.begin() as db:
         await db.execute(
             text("UPDATE products SET active=true WHERE id=:id"), {"id": revision_body["productId"]}

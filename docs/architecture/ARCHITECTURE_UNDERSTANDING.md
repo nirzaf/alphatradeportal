@@ -10,7 +10,7 @@ refresh or check this model lives in
 >
 > **Last code audit:** 2026-09-03 on current `main`
 >
-> **Backend migration head:** `079_whatsapp_completion`
+> **Backend migration head:** `080_buyer_optional_names`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)
@@ -131,7 +131,7 @@ aliases, and enforce clean app/worker composition roots.
 ### Group 2 facade and owned-goal boundary (2026-10-29)
 
 The exact feature DAG is unchanged. Buyers adds only
-`authorize_sales_write`, `capture_sales_snapshot` and `require_sales_owner` to its
+`authorize_sales_write`, `capture_sales_snapshot`, `normalize_business_type` and `require_sales_owner` to its
 public facade; Orders adds only `SalesPerformanceAdjustment`. Reporting adds no
 public export. The exact facade whitelist remains an equality assertion; these
 four exports do not permit internal cross-feature imports or reverse dependencies.
@@ -358,7 +358,7 @@ Evidence: [worker root](../../backend/app/worker.py),
 
 The detailed migration narrative in this section was last audited through
 migration 045 on 2026-09-03. The current repository source head is
-**`079_whatsapp_completion`**; this is not a claim about the live database.
+**`080_buyer_optional_names`**; this is not a claim about the live database.
 Intervening schema and feature ownership is summarized in
 [Project Features](../PROJECT_FEATURES.md) §14 and §22. Migration 069 adds
 opt-in staff low-stock alert settings, immutable threshold-crossing episodes,

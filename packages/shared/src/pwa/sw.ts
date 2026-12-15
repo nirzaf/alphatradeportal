@@ -452,7 +452,8 @@ if (__ATC_PWA_REMOVING__) {
     const url = new URL(fetchEvent.request.url);
     if (fetchEvent.request.mode === "navigate") {
       if (
-        /^\/(?:api|invoices|health|\.well-known|privacy-policy|terms|data-deletion)(?:\/|\?|$)/.test(
+        // The server validates Facebook share cards and returns the canonical storefront link.
+        /^\/(?:api|p|invoices|health|\.well-known|privacy-policy|terms|data-deletion)(?:\/|\?|$)/.test(
           url.pathname,
         )
       )

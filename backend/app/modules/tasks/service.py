@@ -957,7 +957,7 @@ async def list_eligible_assignees(
     ).all()
     return TaskAssigneePage(
         rows=[
-            TaskPerson(id=str(person_id), display_name=name, status=status)
+            TaskPerson(id=str(person_id), display_name=name or f"#{person_id}", status=status)
             for person_id, name, status in people
         ],
         total_count=total or 0,

@@ -504,7 +504,12 @@ async def test_order_submission_captures_future_actor_name(
     async with engine.begin() as db:
         await db.execute(
             text(
-                "INSERT INTO auth_users(id,name,email,email_verified) VALUES ('integration-buyer','Buyer','buyer@example.com',true)"
+                "INSERT INTO auth_users(id,name,email,email_verified,phone_number,phone_number_verified) VALUES ('integration-buyer','Buyer','buyer@example.com',true,'+94770000001',true)"
+            )
+        )
+        await db.execute(
+            text(
+                "UPDATE portal_users SET phone='+94770000001',street_address='Test Road',city='Fort',district='Colombo',province='Western' WHERE auth_user_id='integration-buyer'"
             )
         )
         await db.execute(

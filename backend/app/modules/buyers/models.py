@@ -40,8 +40,8 @@ class User(Base):
     __tablename__ = "portal_users"
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    business_name: Mapped[str] = mapped_column(String(160), nullable=False)
-    contact_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    business_name: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    contact_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
     email: Mapped[str | None] = mapped_column(String(190), nullable=True)
     phone: Mapped[str | None] = mapped_column(String(40), nullable=True)
     auth_user_id: Mapped[str | None] = mapped_column(
@@ -83,6 +83,10 @@ class User(Base):
     last_active_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     __table_args__ = (
+        CheckConstraint(
+            "role = 'buyer' OR (business_name IS NOT NULL AND contact_name IS NOT NULL)",
+            name="staff_names_required",
+        ),
         CheckConstraint("sales_assignment_version > 0", name="buyer_sales_assignment_version"),
         CheckConstraint("access_version > 0", name="user_access_version"),
         CheckConstraint(

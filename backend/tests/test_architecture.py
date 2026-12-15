@@ -113,6 +113,8 @@ EXPECTED_PUBLIC_EXPORTS: dict[str, set[str]] = {
         "transition_buyer_account",
         "authorize_sales_write",
         "capture_sales_snapshot",
+        "normalize_business_type",
+        "validate_sri_lankan_location",
         "require_sales_owner",
     },
     "catalog": {

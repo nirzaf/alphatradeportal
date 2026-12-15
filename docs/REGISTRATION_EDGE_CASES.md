@@ -24,21 +24,20 @@ is a FastAPI business flow under canonical `/api/v1` paths. See
 
 | Field         | Requirement | Current validation                                               |
 | ------------- | ----------- | ---------------------------------------------------------------- |
-| `name`        | Required    | Trimmed, 1–120 characters                                        |
+| `name`        | Optional    | Legacy clients may supply a name, up to 120 characters           |
 | `phoneNumber` | Required    | Normalized and validated as a supported Sri Lankan mobile number |
 | `password`    | Required    | 8–20 characters                                                  |
-| `email`       | Optional    | Trimmed, lowercased, and syntax-validated when supplied          |
+| `email`       | Optional    | Trimmed, lowercased and syntax-validated                         |
 
-When email is omitted, the auth service creates an internal deterministic
-synthetic email solely to satisfy the auth identity schema. That value is not a
-buyer contact address and is excluded from buyer email workflows.
+Existing phone-only identities can still sign in and add a verified address.
+Internal synthetic email addresses on these accounts are never contact addresses.
 
 The phone number is the primary buyer authentication identity. Registration
 stores a ten-minute, AES-GCM-encrypted pending record in the auth verification
 store; the password is hashed before it is staged. No user, credential account,
 or phone identity is created or attached before phone verification. Better Auth
 creates the user only after a valid six-digit phone OTP (five-minute expiry,
-three allowed attempts), then the auth service attaches the staged name, email,
+three allowed attempts), then the auth service attaches the optional name, email,
 and password hash. SMS delivery is mandatory. If the buyer supplied a real
 email, the same OTP may also be sent there as a supplemental copy; a separate
 email-verification link is requested after the phone is verified. Neither email
@@ -121,15 +120,18 @@ or telecom account-security controls.
 ## 4. Onboarding profile contract
 
 After phone verification, `GET /api/v1/onboarding/status` returns
-`profile_required` when no linked portal profile exists. The buyer then submits
-`POST /api/v1/onboarding/profile`.
+`profile_required` when no linked portal profile exists. The portal submits
+`POST /api/v1/onboarding/profile` once with just the current language after
+verification. A pending promotion privacy choice is resolved first. A confirmed
+creation followed by a failed refresh retries the read. Existing profiles
+remain authoritative. Only active accounts in normal sessions coordinate app updates through the API. Pending and restricted buyers can still update the local app without polling protected endpoints. The pending state confirms registration without claiming the delivery profile is complete. It has no purchase privileges. If a promoted image cannot load, a localized placeholder keeps the product context and approval check available.
 
 | Field                 | API requirement | Behavior                                                     |
 | --------------------- | --------------- | ------------------------------------------------------------ |
-| `business_name`       | Required        | Trimmed, non-empty, maximum 160 characters                   |
-| `contact_name`        | Required        | Trimmed, non-empty, maximum 120 characters                   |
-| `district`            | Required        | Must be one of the recognized Sri Lankan districts           |
-| `city`                | Required        | Must belong to the supplied district                         |
+| `business_name`       | Optional        | Trimmed when supplied, maximum 160 characters                |
+| `contact_name`        | Optional        | Trimmed when supplied, maximum 120 characters                |
+| `district`            | Optional        | Must be one of the recognized Sri Lankan districts           |
+| `city`                | Optional        | Must belong to the supplied district                         |
 | `province`            | Optional        | Inferred from district when omitted; validated when supplied |
 | `street_address`      | Optional        | Trimmed when supplied, maximum 255 characters                |
 | `business_type`       | Optional        | Maximum 80 characters                                        |
@@ -139,16 +141,23 @@ The API creates the profile with `pending_approval`. Existing profiles are not
 overwritten by a repeat onboarding request.
 
 Business approval is a separate Buyers-module lifecycle decision. It may move a
-phone-verified profile to `active` while optional email remains unverified; the
+phone-verified profile to `active` while email remains unverified; the
 approval path never calls the internal `verify-email` action. Rejected,
 suspended, and disabled screens receive the current `status_reason` and
 `status_changed_at`. Real transitions enqueue localized notification/email/SMS
 durably, and synthetic phone identities are never used as email recipients.
 
-The current Buyer profile form requires province even though the API can infer
-it, and some validation/placeholder text remains hard-coded in English. Shared
-English, Tamil, and Sinhala dictionaries exist, but this screen is not yet
-fully localized. These are frontend limitations, not additional API fields.
+The service worker lets the server validate `/p/{revision}` share cards on repeat visits. Only the canonical storefront destination is used for shopping and subsequent navigation.
+
+A referral retains one positive, safe integer `product` in the tab URL across
+login, password reset and reload. An interrupted verification may need a new code.
+No OTP, password or arbitrary redirect target is persisted for this purpose.
+A pending buyer may see a limited preview of an eligible promoted product.
+After approval a fresh status read opens the product under current pricing
+permissions. Unavailable products have a safe way back to the catalog.
+A new order requires a complete recipient and delivery address. The order
+snapshot survives profile edits. Saving the new details to the profile requires
+the buyer's explicit choice. The buyer can leave business information blank.
 
 Authoritative sources:
 [`backend/app/modules/buyers/user_schemas.py`](../backend/app/modules/buyers/user_schemas.py),
@@ -165,8 +174,8 @@ Authoritative sources:
 | R3  | Existing phone with different registration details                    | Returns `409 ACCOUNT_ALREADY_EXISTS`; no overwrite or silent login                                                                      | Handled                     |
 | R4  | Existing email with different case                                    | Email is lowercased and compared case-insensitively; returns the same conflict                                                          | Handled                     |
 | R5  | Two concurrent registrations for the same identity                    | One current phone challenge can be consumed; final phone/email uniqueness checks reject conflicts without changing existing credentials | Handled                     |
-| R6  | Optional email omitted                                                | Synthetic internal email is used; SMS verification still proceeds                                                                       | Handled                     |
-| R7  | SMS fails but optional email succeeds                                 | Registration fails and cleanup removes pending stage/challenge because SMS is mandatory                                                 | Handled                     |
+| R6  | New registration omits email                                          | Proceed with SMS verification only. No contact email is inferred                                                                        | Handled                     |
+| R7  | SMS fails but the email copy succeeds                                 | Registration fails and cleanup removes pending stage/challenge because SMS is mandatory                                                 | Handled                     |
 | R8  | Email OTP copy or verification-link delivery fails after SMS succeeds | Phone registration continues; optional OTP email is supplemental and the verification link is requested after phone proof               | Handled with channel caveat |
 | R9  | Wrong OTP repeatedly submitted                                        | Three-attempt phone OTP limit and five-minute expiry apply                                                                              | Handled                     |
 | R10 | Verified phone but onboarding abandoned                               | Status returns `profile_required` on the next authenticated visit                                                                       | Handled                     |

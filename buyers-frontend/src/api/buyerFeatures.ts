@@ -187,3 +187,10 @@ export function uploadClaimAttachment(claimId: number, file: File) {
 export function downloadClaimAttachment(claimId: number, attachmentId: number) {
   return requestFile(`/claims/${claimId}/attachments/${attachmentId}`);
 }
+
+export function getPromotedPreview(productId: number, signal: AbortSignal) {
+  return request<import("@alphatrade/shared").components["schemas"]["ProductPreview"]>(
+    `/business-content/product-preview/${productId}`,
+    { signal, cache: "no-store" },
+  );
+}

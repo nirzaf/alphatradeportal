@@ -1,3 +1,5 @@
+import type { ReferralMilestone } from "@/analytics/useReferralJourney";
+import { buyerProductIntent, productReturnPath } from "@/productIntent";
 import { useEffect, useState } from "react";
 import {
   BrandLogo,
@@ -27,7 +29,11 @@ import {
 import SegmentedOtpInput from "./SegmentedOtpInput";
 
 type Mode = "login" | "register" | "verify-phone" | "forgot" | "reset-phone";
-type LoginScreenProps = { initialMode?: "login" | "register" };
+type LoginScreenProps = {
+  onModeChange?: (mode: "login" | "register") => void;
+  onMilestone?: ReferralMilestone;
+  initialMode?: "login" | "register";
+};
 
 function maskMobileNumber(value: string): string {
   const normalized = normalizeSriLankanMobile(value);
@@ -35,17 +41,21 @@ function maskMobileNumber(value: string): string {
   return `${normalized.slice(0, 5)}****${normalized.slice(-2)}`;
 }
 
-export default function LoginScreen({ initialMode = "login" }: LoginScreenProps) {
+export default function LoginScreen({
+  onModeChange,
+  onMilestone,
+  initialMode = "login",
+}: LoginScreenProps) {
   const { t, language } = useLanguage();
   const { login, loading, refreshUser } = useAuth();
   const [mode, setMode] = useState<Mode>(initialMode);
   const [identifier, setIdentifier] = useState("");
-  const [email, setEmail] = useState("");
+
   const [phoneNumber, setPhoneNumber] = useState("");
   const [password, setPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [name, setName] = useState("");
+
   const [otp, setOtp] = useState("");
   const [maskedOtpDestination, setMaskedOtpDestination] = useState("");
   const [message, setMessage] = useState("");
@@ -55,20 +65,17 @@ export default function LoginScreen({ initialMode = "login" }: LoginScreenProps)
   const [resendSeconds, setResendSeconds] = useState(0);
   useUpdateBlocker(
     Boolean(
-      identifier ||
-      email ||
-      phoneNumber ||
-      password ||
-      newPassword ||
-      confirmPassword ||
-      name ||
-      otp ||
-      submitting,
+      identifier || phoneNumber || password || newPassword || confirmPassword || otp || submitting,
     ),
     "volatile_work",
     "buyer_auth",
   );
   const busy = loading || submitting;
+  const badMobile = !!phoneNumber && !normalizeSriLankanMobile(phoneNumber);
+  const badPassword =
+    mode === "register" &&
+    !!password &&
+    (password.length < PASSWORD_MIN_LENGTH || password.length > PASSWORD_MAX_LENGTH);
 
   useEffect(() => {
     if (resendSeconds <= 0) return;
@@ -80,6 +87,7 @@ export default function LoginScreen({ initialMode = "login" }: LoginScreenProps)
   }, [resendSeconds]);
 
   function changeMode(nextMode: Mode) {
+    if (nextMode === "login" || nextMode === "register") onModeChange?.(nextMode);
     setMode(nextMode);
     setExistingAccountSignInRequired(false);
     setError("");
@@ -91,6 +99,11 @@ export default function LoginScreen({ initialMode = "login" }: LoginScreenProps)
   async function submit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
+    if (mode === "register" && (badMobile || badPassword)) {
+      const input = event.currentTarget.elements.namedItem(badMobile ? "phone" : "password");
+      if (input instanceof HTMLInputElement) input.focus();
+      return;
+    }
     setError("");
     setMessage("");
     if ((mode === "login" || mode === "forgot") && !identifier.trim()) {
@@ -107,10 +120,8 @@ export default function LoginScreen({ initialMode = "login" }: LoginScreenProps)
         const normalizedPhone = normalizeSriLankanMobile(phoneNumber);
         if (!normalizedPhone) throw new Error("INVALID_PHONE_NUMBER");
         const result = await registerBuyer({
-          name,
           phoneNumber: normalizedPhone,
           password,
-          email,
         });
         setPhoneNumber(normalizedPhone);
         setMaskedOtpDestination(result.maskedPhoneNumber);
@@ -119,12 +130,13 @@ export default function LoginScreen({ initialMode = "login" }: LoginScreenProps)
         setMode("verify-phone");
       } else if (mode === "verify-phone") {
         await verifyPhoneOtp(phoneNumber, otp);
+        onMilestone?.("otp_completed");
         await refreshUser();
       } else if (mode === "forgot") {
         if (isEmailIdentifier(identifier)) {
           const result = await authClient.requestPasswordReset({
             email: identifier.trim().toLowerCase(),
-            redirectTo: `${window.location.origin}/reset-password`,
+            redirectTo: `${window.location.origin}${productReturnPath(true)}`,
           });
           if (result.error)
             throw new Error(result.error.message || "Unable to request password reset");
@@ -277,7 +289,8 @@ export default function LoginScreen({ initialMode = "login" }: LoginScreenProps)
             ? t("chooseNewPassword")
             : t("verifyMobileNumber");
   const isVerificationStep = mode === "verify-phone" || mode === "reset-phone";
-  const progressStep = isVerificationStep ? 2 : mode === "register" ? 1 : 0;
+  const progressStep = isVerificationStep ? 1 : 0;
+  const product = buyerProductIntent(new URLSearchParams(window.location.search));
 
   return (
     <main className="min-h-dvh grid grid-cols-1 min-[880px]:grid-cols-[minmax(280px,.8fr)_minmax(400px,1fr)] bg-white">
@@ -310,7 +323,7 @@ export default function LoginScreen({ initialMode = "login" }: LoginScreenProps)
       </aside>
       <section className="grid place-items-center p-5 lg:p-10 min-h-dvh bg-[linear-gradient(145deg,#fff,#f7f9fc)] lg:bg-[radial-gradient(circle_at_90%_10%,rgba(237,28,36,.06),transparent_29%),#fff]">
         <div className="w-[min(480px,100%)]">
-          <div className="flex items-center justify-between gap-5 mb-[25px]">
+          <div className="flex items-center justify-between gap-5 mb-4">
             <div className="flex min-w-0 items-center gap-3">
               <a
                 className="flex items-center gap-2.5 no-underline text-ink min-w-0 rounded-md focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-soft"
@@ -328,12 +341,17 @@ export default function LoginScreen({ initialMode = "login" }: LoginScreenProps)
             </div>
             <LanguageSwitcher />
           </div>
-          <ol
-            className="flex items-start gap-0 m-0 mb-[30px] p-0 list-none"
-            aria-label={t("buyerAuthProgress")}
-          >
-            {[t("buyerAuthStepSignIn"), t("buyerAuthStepVerify"), t("buyerAuthStepComplete")].map(
-              (step, index) => (
+          {product && (
+            <div className="mb-4 flex items-center gap-2 bg-brand-soft text-brand-dark text-sm font-bold rounded-xl p-3">
+              {t("registrationProductReturn", { id: product })}
+            </div>
+          )}
+          {(mode === "register" || mode === "verify-phone") && (
+            <ol
+              className="hidden sm:flex items-start gap-0 m-0 mb-4 p-0 list-none"
+              aria-label={t("buyerAuthProgress")}
+            >
+              {[t("createAccount"), t("buyerAuthStepVerify")].map((step, index) => (
                 <li
                   key={step}
                   className={`relative flex-1 grid gap-1.5 text-[11px] font-extrabold text-center ${index <= progressStep ? "text-brand-dark" : "text-ink-muted"} not-last:after:content-[''] not-last:after:absolute not-last:after:top-[14px] not-last:after:left-[calc(50%+18px)] not-last:after:w-[calc(100%-36px)] not-last:after:h-0.5 not-last:after:bg-border ${index <= progressStep && index < 2 ? "not-last:after:bg-[linear-gradient(90deg,var(--color-brand),var(--color-border))]" : ""}`}
@@ -346,10 +364,10 @@ export default function LoginScreen({ initialMode = "login" }: LoginScreenProps)
                   </i>
                   <span className="text-[10px]">{step}</span>
                 </li>
-              ),
-            )}
-          </ol>
-          <span className="block mb-2.5 text-brand-dark font-extrabold text-[11px] tracking-[0.14em] uppercase">
+              ))}
+            </ol>
+          )}
+          <span className="hidden sm:block mb-2.5 text-brand-dark font-extrabold text-[11px] tracking-[0.14em] uppercase">
             {mode === "verify-phone" || mode === "reset-phone"
               ? t("mobileVerification")
               : t("securePortal")}
@@ -357,7 +375,7 @@ export default function LoginScreen({ initialMode = "login" }: LoginScreenProps)
           <h1 className="font-display font-extrabold text-[clamp(30px,4vw,42px)] tracking-[-0.035em] my-[7px] mb-[3px] text-balance">
             {title}
           </h1>
-          <p className="m-0 text-ink-muted text-sm leading-relaxed mb-6">
+          <p className="m-0 text-ink-muted text-sm leading-relaxed mb-3">
             {mode === "verify-phone"
               ? t("enterSmsOtp")
               : mode === "reset-phone"
@@ -368,29 +386,25 @@ export default function LoginScreen({ initialMode = "login" }: LoginScreenProps)
                     ? t("resetIdentifierDesc")
                     : t("mobileSignInDesc")}
           </p>
-          <form onSubmit={submit} aria-busy={busy}>
+          <form
+            onInput={mode === "register" ? () => onMilestone?.("registration_started") : undefined}
+            onSubmit={submit}
+            aria-busy={busy}
+          >
             {mode === "register" && (
               <>
-                <label className="block text-[13px] leading-snug font-bold text-ink-muted my-3.5 mb-1.5">
-                  {t("contactName")}
-                  <div className="h-[50px] border border-border bg-white rounded-xl flex items-center px-3 gap-2.5 text-ink-subtle mt-1.5 focus-within:border-brand focus-within:shadow-[0_0_0_4px_rgba(237,28,36,.10)]">
-                    <input
-                      required
-                      name="name"
-                      value={name}
-                      onChange={(event) => setName(event.target.value)}
-                      autoComplete="name"
-                      disabled={busy}
-                      className="min-w-0 flex-1 border-0 outline-none bg-transparent text-ink text-[13px]"
-                    />
-                  </div>
-                </label>
                 <label className="block text-[13px] leading-snug font-bold text-ink-muted my-3.5 mb-1.5">
                   {t("mobileNumber")}
                   <div className="h-[50px] border border-border bg-white rounded-xl flex items-center px-3 gap-2.5 text-ink-subtle mt-1.5 focus-within:border-brand focus-within:shadow-[0_0_0_4px_rgba(237,28,36,.10)]">
                     <input
                       required
                       type="tel"
+                      inputMode="tel"
+                      aria-invalid={badMobile}
+                      aria-describedby={badMobile ? "registration-badMobile" : undefined}
+                      onBlur={() =>
+                        setPhoneNumber(normalizeSriLankanMobile(phoneNumber) ?? phoneNumber)
+                      }
                       name="phone"
                       value={phoneNumber}
                       onChange={(event) => setPhoneNumber(event.target.value)}
@@ -401,21 +415,15 @@ export default function LoginScreen({ initialMode = "login" }: LoginScreenProps)
                     />
                   </div>
                 </label>
-                <label className="block text-[13px] leading-snug font-bold text-ink-muted my-3.5 mb-1.5">
-                  {t("optionalEmail")}
-                  <div className="h-[50px] border border-border bg-white rounded-xl flex items-center px-3 gap-2.5 text-ink-subtle mt-1.5 focus-within:border-brand focus-within:shadow-[0_0_0_4px_rgba(237,28,36,.10)]">
-                    <input
-                      type="email"
-                      name="email"
-                      spellCheck={false}
-                      value={email}
-                      onChange={(event) => setEmail(event.target.value)}
-                      autoComplete="email"
-                      disabled={busy}
-                      className="min-w-0 flex-1 border-0 outline-none bg-transparent text-ink text-[13px]"
-                    />
-                  </div>
-                </label>
+                {badMobile && (
+                  <p
+                    className="text-xs font-semibold text-red-700"
+                    role="status"
+                    id="registration-badMobile"
+                  >
+                    {t("invalidMobileNumber")}
+                  </p>
+                )}
               </>
             )}
             {(mode === "login" || mode === "forgot") && (
@@ -448,6 +456,14 @@ export default function LoginScreen({ initialMode = "login" }: LoginScreenProps)
                 autoComplete={mode === "login" ? "current-password" : "new-password"}
                 disabled={busy}
               />
+            )}
+            {badPassword && (
+              <p className="text-xs font-semibold text-red-700" role="status">
+                {t("registrationPasswordLength", {
+                  min: PASSWORD_MIN_LENGTH,
+                  max: PASSWORD_MAX_LENGTH,
+                })}
+              </p>
             )}
             {(mode === "verify-phone" || mode === "reset-phone") && (
               <SegmentedOtpInput
@@ -502,7 +518,7 @@ export default function LoginScreen({ initialMode = "login" }: LoginScreenProps)
               </div>
             )}
             <button
-              className="w-full min-h-[50px] mt-0.5 border-0 bg-brand text-white rounded-xl flex items-center justify-center gap-2 px-3.5 py-3 text-sm font-bold hover:bg-brand-dark hover:shadow-[0_8px_20px_rgba(181,18,26,.2)] disabled:opacity-72 disabled:cursor-not-allowed cursor-pointer"
+              className="w-full min-h-[50px] mt-4 border-0 bg-brand text-white rounded-xl flex items-center justify-center gap-2 px-3.5 py-3 text-sm font-bold hover:bg-brand-dark hover:shadow-[0_8px_20px_rgba(181,18,26,.2)] disabled:opacity-72 disabled:cursor-not-allowed cursor-pointer"
               type="submit"
               disabled={busy}
             >
@@ -511,7 +527,7 @@ export default function LoginScreen({ initialMode = "login" }: LoginScreenProps)
                 : mode === "login"
                   ? t("signInToPortal")
                   : mode === "register"
-                    ? t("sendVerificationCode")
+                    ? t("continue")
                     : mode === "forgot"
                       ? t("continue")
                       : mode === "reset-phone"

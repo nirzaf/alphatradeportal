@@ -427,9 +427,8 @@ async function createHarness(options: HarnessOptions = {}) {
     };
   }
 
-  async function register(phoneNumber: string, email?: string) {
+  async function register(phoneNumber: string, email = `new-${phoneNumber.slice(1)}@example.com`) {
     return post("/api/auth/buyer/register", {
-      name: "Buyer One",
       phoneNumber,
       password: "StrongPassword12!",
       ...(email ? { email } : {}),
@@ -550,10 +549,46 @@ test("internal backend mail accepts one bounded diagnostic JSON attachment", asy
   assert.equal(context.attachments[0]?.content.toString(), '{"events":[]}');
 });
 
-test("SMS-only registration verifies the phone and permits mobile sign-in", async (t) => {
+test("phone-only registration stages a hash and verifies by SMS without a contact email", async (t) => {
+  const h = await createHarness();
+  t.after(() => h.database.close());
+  const input = { phoneNumber: "0771234567", password: "StrongPassword12!" };
+  assert.equal((await h.post("/api/auth/buyer/register", input)).response.status, 201);
+  assert.equal(h.emailOtpDeliveries.length, 0);
+  assert.equal(h.smsDeliveries.length, 1);
+  assert.equal(
+    (
+      await h.post("/api/auth/phone-number/verify", {
+        phoneNumber: "+94771234567",
+        code: h.smsDeliveries[0].code,
+      })
+    ).response.status,
+    200,
+  );
+  assert.equal(
+    (await h.post("/api/auth/buyer/register", { ...input, phoneNumber: "+94771234567" })).response
+      .status,
+    409,
+  );
+});
+
+test("three-field registration verifies the phone and legacy phone-only users can sign in", async (t) => {
   const harness = await createHarness();
   t.after(() => harness.database.close());
 
+  for (const email of ["", "bad", "x".repeat(191) + "@example.org"]) {
+    assert.equal(
+      (
+        await harness.post("/api/auth/buyer/register", {
+          phoneNumber: "+94771234567",
+          password: "StrongPassword12!",
+          email,
+        })
+      ).response.status,
+      422,
+    );
+  }
+  assert.equal(harness.smsDeliveries.length, 0);
   const registration = await harness.register("+94771234567");
   assert.equal(registration.response.status, 201);
   const registrationPayload = requireJsonObject(registration.payload);
@@ -564,7 +599,7 @@ test("SMS-only registration verifies the phone and permits mobile sign-in", asyn
   ]);
   assert.equal(harness.smsDeliveries.length, 1);
   assert.equal(harness.smsDeliveries[0].purpose, "phone-verification");
-  assert.equal(harness.emailOtpDeliveries.length, 0);
+  assert.equal(harness.emailOtpDeliveries.length, 1);
   assert.equal(
     (
       harness.database.prepare("SELECT count(*) AS count FROM auth_users").get() as {
@@ -605,6 +640,15 @@ test("SMS-only registration verifies the phone and permits mobile sign-in", asyn
     1,
   );
 
+  const identity = harness.database
+    .prepare("SELECT name FROM auth_users WHERE phone_number=?")
+    .get("+94771234567") as { name: string };
+  assert.equal(identity.name, "Buyer");
+  // Restore the contact shape of an existing SMS-only identity.
+  const { syntheticEmailForPhone } = await import("../src/phone.js");
+  harness.database
+    .prepare("UPDATE auth_users SET email=? WHERE phone_number=?")
+    .run(syntheticEmailForPhone("+94771234567", "test-only"), "+94771234567");
   const verifiedSignIn = await harness.post("/api/auth/sign-in/phone-number", {
     phoneNumber: "+94771234567",
     password: "StrongPassword12!",
@@ -885,6 +929,7 @@ test("registration and OTP logs and audit payloads never contain credentials", a
   const password = "NeverLogPwd12!";
   const registration = await harness.post("/api/auth/buyer/register", {
     name: "Redaction Buyer",
+    email: "redaction@example.org",
     phoneNumber: "+94771234998",
     password,
   });

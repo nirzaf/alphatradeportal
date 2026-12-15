@@ -1425,3 +1425,60 @@ def test_079_waits_only_for_ingress_startup_and_rejects_unexpected_responses():
     ):
         with pytest.raises(runner["RehearsalFailure"], match="unexpected maintenance behavior"):
             ready(response)
+
+
+@pytest.mark.parametrize("resume", [False, True])
+def test_080_requires_exact_nullable_buyer_and_legacy_preservation(candidate_079, resume):
+    profile = policy.plan_profile(8)
+    plan = candidate_079
+    plan.update(
+        version=8,
+        pre_schema=profile["pre_schema"],
+        target_schema=profile["target_schema"],
+        pre_change_sha=profile["pre_change_sha"],
+    )
+    plan["rollback"]["pre_schema_fallback_sha"] = profile["pre_change_sha"]
+    plan["recovery_point"].update(
+        migration_head=plan["target_schema" if resume else "pre_schema"],
+        application_release_sha=profile["pre_change_sha"],
+    )
+    if resume:
+        plan.update(resume_post_schema=True)
+    prepared = policy.prepare_validation(plan, now=NOW)
+    assert prepared["review_action"] == (
+        "RECOVERY_CONTROLLED_RELEASE_080_POST_SCHEMA_RESUME"
+        if resume
+        else "RECOVERY_CONTROLLED_RELEASE_079_TO_080"
+    )
+    assert not prepared["activation_authorized"] and not prepared["fallback_qualified"]
+    observations = observations_079(plan)
+    observations["migration"]["chain"] = list(profile["migration_chain"])
+    old = observations["data_preservation"]["at_079"]
+    old["legacy_buyer"] = {"count": 1, "sha256": "b" * 64}
+    rows = {**old, "staff_guard": True, "incomplete_buyer": {"count": 1, "sha256": "c" * 64}}
+    proof = observations["data_preservation"] = {
+        "original": old,
+        "restored": copy.deepcopy(old),
+        "at_080": rows,
+        "after_outage": copy.deepcopy(rows),
+        "after_restart": copy.deepcopy(rows),
+        "media_sha256": "d" * 64,
+        "restored_media_sha256": "d" * 64,
+    }
+
+    def validate():
+        receipt, artifacts = bind_079(plan, observations)
+        receipt["runner"] = profile["runner"]
+        receipt["rehearsal_project"] = "recovery-rehearsal-080-test"
+        return policy.validate_evidence(plan, receipt, artifacts, now=NOW)
+
+    assert validate()["evidence_status"] == "validated_isolated_outputs"
+    for key in ("original", "restored", "at_080", "after_outage", "after_restart"):
+        original = proof[key]["legacy_buyer"]
+        proof[key]["legacy_buyer"] = {"count": 1, "sha256": "e" * 64}
+        with pytest.raises(policy.PlanError):
+            validate()
+        proof[key]["legacy_buyer"] = original
+    rows["staff_guard"] = False
+    with pytest.raises(policy.PlanError, match="staff protection"):
+        validate()

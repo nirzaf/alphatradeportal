@@ -17,6 +17,7 @@ from typing import Annotated, Any
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
+from fastapi.exceptions import RequestValidationError
 from sqlalchemy import delete, func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -26,7 +27,9 @@ from app.modules.buyers.public import (
     User,
     capture_sales_snapshot,
     clear_buyer_draft_cart,
+    normalize_business_type,
     read_draft_cart,
+    validate_sri_lankan_location,
 )
 from app.modules.catalog.public import load_pricing_context, lock_pricing_context
 from app.modules.inventory.public import (
@@ -158,6 +161,7 @@ def _payload_hash(body: OrderCreate) -> str:
             "requested_delivery_date": body.requested_delivery_date.isoformat()
             if body.requested_delivery_date
             else None,
+            **({"delivery": body.delivery.model_dump(exclude_unset=True)} if body.delivery else {}),
             "delivery_address": body.delivery_address,
             "billing_address": body.billing_address,
             "notes": body.notes,
@@ -332,6 +336,82 @@ async def _submission_buyer(
     return refreshed
 
 
+def _invalid_delivery(field: str) -> RequestValidationError:
+    return RequestValidationError(
+        [
+            {
+                "loc": ("body", "delivery", field),
+                "type": "value_error",
+                "msg": "Check this delivery detail",
+            }
+        ]
+    )
+
+
+def _delivery_snapshot(
+    body: OrderCreate, buyer: User | AuthenticatedUser, *, channel: bool
+) -> tuple[str, str]:
+    details = body.delivery
+    recipient = (details.recipient_name if details else buyer.contact_name or "").strip()
+    if not recipient:
+        raise _invalid_delivery("recipient_name")
+    # Preserve confirmed private chat addresses and existing complete address overrides.
+    if not details and body.delivery_address and body.delivery_address.strip():
+        address = body.delivery_address.strip()
+        if len(address) < 5 or "\x00" in address:
+            raise _invalid_delivery("street_address")
+        if channel:
+            return recipient, address
+    elif channel:
+        raise _invalid_delivery("street_address")
+    source = details or buyer
+    for field in ("street_address", "province", "district", "city"):
+        if not (getattr(source, field, None) or "").strip():
+            raise _invalid_delivery(field)
+    try:
+        province, district, city = validate_sri_lankan_location(
+            source.province, source.district, source.city
+        )
+    except ValueError as exc:
+        field = (
+            "city"
+            if str(exc).startswith("City")
+            else "province"
+            if str(exc).startswith("Unknown province")
+            else "district"
+        )
+        raise _invalid_delivery(field) from None
+    address = ", ".join(
+        part.strip() for part in (source.street_address, city, district, province) if part
+    )
+    if len(address) > 500:
+        raise _invalid_delivery("street_address")
+    if details:
+        if body.delivery_address and body.delivery_address.strip() != address:
+            raise _invalid_delivery("street_address")
+        if details.save_for_future:
+            # capture_sales_snapshot has refreshed and locked this profile in the order transaction.
+            buyer.contact_name = recipient
+            buyer.street_address = details.street_address
+            buyer.province, buyer.district, buyer.city = province, district, city
+    else:
+        address = (body.delivery_address or "").strip() or address
+    return recipient, address
+
+
+async def _verified_delivery_phone(db: AsyncSession, buyer: User | AuthenticatedUser) -> str:
+    # Read the current verified number, never a browser-supplied phone or stale JWT.
+    phone = await db.scalar(
+        text(
+            "SELECT phone_number FROM auth_users WHERE id=:subject AND phone_number_verified IS TRUE"
+        ),
+        {"subject": buyer.auth_user_id},
+    )
+    if not isinstance(phone, str) or not phone.strip():
+        raise _invalid_delivery("phone")
+    return phone
+
+
 async def submit_buyer_order(
     body: OrderCreate,
     db: AsyncSession,
@@ -404,17 +484,20 @@ async def submit_buyer_order(
         if reviewed_until is None or reviewed_until <= datetime.now(timezone.utc):
             raise HTTPException(409, detail="WHATSAPP_CHECKOUT_STALE")
 
-    def profile_address() -> str | None:
-        parts = [
-            getattr(buyer, "street_address", None),
-            getattr(buyer, "city", None),
-            getattr(buyer, "district", None),
-            getattr(buyer, "province", None),
-        ]
-        value = ", ".join(part.strip() for part in parts if isinstance(part, str) and part.strip())
-        return value or None
-
-    delivery_address = (body.delivery_address or "").strip() or profile_address()
+    # Refresh after waiting for the buyer lock. Consent affects this profile only.
+    if body.delivery is not None:
+        if authority is not None:
+            raise HTTPException(409, detail="WHATSAPP_CHECKOUT_STALE")
+        profile = await db.get(User, buyer_id, populate_existing=True)
+        if (
+            profile is None
+            or profile.auth_user_id != buyer.auth_user_id
+            or profile.status != "active"
+        ):
+            raise HTTPException(403, detail="INSUFFICIENT_PERMISSION")
+        buyer = profile
+    recipient, delivery_address = _delivery_snapshot(body, buyer, channel=authority is not None)
+    phone = await _verified_delivery_phone(db, buyer)
     billing_address = (body.billing_address or "").strip() or delivery_address
     if reviewed_cart_version is not None and reviewed_profile_address is not None:
         # capture_sales_snapshot holds the canonical Buyer row lock. The grant's
@@ -430,6 +513,20 @@ async def submit_buyer_order(
         current_address = ", ".join(part.strip() for part in fields if part and part.strip())
         if current_address != reviewed_profile_address:
             raise HTTPException(409, detail="WHATSAPP_CHECKOUT_STALE")
+    business_name = buyer.business_name
+    if body.delivery:
+        for field in ("business_name", "business_type"):
+            if field not in body.delivery.model_fields_set:
+                continue
+            value = getattr(body.delivery, field)
+            if field == "business_name":
+                business_name = value
+            else:
+                sales_snapshot["business_type_snapshot"], sales_snapshot["business_type_key"] = (
+                    normalize_business_type(value)
+                )
+            if body.delivery.save_for_future:
+                setattr(buyer, field, value)
     order_number = f"AT-{secrets.token_hex(5).upper()}"
     order = Order(
         order_number=order_number,
@@ -439,9 +536,9 @@ async def submit_buyer_order(
         status="submitted",
         item_count=0,
         inventory_reservation_active=bool(runtime_values["enable_inventory"]),
-        business_name=buyer.business_name,
-        contact_name=buyer.contact_name,
-        phone=buyer.phone,
+        business_name=business_name,
+        contact_name=recipient,
+        phone=phone,
         billing_address=billing_address,
         delivery_address=delivery_address,
         po_reference=body.po_reference.strip() if body.po_reference else None,
@@ -614,7 +711,15 @@ async def submit_buyer_order(
         actor_id=buyer.id,
         target_type="order",
         target_id=order_number,
-        new={"total": str(total), "items": total_items},
+        new={
+            "total": str(total),
+            "items": total_items,
+            **(
+                {"delivery_profile_saved": True}
+                if body.delivery and body.delivery.save_for_future
+                else {}
+            ),
+        },
         request_id=request_id,
         ip_address=client_host,
     )
@@ -623,8 +728,8 @@ async def submit_buyer_order(
         "order-confirmation",
         buyer.email,
         {
-            "name": buyer.contact_name,
-            "businessName": buyer.business_name,
+            "name": order.contact_name,
+            "businessName": order.business_name or f"#{buyer_id}",
             "orderNumber": order_number,
             "status": "submitted",
         },
@@ -696,7 +801,7 @@ async def _list_owned_orders(
             amount=order.total_amount,
             status=order.status,
             items=order.item_count,
-            buyer=buyer.contact_name,
+            buyer=order.contact_name or buyer.contact_name or f"#{buyer.id}",
             invoice_available=invoice_is_available(order),
             invoice_generated_at=(
                 order.invoice_generated_at.isoformat() if order.invoice_generated_at else None
@@ -882,8 +987,8 @@ async def download_order_invoice(
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
         authenticated_user = AuthenticatedUser(
             id=user.id,
-            business_name=user.business_name,
-            contact_name=user.contact_name,
+            business_name=user.business_name or "",
+            contact_name=user.contact_name or "",
             email=user.email,
             phone=user.phone,
             auth_user_id=user.auth_user_id,

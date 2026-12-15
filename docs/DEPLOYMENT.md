@@ -7,7 +7,7 @@ and does not own workflow triggers ([GitHub CI/CD operations](./GITHUB_CI_CD_OPE
 
 > **Status:** Current production release runbook
 > **Last code audit:** 2026-11-01
-> **Backend migration head:** `079_whatsapp_completion`
+> **Backend migration head:** `080_buyer_optional_names`
 > **Documentation map:** [Documentation handbook](./README.md)
 
 This is the canonical release, verification, and rollback procedure for ALPHA
@@ -394,7 +394,7 @@ PYTHONPATH=backend python3 scripts/migration_head.py
 bun run check:migrations
 ```
 
-The head must be `079_whatsapp_completion`, and the migration-safety command
+The head must be `080_buyer_optional_names`, and the migration-safety command
 must return a JSON result with `"status": "passed"`. Revisions 001–045 are
 frozen by `backend/app/migrations/safety-baseline.json`; every later revision
 must carry the literal safety declaration described below.
@@ -698,7 +698,7 @@ done
 ```
 
 The migration query must return the candidate's expected revision. The current
-source migration head is `079_whatsapp_completion`; verify the exact live
+source migration head is `080_buyer_optional_names`; verify the exact live
 revision against the release candidate and never replay an already-applied
 migration.
 
@@ -2094,3 +2094,29 @@ and explicitly reconcile those rows under reviewed recovery before reverting.
 Template compatibility alone is not a recipient-authorization guarantee. Keep
 inventory opening and activation separately controlled; deploying this code does
 not approve opening balances, locations, recipients or inventory enablement.
+
+### Buyer profile compatibility for revision 080
+
+Treat 079 → 080 as recovery-controlled. The constraint still requires both names
+for staff. Existing buyers retain their values and new buyers can have null
+names. Qualify readers, exports, notifications and workers with both shapes
+before allowing the new writer. Retain a separately qualified fallback that
+accepts null names. The previous 079 image is unsafe after incomplete profiles
+exist. Require a matching reviewed activation profile, fresh verified database
+and media Recovery Point, isolated rehearsal, independent approval and verified
+post-activation Recovery Point. Keep the writer fenced if compatibility is
+unproven. Never backfill synthetic identity values or reuse the 079 profile.
+
+Profile 8 starts at `957a8dcfc5e11f8ff1080a7e0df2258453d9aca1` on
+`079_whatsapp_completion` and targets only `080_buyer_optional_names`.
+Use the protected build, checkpoint, prepare, validate and root review sequence
+above with `profile_version: 8`. The shared runner
+`scripts/recovery-forward-images-077-to-079.py` selects its chain from the plan.
+It must produce a new v8 receipt with the legacy buyer, incomplete buyer,
+staff constraints, historical receipts and media checks. Profile 7 evidence
+cannot authorize this transition. Review action
+`RECOVERY_CONTROLLED_RELEASE_079_TO_080` requires the hosted gate and immutable
+candidate images. After 080, only those same candidate images may resume behind
+the fence. Require fresh evidence and `RECOVERY_CONTROLLED_RELEASE_080_POST_SCHEMA_RESUME`
+for that path. If candidate health fails, retain the hold. This configuration
+does not certify a second compatible binary or authorize activation.

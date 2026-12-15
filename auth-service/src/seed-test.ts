@@ -111,6 +111,16 @@ for (const identity of identities) {
       identity.status,
     ],
   );
+  if (identity.role === "buyer" && identity.status === "active") {
+    await database.query(
+      "UPDATE auth_users SET phone_number=$2,phone_number_verified=true WHERE id=$1",
+      [identity.id, identity.phone],
+    );
+    await database.query(
+      "UPDATE portal_users SET street_address='Test Road',city='Fort',province='Western' WHERE auth_user_id=$1",
+      [identity.id],
+    );
+  }
 }
 
 await database.query(

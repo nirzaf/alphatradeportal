@@ -845,9 +845,11 @@ export function createAuthApp({
     const phone =
       typeof body?.phoneNumber === "string" ? normalizeSriLankanMobile(body.phoneNumber) : null;
     const suppliedEmail = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
-    const emailIsValid = !suppliedEmail || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(suppliedEmail);
+    const emailIsValid =
+      body?.email === undefined ||
+      (emailLooksValid(suppliedEmail) && !isSyntheticPhoneEmail(suppliedEmail));
     if (
-      !name ||
+      (body?.name !== undefined && typeof body.name !== "string") ||
       name.length > 120 ||
       !phone ||
       !emailIsValid ||
@@ -855,9 +857,6 @@ export function createAuthApp({
       password.length > PASSWORD_MAX_LENGTH
     ) {
       return c.json({ error: "INVALID_REGISTRATION" }, 422);
-    }
-    if (!suppliedEmail && !smsGateway.available) {
-      return c.json({ error: "OTP_DELIVERY_UNAVAILABLE" }, 503);
     }
     const existing = await database.query(
       "SELECT 1 FROM auth_users WHERE phone_number=$1 OR lower(email)=lower($2) LIMIT 1",

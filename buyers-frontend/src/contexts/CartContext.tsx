@@ -1,3 +1,4 @@
+import type { ReferralMilestone } from "@/analytics/useReferralJourney";
 import {
   createContext,
   useCallback,
@@ -48,6 +49,7 @@ type CartContextType = {
 };
 
 export type CheckoutDraft = {
+  delivery?: BuyerOrderPayload["delivery"];
   deliveryAddress: string;
   billingAddress: string;
   sameAddress: boolean;
@@ -86,11 +88,13 @@ const draftErrorMessages = {
 } as const;
 
 export function CartProvider({
+  onMilestone,
   products,
   children,
   buyerId,
   checkoutDefaults,
 }: {
+  onMilestone?: ReferralMilestone;
   products: Product[];
   children: React.ReactNode;
   buyerId?: number;
@@ -333,10 +337,16 @@ export function CartProvider({
     return () => window.clearTimeout(timer);
   }, [buyerId, cart, draftLoaded, identityMatches]);
 
+  const added = useRef(new Set<number>());
+  useEffect(() => {
+    for (const id of added.current) if (cart[id] > 0) onMilestone?.("referral_cart_added", [id]);
+    added.current.clear();
+  }, [cart, onMilestone]);
   const add = useCallback(
     (id: number, amount?: number) => {
       if (checkoutLockedRef.current) return;
       markLocalCartEdited();
+      added.current.add(id);
       setCart((c) => {
         const product = productsById.get(id);
         if (!product) return c;
@@ -357,6 +367,7 @@ export function CartProvider({
     (product: Product, amount?: number) => {
       if (checkoutLockedRef.current) return;
       markLocalCartEdited();
+      added.current.add(product.id);
       setDraftProducts((current) => [...current.filter((item) => item.id !== product.id), product]);
       setCart((current) => {
         const existing = current[product.id] || 0;
@@ -437,6 +448,12 @@ export function CartProvider({
 
   const clear = useCallback(() => {
     if (checkoutLockedRef.current) return;
+    const reset = defaultCheckoutDraft(
+      checkoutDefaults?.deliveryAddress,
+      checkoutDefaults?.billingAddress,
+    );
+    setCheckoutDraft(reset);
+    setCheckoutDraftBaseline(reset);
     ++identityGeneration.current;
     ++saveSequence.current;
     saveBlocked.current = true;
@@ -457,7 +474,7 @@ export function CartProvider({
           if (generation === identityGeneration.current) setDraftError("load");
         });
     }
-  }, [buyerId]);
+  }, [buyerId, checkoutDefaults?.deliveryAddress, checkoutDefaults?.billingAddress]);
 
   async function keepLocalCart() {
     const generation = ++identityGeneration.current;

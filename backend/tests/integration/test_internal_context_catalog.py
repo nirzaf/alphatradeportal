@@ -36,6 +36,19 @@ async def catalog_book(context_book, monkeypatch):
                 ),
                 {"id": subject + "-live", "subject": subject, "token": uuid4().hex},
             )
+            phone = "+94770000001" if subject == "integration-buyer" else "+94770000002"
+            await db.execute(
+                text(
+                    "UPDATE auth_users SET phone_number=:phone,phone_number_verified=true WHERE id=:id"
+                ),
+                {"id": subject, "phone": phone},
+            )
+            await db.execute(
+                text(
+                    "UPDATE portal_users SET phone=:phone,street_address='Test Road',city='Fort',district='Colombo',province='Western' WHERE auth_user_id=:id"
+                ),
+                {"id": subject, "phone": phone},
+            )
         # An active offer at the actual route clock; the resolver boundary matrix
         # is separately tested at fixed instants in T037.
         await db.execute(

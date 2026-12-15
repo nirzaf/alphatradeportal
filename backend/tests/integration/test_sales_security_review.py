@@ -659,18 +659,13 @@ async def test_attribution_correction_racing_delivery_never_changes_delivered_cr
 @pytest.mark.asyncio
 @pytest.mark.usefixtures("initialized_inventory_ledger")
 async def test_buyer_assignment_races_checkout_and_replay_preserves_original_snapshot(
-    api_client, monkeypatch
+    api_client, verified_checkout_buyer, monkeypatch
 ):
     """AC015-018: real checkout preserves stock/idempotency and captured credit."""
     token = install_real_verifier(monkeypatch)
     await assign_role(GRANTS)
     users = await ids()
     async with engine.begin() as db:
-        await db.execute(
-            text(
-                "INSERT INTO auth_users(id,name,email,email_verified) VALUES ('integration-buyer','Buyer','buyer@example.com',true)"
-            )
-        )
         await db.execute(
             text(
                 "INSERT INTO auth_sessions(id,user_id,token,expires_at,updated_at) VALUES ('qa-buyer-session','integration-buyer','qa-buyer-cookie',NOW()+INTERVAL '1 day',NOW())"

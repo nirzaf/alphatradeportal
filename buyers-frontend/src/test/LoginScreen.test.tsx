@@ -88,13 +88,11 @@ vi.mock("@alphatrade/shared/auth", () => ({
 
 function submitRegistration() {
   fireEvent.click(screen.getByRole("button", { name: "createBuyerAccount" }));
-  fireEvent.change(screen.getByLabelText("contactName"), { target: { value: "Buyer One" } });
+  expect(screen.queryByLabelText("contactName")).toBeNull();
+  expect(document.querySelectorAll("form input")).toHaveLength(2);
   fireEvent.change(screen.getByLabelText("mobileNumber"), { target: { value: "0771234567" } });
-  fireEvent.change(screen.getByLabelText("optionalEmail"), {
-    target: { value: "buyer@example.com" },
-  });
   fireEvent.change(screen.getByLabelText("password"), { target: { value: "StrongPassword12!" } });
-  fireEvent.click(screen.getByRole("button", { name: "sendVerificationCode" }));
+  fireEvent.click(screen.getByRole("button", { name: "continue" }));
 }
 
 describe("buyer phone verification", () => {
@@ -314,5 +312,33 @@ describe("buyer duplicate registration", () => {
     fireEvent.click(screen.getByRole("button", { name: "signInToPortal" }));
 
     expect((await screen.findByRole("alert")).textContent).toBe("sessionEstablishmentFailed");
+  });
+});
+
+describe("referral paths", () => {
+  it("only forwards a canonical product to recovery and login", async () => {
+    const { buyerProductIntent, productReturnPath } = await import("../productIntent");
+    for (const query of [
+      "product=1&product=2",
+      "product=-1",
+      "product=0",
+      "product=4.2",
+      "product=+1",
+      "product=01",
+      "product=0x10",
+      "product=1e3",
+      "product=9007199254740993",
+      "product=//example.test",
+    ]) {
+      expect(buyerProductIntent(new URLSearchParams(query))).toBeNull();
+    }
+    window.history.replaceState(
+      {},
+      "",
+      "/?product=533&next=https://example.invalid&source=facebook&token=fixture",
+    );
+    expect(productReturnPath(true)).toBe("/reset-password?product=533&source=facebook");
+    expect(productReturnPath()).toBe("/?auth=login&product=533&source=facebook");
+    window.history.replaceState({}, "", "/");
   });
 });

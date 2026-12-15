@@ -11,7 +11,9 @@ import type { components } from "@alphatrade/shared";
 type OrderListWire = components["schemas"]["OrderListResponse"];
 type OrderItemCreate = components["schemas"]["OrderItemCreate"];
 type OrderCreateResponse = components["schemas"]["OrderCreateResponse"];
+export type DeliveryDetails = components["schemas"]["DeliveryDetails"];
 export type BuyerOrderPayload = {
+  delivery?: DeliveryDetails;
   items: OrderItemCreate[];
   po_reference?: string;
   payment_terms?: string;
@@ -35,6 +37,7 @@ export function submitOrder(
   const payload = Array.isArray(itemsOrPayload) ? { items: itemsOrPayload } : itemsOrPayload;
   return request<OrderCreateResponse>("/orders", {
     method: "POST",
+    noAutomaticRetry: true,
     headers: { "Idempotency-Key": idempotencyKey },
     body: JSON.stringify(payload),
   });

@@ -755,6 +755,17 @@ export function usePromotionAttribution(user: User | null, authReady = true) {
     conflict,
     error,
     consented,
+    referralEpoch:
+      authReady &&
+      identity &&
+      !identityChanged &&
+      consented &&
+      !consentError &&
+      !busy &&
+      !pending?.attempt &&
+      !conflict
+        ? consentState?.consent_epoch
+        : null,
     withdrawalConfirmed,
     consentError,
     retryConsent: () => setReadAttempt((value) => value + 1),

@@ -46,6 +46,8 @@ async def create_profile(
 ) -> OnboardingStatus:
     auth_user_id = identity.get("sub")
     email = identity.get("contact_email")
+    if identity.get("support_session_id"):
+        raise HTTPException(403, detail="SUPPORT_SESSION_NOT_ALLOWED")
     phone = identity.get("phone_number")
     if (
         not isinstance(auth_user_id, str)
@@ -55,18 +57,22 @@ async def create_profile(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN, detail="PHONE_VERIFICATION_REQUIRED"
         )
+    norm_province = norm_district = norm_city = None
     try:
-        norm_province, norm_district, norm_city = validate_sri_lankan_location(
-            province=body.province,
-            district=body.district,
-            city=body.city,
-        )
+        if body.district and body.city:
+            norm_province, norm_district, norm_city = validate_sri_lankan_location(
+                province=body.province,
+                district=body.district,
+                city=body.city,
+            )
     except ValueError as err:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(err)
         ) from err
 
     normalized_email = email.strip().lower() if isinstance(email, str) and "@" in email else None
+    if normalized_email and normalized_email.endswith("@phone.invalid"):
+        normalized_email = None
     email_verified = identity.get("email_verified") is True
     existing = await db.execute(
         select(User).where(User.auth_user_id == auth_user_id).with_for_update()

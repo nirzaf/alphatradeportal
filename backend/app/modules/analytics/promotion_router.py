@@ -14,6 +14,7 @@ from app.modules.analytics.promotion_attribution import (
     observe,
     prepare_consent_intent,
     prepare_observation_intent,
+    record_referral_progress,
     set_consent,
 )
 from app.modules.analytics.promotion_intents import (
@@ -32,6 +33,7 @@ from app.modules.analytics.promotion_schemas import (
     PromotionObservationIntentRequest,
     PromotionObservationIntentResult,
     PromotionObservationResult,
+    ReferralProgress,
 )
 from app.platform.auth.access import Admin, require_role
 from app.platform.auth.jwt_verifier import CurrentIdentity
@@ -104,6 +106,23 @@ async def buyer_identity(
 
 BuyerIdentity = Annotated[tuple[str, bool], Depends(buyer_identity)]
 ConsentEpoch = Annotated[UUID, Header(alias="X-Promotion-Consent-Epoch")]
+
+
+@router.post("/api/v1/analytics/referral-progress", status_code=204)
+async def post_referral_progress(
+    body: ReferralProgress,
+    buyer: BuyerIdentity,
+    epoch: ConsentEpoch,
+    identity: CurrentIdentity,
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
+) -> Response:
+    if not buyer[1] or not await record_referral_progress(db, buyer[0], identity, epoch, body):
+        raise HTTPException(
+            status_code=409,
+            detail="PROMOTION_INTENT_INVALID_OR_STALE",
+            headers={"Cache-Control": "no-store"},
+        )
+    return Response(status_code=204, headers={"Cache-Control": "no-store"})
 
 
 @router.get("/api/v1/analytics/promotion-consent", response_model=PromotionConsentRead)

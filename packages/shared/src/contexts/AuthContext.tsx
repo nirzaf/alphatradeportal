@@ -309,9 +309,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               typeof sessionUser.email === "string" && !sessionUser.email.endsWith("@phone.invalid")
                 ? sessionUser.email
                 : null,
-            name: sessionUser.name,
+            name: "",
             business_name: "",
-            contact_name: sessionUser.name,
+            contact_name: "",
             phone: phoneNumber,
             phone_verified: true,
             email_verified: sessionUser.emailVerified === true,

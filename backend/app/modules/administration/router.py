@@ -633,7 +633,7 @@ async def list_users(
                 text(f"""
       SELECT p.id, a.id AS auth_user_id,
              CASE WHEN a.email LIKE '%@phone.invalid' THEN NULL ELSE a.email END AS email,
-             COALESCE(p.contact_name, a.name) AS name,
+             COALESCE(NULLIF(p.contact_name,''), CASE WHEN p.role <> 'buyer' THEN NULLIF(a.name,'') END, '#' || p.id::text, '—') AS name,
              p.business_name, p.role, p.status, p.status_reason, p.status_changed_at, p.access_version,
              COALESCE(a.email_verified,false) AS email_verified,
              COALESCE(a."twoFactorEnabled",false) AS mfa_enabled, COALESCE(s.session_count,0) AS session_count,
