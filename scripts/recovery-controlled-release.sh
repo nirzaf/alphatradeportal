@@ -1971,7 +1971,7 @@ def validate_release_verification(record, plan, now=None):
         require(checksum == check['log_sha256'], 'local verification log changed')
 
 
-def review_fields(plan, result, code_hashes):
+def review_fields(plan, result, code_hashes=None):
     require(plan.get('version') not in (4, 7, 8) or result.get('evidence_status') == 'validated_isolated_outputs',
             'this profile requires complete validated isolated evidence before activation')
     require(plan.get('recovery_mode') == 'forward_only_no_database_restore',
@@ -1995,6 +1995,10 @@ def review_fields(plan, result, code_hashes):
         'data_recovery_acknowledgment':
             'FORWARD_ONLY_NO_DATABASE_RESTORE_RECOVERY_POINT_RETAINED_RESTORE_UNTESTED',
     })
+    review = None
+    if code_hashes is None:
+        review = read_protected(ROOT / 'input/activation-review.json')
+        code_hashes = review.get('runner_code_sha256')
     require(type(code_hashes) is dict and 1 <= len(code_hashes) <= 16,
             'captured runner code provenance required')
     for name, checksum in code_hashes.items():
@@ -2006,6 +2010,8 @@ def review_fields(plan, result, code_hashes):
         require(hashlib.sha256(code.read_bytes()).hexdigest() == checksum,
                 'captured runner code changed')
     expected_review['runner_code_sha256'] = code_hashes
+    if review is not None:
+        require(review == expected_review, 'missing exact root operator recovery-mode review')
     return expected_review, ci
 
 def review_candidate():
@@ -2048,10 +2054,8 @@ def record_review(fields):
 
 def activation_gate(plan, result):
     global NGINX
-    review = read_protected(ROOT / 'input/activation-review.json')
-    code_hashes = review.get('runner_code_sha256')
-    expected_review, ci = review_fields(plan, result, code_hashes)
-    require(review == expected_review, 'missing exact root operator recovery-mode review')
+    reviewed, ci = review_fields(plan, result)
+    code_hashes = reviewed['runner_code_sha256']
     stage = ROOT / ('prepared-' + result['plan_sha256'])
     prepared = read_protected(stage / 'prepared.json')
     require(prepared['plan_sha256'] == result['plan_sha256'], 'preparation plan mismatch')
