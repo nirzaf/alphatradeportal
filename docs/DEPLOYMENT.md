@@ -2095,6 +2095,33 @@ Template compatibility alone is not a recipient-authorization guarantee. Keep
 inventory opening and activation separately controlled; deploying this code does
 not approve opening balances, locations, recipients or inventory enablement.
 
+### Interactive forward release review
+
+Ordinary application releases continue through automatic CD. A tooling-only
+commit changing the recovery operator or CD transport, optionally with its
+operator test and deployment runbooks, ends CD after SSH preflight. Install
+the qualified operator separately under the deployment and operator locks.
+The application SHA remains unchanged. For a fresh
+Profile 7 or 8 cutover with the updated operator installed, arrange the
+independent reviewer before starting the timed checkpoint. After staging
+the validated receipt, hosted gate and all five captured runner files,
+the reviewer runs one command in their own authenticated root terminal.
+
+```sh
+/opt/ckc-recovery-tooling/scripts/recovery-controlled-release.sh review
+```
+
+Check the displayed candidate, schema, checkpoint, gate and hashes against
+the independent evidence and archived-image rehearsal. Type `APPROVE` at
+the prompt to accept candidate-only recovery, or `CANCEL` to exit.
+Blank lines are ignored. The command acquires both locks after the decision,
+revalidates freshness and evidence, and exclusively creates the protected
+review record. It cannot deploy. The executor still runs the documented
+activation and post-release checks. Existing reviews and pending activations
+require their normal operator handoff. Resume procedures remain separate.
+Install the matching operator before building and rehearsing a new candidate.
+Never replace tooling underneath an existing receipt.
+
 ### Buyer profile compatibility for revision 080
 
 Treat 079 → 080 as recovery-controlled. The constraint still requires both names

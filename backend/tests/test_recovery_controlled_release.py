@@ -3535,3 +3535,70 @@ def test_079_requires_protected_checkpoint_bytes_and_actual_media_policy(operato
     rp["metadata_sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
     with pytest.raises(ValueError, match="protected checkpoint"):
         operator.verify_079_checkpoint(rp, metadata, path)
+
+
+def test_interactive_review_is_bound_to_fresh_evidence(operator, monkeypatch, tmp_path):
+    monkeypatch.setattr(operator, "ROOT", tmp_path)
+    monkeypatch.setattr(operator, "PENDING_MARKER", tmp_path / "pending")
+    monkeypatch.setattr(operator, "TOOL", tmp_path / "policy.py")
+    monkeypatch.setattr(operator, "protected", lambda path, **kwargs: path)
+    runner = tmp_path / "input/runner"
+    runner.mkdir(parents=True)
+    for name in (
+        operator.OPERATOR.name,
+        operator.TOOL.name,
+        operator.COLLECTOR.name,
+        "recovery-forward-images-077-to-079.py",
+        "recovery-forward-probe-077-to-079.py",
+    ):
+        (tmp_path / name).write_bytes(b"reviewed")
+        (runner / name).write_bytes(b"reviewed")
+        (runner / name).chmod(0o600)
+    plan = dict(
+        version=8,
+        approved_candidate_sha="a" * 40,
+        pre_change_sha="b" * 40,
+        pre_schema="079",
+        target_schema="080",
+        recovery_mode="forward_only_no_database_restore",
+        recovery_point={"id": "RP-test", "media_completed_at": "synthetic"},
+    )
+    result = dict(
+        review_action="RECOVERY_CONTROLLED_RELEASE_079_TO_080",
+        evidence_status="validated_isolated_outputs",
+        plan_sha256="1" * 64,
+        receipt_sha256="2" * 64,
+    )
+    ci = dict(
+        head_sha=plan["approved_candidate_sha"],
+        status="completed",
+        conclusion="success",
+        path=".github/workflows/release-gate.yml",
+        id=1,
+    )
+    monkeypatch.setattr(operator, "evidence", lambda require_receipt: (plan, result))
+    monkeypatch.setattr(operator, "read_protected", lambda path: ci)
+    terminal = io.StringIO()
+    answers = iter(["CANCEL", "\n", "APPROVE"])
+    terminal.readline = lambda: next(answers)
+    with pytest.raises(ValueError, match="interactive"):
+        operator.prompt_review(terminal)
+    terminal.isatty = lambda: True
+    with pytest.raises(ValueError, match="cancelled"):
+        operator.prompt_review(terminal)
+    fields = operator.prompt_review(terminal)
+    destination = tmp_path / "input/activation-review.json"
+    ci["id"] = 2
+    with pytest.raises(ValueError, match="changed"):
+        operator.record_review(fields)
+    ci["id"] = 1
+    operator.PENDING_MARKER.touch()
+    with pytest.raises(ValueError, match="fresh forward"):
+        operator.record_review(fields)
+    operator.PENDING_MARKER.unlink()
+    assert not destination.exists()
+    operator.record_review(fields)
+    assert json.loads(destination.read_text()) == fields
+    assert destination.stat().st_mode & 0o777 == 0o600
+    with pytest.raises(ValueError, match="already recorded"):
+        operator.record_review(fields)

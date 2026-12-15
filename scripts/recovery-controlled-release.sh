@@ -20,6 +20,7 @@ import argparse
 import fcntl
 import hashlib
 import importlib.util
+import io
 import ipaddress
 import json
 import os
@@ -1970,8 +1971,7 @@ def validate_release_verification(record, plan, now=None):
         require(checksum == check['log_sha256'], 'local verification log changed')
 
 
-def activation_gate(plan, result):
-    global NGINX
+def review_fields(plan, result, code_hashes):
     require(plan.get('version') not in (4, 7, 8) or result.get('evidence_status') == 'validated_isolated_outputs',
             'this profile requires complete validated isolated evidence before activation')
     require(plan.get('recovery_mode') == 'forward_only_no_database_restore',
@@ -1983,7 +1983,6 @@ def activation_gate(plan, result):
     if plan.get('version') in (7, 8):
         require(ci.get('kind') != 'local_exact_candidate', '079 requires hosted Release Gate')
     validate_release_verification(ci, plan)
-    review = read_protected(ROOT / 'input/activation-review.json')
     expected_review = {
         'action': result['review_action'],
         'plan_sha256': result['plan_sha256'],
@@ -1996,7 +1995,6 @@ def activation_gate(plan, result):
         'data_recovery_acknowledgment':
             'FORWARD_ONLY_NO_DATABASE_RESTORE_RECOVERY_POINT_RETAINED_RESTORE_UNTESTED',
     })
-    code_hashes = review.get('runner_code_sha256')
     require(type(code_hashes) is dict and 1 <= len(code_hashes) <= 16,
             'captured runner code provenance required')
     for name, checksum in code_hashes.items():
@@ -2008,6 +2006,51 @@ def activation_gate(plan, result):
         require(hashlib.sha256(code.read_bytes()).hexdigest() == checksum,
                 'captured runner code changed')
     expected_review['runner_code_sha256'] = code_hashes
+    return expected_review, ci
+
+def review_candidate():
+    plan, result = evidence(require_receipt=True)
+    require(plan['version'] in (7, 8) and not plan.get('resume_post_schema')
+            and not PENDING_MARKER.exists(), 'only a fresh forward activation can be reviewed here')
+    require(not (ROOT / 'input/activation-review.json').exists(), 'review already recorded')
+    names = (OPERATOR.name, TOOL.name, COLLECTOR.name, 'recovery-forward-images-077-to-079.py',
+             'recovery-forward-probe-077-to-079.py')
+    hashes = {name: hashlib.sha256(protected(TOOL.with_name(name)).read_bytes()).hexdigest()
+              for name in names}
+    fields, _ = review_fields(plan, result, hashes)
+    return plan, fields
+
+def prompt_review(terminal):
+    require(terminal.isatty(), 'interactive reviewer terminal required')
+    plan, fields = review_candidate()
+    rp = plan['recovery_point']
+    print(json.dumps(dict(candidate=plan['approved_candidate_sha'], current=plan['pre_change_sha'],
+                          migration=[plan['pre_schema'], plan['target_schema']], checkpoint=rp['id'],
+                          media_completed_at=rp['media_completed_at'], review=fields), indent=2),
+          file=terminal)
+    print('Independent review only. Confirm the hosted gate and archived-image drill. '
+          'Candidate-only recovery. No downgrade or database restore. '
+          'If unhealthy, maintenance and writer fences stay in place.', file=terminal)
+    while True:
+        print('Type APPROVE to record your review or CANCEL to exit: ', end='', flush=True, file=terminal)
+        answer = terminal.readline()
+        require(answer, 'review cancelled')
+        if answer.strip():
+            require(answer.strip() == 'APPROVE', 'review cancelled')
+            return fields
+
+def record_review(fields):
+    # Both locks are now held. Never authorize a plan swapped during the prompt.
+    _, current = review_candidate()
+    require(fields == current, 'release changed during review')
+    write_private_file_once(ROOT / 'input/activation-review.json', json.dumps(current).encode())
+    print('Review recorded. No activation performed.')
+
+def activation_gate(plan, result):
+    global NGINX
+    review = read_protected(ROOT / 'input/activation-review.json')
+    code_hashes = review.get('runner_code_sha256')
+    expected_review, ci = review_fields(plan, result, code_hashes)
     require(review == expected_review, 'missing exact root operator recovery-mode review')
     stage = ROOT / ('prepared-' + result['plan_sha256'])
     prepared = read_protected(stage / 'prepared.json')
@@ -3784,7 +3827,7 @@ def bootstrap_build():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('phase', choices=('steps', 'build', 'validate', 'prepare', 'inventory-prepare',
+    parser.add_argument('phase', choices=('steps', 'build', 'validate', 'review', 'prepare', 'inventory-prepare',
                                           'activate', 'resume', 'inventory-preflight',
                                           'inventory-resume-preflight', 'inventory-emergency-refence',
                                           'inventory-start', 'inventory-resume'))
@@ -3800,6 +3843,10 @@ def main():
     if args.phase == 'inventory-resume-preflight':
         print(json.dumps(inventory_resume_preflight(), sort_keys=True))
         return 0
+    if args.phase == 'review':
+        # stdin carries this embedded program. Use the controlling terminal only.
+        with open('/dev/tty', 'rb+', buffering=0) as raw, io.TextIOWrapper(raw, encoding='utf-8') as terminal:
+            fields = prompt_review(terminal)
     descriptor = os.open(ROOT / 'operator.lock', os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
     with os.fdopen(descriptor, 'w') as lock:
         protected(ROOT / 'operator.lock')
@@ -3809,6 +3856,9 @@ def main():
         with os.fdopen(shared_fd, 'w') as shared:
             protected(LOCK)
             fcntl.flock(shared, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            if args.phase == 'review':
+                record_review(fields)
+                return 0
             if args.phase == 'inventory-prepare':
                 print(json.dumps(inventory_prepare(), sort_keys=True))
                 return 0

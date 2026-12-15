@@ -125,14 +125,16 @@ jobs:
         run: |
           set -euo pipefail
           if parent="$(git rev-parse --verify "$RELEASE_SHA^" 2>/dev/null)"; then
-            transport_change="$(git diff --name-only --no-renames "$parent" "$RELEASE_SHA" -- .github/workflows/cd.yml infra/github-runners/deploy-commit)"
+            tooling_change="$(git diff --name-only --no-renames "$parent" "$RELEASE_SHA" -- .github/workflows/cd.yml infra/github-runners/deploy-commit scripts/recovery-controlled-release.sh)"
             app_change="$(git diff --name-only --no-renames "$parent" "$RELEASE_SHA" -- . \
               ':(exclude,literal).github/workflows/cd.yml' \
               ':(exclude,literal)infra/github-runners/deploy-commit' \
+              ':(exclude,literal)scripts/recovery-controlled-release.sh' \
+              ':(exclude,literal)backend/tests/test_recovery_controlled_release.py' \
               ':(exclude,literal)docs/DEPLOYMENT.md' \
               ':(exclude,literal)docs/GITHUB_CI_CD_OPERATIONS.md')"
-            if [ -n "$transport_change" ] && [ -z "$app_change" ]; then
-              echo "Production SSH preflight passed. CD transport and runbook changes only; the live application was not redeployed."
+            if [ -n "$tooling_change" ] && [ -z "$app_change" ]; then
+              echo "Production SSH preflight passed. Release tooling, tests and runbook changes only; the live application was not redeployed."
               exit 0
             fi
           fi
