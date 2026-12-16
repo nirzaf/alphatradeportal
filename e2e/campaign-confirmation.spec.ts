@@ -337,7 +337,10 @@ test("@regression promotion requires independent approval before preview, broadc
           privacyEvents.push("observation-response");
       });
       await buyer.goto(`${BUYER_URL}/?product=${productId}#promotion=${revisionId}`);
-      await expect(buyer.locator("form input")).toHaveCount(2);
+      await expect(buyer.locator("form input")).toHaveCount(4);
+      await expect(buyer.locator("form input:required")).toHaveCount(2);
+      await buyer.getByLabel("Your name (optional)").fill("Test Buyer");
+      await buyer.getByLabel("Business name (optional)").fill("Test Shop");
       await buyer.getByLabel("Mobile number").fill(phone);
 
       await buyer.getByLabel("Password", { exact: true }).fill("TestingPassword12!");
@@ -367,6 +370,10 @@ test("@regression promotion requires independent approval before preview, broadc
       await buyer.getByRole("button", { name: "Submit for approval" }).click();
       expect(await (await observation).json()).toEqual({ accepted: true });
       expect((await profile).status()).toBe(201);
+      expect((await profile).request().postDataJSON()).toMatchObject({
+        contact_name: "Test Buyer",
+        business_name: "Test Shop",
+      });
       expect(privacyEvents).toEqual([
         "observation-request",
         "observation-response",
