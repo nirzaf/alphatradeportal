@@ -1964,6 +1964,8 @@ export const ta = {
   recordShipment: "விநியோகத்தைப் பதிவு செய்",
   statusHistory: "நிலை வரலாறு",
   businessProfile: "வணிக சுயவிவரம்",
+  signupYourName: "உங்கள் பெயர் (விருப்பம்)",
+  signupBusinessName: "வணிகப் பெயர் (விருப்பம்)",
   businessName: "வணிகப் பெயர்",
   contactName: "தொடர்பு நபர்",
   phone: "தொலைபேசி எண்",

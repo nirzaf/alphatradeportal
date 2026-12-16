@@ -40,6 +40,31 @@ function fillRequiredProfile() {
 }
 
 describe("buyer profile setup", () => {
+  it.each([true, false])(
+    "binds optional signup names to the verified phone (match %s)",
+    async (matches) => {
+      const names = { contact_name: "Jane", business_name: "Tea Shop" };
+      const user = {
+        phone: matches ? "+94771234567" : "+94770000001",
+      } as import("@alphatrade/shared").User;
+      render(
+        <LanguageProvider>
+          <ProfileSetupScreen
+            automatic
+            promotionUser={user}
+            signupNames={{ phone: "+94771234567", ...names }}
+            onSwitchToSignIn={vi.fn()}
+          />
+        </LanguageProvider>,
+      );
+      await waitFor(() =>
+        expect(mocks.createOnboardingProfile).toHaveBeenCalledExactlyOnceWith({
+          language_preference: "en",
+          ...(matches ? names : {}),
+        }),
+      );
+    },
+  );
   it("submits only the language once during automatic verified onboarding", async () => {
     mocks.createOnboardingProfile.mockResolvedValueOnce({});
     mocks.refreshUser.mockResolvedValueOnce(undefined);

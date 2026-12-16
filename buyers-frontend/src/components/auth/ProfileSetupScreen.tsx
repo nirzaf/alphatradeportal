@@ -14,7 +14,10 @@ import type { User } from "@alphatrade/shared";
 import type { PromotionAttribution } from "@/analytics/usePromotionAttribution";
 import PromotionConsentControl from "@/components/common/PromotionConsentControl";
 
+import type { SignupNames } from "./LoginScreen";
+
 type ProfileSetupScreenProps = {
+  signupNames?: SignupNames;
   automatic?: boolean;
   onSwitchToSignIn: () => Promise<void>;
   promotionAttribution?: PromotionAttribution;
@@ -23,6 +26,7 @@ type ProfileSetupScreenProps = {
 
 export default function ProfileSetupScreen({
   automatic = false,
+  signupNames,
   onSwitchToSignIn,
   promotionAttribution,
   promotionUser,
@@ -32,9 +36,13 @@ export default function ProfileSetupScreen({
 
   const [details, setDetails] = useState(!automatic);
   const started = useRef(false);
+  const verifiedNames =
+    automatic && signupNames?.phone && signupNames.phone === promotionUser?.phone
+      ? signupNames
+      : undefined;
   const [form, setForm] = useState({
-    business_name: "",
-    contact_name: "",
+    business_name: verifiedNames?.business_name ?? "",
+    contact_name: verifiedNames?.contact_name ?? "",
     province: "",
     district: "",
     city: "",
@@ -177,7 +185,10 @@ export default function ProfileSetupScreen({
               street_address: form.street_address.trim() || undefined,
               business_type: form.business_type.trim() || undefined,
             }
-          : {}),
+          : {
+              ...(form.business_name && { business_name: form.business_name }),
+              ...(form.contact_name && { contact_name: form.contact_name }),
+            }),
         language_preference: language,
       });
       profileWasCreated = true;

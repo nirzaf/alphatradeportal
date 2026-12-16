@@ -1952,6 +1952,8 @@ export const en = {
   recordShipment: "Record shipment",
   statusHistory: "STATUS HISTORY",
   businessProfile: "BUSINESS PROFILE",
+  signupYourName: "Your name (optional)",
+  signupBusinessName: "Business name (optional)",
   businessName: "Business name",
   contactName: "Contact name",
   phone: "Phone",

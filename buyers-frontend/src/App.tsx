@@ -2,6 +2,7 @@ import { useReferralJourney } from "@/analytics/useReferralJourney";
 import { buyerProductIntent } from "./productIntent";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { BrowserRouter, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import type { SignupNames } from "./components/auth/LoginScreen";
 import { useAuth } from "@alphatrade/shared/auth";
 import { CartProvider } from "@/contexts/CartContext";
 import { useBusinessContent, usePortalData } from "@alphatrade/shared/api";
@@ -90,6 +91,12 @@ function readFavoriteIds(): number[] {
 export function AppContent() {
   const { t, language, formatDateTime } = useLanguage();
   const { user, loading: authLoading, authReadState, refreshUser, logout } = useAuth();
+  const [signupNames, setSignupNames] = useState<SignupNames>();
+  useEffect(() => {
+    if (user?.status !== "profile_required") {
+      setSignupNames(undefined);
+    }
+  }, [user?.status]);
   const claims = getAccessTokenClaims();
   const superAdminElevated =
     claims.super_admin_elevated === true &&
@@ -638,12 +645,14 @@ export function AppContent() {
         {searchParams.get("auth") === "register" ||
         (productId !== null && searchParams.get("auth") !== "login" && !whatsAppChallenge) ? (
           <LoginScreen
+            onVerifiedSignup={setSignupNames}
             onModeChange={(auth) => updateQuery({ auth })}
             initialMode="register"
             onMilestone={milestone}
           />
         ) : searchParams.get("auth") === "login" || whatsAppChallenge ? (
           <LoginScreen
+            onVerifiedSignup={setSignupNames}
             onModeChange={(auth) => updateQuery({ auth })}
             initialMode="login"
             onMilestone={milestone}
@@ -663,6 +672,7 @@ export function AppContent() {
     return (
       <Suspense fallback={null}>
         <ProfileSetupScreen
+          signupNames={signupNames}
           automatic={
             user.role === "buyer" &&
             user.phone_verified === true &&

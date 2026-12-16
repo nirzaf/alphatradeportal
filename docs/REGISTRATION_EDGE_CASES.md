@@ -29,6 +29,8 @@ is a FastAPI business flow under canonical `/api/v1` paths. See
 | `password`    | Required    | 8–20 characters                                                  |
 | `email`       | Optional    | Trimmed, lowercased and syntax-validated                         |
 
+The Buyer form keeps optional personal and business names in memory through SMS verification and submits them to onboarding for the matching verified phone. Blank fields are omitted. Reloading before onboarding clears these optional entries.
+
 Existing phone-only identities can still sign in and add a verified address.
 Internal synthetic email addresses on these accounts are never contact addresses.
 

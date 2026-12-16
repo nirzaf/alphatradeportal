@@ -188,7 +188,8 @@ test("@regression @navigation referral registration keeps each tab on its own pr
   await expect(page.getByLabel("Email address")).toHaveCount(0);
   await expect(page.getByLabel("Mobile number")).toBeVisible();
   await expect(page.getByText(/product #1 after verification/)).toBeVisible();
-  await expect(page.locator("input[autocomplete=name]")).toHaveCount(0);
+  await expect(page.getByLabel("Your name (optional)")).toBeEditable();
+  await expect(page.getByLabel("Business name (optional)")).toBeEditable();
   await page.getByRole("button", { name: "Back to sign in" }).click();
   await expect(page.getByRole("button", { name: "Sign in to portal" })).toBeVisible();
   const second = await context.newPage();

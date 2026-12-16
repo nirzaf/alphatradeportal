@@ -1222,7 +1222,7 @@ production opening and legacy writer conversion remain unverified/pending.
 ## 22. Implementation-Status Matrix
 
 **Local candidate — referral checkout.** A Facebook feed link opens the selected
-product via `?product=`. Signed-out visitors start with two-field registration
+product via `?product=`. Signed-out visitors start with mobile and password registration, optionally entering personal and business names
 or switch to login. Pending previews exclude prices, quantities and purchase
 actions. A complete address skips data entry. Buyers can edit before final
 confirmation. The Admin approval and stock reservation rules still apply.
@@ -2384,6 +2384,9 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 | Visible support identity/session end | `packages/shared/src/components/common/SupportSessionBoundary.tsx`; Buyer/Admin `main.tsx` bootstrap; remote-revoke failure closes the local tab and reports uncertainty                           |
 
 ### 24.1 Entry points
+
+Buyer signup passes optional names from `LoginScreen.tsx` through Buyer `App.tsx`
+to `ProfileSetupScreen.tsx` after SMS verification for the matching phone.
 
 | Start here                                                                                                                                                                                                                                                                                                                                                                                                                                                        | What you'll find                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

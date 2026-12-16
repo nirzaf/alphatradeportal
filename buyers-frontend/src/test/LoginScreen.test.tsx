@@ -88,8 +88,9 @@ vi.mock("@alphatrade/shared/auth", () => ({
 
 function submitRegistration() {
   fireEvent.click(screen.getByRole("button", { name: "createBuyerAccount" }));
-  expect(screen.queryByLabelText("contactName")).toBeNull();
-  expect(document.querySelectorAll("form input")).toHaveLength(2);
+  expect(screen.getByLabelText("signupYourName").hasAttribute("required")).toBe(false);
+  expect(screen.getByLabelText("signupBusinessName").hasAttribute("required")).toBe(false);
+  expect(document.querySelectorAll("form input")).toHaveLength(4);
   fireEvent.change(screen.getByLabelText("mobileNumber"), { target: { value: "0771234567" } });
   fireEvent.change(screen.getByLabelText("password"), { target: { value: "StrongPassword12!" } });
   fireEvent.click(screen.getByRole("button", { name: "continue" }));
@@ -178,6 +179,32 @@ describe("buyer phone verification", () => {
     expect(await screen.findByLabelText("verificationCode")).toBeTruthy();
     expect(screen.getByRole("status").textContent).toBe("otpSentTo:+9477****67");
     expect(screen.getByRole("button", { name: "newMobileNumber" })).toBeTruthy();
+  });
+
+  it("passes trimmed optional names to onboarding only after successful verification", async () => {
+    const verified = vi.fn();
+    authMocks.registerBuyer.mockResolvedValue({ maskedPhoneNumber: "+9477****67" });
+    render(<LoginScreen initialMode="register" onVerifiedSignup={verified} />);
+    for (const [label, value] of [
+      ["signupYourName", " Jane "],
+      ["signupBusinessName", " Tea Shop "],
+      ["mobileNumber", "0771234567"],
+      ["password", "StrongPassword12!"],
+    ] as const) {
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    }
+    fireEvent.click(screen.getByRole("button", { name: "continue" }));
+    const otp = await screen.findByLabelText("verificationCode");
+    expect(verified).not.toHaveBeenCalled();
+    fireEvent.change(otp, { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: "verifyAndContinue" }));
+    await waitFor(() =>
+      expect(verified).toHaveBeenCalledExactlyOnceWith({
+        phone: "+94771234567",
+        contact_name: "Jane",
+        business_name: "Tea Shop",
+      }),
+    );
   });
 
   it("keeps the OTP screen available after an invalid code", async () => {

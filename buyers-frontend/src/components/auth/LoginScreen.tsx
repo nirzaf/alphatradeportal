@@ -29,7 +29,9 @@ import {
 import SegmentedOtpInput from "./SegmentedOtpInput";
 
 type Mode = "login" | "register" | "verify-phone" | "forgot" | "reset-phone";
+export type SignupNames = { phone: string; contact_name?: string; business_name?: string };
 type LoginScreenProps = {
+  onVerifiedSignup?: (names: SignupNames) => void;
   onModeChange?: (mode: "login" | "register") => void;
   onMilestone?: ReferralMilestone;
   initialMode?: "login" | "register";
@@ -42,6 +44,7 @@ function maskMobileNumber(value: string): string {
 }
 
 export default function LoginScreen({
+  onVerifiedSignup,
   onModeChange,
   onMilestone,
   initialMode = "login",
@@ -49,6 +52,8 @@ export default function LoginScreen({
   const { t, language } = useLanguage();
   const { login, loading, refreshUser } = useAuth();
   const [mode, setMode] = useState<Mode>(initialMode);
+  const [contactName, setContactName] = useState("");
+  const [businessName, setBusinessName] = useState("");
   const [identifier, setIdentifier] = useState("");
 
   const [phoneNumber, setPhoneNumber] = useState("");
@@ -65,7 +70,15 @@ export default function LoginScreen({
   const [resendSeconds, setResendSeconds] = useState(0);
   useUpdateBlocker(
     Boolean(
-      identifier || phoneNumber || password || newPassword || confirmPassword || otp || submitting,
+      contactName ||
+      businessName ||
+      identifier ||
+      phoneNumber ||
+      password ||
+      newPassword ||
+      confirmPassword ||
+      otp ||
+      submitting,
     ),
     "volatile_work",
     "buyer_auth",
@@ -88,6 +101,10 @@ export default function LoginScreen({
 
   function changeMode(nextMode: Mode) {
     if (nextMode === "login" || nextMode === "register") onModeChange?.(nextMode);
+    if (nextMode === "login") {
+      setContactName("");
+      setBusinessName("");
+    }
     setMode(nextMode);
     setExistingAccountSignInRequired(false);
     setError("");
@@ -130,6 +147,13 @@ export default function LoginScreen({
         setMode("verify-phone");
       } else if (mode === "verify-phone") {
         await verifyPhoneOtp(phoneNumber, otp);
+        if (contactName.trim() || businessName.trim()) {
+          onVerifiedSignup?.({
+            phone: phoneNumber,
+            ...(contactName.trim() && { contact_name: contactName.trim() }),
+            ...(businessName.trim() && { business_name: businessName.trim() }),
+          });
+        }
         onMilestone?.("otp_completed");
         await refreshUser();
       } else if (mode === "forgot") {
@@ -424,6 +448,28 @@ export default function LoginScreen({
                     {t("invalidMobileNumber")}
                   </p>
                 )}
+                <div className="grid gap-3 sm:grid-cols-2 mt-3">
+                  {(
+                    [
+                      ["signupYourName", "name", contactName, setContactName, 120],
+                      ["signupBusinessName", "organization", businessName, setBusinessName, 160],
+                    ] as const
+                  ).map(([label, field, value, setValue, limit]) => (
+                    <label key={field} className="min-w-0 text-[13px] font-bold text-ink-muted">
+                      {t(label)}
+                      <input
+                        type="text"
+                        name={field}
+                        autoComplete={field}
+                        value={value}
+                        onChange={(event) => setValue(event.target.value)}
+                        maxLength={limit}
+                        disabled={busy}
+                        className="block w-full h-[50px] mt-1.5 rounded-xl border border-border bg-white px-3 text-base font-normal text-ink focus:border-brand focus:ring-4 focus:ring-brand-soft"
+                      />
+                    </label>
+                  ))}
+                </div>
               </>
             )}
             {(mode === "login" || mode === "forgot") && (
