@@ -188,8 +188,8 @@ test("@regression @navigation referral registration keeps each tab on its own pr
   await expect(page.getByLabel("Email address")).toHaveCount(0);
   await expect(page.getByLabel("Mobile number")).toBeVisible();
   await expect(page.getByText(/product #1 after verification/)).toBeVisible();
-  await expect(page.getByLabel("Your name (optional)")).toBeEditable();
-  await expect(page.getByLabel("Business name (optional)")).toBeEditable();
+  await expect(page.getByLabel("Your name")).toBeEditable();
+  await expect(page.getByLabel("Business name")).toBeEditable();
   await page.getByRole("button", { name: "Back to sign in" }).click();
   await expect(page.getByRole("button", { name: "Sign in to portal" })).toBeVisible();
   const second = await context.newPage();
@@ -220,6 +220,8 @@ test("@regression buyer verifies a mandatory SMS OTP before mobile-number login"
   await page.goto(BUYER_URL);
   await page.locator('a[href="/?auth=register"]:visible').first().click();
   await page.getByLabel("Mobile number").fill(phoneNumber);
+  await page.getByLabel("Your name").fill("Test Buyer");
+  await page.getByLabel("Business name").fill("Test Shop");
 
   await page.getByLabel("Password", { exact: true }).fill("TestingPassword12!");
   const buyerOtpRequestedAfter = Date.now() - 1_000;

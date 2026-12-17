@@ -52,6 +52,7 @@ export default function LoginScreen({
   const { t, language } = useLanguage();
   const { login, loading, refreshUser } = useAuth();
   const [mode, setMode] = useState<Mode>(initialMode);
+  const [showNameErrors, setShowNameErrors] = useState(false);
   const [contactName, setContactName] = useState("");
   const [businessName, setBusinessName] = useState("");
   const [identifier, setIdentifier] = useState("");
@@ -105,6 +106,7 @@ export default function LoginScreen({
       setContactName("");
       setBusinessName("");
     }
+    setShowNameErrors(false);
     setMode(nextMode);
     setExistingAccountSignInRequired(false);
     setError("");
@@ -116,6 +118,13 @@ export default function LoginScreen({
   async function submit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
+    if (mode === "register" && (!contactName.trim() || !businessName.trim())) {
+      setShowNameErrors(true);
+      const field = !contactName.trim() ? "name" : "organization";
+      const input = event.currentTarget.elements.namedItem(field);
+      if (input instanceof HTMLInputElement) input.focus();
+      return;
+    }
     if (mode === "register" && (badMobile || badPassword)) {
       const input = event.currentTarget.elements.namedItem(badMobile ? "phone" : "password");
       if (input instanceof HTMLInputElement) input.focus();
@@ -459,6 +468,12 @@ export default function LoginScreen({
                       {t(label)}
                       <input
                         type="text"
+                        required
+                        onInvalid={() => setShowNameErrors(true)}
+                        aria-invalid={showNameErrors && !value.trim()}
+                        aria-describedby={
+                          showNameErrors && !value.trim() ? field + "-error" : undefined
+                        }
                         name={field}
                         autoComplete={field}
                         value={value}
@@ -467,6 +482,15 @@ export default function LoginScreen({
                         disabled={busy}
                         className="block w-full h-[50px] mt-1.5 rounded-xl border border-border bg-white px-3 text-base font-normal text-ink focus:border-brand focus:ring-4 focus:ring-brand-soft"
                       />
+                      {showNameErrors && !value.trim() && (
+                        <span
+                          id={field + "-error"}
+                          role="alert"
+                          className="block mt-1 text-xs text-red-700"
+                        >
+                          {t(field === "name" ? "contactNameRequired" : "businessNameRequired")}
+                        </span>
+                      )}
                     </label>
                   ))}
                 </div>
