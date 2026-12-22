@@ -86,10 +86,12 @@ vi.mock("@alphatrade/shared/auth", () => ({
   verifyPhoneOtp: authMocks.verifyPhoneOtp,
 }));
 
-function submitRegistration() {
+function submitRegistration(name = "Test Buyer", business = "Test Shop") {
   fireEvent.click(screen.getByRole("button", { name: "createBuyerAccount" }));
-  expect(screen.getByLabelText("signupYourName").hasAttribute("required")).toBe(false);
-  expect(screen.getByLabelText("signupBusinessName").hasAttribute("required")).toBe(false);
+  expect(screen.getByLabelText("signupYourName").hasAttribute("required")).toBe(true);
+  expect(screen.getByLabelText("signupBusinessName").hasAttribute("required")).toBe(true);
+  fireEvent.change(screen.getByLabelText("signupYourName"), { target: { value: name } });
+  fireEvent.change(screen.getByLabelText("signupBusinessName"), { target: { value: business } });
   expect(document.querySelectorAll("form input")).toHaveLength(4);
   fireEvent.change(screen.getByLabelText("mobileNumber"), { target: { value: "0771234567" } });
   fireEvent.change(screen.getByLabelText("password"), { target: { value: "StrongPassword12!" } });
@@ -181,7 +183,21 @@ describe("buyer phone verification", () => {
     expect(screen.getByRole("button", { name: "newMobileNumber" })).toBeTruthy();
   });
 
-  it("passes trimmed optional names to onboarding only after successful verification", async () => {
+  it.each([
+    ["", "Shop"],
+    ["   ", "Shop"],
+    ["Jane", ""],
+    ["Jane", "   "],
+  ])("blocks signup with missing names (%s, %s)", (name, business) => {
+    render(<LoginScreen />);
+    submitRegistration(name, business);
+    expect(authMocks.registerBuyer).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toBe(
+      name.trim() ? "businessNameRequired" : "contactNameRequired",
+    );
+  });
+
+  it("passes trimmed names to onboarding only after successful verification", async () => {
     const verified = vi.fn();
     authMocks.registerBuyer.mockResolvedValue({ maskedPhoneNumber: "+9477****67" });
     render(<LoginScreen initialMode="register" onVerifiedSignup={verified} />);

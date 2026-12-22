@@ -338,9 +338,9 @@ test("@regression promotion requires independent approval before preview, broadc
       });
       await buyer.goto(`${BUYER_URL}/?product=${productId}#promotion=${revisionId}`);
       await expect(buyer.locator("form input")).toHaveCount(4);
-      await expect(buyer.locator("form input:required")).toHaveCount(2);
-      await buyer.getByLabel("Your name (optional)").fill("Test Buyer");
-      await buyer.getByLabel("Business name (optional)").fill("Test Shop");
+      await expect(buyer.locator("form input:required")).toHaveCount(4);
+      await buyer.getByLabel("Your name").fill("Test Buyer");
+      await buyer.getByLabel("Business name").fill("Test Shop");
       await buyer.getByLabel("Mobile number").fill(phone);
 
       await buyer.getByLabel("Password", { exact: true }).fill("TestingPassword12!");

@@ -318,7 +318,7 @@ Approval never marks email verified. See [Business lifecycles](./BUSINESS_LIFECY
 - `GET /api/v1/onboarding/status` tells the frontend which screen to show.
 - Unverified users → verification screen; verified but profile-required users → `ProfileSetupScreen`; pending users → `AccountStatusScreen`; suspended/disabled → dedicated status screens.
 - `POST /api/v1/onboarding/profile` accepts language alone after verified phone
-  sign-up. New registrations require a mobile number and password.
+  sign-up. The Buyer UI requires mobile number, personal name, business name and password.
   Existing phone-only accounts remain supported. Business details can be added
   later. A pending account has only a permitted promoted-product preview until
   approval. Suspended, rejected and disabled buyers retain their restrictions.
@@ -1222,7 +1222,7 @@ production opening and legacy writer conversion remain unverified/pending.
 ## 22. Implementation-Status Matrix
 
 **Local candidate — referral checkout.** A Facebook feed link opens the selected
-product via `?product=`. Signed-out visitors start with mobile and password registration, optionally entering personal and business names
+product via `?product=`. Signed-out visitors start with mobile and password registration, entering required personal and business names
 or switch to login. Pending previews exclude prices, quantities and purchase
 actions. A complete address skips data entry. Buyers can edit before final
 confirmation. The Admin approval and stock reservation rules still apply.
@@ -2385,7 +2385,7 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 
 ### 24.1 Entry points
 
-Buyer signup passes optional names from `LoginScreen.tsx` through Buyer `App.tsx`
+Buyer signup requires both names in the UI only and passes them from `LoginScreen.tsx` through Buyer `App.tsx`
 to `ProfileSetupScreen.tsx` after SMS verification for the matching phone.
 
 | Start here                                                                                                                                                                                                                                                                                                                                                                                                                                                        | What you'll find                                                                                                                                                                                                                                                                                                                                                                                                                                         |
