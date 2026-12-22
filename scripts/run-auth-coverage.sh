@@ -101,6 +101,9 @@ else
   project_name="alphatrade-auth-coverage-$$-${run_nonce:0:12}"
   export TEST_DB_PORT=0
   compose=(docker compose -p "$project_name" -f "$repo_dir/docker-compose.test.yml")
+  if [[ -n "${TEST_NETWORK_SUBNET:-}" ]]; then
+    compose+=(-f "$repo_dir/docker-compose.test-subnet.yml")
+  fi
   coverage_container="$project_name-coverage"
   echo "Running PostgreSQL-backed auth coverage in $project_name"
   if ! "${compose[@]}" build --quiet test-migrate test-auth-migrate > "$artifact_dir/compose-build.log" 2>&1; then

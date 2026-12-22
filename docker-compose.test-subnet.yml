@@ -1,0 +1,5 @@
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${TEST_NETWORK_SUBNET:?Set a free subnet for this isolated test run}

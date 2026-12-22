@@ -11,6 +11,9 @@ if [[ "$report_path" != /* ]]; then
 fi
 artifact_dir="$repo_dir/test-artifacts/coverage"
 compose=(docker compose -p "$project_name" -f "$repo_dir/docker-compose.test.yml")
+if [[ -n "${TEST_NETWORK_SUBNET:-}" ]]; then
+  compose+=(-f "$repo_dir/docker-compose.test-subnet.yml")
+fi
 export TEST_DB_PORT="${TEST_DB_PORT:-0}"
 shard_count="${INTEGRATION_COVERAGE_SHARDS:-1}"
 if ! [[ "$shard_count" =~ ^[1-8]$ ]]; then

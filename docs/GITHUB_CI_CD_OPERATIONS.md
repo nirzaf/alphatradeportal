@@ -177,8 +177,14 @@ bun run test:operational
 
 ## Fast CI workflow
 
+If local Docker has exhausted automatic network pools, set `TEST_NETWORK_SUBNET`
+to an unused private CIDR per concurrent run. The disposable Compose projects
+use that subnet sequentially for integration, auth coverage and browser tests.
+Leave it unset for automatic allocation. Existing networks stay untouched.
+
 `CI` uses `pull_request_target` for pull requests to `main`. Its `prepare-source`
-job uses `contents: read` to check out the advertised PR-head ref, fetch the
+job uses `contents: read` to check out the advertised PR-head ref and its parent
+for manual-dispatch UI comparisons, fetch the
 required recovery fixture, verify the exact source SHA, and upload a short-lived
 source archive. Checkout credentials are not persisted; this job executes no
 repository code. The `Repository checks` and `Navigation regression gate` jobs
