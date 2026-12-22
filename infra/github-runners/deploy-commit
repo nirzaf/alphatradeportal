@@ -261,15 +261,30 @@ wait_for_release_health() {
   local deadline=$((SECONDS + 90))
   local stable_samples=0
   local readiness_payload heartbeat_count
+  release_probe() {
+    local label="$1"
+    shift
+    "$@" && return 0
+    echo "Release probe failed: $label" >&2
+    return 1
+  }
+  probe_http() {
+    local code
+    code="$(curl --silent --max-time 10 --output /dev/null --write-out '%{http_code}' -A 'Mozilla/5.0' "$1")" || return 1
+    [ "$code" = 200 ]
+  }
 
   while [ "$SECONDS" -lt "$deadline" ]; do
-    readiness_payload="$(curl --fail --silent --show-error -A 'Mozilla/5.0' \
+    readiness_payload="$(curl --fail --silent --show-error --max-time 10 -A 'Mozilla/5.0' \
       "https://api.$base_domain/api/health/ready" 2>/dev/null || true)"
-    if [ -n "$readiness_payload" ] && printf '%s' "$readiness_payload" | python3 -c '
+    if printf '%s' "$readiness_payload" | release_probe readiness python3 -c '
 import json
 import sys
 
-payload = json.load(sys.stdin)
+try:
+    payload = json.load(sys.stdin)
+except ValueError:
+    raise SystemExit(1)
 actual_generation = payload.get("deployment_generation")
 generation_matches = (
     not sys.argv[2]
@@ -278,16 +293,16 @@ generation_matches = (
 )
 raise SystemExit(0 if payload.get("release") == sys.argv[1] and generation_matches else 1)
 ' "$expected_sha" "$expected_generation" "$allow_legacy_generation" \
-      && service_is_stable app true \
-      && service_is_stable auth-service true \
-      && service_is_stable grafana \
-      && service_is_stable worker \
-      && service_is_stable worker-media \
-      && service_is_stable worker-maintenance \
-      && [ "$(curl --silent --output /dev/null --write-out '%{http_code}' -A 'Mozilla/5.0' "https://$base_domain/")" = 200 ] \
-      && [ "$(curl --silent --output /dev/null --write-out '%{http_code}' -A 'Mozilla/5.0' "https://admin.$base_domain/")" = 200 ] \
-      && [ "$(curl --silent --output /dev/null --write-out '%{http_code}' -A 'Mozilla/5.0' "https://superadmin.$base_domain/")" = 200 ] \
-      && [ "$(curl --silent --output /dev/null --write-out '%{http_code}' "http://127.0.0.1:3001/api/health")" = 200 ]; then
+      && release_probe app service_is_stable app true \
+      && release_probe auth-service service_is_stable auth-service true \
+      && release_probe grafana service_is_stable grafana \
+      && release_probe worker service_is_stable worker \
+      && release_probe worker-media service_is_stable worker-media \
+      && release_probe worker-maintenance service_is_stable worker-maintenance \
+      && release_probe buyer probe_http "https://$base_domain/" \
+      && release_probe admin probe_http "https://admin.$base_domain/" \
+      && release_probe superadmin probe_http "https://superadmin.$base_domain/" \
+      && release_probe grafana-http probe_http "http://127.0.0.1:3001/api/health"; then
       # Docker must not consume the remaining script streamed to bash over SSH.
       heartbeat_count="$(compose exec -T db psql -X -A -t -v ON_ERROR_STOP=1 \
         -U alphatrade -d alphatrade \
@@ -299,6 +314,7 @@ raise SystemExit(0 if payload.get("release") == sys.argv[1] and generation_match
           return 0
         fi
       else
+        echo "Release probe failed: worker heartbeats" >&2
         stable_samples=0
       fi
     else
@@ -353,8 +369,10 @@ restore_previous_release() {
   rollback_app_version="$(awk -F= '$1 == "APP_VERSION" { print $2; exit }' "$app_dir/.release.env")"
   printf 'APP_VERSION=%s\nRELEASE_SHA=%s\nDEPLOYMENT_GENERATION=%s\nDEPLOYED_AT=%s\n' \
     "${rollback_app_version:-1.0.0}" "$rollback_sha" "$rollback_generation" \
-    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$app_dir/.release.env"
-  chmod 644 "$app_dir/.release.env"
+    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$app_dir/.release.env" || return 1
+  chmod 644 "$app_dir/.release.env" || return 1
+  # Shell exports override --env-file. Use only the restored release metadata.
+  unset RELEASE_SHA DEPLOYMENT_GENERATION DEPLOYED_AT || return 1
   compose build || return 1
   if [ -n "$grafana_backup_file" ]; then
     compose --profile observability stop grafana || return 1

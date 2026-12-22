@@ -626,7 +626,9 @@ def test_restore_previous_release_starts_on_the_retained_schema_or_fails_loudly(
     harness = (
         'app_dir="$TEST_APP_DIR"\nstage_dir="$TEST_STAGE_DIR"\nrollback_dir="$TEST_APP_DIR"\n'
         "rsync() { :; }\n"
-        'compose() { printf "%s\\n" "$*" >> "$COMPOSE_LOG"; case "$*" in '
+        "export RELEASE_SHA=candidate DEPLOYMENT_GENERATION=attempt DEPLOYED_AT=now\n"
+        'compose() { test -z "$RELEASE_SHA$DEPLOYMENT_GENERATION$DEPLOYED_AT" || exit 97; '
+        'printf "%s\\n" "$*" >> "$COMPOSE_LOG"; case "$*" in '
         '*"IS NOT NULL"*) echo t;; *"FROM alembic_version"*) '
         'printf "%s\\n" "$DATABASE_REVISION";; esac; }\n'
         'wait_for_release_health() { return "$HEALTH_EXIT"; }\n'
