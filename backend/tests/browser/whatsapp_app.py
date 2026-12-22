@@ -115,7 +115,11 @@ async def drain():
         # Start the next browser interaction with a full evidence window.
         # Cached evidence from an earlier locale can expire mid-confirmation.
         await qualification.refresh_evidence(settings, test_provider=provider, fresh=True)
-        await templates.template_inventory(settings, test_provider=provider, fresh=True)
+        # Explicit test_provider results intentionally bypass the shared cache.
+        # Use the fixture's FakeMetadataProvider so the campaign route sees it.
+        inventory = await templates.template_inventory(settings, fresh=True)
+        if templates.current_inventory(settings) is not inventory:
+            raise AssertionError("Campaign template inventory was not refreshed")
         await campaigns.fanout_campaign_batch()
         await dispatch.dispatch_service_replies(test_provider=provider)
     return {"processed": processed, "messages": payloads}
