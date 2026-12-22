@@ -48,6 +48,10 @@ for (const jobName of ["quality", "navigation"]) {
   assert.doesNotMatch(job, /github\.token|GITHUB_READ_TOKEN|secrets\.|self-hosted/);
 }
 
+assert.match(
+  jobBlock(ciWorkflow, "navigation"),
+  /mkdir -p \.test-artifacts\/integration\s+bun run test:e2e:navigation/,
+);
 assert.doesNotMatch(ciWorkflow, /runs-on: \[self-hosted/);
 
 const mainDispatchGuard =

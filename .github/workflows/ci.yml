@@ -204,7 +204,10 @@ jobs:
           node --version
           docker compose version
       - name: Run navigation regression gate
-        run: bun run test:e2e:navigation
+        run: |
+          # Keep the bind mount parent owned by the runner for the final git clean.
+          mkdir -p .test-artifacts/integration
+          bun run test:e2e:navigation
       - name: Upload navigation artifacts
         if: failure()
         continue-on-error: true
