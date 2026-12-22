@@ -112,8 +112,10 @@ async def drain():
     processed = await worker.process_whatsapp_batch()
     async with httpx.AsyncClient(transport=httpx.MockTransport(fake_meta)) as http:
         provider = WhatsAppProviderClient(settings, test_client=http)
-        await qualification.refresh_evidence(settings, test_provider=provider)
-        await templates.template_inventory(settings)
+        # Start the next browser interaction with a full evidence window.
+        # Cached evidence from an earlier locale can expire mid-confirmation.
+        await qualification.refresh_evidence(settings, test_provider=provider, fresh=True)
+        await templates.template_inventory(settings, test_provider=provider, fresh=True)
         await campaigns.fanout_campaign_batch()
         await dispatch.dispatch_service_replies(test_provider=provider)
     return {"processed": processed, "messages": payloads}
