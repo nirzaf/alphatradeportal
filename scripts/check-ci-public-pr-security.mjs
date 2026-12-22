@@ -28,6 +28,7 @@ assert.match(sourceJob, /runs-on: ubuntu-latest/);
 assert.match(sourceJob, /permissions:\n {6}contents: read/);
 assert.match(sourceJob, /uses: actions\/checkout@[0-9a-f]{40}/);
 assert.match(sourceJob, /format\('refs\/pull\/\{0\}\/head', github\.event\.pull_request\.number\)/);
+assert.match(sourceJob, /fetch-depth: 2\b/);
 assert.match(sourceJob, /persist-credentials: false/);
 assert.match(sourceJob, /actions\/upload-artifact@[0-9a-f]{40}/);
 assert.match(sourceJob, /retention-days: 1/);

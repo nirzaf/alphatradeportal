@@ -7,6 +7,9 @@ source "$repo_dir/scripts/test-environment.sh"
 compose_file="$repo_dir/docker-compose.test.yml"
 project_name="${COMPOSE_PROJECT_NAME:-alphatrade-test}"
 compose=(docker compose -p "$project_name" -f "$compose_file")
+if [[ -n "${TEST_NETWORK_SUBNET:-}" ]]; then
+  compose+=(-f "$repo_dir/docker-compose.test-subnet.yml")
+fi
 test_postgres_major="${TEST_POSTGRES_MAJOR:-18}"
 case "$test_postgres_major" in
   18) ;;

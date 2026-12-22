@@ -20,6 +20,9 @@ compose_file="$repo_dir/docker-compose.test.yml"
 artifacts_dir="$repo_dir/test-artifacts"
 project_name="${COMPOSE_PROJECT_NAME:-alphatrade-test}"
 compose=(docker compose -p "$project_name" -f "$compose_file")
+if [[ -n "${TEST_NETWORK_SUBNET:-}" ]]; then
+  compose+=(-f "$repo_dir/docker-compose.test-subnet.yml")
+fi
 
 compose_build() {
   if [ "${CI:-}" = "true" ]; then
