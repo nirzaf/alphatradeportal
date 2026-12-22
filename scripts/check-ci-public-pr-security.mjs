@@ -49,8 +49,8 @@ for (const jobName of ["quality", "navigation"]) {
 }
 
 assert.match(
-  jobBlock(ciWorkflow, "navigation"),
-  /mkdir -p \.test-artifacts\/integration\s+bun run test:e2e:navigation/,
+  readFileSync(resolve(repositoryRoot, "scripts/run-e2e-tests.sh"), "utf8"),
+  /mkdir -p "\$repo_dir\/\.test-artifacts\/integration"\s+compose_build test-migrate/,
 );
 assert.doesNotMatch(ciWorkflow, /runs-on: \[self-hosted/);
 
