@@ -30,7 +30,7 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ github.event_name == 'pull_request_target' && format('refs/pull/{0}/head', github.event.pull_request.number) || github.sha }}
-          fetch-depth: 1
+          fetch-depth: 2
           token: ${{ github.token }}
           persist-credentials: false
       - name: Verify source identity and fetch pinned test fixture
@@ -44,6 +44,7 @@ jobs:
             expected_sha="$PR_HEAD_SHA"
           fi
           test "$(git rev-parse HEAD)" = "$expected_sha"
+          git rev-parse --verify HEAD^1 >/dev/null
           fixture_sha="$(cat backend/tests/recovery_073_fallback.sha)"
           [[ "$fixture_sha" =~ ^[0-9a-f]{40}$ ]]
           if ! git cat-file -e "${fixture_sha}^{commit}" 2>/dev/null; then
@@ -91,6 +92,7 @@ jobs:
         run: |
           tar -xzf "$RUNNER_TEMP/ci-source/ci-source.tar.gz" -C "$GITHUB_WORKSPACE"
           test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_SHA"
+          git rev-parse --verify HEAD^1 >/dev/null
           fixture_sha="$(cat backend/tests/recovery_073_fallback.sha)"
           git cat-file -e "${fixture_sha}^{commit}"
       - name: Set up repository runtime

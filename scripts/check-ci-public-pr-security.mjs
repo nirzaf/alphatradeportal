@@ -28,6 +28,7 @@ assert.match(sourceJob, /runs-on: ubuntu-latest/);
 assert.match(sourceJob, /permissions:\n {6}contents: read/);
 assert.match(sourceJob, /uses: actions\/checkout@[0-9a-f]{40}/);
 assert.match(sourceJob, /format\('refs\/pull\/\{0\}\/head', github\.event\.pull_request\.number\)/);
+assert.match(sourceJob, /fetch-depth: 2\b/);
 assert.match(sourceJob, /persist-credentials: false/);
 assert.match(sourceJob, /actions\/upload-artifact@[0-9a-f]{40}/);
 assert.match(sourceJob, /retention-days: 1/);
@@ -47,6 +48,10 @@ for (const jobName of ["quality", "navigation"]) {
   assert.doesNotMatch(job, /github\.token|GITHUB_READ_TOKEN|secrets\.|self-hosted/);
 }
 
+assert.match(
+  readFileSync(resolve(repositoryRoot, "scripts/run-e2e-tests.sh"), "utf8"),
+  /mkdir -p "\$repo_dir\/\.test-artifacts\/integration"\s+compose_build test-migrate/,
+);
 assert.doesNotMatch(ciWorkflow, /runs-on: \[self-hosted/);
 
 const mainDispatchGuard =
