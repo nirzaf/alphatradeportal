@@ -20,6 +20,9 @@ compose_file="$repo_dir/docker-compose.test.yml"
 artifacts_dir="$repo_dir/test-artifacts"
 project_name="${COMPOSE_PROJECT_NAME:-alphatrade-test}"
 compose=(docker compose -p "$project_name" -f "$compose_file")
+if [[ -n "${TEST_NETWORK_SUBNET:-}" ]]; then
+  compose+=(-f "$repo_dir/docker-compose.test-subnet.yml")
+fi
 
 compose_build() {
   if [ "${CI:-}" = "true" ]; then
@@ -50,6 +53,8 @@ cleanup() {
 trap cleanup EXIT
 
 "${compose[@]}" down --volumes --remove-orphans >/dev/null 2>&1 || true
+# Keep the integration bind mount parent runner-owned for the final git clean.
+mkdir -p "$repo_dir/.test-artifacts/integration"
 compose_build test-migrate test-auth-migrate test-seed test-integration test-auth test-app test-rustfs-init test-e2e
 "${compose[@]}" up -d --wait test-db test-mailpit test-resend-failure test-rustfs
 "${compose[@]}" run --rm --no-deps test-migrate
