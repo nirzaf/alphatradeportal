@@ -29,7 +29,7 @@
     "@tanstack/react-query": "5.108.6",
     "better-auth": "1.7.30",
     "clsx": "^2.1.1",
-    "html2canvas-pro": "^2.4.0",
+    "html2canvas-pro": "^2.6.8",
     "lucide-react": "^1.88.0",
     "tailwind-merge": "^3.7.0",
     "workbox-precaching": "7.4.1"
