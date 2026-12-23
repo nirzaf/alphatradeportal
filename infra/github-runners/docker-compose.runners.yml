@@ -2,7 +2,7 @@ name: alphatrade-runners
 
 services:
   ci-dind:
-    image: docker:29.9.2-dind@sha256:9e79b879b177fbd72c34376a3dd3d91747da5db49e1f560f76aea59561471977
+    image: docker:29.10.2-dind@sha256:2e5afaf0dca61bfd7da2939d4d446772b9fdcd2f9da0d18a4613d4a454dfb30c
     privileged: true
     environment:
       DOCKER_TLS_CERTDIR: ""
