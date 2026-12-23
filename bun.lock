@@ -105,7 +105,7 @@
         "@tanstack/react-query": "5.108.6",
         "better-auth": "1.7.30",
         "clsx": "^2.1.1",
-        "html2canvas-pro": "^2.4.0",
+        "html2canvas-pro": "^2.6.8",
         "lucide-react": "^1.88.0",
         "tailwind-merge": "^3.7.0",
         "workbox-precaching": "7.4.1",
@@ -1088,7 +1088,7 @@
 
     "html-escaper": ["html-escaper@2.0.2", "", {}, "sha512-H2iMtd0I4Mt5eYiapRdIDjp+XzelXQ0tFE4JS7YFwFevXXMmOp9myNrUvCg0D6ws8iqkRPBfKHgbwig1SmlLfg=="],
 
-    "html2canvas-pro": ["html2canvas-pro@2.6.6", "", {}, "sha512-NW1h46+StCYjK/nw0NQknROR6SfYbOUOyK1DYODFeK6lHNZpIZp4bZYuVaBTEmG7nNcM7qmeixV4coFfrBjhMg=="],
+    "html2canvas-pro": ["html2canvas-pro@2.6.8", "", {}, "sha512-C+AXzqY46OP7YmdrMgn0wD7iY3nO1dB0PdAhOsl64taM2uOxJcylC+I6DHyyoACYiW0zgBE0H3U2xnrWJ2FdCA=="],
 
     "https-proxy-agent": ["https-proxy-agent@7.0.6", "", { "dependencies": { "agent-base": "^7.1.2", "debug": "4" } }, "sha512-vK9P5/iUfdl95AI+JVyUuIcVtd4ofvtrOr3HNtM2yxC9bnMbEdp3x01OhQNnjb8IJYi38VlTE3mBXwcfvywuSw=="],
 
